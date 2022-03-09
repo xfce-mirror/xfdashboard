@@ -15,7 +15,7 @@ libxfconf_settings_la_SOURCES = \
 	xfconf-settings.h
 
 libxfconf_settings_la_CFLAGS = \
-	$(CLUTTER_CFLAGS) \
+	$(GTK_CFLAGS) \
 	$(LIBXFCONF_CFLAGS) \
 	$(XFDASHBOARD_DEBUG_CFLAGS) \
 	$(PLATFORM_CFLAGS)
@@ -29,7 +29,7 @@ libxfconf_settings_la_LDFLAGS = \
 	$(PLATFORM_LDFLAGS)
 
 libxfconf_settings_la_LIBADD = \
-	$(CLUTTER_LIBS) \
+	$(GTK_LIBS) \
 	$(LIBXFCONF_LIBS)
 
 CLEANFILES = \

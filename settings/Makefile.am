@@ -27,7 +27,6 @@ xfdashboard_settings_SOURCES = \
 
 xfdashboard_settings_CFLAGS = \
 	$(GTK_CFLAGS) \
-	$(CLUTTER_CFLAGS) \
 	$(LIBXFCONF_CFLAGS) \
 	$(LIBXFCE4UTIL_CFLAGS) \
 	$(LIBXFCE4UI_CFLAGS) \
@@ -35,7 +34,6 @@ xfdashboard_settings_CFLAGS = \
 
 xfdashboard_settings_LDADD = \
 	$(GTK_LIBS) \
-	$(CLUTTER_LIBS) \
 	$(LIBXFCONF_LIBS) \
 	$(LIBXFCE4UTIL_LIBS) \
 	$(LIBXFCE4UI_LIBS) \

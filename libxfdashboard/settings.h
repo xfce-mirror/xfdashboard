@@ -1,7 +1,7 @@
 /*
  * settings: A generic class containing the settings
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,8 +30,8 @@
 
 #include <glib-object.h>
 
-#include <libxfdashboard/applications-search-provider.h>
-#include <libxfdashboard/plugin.h>
+// TODO: #include <libxfdashboard/applications-search-provider.h>
+// TODO: #include <libxfdashboard/plugin.h>
 
 G_BEGIN_DECLS
 
@@ -78,17 +78,17 @@ struct _XfdashboardSettingsClass
 	/* Virtual functions */
 	void (*changed)(XfdashboardSettings *self, const gchar *inPluginID, GParamSpec *inParamSpec);
 
-	void (*plugin_added)(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
-	void (*plugin_removed)(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
+	// TODO: void (*plugin_added)(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
+	// TODO: void (*plugin_removed)(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
 };
 
 
 /* Public API */
 GType xfdashboard_settings_get_type(void) G_GNUC_CONST;
 
-void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
-void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
-XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID);
+// TODO: void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
+// TODO: void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin);
+// TODO: XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID);
 
 const gchar* xfdashboard_settings_get_theme(XfdashboardSettings *self);
 void xfdashboard_settings_set_theme(XfdashboardSettings *self, const gchar *inTheme);
@@ -126,8 +126,8 @@ void xfdashboard_settings_set_switch_to_view_on_resume(XfdashboardSettings *self
 gboolean xfdashboard_settings_get_reselect_theme_focus_on_resume(XfdashboardSettings *self);
 void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings *self, gboolean inReselectThemeFocusOnResume);
 
-XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self);
-void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode);
+// TODO: XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self);
+// TODO: void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode);
 
 gboolean xfdashboard_settings_get_show_all_applications(XfdashboardSettings *self);
 void xfdashboard_settings_set_show_all_applications(XfdashboardSettings *self, gboolean inApplicationsViewShowAllApps);

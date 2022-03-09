@@ -18,7 +18,6 @@ SUBDIRS = \
 	data \
 	po \
 	libxfdashboard \
-	plugins \
 	settings \
 	xfdashboard
 

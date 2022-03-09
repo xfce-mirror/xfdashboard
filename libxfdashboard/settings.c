@@ -38,11 +38,10 @@
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/applications-search-provider.h>
+// TODO: #include <libxfdashboard/applications-search-provider.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/marshal.h>
-#include <libxfdashboard/enums.h>
-#include <libxfdashboard/compat.h>
+// TODO: #include <libxfdashboard/enums.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -64,7 +63,7 @@ struct _XfdashboardSettingsPrivate
 	gboolean										reselectThemeFocusOnResume;
 
 	/* Application search provider settings */
-	XfdashboardApplicationsSearchProviderSortMode	applicationsSearchProviderSortMode;
+	// TODO: XfdashboardApplicationsSearchProviderSortMode	applicationsSearchProviderSortMode;
 
 	/* Applications view provider settings */
 	gboolean										applicationsViewShowAllApps;
@@ -160,74 +159,74 @@ static guint XfdashboardSettingsSignals[SIGNAL_LAST]={ 0, };
 #define DEFAULT_SEARCH_VIEW_DELAY_SEARCH_TIMEOUT				0
 #define DEFAULT_WINDOWS_VIEW_SCROLL_EVENT_CHANGES_WORKSPACE		FALSE
 
-typedef struct _XfdashboardSettingsPluginEntry					XfdashboardSettingsPluginEntry;
-struct _XfdashboardSettingsPluginEntry
-{
-	XfdashboardPlugin				*plugin;
-	XfdashboardPluginSettings		*pluginSettings;
-	guint							pluginSettingsChangedSignalID;
-};
+// TODO: typedef struct _XfdashboardSettingsPluginEntry					XfdashboardSettingsPluginEntry;
+// TODO: struct _XfdashboardSettingsPluginEntry
+// TODO: {
+	// TODO: XfdashboardPlugin				*plugin;
+	// TODO: XfdashboardPluginSettings		*pluginSettings;
+	// TODO: guint							pluginSettingsChangedSignalID;
+// TODO: };
 
 /* Free plugin settings entry */
-static void _xfdashboard_settings_plugin_entry_free(XfdashboardSettingsPluginEntry *inData)
-{
-	g_return_if_fail(inData);
+// TODO: static void _xfdashboard_settings_plugin_entry_free(XfdashboardSettingsPluginEntry *inData)
+// TODO: {
+	// TODO: g_return_if_fail(inData);
 
-	XFDASHBOARD_DEBUG(NULL, PLUGINS,
-						"Unregistered plugin '%s' for plugin settings at settings",
-						inData->plugin ? xfdashboard_plugin_get_id(inData->plugin) : "<unknown>");
+	// TODO: XFDASHBOARD_DEBUG(NULL, PLUGINS,
+						// TODO: "Unregistered plugin '%s' for plugin settings at settings",
+						// TODO: inData->plugin ? xfdashboard_plugin_get_id(inData->plugin) : "<unknown>");
 
-	/* Release allocated resources */
-	if(inData->pluginSettings)
-	{
-		if(inData->pluginSettingsChangedSignalID)
-		{
-			g_signal_handler_disconnect(inData->pluginSettings, inData->pluginSettingsChangedSignalID);
-		}
-		g_object_unref(inData->pluginSettings);
-	}
+	// TODO: /* Release allocated resources */
+	// TODO: if(inData->pluginSettings)
+	// TODO: {
+		// TODO: if(inData->pluginSettingsChangedSignalID)
+		// TODO: {
+			// TODO: g_signal_handler_disconnect(inData->pluginSettings, inData->pluginSettingsChangedSignalID);
+		// TODO: }
+		// TODO: g_object_unref(inData->pluginSettings);
+	// TODO: }
 
-	/* Release entry */
-	g_free(inData);
-}
+	// TODO: /* Release entry */
+	// TODO: g_free(inData);
+// TODO: }
 
 /* A plugin settings object has changed its settings */
 static void _xfdashboard_settings_on_plugin_settings_changed(XfdashboardSettings *self,
 																GParamSpec *inParamSpec,
 																gpointer inUserData)
 {
-	XfdashboardSettingsPrivate			*priv;
-	XfdashboardPluginSettings			*pluginSettings;
-	GList								*iter;
-	XfdashboardSettingsPluginEntry		*entry;
+	// TODO: XfdashboardSettingsPrivate			*priv;
+	// TODO: XfdashboardPluginSettings			*pluginSettings;
+	// TODO: GList								*iter;
+	// TODO: XfdashboardSettingsPluginEntry		*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN_SETTINGS(inUserData));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN_SETTINGS(inUserData));
 
-	priv=self->priv;
-	pluginSettings=XFDASHBOARD_PLUGIN_SETTINGS(inUserData);
+	// TODO: priv=self->priv;
+	// TODO: pluginSettings=XFDASHBOARD_PLUGIN_SETTINGS(inUserData);
 
-	/* Lookup plugin for plugin setting, retrieve its plugin ID and emit signal */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Lookup plugin for plugin setting, retrieve its plugin ID and emit signal */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin has the requested ID and return it
-		 * if it matches.
-		 */
-		if(entry->pluginSettings==pluginSettings)
-		{
-			/* Emit "changed" signal with plugin ID as a plugin settings was changed */
-			g_signal_emit(self,
-							XfdashboardSettingsSignals[SIGNAL_CHANGED], g_param_spec_get_name_quark(inParamSpec),
-							xfdashboard_plugin_get_id(entry->plugin),
-							inParamSpec);
-			return;
-		}
-	}
+		// TODO: /* Check if iterated plugin has the requested ID and return it
+		 // TODO: * if it matches.
+		 // TODO: */
+		// TODO: if(entry->pluginSettings==pluginSettings)
+		// TODO: {
+			// TODO: /* Emit "changed" signal with plugin ID as a plugin settings was changed */
+			// TODO: g_signal_emit(self,
+							// TODO: XfdashboardSettingsSignals[SIGNAL_CHANGED], g_param_spec_get_name_quark(inParamSpec),
+							// TODO: xfdashboard_plugin_get_id(entry->plugin),
+							// TODO: inParamSpec);
+			// TODO: return;
+		// TODO: }
+	// TODO: }
 }
 
 /* Set the list of file locations where to load and merge key and mouse bindings
@@ -463,7 +462,7 @@ static void _xfdashboard_settings_dispose(GObject *inObject)
 
 	if(priv->plugins)
 	{
-		g_list_free_full(priv->plugins, (GDestroyNotify)_xfdashboard_settings_plugin_entry_free);
+		// TODO: g_list_free_full(priv->plugins, (GDestroyNotify)_xfdashboard_settings_plugin_entry_free);
 		priv->plugins=NULL;
 	}
 
@@ -532,7 +531,7 @@ static void _xfdashboard_settings_set_property(GObject *inObject,
 
 		/* Applications search provider settings */
 		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
-			xfdashboard_settings_set_applications_search_sort_mode(self, g_value_get_flags(inValue));
+			// TODO: xfdashboard_settings_set_applications_search_sort_mode(self, g_value_get_flags(inValue));
 			break;
 
 		/* Applications view provider settings */
@@ -638,7 +637,7 @@ static void _xfdashboard_settings_get_property(GObject *inObject,
 
 		/* Application search provider settings */
 		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
-			g_value_set_flags(outValue, self->priv->applicationsSearchProviderSortMode);
+			// TODO: g_value_set_flags(outValue, self->priv->applicationsSearchProviderSortMode);
 			break;
 
 		/* Applications view provider settings */
@@ -875,13 +874,13 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	 * The sort mode how applications should be sorted in search result returned
 	 * by applications search provider.
 	 */
-	XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]=
-		g_param_spec_flags("applications-search-sort-mode",
-							"Application search provider: Sort mode",
-							"The sort mode of applications in applications search provider",
-							XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
-							DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	// TODO: XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]=
+		// TODO: g_param_spec_flags("applications-search-sort-mode",
+							// TODO: "Application search provider: Sort mode",
+							// TODO: "The sort mode of applications in applications search provider",
+							// TODO: XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+							// TODO: DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardSettings:show-all-applications:
@@ -1053,7 +1052,7 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
 	priv->dataPath=NULL;
 
 	/* Set default applications search provider settings */
-	priv->applicationsSearchProviderSortMode=DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE;
+	// TODO: priv->applicationsSearchProviderSortMode=DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE;
 
 	/* Set default applications view settings */
 	priv->applicationsViewShowAllApps=DEFAULT_APPLICATIONS_VIEW_SHOW_ALL_APPS;
@@ -1071,180 +1070,180 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
 
 /* IMPLEMENTATION: Public API */
 
-/**
- * xfdashboard_settings_add_plugin:
- * @self: A #XfdashboardSettings
- * @inPlugin: The plugin and its plugin settings to add to this settings
- *
- * Adds the plugin at @inPlugin with its plugin settings at settings at @self.
- */
-void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
-{
-	XfdashboardSettingsPrivate		*priv;
-	XfdashboardSettingsClass		*klass;
-	GList							*iter;
-	XfdashboardPluginSettings		*settings;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_add_plugin:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPlugin: The plugin and its plugin settings to add to this settings
+ // TODO: *
+ // TODO: * Adds the plugin at @inPlugin with its plugin settings at settings at @self.
+ // TODO: */
+// TODO: void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: XfdashboardSettingsClass		*klass;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardPluginSettings		*settings;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
 
-	priv=self->priv;
-	klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
+	// TODO: priv=self->priv;
+	// TODO: klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
 
-	/* Check if plugin is already added to list */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Check if plugin is already added to list */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin is the same as the one to add and return
-		 * immediately if they match.
-		 */
-		if(entry->plugin==inPlugin ||
-			g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
-		{
-			g_warning("Plugin settings for plugin '%s' is already registered",
-						xfdashboard_plugin_get_id(inPlugin));
-			return;
-		}
-	}
+		// TODO: /* Check if iterated plugin is the same as the one to add and return
+		 // TODO: * immediately if they match.
+		 // TODO: */
+		// TODO: if(entry->plugin==inPlugin ||
+			// TODO: g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
+		// TODO: {
+			// TODO: g_warning("Plugin settings for plugin '%s' is already registered",
+						// TODO: xfdashboard_plugin_get_id(inPlugin));
+			// TODO: return;
+		// TODO: }
+	// TODO: }
 
-	/* Get settings of plugin loaded */
-	settings=xfdashboard_plugin_get_settings(inPlugin);
+	// TODO: /* Get settings of plugin loaded */
+	// TODO: settings=xfdashboard_plugin_get_settings(inPlugin);
 
-	/* If we get here the plugin is not added yet, so set up plugin entry,
-	 * connect signals and add to list. Do not take a reference on plugin as
-	 * it will prevent the plugin to get unloaded.
-	 */
-	entry=g_new0(XfdashboardSettingsPluginEntry, 1);
-	entry->plugin=inPlugin;
-	if(settings)
-	{
-		entry->pluginSettings=g_object_ref(settings);
-		entry->pluginSettingsChangedSignalID=
-			g_signal_connect_swapped(settings,
-										"changed",
-										G_CALLBACK(_xfdashboard_settings_on_plugin_settings_changed),
-										self);
-	}
+	// TODO: /* If we get here the plugin is not added yet, so set up plugin entry,
+	 // TODO: * connect signals and add to list. Do not take a reference on plugin as
+	 // TODO: * it will prevent the plugin to get unloaded.
+	 // TODO: */
+	// TODO: entry=g_new0(XfdashboardSettingsPluginEntry, 1);
+	// TODO: entry->plugin=inPlugin;
+	// TODO: if(settings)
+	// TODO: {
+		// TODO: entry->pluginSettings=g_object_ref(settings);
+		// TODO: entry->pluginSettingsChangedSignalID=
+			// TODO: g_signal_connect_swapped(settings,
+										// TODO: "changed",
+										// TODO: G_CALLBACK(_xfdashboard_settings_on_plugin_settings_changed),
+										// TODO: self);
+	// TODO: }
 
-	/* Add new plugin and its plugin settings to list */ 
-	priv->plugins=g_list_prepend(priv->plugins, entry);
+	// TODO: /* Add new plugin and its plugin settings to list */ 
+	// TODO: priv->plugins=g_list_prepend(priv->plugins, entry);
 
-	/* Call virtual funtion for plugin added */
-	if(klass->plugin_added)
-	{
-		(klass->plugin_added)(self, inPlugin);
-	}
+	// TODO: /* Call virtual funtion for plugin added */
+	// TODO: if(klass->plugin_added)
+	// TODO: {
+		// TODO: (klass->plugin_added)(self, inPlugin);
+	// TODO: }
 
-	XFDASHBOARD_DEBUG(self, PLUGINS,
-						"Added plugin '%s' with plugin settings %s to settings",
-						xfdashboard_plugin_get_id(inPlugin),
-						settings ? G_OBJECT_TYPE_NAME(settings) : "<null>");
-}
+	// TODO: XFDASHBOARD_DEBUG(self, PLUGINS,
+						// TODO: "Added plugin '%s' with plugin settings %s to settings",
+						// TODO: xfdashboard_plugin_get_id(inPlugin),
+						// TODO: settings ? G_OBJECT_TYPE_NAME(settings) : "<null>");
+// TODO: }
 
-/**
- * xfdashboard_settings_remove_plugin:
- * @self: A #XfdashboardSettings
- * @inPlugin: The plugin with its plugin settings to remove from this settings
- *
- * Removes the plugin at @inPlugin with its plugin settings from settings at @self.
- */
-void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
-{
-	XfdashboardSettingsPrivate		*priv;
-	XfdashboardSettingsClass		*klass;
-	GList							*iter;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_remove_plugin:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPlugin: The plugin with its plugin settings to remove from this settings
+ // TODO: *
+ // TODO: * Removes the plugin at @inPlugin with its plugin settings from settings at @self.
+ // TODO: */
+// TODO: void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: XfdashboardSettingsClass		*klass;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
 
-	priv=self->priv;
-	klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
+	// TODO: priv=self->priv;
+	// TODO: klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
 
-	/* Lookup entries matching requested plugin to remove */
-	iter=priv->plugins;
-	while(iter)
-	{
-		GList						*currentIter;
+	// TODO: /* Lookup entries matching requested plugin to remove */
+	// TODO: iter=priv->plugins;
+	// TODO: while(iter)
+	// TODO: {
+		// TODO: GList						*currentIter;
 
-		/* Get next entry to iterate */
-		currentIter=iter;
-		iter=g_list_next(iter);
+		// TODO: /* Get next entry to iterate */
+		// TODO: currentIter=iter;
+		// TODO: iter=g_list_next(iter);
 
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)currentIter->data;
-		if(!entry) continue;
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)currentIter->data;
+		// TODO: if(!entry) continue;
 
-		/* If this entry matches the requested plugin, remove it */
-		if(entry->plugin==inPlugin ||
-			g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
-		{
-			/* Remove entry from list */
-			priv->plugins=g_list_remove_link(priv->plugins, currentIter);
+		// TODO: /* If this entry matches the requested plugin, remove it */
+		// TODO: if(entry->plugin==inPlugin ||
+			// TODO: g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
+		// TODO: {
+			// TODO: /* Remove entry from list */
+			// TODO: priv->plugins=g_list_remove_link(priv->plugins, currentIter);
 
-			/* Call virtual funtion for plugin removed */
-			if(klass->plugin_removed)
-			{
-				(klass->plugin_removed)(self, entry->plugin);
-			}
+			// TODO: /* Call virtual funtion for plugin removed */
+			// TODO: if(klass->plugin_removed)
+			// TODO: {
+				// TODO: (klass->plugin_removed)(self, entry->plugin);
+			// TODO: }
 
-			/* Release entry itself */
-			XFDASHBOARD_DEBUG(self, PLUGINS,
-								"Removed plugin '%s' with plugin settings %s from settings",
-								xfdashboard_plugin_get_id(entry->plugin),
-								entry->pluginSettings ? G_OBJECT_TYPE_NAME(entry->pluginSettings) : "<null>");
-			_xfdashboard_settings_plugin_entry_free(entry);
-			g_list_free(currentIter);
-		}
-	}
-}
+			// TODO: /* Release entry itself */
+			// TODO: XFDASHBOARD_DEBUG(self, PLUGINS,
+								// TODO: "Removed plugin '%s' with plugin settings %s from settings",
+								// TODO: xfdashboard_plugin_get_id(entry->plugin),
+								// TODO: entry->pluginSettings ? G_OBJECT_TYPE_NAME(entry->pluginSettings) : "<null>");
+			// TODO: _xfdashboard_settings_plugin_entry_free(entry);
+			// TODO: g_list_free(currentIter);
+		// TODO: }
+	// TODO: }
+// TODO: }
 
-/**
- * xfdashboard_settings_lookup_plugin_by_id:
- * @self: A #XfdashboardSettings
- * @inPluginID: The plugin's ID to lookup
- *
- * Iterates through the list of plugins added at settings at @self and returns
- * the plugin of type #XfdashboardPlugin matching the requested plugin ID at
- * @inPluginID.
- *
- * Return value: The plugin of type #XfdashboardPlugin found or %NULL if plugin
- *   was not found.
- */
-XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID)
-{
-	XfdashboardSettingsPrivate		*priv;
-	GList							*iter;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_lookup_plugin_by_id:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPluginID: The plugin's ID to lookup
+ // TODO: *
+ // TODO: * Iterates through the list of plugins added at settings at @self and returns
+ // TODO: * the plugin of type #XfdashboardPlugin matching the requested plugin ID at
+ // TODO: * @inPluginID.
+ // TODO: *
+ // TODO: * Return value: The plugin of type #XfdashboardPlugin found or %NULL if plugin
+ // TODO: *   was not found.
+ // TODO: */
+// TODO: XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), NULL);
-	g_return_val_if_fail(inPluginID && *inPluginID, NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), NULL);
+	// TODO: g_return_val_if_fail(inPluginID && *inPluginID, NULL);
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Iterate through list of plugins and lookup requested ID */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Iterate through list of plugins and lookup requested ID */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin has the requested ID and return it
-		 * if it matches.
-		 */
-		if(g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), inPluginID)==0)
-		{
-			return(entry->plugin);
-		}
-	}
+		// TODO: /* Check if iterated plugin has the requested ID and return it
+		 // TODO: * if it matches.
+		 // TODO: */
+		// TODO: if(g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), inPluginID)==0)
+		// TODO: {
+			// TODO: return(entry->plugin);
+		// TODO: }
+	// TODO: }
 
-	/* If we get here the plugin ID was not found, so return NULL */
-	return(NULL);
-}
+	// TODO: /* If we get here the plugin ID was not found, so return NULL */
+	// TODO: return(NULL);
+// TODO: }
 
 /**
  * xfdashboard_settings_get_theme:
@@ -1831,50 +1830,50 @@ void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings
 	}
 }
 
-/**
- * xfdashboard_settings_get_applications_search_sort_mode:
- * @self: A #XfdashboardSettings
- *
- * Retrieve the sort mode of applications of applications search provider from
- * settings at @self.
- *
- * Return value: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
- */
-XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), FALSE);
+// TODO: /**
+ // TODO: * xfdashboard_settings_get_applications_search_sort_mode:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: *
+ // TODO: * Retrieve the sort mode of applications of applications search provider from
+ // TODO: * settings at @self.
+ // TODO: *
+ // TODO: * Return value: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
+ // TODO: */
+// TODO: XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self)
+// TODO: {
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), FALSE);
 
-	return(self->priv->applicationsSearchProviderSortMode);
-}
+	// TODO: return(self->priv->applicationsSearchProviderSortMode);
+// TODO: }
 
-/**
- * xfdashboard_settings_set_applications_search_sort_mode:
- * @self: A #XfdashboardSettings
- * @inApplicationsSearchProviderSortMode: The sort mode of applications at
- *   applications search provider
- *
- * Sets the sort mode of applications from applications search provider in settings
- * at @self. The sort mode at @inApplicationsSearchProviderSortMode can be a
- * combination of the flags of type #XfdashboardApplicationsSearchProviderSortMode.
- */
-void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode)
-{
-	XfdashboardSettingsPrivate		*priv;
+// TODO: /**
+ // TODO: * xfdashboard_settings_set_applications_search_sort_mode:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inApplicationsSearchProviderSortMode: The sort mode of applications at
+ // TODO: *   applications search provider
+ // TODO: *
+ // TODO: * Sets the sort mode of applications from applications search provider in settings
+ // TODO: * at @self. The sort mode at @inApplicationsSearchProviderSortMode can be a
+ // TODO: * combination of the flags of type #XfdashboardApplicationsSearchProviderSortMode.
+ // TODO: */
+// TODO: void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Set value if changed */
-	if(priv->applicationsSearchProviderSortMode!=inApplicationsSearchProviderSortMode)
-	{
-		/* Set value */
-		priv->applicationsSearchProviderSortMode=inApplicationsSearchProviderSortMode;
+	// TODO: /* Set value if changed */
+	// TODO: if(priv->applicationsSearchProviderSortMode!=inApplicationsSearchProviderSortMode)
+	// TODO: {
+		// TODO: /* Set value */
+		// TODO: priv->applicationsSearchProviderSortMode=inApplicationsSearchProviderSortMode;
 
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]);
-	}
-}
+		// TODO: /* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]);
+	// TODO: }
+// TODO: }
 
 /**
  * xfdashboard_settings_get_show_all_applications:

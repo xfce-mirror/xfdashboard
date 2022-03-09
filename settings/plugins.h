@@ -1,3 +1,5 @@
+#if 0
+
 /*
  * plugins: Plugin settings of application
  * 
@@ -68,3 +70,5 @@ XfdashboardSettingsPlugins* xfdashboard_settings_plugins_new(XfdashboardSettings
 G_END_DECLS
 
 #endif	/* __XFDASHBOARD_SETTINGS_PLUGINS__ */
+
+#endif	/* 0 */

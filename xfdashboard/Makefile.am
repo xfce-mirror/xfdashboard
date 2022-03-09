@@ -20,23 +20,21 @@ xfdashboard_SOURCES = \
 	main.c
 
 xfdashboard_CFLAGS = \
-	$(CLUTTER_CFLAGS) \
+	$(GTK_CFLAGS) \
 	$(GLIB_CFLAGS) \
 	$(LIBXFCONF_CFLAGS) \
 	$(GARCON_CFLAGS) \
 	$(LIBXFCE4UTIL_CFLAGS) \
 	$(LIBXFCE4UI_CFLAGS) \
-	$(GTK_CFLAGS) \
 	$(PLATFORM_CFLAGS)
 
 xfdashboard_LDADD = \
-	$(CLUTTER_LIBS) \
+	$(GTK_LIBS) \
 	$(GLIB_LIBS) \
 	$(LIBXFCONF_LIBS) \
 	$(GARCON_LIBS) \
 	$(LIBXFCE4UTIL_LIBS) \
 	$(LIBXFCE4UI_LIBS) \
-	$(GTK_LIBS) \
 	$(top_builddir)/common/libxfconf-settings.la \
 	$(top_builddir)/libxfdashboard/libxfdashboard.la
 

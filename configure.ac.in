@@ -1,7 +1,7 @@
 dnl
 dnl xfdashboard - Maybe a Gnome shell like dashboard for Xfce
 dnl
-dnl Copyright (c) 2012-2016 Stephan Haller <nomad@froevel.de>
+dnl Copyright (c) 2012-2022 Stephan Haller <nomad@froevel.de>
 dnl
 
 dnl ***************************
@@ -18,16 +18,15 @@ dnl **************************************
 dnl *** Minimum package version needed ***
 dnl **************************************
 m4_define([wnck_minimum_version], [3.0])
-m4_define([clutter_minimum_version], [1.12.0])
-m4_define([glib_minimum_version], [2.38])
-m4_define([gio_minimum_version], [2.38])
+m4_define([gtk_minimum_version], [3.24])
+m4_define([glib_minimum_version], [2.66])
+m4_define([gio_minimum_version], [2.66])
 m4_define([garcon_minimum_version], [0.2.0])
-m4_define([xfconf_minimum_version], [4.14.0])
+m4_define([xfconf_minimum_version], [4.16.0])
 m4_define([xcomposite_minimum_version], [0.2])
 m4_define([intltool_minimum_version], [0.35])
-m4_define([gtk_minimum_version], [3.2])
-m4_define([libxfce4util_minimum_version],[4.10.0])
-m4_define([libxfce4ui_minimum_version],[4.10.0])
+m4_define([libxfce4util_minimum_version],[4.17.0])
+m4_define([libxfce4ui_minimum_version],[4.17.0])
 
 dnl *******************************************
 dnl *** Debugging support for GIT snapshots ***
@@ -37,7 +36,7 @@ m4_define([xfdashboard_debug_default], [ifelse(xfdashboard_version_tag(), [git],
 dnl ***************************
 dnl *** Initialize autoconf ***
 dnl ***************************
-AC_COPYRIGHT([Copyright (c) 2012-2020 Stephan Haller <nomad@froevel.de>])
+AC_COPYRIGHT([Copyright (c) 2012-2022 Stephan Haller <nomad@froevel.de>])
 AC_INIT([xfdashboard], [xfdashboard_version], [http://docs.xfce.org/apps/xfdashboard/start], [xfdashboard])
 AC_PREREQ([2.50])
 AC_REVISION([xfdashboard_version_build])
@@ -201,7 +200,6 @@ dnl ***********************************
 XFDASHBOARD_REQUIRES=""
 
 XDT_CHECK_PACKAGE([LIBWNCK], [libwnck-3.0], [wnck_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES libwnck-3.0"])
-XDT_CHECK_PACKAGE([GTK], [gtk+-3.0], [gtk_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES gtk+-3.0"])
 XDT_CHECK_PACKAGE([GLIB], [glib-2.0], [glib_minimum_version], [
 	XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES glib-2.0"
 
@@ -219,25 +217,15 @@ XDT_CHECK_PACKAGE([LIBXFCONF], [libxfconf-0], [xfconf_minimum_version], [XFDASHB
 XDT_CHECK_PACKAGE([LIBXFCE4UTIL], [libxfce4util-1.0],[libxfce4util_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES libxfce4util-1.0"])
 XDT_CHECK_PACKAGE([LIBXFCE4UI], [libxfce4ui-2],[libxfce4ui_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES libxfce4ui-2"])
 
-dnl **********************************************
-dnl *** Check for Clutter and its backend: GDK ***
-dnl **********************************************
+dnl *********************************************
+dnl *** Check for GTK+ and supported backends ***
+dnl *********************************************
 BACKENDS="x11"
 
-XDT_CHECK_PACKAGE([CLUTTER], [clutter-1.0], [clutter_minimum_version], [
-	XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES clutter-1.0"
-	XDT_CHECK_PACKAGE([CLUTTER_COGL], [clutter-cogl-1.0], [clutter_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES clutter-cogl-1.0"])
-	XDT_CHECK_PACKAGE([CLUTTER_GDK], [clutter-gdk-1.0], [clutter_minimum_version], [ac_clutter_gdk=yes], [ac_clutter_gdk=no])]
-)
-
-HAVE_BACKEND_GDK=""
-AM_CONDITIONAL([XFDASHBOARD_BUILD_WITH_BACKEND_GDK], [test x"$ac_clutter_gdk" = x"yes"])
-if test "x$ac_clutter_gdk" = xyes; then
-	BACKENDS="$BACKENDS gdk"
-	XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES clutter-gdk-1.0"
-	AC_DEFINE([HAVE_BACKEND_GDK], [1], [Define if GDK backend is available])
-fi
-AC_SUBST(HAVE_BACKEND_GDK)
+XDT_CHECK_PACKAGE([GTK], [gtk+-3.0], [gtk_minimum_version], [
+	XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES gtk+-3.0"
+	XDT_CHECK_PACKAGE([GTK_X11], [gtk+-x11-3.0], [gtk_minimum_version], [XFDASHBOARD_REQUIRES="$XFDASHBOARD_REQUIRES gtk+-x11-3.0"])
+])
 
 dnl ***********************************
 dnl *** Check for debugging support ***
@@ -341,9 +329,6 @@ echo "  Debug level:      $enable_debug"
 echo "  Debug flags:      $XFDASHBOARD_DEBUG_CFLAGS"
 echo
 echo "Library versions used:"
-echo "  libwnck:          $LIBWNCK_VERSION"
-echo "  clutter:          $CLUTTER_VERSION"
-echo "  cogl:             $CLUTTER_COGL_VERSION"
 echo "  gtk+:             $GTK_VERSION"
 echo "  glib:             $GLIB_VERSION"
 echo "  gio:              $GIO_VERSION"
@@ -352,6 +337,7 @@ echo "  garcon:           $GARCON_VERSION"
 echo "  libxfce4ui:       $LIBXFCE4UI_VERSION"
 echo "  libxfce4util:     $LIBXFCE4UTIL_VERSION"
 echo "  libxconf:         $LIBXFCONF_VERSION"
+echo "  libwnck:          $LIBWNCK_VERSION"
 echo
 echo "Tools used:"
 echo "  glib-genmarshal:  $GLIB_GENMARSHAL"

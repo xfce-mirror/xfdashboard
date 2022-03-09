@@ -26,170 +26,24 @@ libxfdashboard_la_built_sources = \
 	version.h
 
 libxfdashboard_la_headers = \
-	action-button.h \
-	actor.h \
-	animation.h \
-	application-button.h \
-	application-database.h \
-	application-tracker.h \
-	applications-menu-model.h \
-	applications-search-provider.h \
-	applications-view.h \
-	background.h \
-	binding.h \
-	bindings-pool.h \
-	box-layout.h \
-	button.h \
-	click-action.h \
-	collapse-box.h \
-	compat.h \
 	core.h \
-	css-selector.h \
 	debug.h \
-	desktop-app-info.h \
-	desktop-app-info-action.h \
-	drag-action.h \
-	drop-action.h \
-	dynamic-table-layout.h \
-	emblem-effect.h \
-	fill-box-layout.h \
-	focusable.h \
-	focus-manager.h \
-	gradient-color.h \
-	image-content.h \
-	label.h \
-	live-window.h \
-	live-window-simple.h \
-	live-workspace.h \
-	model.h \
-	outline-effect.h \
-	plugin.h \
-	plugin-settings.h \
-	plugins-manager.h \
-	popup-menu.h \
-	popup-menu-item.h \
-	popup-menu-item-button.h \
-	popup-menu-item-separator.h \
-	quicklaunch.h \
-	scaled-table-layout.h \
-	scrollbar.h \
-	search-manager.h \
-	search-provider.h \
-	search-result-container.h \
-	search-result-set.h \
-	search-view.h \
 	settings.h \
 	stage.h \
-	stage-interface.h \
-	stylable.h \
-	text-box.h \
-	theme.h \
-	theme-animation.h \
-	theme-css.h \
-	theme-effects.h \
-	theme-layout.h \
-	toggle-button.h \
-	tooltip-action.h \
-	transition-group.h \
-	types.h \
-	utils.h \
-	view.h \
-	view-manager.h \
-	view-selector.h \
-	viewpad.h \
-	window-content.h \
-	window-tracker.h \
-	window-tracker-backend.h \
-	window-tracker-monitor.h \
-	window-tracker-window.h \
-	window-tracker-workspace.h \
-	windows-view.h \
-	workspace-selector.h
+	utils.h
 
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
 	$(xfdashboard_headers) \
-	action-button.c \
-	actor.c \
-	animation.c \
-	application-button.c \
-	application-database.c \
-	application-tracker.c \
-	applications-menu-model.c \
-	applications-search-provider.c \
-	applications-view.c \
-	background.c \
-	binding.c \
-	bindings-pool.c \
-	box-layout.c \
-	button.c \
-	click-action.c \
-	collapse-box.c \
 	core.c \
-	css-selector.c \
 	debug.c \
-	desktop-app-info.c \
-	desktop-app-info-action.c \
-	drag-action.c \
-	drop-action.c \
-	dynamic-table-layout.c \
-	emblem-effect.c \
-	fill-box-layout.c \
-	focusable.c \
-	focus-manager.c \
-	gradient-color.c \
-	image-content.c \
-	label.c \
-	live-window.c \
-	live-window-simple.c \
-	live-workspace.c \
-	model.c \
-	outline-effect.c \
-	plugin.c \
-	plugin-settings.c \
-	plugins-manager.c \
-	popup-menu.c \
-	popup-menu-item.c \
-	popup-menu-item-button.c \
-	popup-menu-item-separator.c \
-	quicklaunch.c \
-	scaled-table-layout.c \
-	scrollbar.c \
-	search-manager.c \
-	search-provider.c \
-	search-result-container.c \
-	search-result-set.c \
-	search-view.c \
 	settings.c \
 	stage.c \
-	stage-interface.c \
-	stylable.c \
-	text-box.c \
-	theme.c \
-	theme-animation.c \
-	theme-css.c \
-	theme-effects.c \
-	theme-layout.c \
-	toggle-button.c \
-	tooltip-action.c \
-	transition-group.c \
-	utils.c \
-	view.c \
-	view-manager.c \
-	view-selector.c \
-	viewpad.c \
-	window-content.c \
-	window-tracker.c \
-	window-tracker-backend.c \
-	window-tracker-monitor.c \
-	window-tracker-window.c \
-	window-tracker-workspace.c \
-	windows-view.c \
-	workspace-selector.c
+	utils.c
 
 libxfdashboard_la_CFLAGS = \
 	$(LIBWNCK_CFLAGS) \
-	$(CLUTTER_CFLAGS) \
+	$(GTK_CFLAGS) \
 	$(CLUTTER_COGL_CFLAGS) \
 	$(GLIB_CFLAGS) \
 	$(GIO_CFLAGS) \
@@ -201,7 +55,7 @@ libxfdashboard_la_CFLAGS = \
 
 libxfdashboard_la_LIBADD = \
 	$(LIBWNCK_LIBS) \
-	$(CLUTTER_LIBS) \
+	$(GTK_LIBS) \
 	$(CLUTTER_COGL_LIBS) \
 	$(GLIB_LIBS) \
 	$(GIO_LIBS) \
@@ -217,21 +71,9 @@ libxfdashboard_la_LDFLAGS = \
 	-export-symbols-regex "^[^_].*" \
 	-no-undefined
 
-x11_headers = \
-	x11/window-content-x11.h \
-	x11/window-tracker-x11.h \
-	x11/window-tracker-backend-x11.h \
-	x11/window-tracker-monitor-x11.h \
-	x11/window-tracker-window-x11.h \
-	x11/window-tracker-workspace-x11.h
+x11_headers = 
 
-x11_sources = \
-	x11/window-content-x11.c \
-	x11/window-tracker-x11.c \
-	x11/window-tracker-backend-x11.c \
-	x11/window-tracker-monitor-x11.c \
-	x11/window-tracker-window-x11.c \
-	x11/window-tracker-workspace-x11.c
+x11_sources = 
 
 libxfdashboard_la_headers += $(x11_headers)
 libxfdashboard_la_SOURCES += $(x11_sources)
@@ -258,24 +100,6 @@ libxfdashboard_la_CFLAGS += \
 
 libxfdashboard_la_LIBADD += \
 	$(XINERAMA_LIBS)
-endif
-
-if XFDASHBOARD_BUILD_WITH_BACKEND_GDK
-gdk_headers = \
-	gdk/window-tracker-backend-gdk.h
-
-libxfdashboard_la_headers += $(gdk_headers)
-
-gdk_sources = \
-	gdk/window-tracker-backend-gdk.c
-
-libxfdashboard_la_SOURCES += $(gdk_sources)
-
-libxfdashboard_la_CFLAGS += \
-	$(CLUTTER_GDK_CFLAGS)
-
-libxfdashboard_la_LIBADD += \
-	$(CLUTTER_GDK_LIBS)
 endif
 
 libxfdashboard_la_includedir = \

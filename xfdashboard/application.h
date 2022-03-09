@@ -2,7 +2,7 @@
  * application: Single-instance managing application and single-instance
  *              objects like window manager and so on.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,8 +22,8 @@
  * 
  */
 
-#ifndef __LIBXFDASHBOARD_APPLICATION__
-#define __LIBXFDASHBOARD_APPLICATION__
+#ifndef __XFDASHBOARD_APPLICATION__
+#define __XFDASHBOARD_APPLICATION__
 
 #if !defined(__LIBXFDASHBOARD_H_INSIDE__) && !defined(LIBXFDASHBOARD_COMPILATION)
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
@@ -31,7 +31,7 @@
 
 #include <gio/gio.h>
 
-#include <libxfdashboard/focusable.h>
+#include <libxfdashboard/libxfdashboard.h>
 
 G_BEGIN_DECLS
 
@@ -103,10 +103,10 @@ struct _XfdashboardApplicationClass
 
 	/*< public >*/
 	/* Binding actions */
-	gboolean (*exit)(XfdashboardApplication *self,
-						XfdashboardFocusable *inSource,
-						const gchar *inAction,
-						ClutterEvent *inEvent);
+	// TODO: gboolean (*exit)(XfdashboardApplication *self,
+						// TODO: XfdashboardFocusable *inSource,
+						// TODO: const gchar *inAction,
+						// TODO: ClutterEvent *inEvent);
 };
 
 
@@ -121,4 +121,4 @@ void xfdashboard_application_quit_forced(XfdashboardApplication *self);
 
 G_END_DECLS
 
-#endif	/* __LIBXFDASHBOARD_APPLICATION__ */
+#endif	/* __XFDASHBOARD_APPLICATION__ */

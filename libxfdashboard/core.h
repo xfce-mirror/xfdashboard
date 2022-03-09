@@ -2,7 +2,7 @@
  * core: Single-instance core library object managing the library and
  *       single-instance objects like window manager and so on.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,19 +31,19 @@
 
 #include <gio/gio.h>
 
-#include <libxfdashboard/theme.h>
-#include <libxfdashboard/focusable.h>
+// TODO: #include <libxfdashboard/theme.h>
+// TODO: #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/stage.h>
 #include <libxfdashboard/settings.h>
-#include <libxfdashboard/application-database.h>
-#include <libxfdashboard/application-tracker.h>
-#include <libxfdashboard/bindings-pool.h>
-#include <libxfdashboard/focus-manager.h>
-#include <libxfdashboard/plugins-manager.h>
-#include <libxfdashboard/search-manager.h>
-#include <libxfdashboard/view-manager.h>
-#include <libxfdashboard/window-tracker-backend.h>
-#include <libxfdashboard/window-tracker.h>
+// TODO: #include <libxfdashboard/application-database.h>
+// TODO: #include <libxfdashboard/application-tracker.h>
+// TODO: #include <libxfdashboard/bindings-pool.h>
+// TODO: #include <libxfdashboard/focus-manager.h>
+// TODO: #include <libxfdashboard/plugins-manager.h>
+// TODO: #include <libxfdashboard/search-manager.h>
+// TODO: #include <libxfdashboard/view-manager.h>
+// TODO: #include <libxfdashboard/window-tracker-backend.h>
+// TODO: #include <libxfdashboard/window-tracker.h>
 
 G_BEGIN_DECLS
 
@@ -106,17 +106,17 @@ struct _XfdashboardCoreClass
 	void (*suspend)(XfdashboardCore *self);
 	void (*resume)(XfdashboardCore *self);
 
-	void (*theme_loading)(XfdashboardCore *self, XfdashboardTheme *inTheme);
-	void (*theme_loaded)(XfdashboardCore *self, XfdashboardTheme *inTheme);
-	void (*theme_changed)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	// TODO: void (*theme_loading)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	// TODO: void (*theme_loaded)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	// TODO: void (*theme_changed)(XfdashboardCore *self, XfdashboardTheme *inTheme);
 
 	void (*application_launched)(XfdashboardCore *self, GAppInfo *inAppInfo);
 
 	/* Binding actions */
-	gboolean (*exit)(XfdashboardCore *self,
-						XfdashboardFocusable *inSource,
-						const gchar *inAction,
-						ClutterEvent *inEvent);
+	// TODO: gboolean (*exit)(XfdashboardCore *self,
+						// TODO: XfdashboardFocusable *inSource,
+						// TODO: const gchar *inAction,
+						// TODO: ClutterEvent *inEvent);
 };
 
 
@@ -165,17 +165,17 @@ void xfdashboard_core_resume(XfdashboardCore *self);
 /* Access function for components and subsystems */
 XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self);
 XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
-XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
+// TODO: XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
 
-XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
-XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
-XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
-XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
-XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
-XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
-XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
-XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
-XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
+// TODO: XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
+// TODO: XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
+// TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
+// TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
+// TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
+// TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
+// TODO: XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
+// TODO: XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
+// TODO: XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
 
 G_END_DECLS
 

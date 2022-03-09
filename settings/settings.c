@@ -48,7 +48,7 @@ struct _XfdashboardSettingsAppPrivate
 
 	XfdashboardSettingsGeneral		*general;
 	XfdashboardSettingsThemes		*themes;
-	XfdashboardSettingsPlugins		*plugins;
+	// TODO: XfdashboardSettingsPlugins		*plugins;
 
 	GtkWidget						*widgetHelpButton;
 	GtkWidget						*widgetCloseButton;
@@ -432,7 +432,7 @@ static gboolean _xfdashboard_settings_app_create_builder(XfdashboardSettingsApp 
 	priv->themes=xfdashboard_settings_themes_new(self);
 
 	/* Tab: Plugins */
-	priv->plugins=xfdashboard_settings_plugins_new(self);
+	// TODO: priv->plugins=xfdashboard_settings_plugins_new(self);
 
 	/* Release allocated resources */
 	g_free(builderFile);
@@ -483,11 +483,11 @@ static void _xfdashboard_settings_app_dispose(GObject *inObject)
 		priv->general=NULL;
 	}
 
-	if(priv->plugins)
-	{
-		g_object_unref(priv->plugins);
-		priv->plugins=NULL;
-	}
+	// TODO: if(priv->plugins)
+	// TODO: {
+		// TODO: g_object_unref(priv->plugins);
+		// TODO: priv->plugins=NULL;
+	// TODO: }
 
 	if(priv->builder)
 	{
@@ -532,7 +532,7 @@ static void xfdashboard_settings_app_init(XfdashboardSettingsApp *self)
 	priv->dialog=NULL;
 	priv->general=NULL;
 	priv->themes=NULL;
-	priv->plugins=NULL;
+	// TODO: priv->plugins=NULL;
 	priv->widgetHelpButton=NULL;
 	priv->widgetCloseButton=NULL;
 }

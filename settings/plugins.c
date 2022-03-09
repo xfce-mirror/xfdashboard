@@ -1,3 +1,5 @@
+#if 0
+
 /*
  * plugins: Plugin settings of application
  * 
@@ -1271,3 +1273,5 @@ XfdashboardSettingsPlugins* xfdashboard_settings_plugins_new(XfdashboardSettings
 	/* Return newly created instance */
 	return(XFDASHBOARD_SETTINGS_PLUGINS(instance));
 }
+
+#endif	/* 0 */

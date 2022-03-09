@@ -32,9 +32,6 @@
 #include <libxfce4ui/libxfce4ui.h>
 
 #include <common/xfconf-settings.h>
-#include <libxfdashboard/core.h>
-#include <libxfdashboard/compat.h>
-#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
@@ -455,7 +452,7 @@ static void _xfdashboard_application_switch_to_view(XfdashboardApplication *self
 		return;
 	}
 
-	xfdashboard_stage_set_switch_to_view(stage, inInternalViewName);
+	// TODO: xfdashboard_stage_set_switch_to_view(stage, inInternalViewName);
 }
 
 /* Handle command-line on primary instance */
@@ -502,7 +499,6 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 	g_option_context_set_summary(context, N_("A Gnome Shell like dashboard for Xfce4 - version " PACKAGE_VERSION));
 	g_option_context_set_translation_domain(context, GETTEXT_PACKAGE);
 	g_option_context_add_group(context, gtk_get_option_group(TRUE));
-	g_option_context_add_group(context, clutter_get_option_group_without_init());
 	g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
 	g_option_context_add_main_entries(context, entries, GETTEXT_PACKAGE);
 
@@ -730,7 +726,7 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 			}
 
 			/* Show stage */
-			clutter_actor_show(CLUTTER_ACTOR(stage));
+			gtk_widget_show(GTK_WIDGET(stage));
 		}
 
 		/* Take extra reference on the application to keep application in
