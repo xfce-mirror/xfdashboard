@@ -18,7 +18,6 @@ SUBDIRS = \
 	data \
 	po \
 	libxfdashboard \
-	settings \
 	xfdashboard
 
 distuninstallcheck_listfiles =                                          \

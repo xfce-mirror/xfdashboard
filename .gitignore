@@ -3,10 +3,13 @@
 *.o
 *.lo
 *.la
+*.a
 .deps
 .libs
-*.geany
+*.geany*
 *~
+*.tags
+_*.sh
 ChangeLog
 data/metainfo/org.xfce.xfdashboard.metainfo.xml
 data/themes/xfdashboard/xfdashboard.theme
@@ -37,6 +40,8 @@ libxfdashboard/libxfdashboard.pc
 libxfdashboard/version.h
 settings/xfdashboard-settings
 xfdashboard/xfdashboard
+libxfdashboard/x11/libwnck/wnck-enum-types.[ch]
+libxfdashboard/x11/libwnck/version.h
 
 # Ignore autotools files
 COPYING

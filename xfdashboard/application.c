@@ -1,7 +1,7 @@
 /*
  * application: The xfdashboard application
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,7 +29,6 @@
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <libxfce4ui/libxfce4ui.h>
 
 #include <common/xfconf-settings.h>
 
@@ -46,7 +45,7 @@ struct _XfdashboardApplicationPrivate
 
 	XfdashboardCore						*core;
 
-	XfceSMClient						*sessionManagementClient;
+	// TODO: XfceSMClient						*sessionManagementClient;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardApplication,
@@ -101,11 +100,11 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 		/* If application is told to quit, set the restart style to something
 		 * when it won't restart itself.
 		 */
-		if(priv->sessionManagementClient &&
-			XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		{
-			xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		}
+		// TODO: if(priv->sessionManagementClient &&
+			// TODO: XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
+		// TODO: {
+			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
+		// TODO: }
 
 		/* Really quit application here and now */
 		if(priv->initialized)
@@ -133,7 +132,7 @@ static void _xfdashboard_application_on_session_quit(XfdashboardApplication *sel
 														gpointer inUserData)
 {
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-	g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
+	// TODO: g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
 
 	/* Force application to quit */
 	XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
@@ -363,7 +362,7 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 {
 	XfdashboardApplicationPrivate	*priv;
 	GError							*error;
-	XfceSMClientRestartStyle		sessionManagementRestartStyle;
+	// TODO: XfceSMClientRestartStyle		sessionManagementRestartStyle;
 	XfdashboardSettings				*settings;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION(self), FALSE);
@@ -372,22 +371,22 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 	error=NULL;
 
 	/* Set up the session management */
-	g_assert(priv->sessionManagementClient==NULL);
+	// TODO: g_assert(priv->sessionManagementClient==NULL);
 
-	sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_IMMEDIATELY;
-	if(priv->forcedNewInstance) sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_NORMAL;
+	// TODO: sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_IMMEDIATELY;
+	// TODO: if(priv->forcedNewInstance) sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_NORMAL;
 
-	priv->sessionManagementClient=xfce_sm_client_get();
-	xfce_sm_client_set_priority(priv->sessionManagementClient, XFCE_SM_CLIENT_PRIORITY_DEFAULT);
-	xfce_sm_client_set_restart_style(priv->sessionManagementClient, sessionManagementRestartStyle);
-	g_signal_connect_swapped(priv->sessionManagementClient, "quit", G_CALLBACK(_xfdashboard_application_on_session_quit), self);
+	// TODO: priv->sessionManagementClient=xfce_sm_client_get();
+	// TODO: xfce_sm_client_set_priority(priv->sessionManagementClient, XFCE_SM_CLIENT_PRIORITY_DEFAULT);
+	// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, sessionManagementRestartStyle);
+	// TODO: g_signal_connect_swapped(priv->sessionManagementClient, "quit", G_CALLBACK(_xfdashboard_application_on_session_quit), self);
 
-	if(!xfce_sm_client_connect(priv->sessionManagementClient, &error))
-	{
-		g_warning("Failed to connect to session manager: %s",
-					(error && error->message) ? error->message : "unknown error");
-		g_clear_error(&error);
-	}
+	// TODO: if(!xfce_sm_client_connect(priv->sessionManagementClient, &error))
+	// TODO: {
+		// TODO: g_warning("Failed to connect to session manager: %s",
+					// TODO: (error && error->message) ? error->message : "unknown error");
+		// TODO: g_clear_error(&error);
+	// TODO: }
 
 	/* Set up core instance */
 	g_assert(priv->core==NULL);
@@ -498,8 +497,7 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 	context=g_option_context_new(N_(""));
 	g_option_context_set_summary(context, N_("A Gnome Shell like dashboard for Xfce4 - version " PACKAGE_VERSION));
 	g_option_context_set_translation_domain(context, GETTEXT_PACKAGE);
-	g_option_context_add_group(context, gtk_get_option_group(TRUE));
-	g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
+	// TODO: g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
 	g_option_context_add_main_entries(context, entries, GETTEXT_PACKAGE);
 
 #ifdef DEBUG
@@ -726,7 +724,7 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 			}
 
 			/* Show stage */
-			gtk_widget_show(GTK_WIDGET(stage));
+			gtk_window_present(GTK_WINDOW(stage));
 		}
 
 		/* Take extra reference on the application to keep application in
@@ -900,19 +898,19 @@ static void _xfdashboard_application_dispose(GObject *inObject)
 	}
 
 	/* Shutdown session management */
-	if(priv->sessionManagementClient)
-	{
-		/* This instance looks like to be disposed normally and not like a crash
-		 * so set the restart style at session management to something that it
-		 * will not restart itself but shutting down.
-		 */
-		if(XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		{
-			xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		}
+	// TODO: if(priv->sessionManagementClient)
+	// TODO: {
+		// TODO: /* This instance looks like to be disposed normally and not like a crash
+		 // TODO: * so set the restart style at session management to something that it
+		 // TODO: * will not restart itself but shutting down.
+		 // TODO: */
+		// TODO: if(XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
+		// TODO: {
+			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
+		// TODO: }
 
-		priv->sessionManagementClient=NULL;
-	}
+		// TODO: priv->sessionManagementClient=NULL;
+	// TODO: }
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_application_parent_class)->dispose(inObject);
@@ -984,7 +982,7 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
 	/* Set default values */
 	priv->isDaemon=FALSE;
 	priv->initialized=FALSE;
-	priv->sessionManagementClient=NULL;
+	// TODO: priv->sessionManagementClient=NULL;
 	priv->forcedNewInstance=FALSE;
 
 	/* Add callable DBUS actions for this application */

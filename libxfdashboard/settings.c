@@ -1,7 +1,7 @@
 /*
  * settings: A generic class containing the settings
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -109,7 +109,7 @@ enum
 	PROP_RESELECT_THEME_FOCUS_ON_RESUME,
 
 	/* Application search provider settings */
-	PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+	// TODO: PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
 
 	/* Applications view provider settings */
 	PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS,
@@ -530,9 +530,9 @@ static void _xfdashboard_settings_set_property(GObject *inObject,
 			break;
 
 		/* Applications search provider settings */
-		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
+		// TODO: case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
 			// TODO: xfdashboard_settings_set_applications_search_sort_mode(self, g_value_get_flags(inValue));
-			break;
+			// TODO: break;
 
 		/* Applications view provider settings */
 		case PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS:
@@ -636,9 +636,9 @@ static void _xfdashboard_settings_get_property(GObject *inObject,
 			break;
 
 		/* Application search provider settings */
-		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
+		// TODO: case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
 			// TODO: g_value_set_flags(outValue, self->priv->applicationsSearchProviderSortMode);
-			break;
+			// TODO: break;
 
 		/* Applications view provider settings */
 		case PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS:

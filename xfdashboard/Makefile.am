@@ -25,7 +25,6 @@ xfdashboard_CFLAGS = \
 	$(LIBXFCONF_CFLAGS) \
 	$(GARCON_CFLAGS) \
 	$(LIBXFCE4UTIL_CFLAGS) \
-	$(LIBXFCE4UI_CFLAGS) \
 	$(PLATFORM_CFLAGS)
 
 xfdashboard_LDADD = \
@@ -34,7 +33,6 @@ xfdashboard_LDADD = \
 	$(LIBXFCONF_LIBS) \
 	$(GARCON_LIBS) \
 	$(LIBXFCE4UTIL_LIBS) \
-	$(LIBXFCE4UI_LIBS) \
 	$(top_builddir)/common/libxfconf-settings.la \
 	$(top_builddir)/libxfdashboard/libxfdashboard.la
 

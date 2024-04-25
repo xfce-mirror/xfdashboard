@@ -1,5 +1,7 @@
 AUTOMAKE_OPTIONS = subdir-objects
 
+SUBDIRS =
+
 AM_CPPFLAGS = \
 	-I$(top_srcdir) \
 	-DLIBXFDASHBOARD_COMPILATION=1 \
@@ -30,7 +32,12 @@ libxfdashboard_la_headers = \
 	debug.h \
 	settings.h \
 	stage.h \
-	utils.h
+	utils.h \
+	window-tracker.h \
+	window-tracker-backend.h \
+	window-tracker-monitor.h \
+	window-tracker-window.h \
+	window-tracker-workspace.h
 
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
@@ -39,12 +46,15 @@ libxfdashboard_la_SOURCES = \
 	debug.c \
 	settings.c \
 	stage.c \
-	utils.c
+	utils.c \
+	window-tracker.c \
+	window-tracker-backend.c \
+	window-tracker-monitor.c \
+	window-tracker-window.c \
+	window-tracker-workspace.c
 
 libxfdashboard_la_CFLAGS = \
-	$(LIBWNCK_CFLAGS) \
 	$(GTK_CFLAGS) \
-	$(CLUTTER_COGL_CFLAGS) \
 	$(GLIB_CFLAGS) \
 	$(GIO_CFLAGS) \
 	$(GIO_UNIX_CFLAGS) \
@@ -54,9 +64,7 @@ libxfdashboard_la_CFLAGS = \
 	$(PLATFORM_CFLAGS)
 
 libxfdashboard_la_LIBADD = \
-	$(LIBWNCK_LIBS) \
 	$(GTK_LIBS) \
-	$(CLUTTER_COGL_LIBS) \
 	$(GLIB_LIBS) \
 	$(GIO_LIBS) \
 	$(GIO_UNIX_LIBS) \
@@ -71,12 +79,33 @@ libxfdashboard_la_LDFLAGS = \
 	-export-symbols-regex "^[^_].*" \
 	-no-undefined
 
-x11_headers = 
+if XFDASHBOARD_BUILD_WITH_BACKEND_X11
+SUBDIRS += \
+	x11/libwnck
 
-x11_sources = 
+x11_headers = \
+	x11/window-tracker-x11.h \
+	x11/window-tracker-backend-x11.h \
+	x11/window-tracker-monitor-x11.h \
+	x11/window-tracker-window-x11.h \
+	x11/window-tracker-workspace-x11.h
+
+x11_sources = \
+	x11/window-tracker-x11.c \
+	x11/window-tracker-backend-x11.c \
+	x11/window-tracker-monitor-x11.c \
+	x11/window-tracker-window-x11.c \
+	x11/window-tracker-workspace-x11.c
 
 libxfdashboard_la_headers += $(x11_headers)
 libxfdashboard_la_SOURCES += $(x11_sources)
+
+libxfdashboard_la_CFLAGS += \
+	-I$(srcdir)/x11
+
+libxfdashboard_la_LIBADD += \
+	x11/libwnck/libxfdashboard-libwnck.a
+endif
 
 if XFDASHBOARD_BUILD_WITH_XCOMPOSITE
 libxfdashboard_la_CFLAGS += \

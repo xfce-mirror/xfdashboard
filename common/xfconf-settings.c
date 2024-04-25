@@ -1,7 +1,7 @@
 /*
  * xfconf-settings: A class storing settings in xfconf permanently
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -341,7 +341,7 @@ static void _xfdashboard_xfconf_settings_on_settings_changed(XfdashboardSettings
 	transformType=G_TYPE_INVALID;
 	if(G_VALUE_HOLDS_ENUM(&value)) transformType=G_TYPE_INT;
 		else if(G_VALUE_HOLDS_FLAGS(&value)) transformType=G_TYPE_UINT;
-		else if(CLUTTER_VALUE_HOLDS_COLOR(&value)) transformType=G_TYPE_STRING;
+		// TODO: else if(CLUTTER_VALUE_HOLDS_COLOR(&value)) transformType=G_TYPE_STRING;
 
 	if(transformType!=G_TYPE_INVALID)
 	{
@@ -977,4 +977,3 @@ static void xfdashboard_xfconf_settings_init(XfdashboardXfconfSettings *self)
 
 
 /* IMPLEMENTATION: Public API */
-

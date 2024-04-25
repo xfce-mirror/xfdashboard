@@ -42,8 +42,8 @@
 // TODO: #include <libxfdashboard/plugins-manager.h>
 // TODO: #include <libxfdashboard/search-manager.h>
 // TODO: #include <libxfdashboard/view-manager.h>
-// TODO: #include <libxfdashboard/window-tracker-backend.h>
-// TODO: #include <libxfdashboard/window-tracker.h>
+#include <libxfdashboard/window-tracker-backend.h>
+#include <libxfdashboard/window-tracker.h>
 
 G_BEGIN_DECLS
 
@@ -174,8 +174,8 @@ XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
 // TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
 // TODO: XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
-// TODO: XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
-// TODO: XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
+XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
+XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
 
 G_END_DECLS
 

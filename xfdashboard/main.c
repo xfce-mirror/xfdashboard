@@ -1,7 +1,7 @@
 /*
  * main: Common functions, shared data and main entry point of application
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,7 +28,6 @@
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
 #include <xfconf/xfconf.h>
-#include <libxfce4util/libxfce4util.h>
 #include <libxfdashboard/libxfdashboard.h>
 
 #include "application.h"
@@ -213,10 +212,7 @@ int main(int argc, char **argv)
 	}
 
 	/* Initialize GTK+  */
-	gtk_init(&argc, &argv);
-
-	/* Notify that application has started and main loop will be entered */
-	gdk_notify_startup_complete();
+	gtk_init();
 
 	/* Start application as primary or remote instace */
 	app=xfdashboard_application_new();

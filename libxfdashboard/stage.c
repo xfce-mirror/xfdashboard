@@ -530,6 +530,8 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 								// TODO: "theme-changed",
 								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_theme_changed),
 								// TODO: self);
+
+	gtk_window_set_hide_on_close(GTK_WINDOW(self), TRUE);
 }
 
 /* IMPLEMENTATION: Public API */
