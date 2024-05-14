@@ -46,12 +46,8 @@ libxfdashboard_libwnck_a_CFLAGS =\
 	$(GTK_CFLAGS) \
 	$(GLIB_CFLAGS) \
 	$(XFDASHBOARD_DEBUG_CFLAGS) \
-	$(PLATFORM_CPPFLAGS)
-
-libxfdashboard_la_LIBADD = \
-	$(GTK_LIBS) \
-	$(GLIB_LIBS) \
-	$(LIBM)
+	$(PLATFORM_CPPFLAGS) \
+	-fPIC
 
 if MAINTAINER_MODE
 

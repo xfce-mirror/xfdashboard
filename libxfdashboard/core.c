@@ -43,15 +43,12 @@
 #include <garcon/garcon.h>
 // TODO: #include <libxfce4ui/libxfce4ui.h>
 
-// TODO: #include <libxfdashboard/stage.h>
-// TODO: #include <libxfdashboard/types.h>
-// TODO: #include <libxfdashboard/applications-view.h>
-// TODO: #include <libxfdashboard/windows-view.h>
-// TODO: #include <libxfdashboard/search-view.h>
 // TODO: #include <libxfdashboard/applications-search-provider.h>
-// TODO: #include <libxfdashboard/utils.h>
-// TODO: #include <libxfdashboard/theme.h>
+// TODO: #include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
+// TODO: #include <libxfdashboard/search-view.h>
+#include <libxfdashboard/utils.h>
+// TODO: #include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -67,6 +64,8 @@ static void _xfdashboard_core_gvalue_transform_string_double(const GValue *inSou
 static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSourceValue, GValue *ioDestValue);
 static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSourceValue, GValue *ioDestValue);
 static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_gdkrgba_string(const GValue *inSourceValue, GValue *ioDestValue);
 
 
 /* Define this class in GObject system */
@@ -86,7 +85,7 @@ struct _XfdashboardCorePrivate
 	// TODO: XfdashboardSearchManager			*searchManager;
 	// TODO: XfdashboardFocusManager				*focusManager;
 
-	// TODO: XfdashboardTheme					*theme;
+	XfdashboardTheme					*theme;
 	GBinding							*themeChangedBinding;
 
 	// TODO: XfdashboardBindingsPool				*bindings;
@@ -117,6 +116,8 @@ G_DEFINE_TYPE_EXTENDED(XfdashboardCore,
 							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_BOOLEAN, _xfdashboard_core_gvalue_transform_string_boolean);
 							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLAGS, _xfdashboard_core_gvalue_transform_string_flags);
 							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_enum);
+							g_value_register_transform_func(G_TYPE_STRING, GDK_TYPE_RGBA, _xfdashboard_core_gvalue_transform_string_gdkrgba);
+							g_value_register_transform_func(GDK_TYPE_RGBA, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_gdkrgba_string);
 						} )
 
 /* Properties */
@@ -304,6 +305,32 @@ static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSour
 	g_type_class_unref(flagsClass);
 }
 
+static void _xfdashboard_core_gvalue_transform_string_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	GdkRGBA					color;
+
+	/* Parse color from string */
+	xfdashboard_parse_rgba_color(inSourceValue->data[0].v_pointer, &color);
+
+	/* Set value */
+	g_value_set_boxed(ioDestValue, &color);
+}
+
+static void _xfdashboard_core_gvalue_transform_gdkrgba_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	GdkRGBA					*color;
+	gchar					*result;
+
+	/* Get color */
+	color=g_value_get_boxed(inSourceValue);
+
+	/* Parse color from string */
+	result=gdk_rgba_to_string(color);
+
+	/* Set value */
+	g_value_take_string(ioDestValue, result);
+}
+
 /* Action "exit" was called at application */
 // TODO: static gboolean _xfdashboard_core_action_exit(XfdashboardCore *self,
 												// TODO: XfdashboardFocusable *inSource,
@@ -337,7 +364,7 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 {
 	XfdashboardCorePrivate	*priv;
 	GError							*error;
-	// TODO: XfdashboardTheme				*theme;
+	XfdashboardTheme				*theme;
 
 	g_return_if_fail(XFDASHBOARD_IS_CORE(self));
 	g_return_if_fail(inThemeName && *inThemeName);
@@ -349,13 +376,13 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 	if(g_strcmp0(priv->themeName, inThemeName)!=0)
 	{
 		/* Create new theme instance */
-		// TODO: theme=xfdashboard_theme_new(inThemeName);
+		theme=xfdashboard_theme_new(inThemeName);
 
 		/* Emit signal that theme is going to be loaded */
-		// TODO: g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_LOADING], 0, theme);
+		g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_LOADING], 0, theme);
 
 		/* Load theme */
-		// TODO: if(!xfdashboard_theme_load(theme, &error))
+		if(!xfdashboard_theme_load(theme, &error))
 		{
 			/* Show critical warning at console */
 			g_critical("Could not load theme '%s': %s",
@@ -370,14 +397,14 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 								// TODO: (error && error->message) ? error->message : _("unknown error"));
 
 			/* Release allocated resources */
-			// TODO: if(error!=NULL) g_error_free(error);
-			// TODO: g_object_unref(theme);
+			if(error!=NULL) g_error_free(error);
+			g_object_unref(theme);
 
 			return;
 		}
 
 		/* Emit signal that theme was loaded successfully and will soon be applied */
-		// TODO: g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_LOADED], 0, theme);
+		g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_LOADED], 0, theme);
 
 		/* Set value */
 		if(priv->themeName) g_free(priv->themeName);
@@ -387,13 +414,13 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCoreProperties[PROP_THEME_NAME]);
 
 		/* Release current theme and store new one */
-		// TODO: if(priv->theme) g_object_unref(priv->theme);
-		// TODO: priv->theme=theme;
+		if(priv->theme) g_object_unref(priv->theme);
+		priv->theme=theme;
 
 		/* Emit signal that theme has changed to get all top-level actors
 		 * to apply new theme.
 		 */
-		// TODO: g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);
+		g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);
 	}
 }
 
@@ -519,11 +546,11 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		// TODO: priv->appTracker=NULL;
 	// TODO: }
 
-	// TODO: if(priv->theme)
-	// TODO: {
-		// TODO: g_object_unref(priv->theme);
-		// TODO: priv->theme=NULL;
-	// TODO: }
+	if(priv->theme)
+	{
+		g_object_unref(priv->theme);
+		priv->theme=NULL;
+	}
 
 	if(priv->themeName)
 	{
@@ -544,7 +571,7 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_core_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_core_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -568,6 +595,7 @@ static void _xfdashboard_core_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_core_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -806,17 +834,17 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	 * by a plugin before the CSS files of the new theme will be loaded to give
 	 * the theme a chance to override the default CSS of plugin.
 	 */
-	// TODO: XfdashboardCoreSignals[SIGNAL_THEME_LOADING]=
-		// TODO: g_signal_new("theme-loading",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardCoreClass, theme_loading),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: XFDASHBOARD_TYPE_THEME);
+	XfdashboardCoreSignals[SIGNAL_THEME_LOADING]=
+		g_signal_new("theme-loading",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardCoreClass, theme_loading),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						XFDASHBOARD_TYPE_THEME);
 
 	/**
 	 * XfdashboardCore::theme-loaded:
@@ -828,17 +856,17 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	 * the last chance for other components and plugins to load additionally
 	 * resources like CSS, e.g. to override CSS of theme.
 	 */
-	// TODO: XfdashboardCoreSignals[SIGNAL_THEME_LOADED]=
-		// TODO: g_signal_new("theme-loaded",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardCoreClass, theme_loaded),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: XFDASHBOARD_TYPE_THEME);
+	XfdashboardCoreSignals[SIGNAL_THEME_LOADED]=
+		g_signal_new("theme-loaded",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardCoreClass, theme_loaded),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						XFDASHBOARD_TYPE_THEME);
 
 	/**
 	 * XfdashboardCore::theme-changed:
@@ -848,17 +876,17 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	 * The ::theme-changed signal is emitted when a new theme at core instance
 	 * has been loaded and applied.
 	 */
-	// TODO: XfdashboardCoreSignals[SIGNAL_THEME_CHANGED]=
-		// TODO: g_signal_new("theme-changed",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardCoreClass, theme_changed),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: XFDASHBOARD_TYPE_THEME);
+	XfdashboardCoreSignals[SIGNAL_THEME_CHANGED]=
+		g_signal_new("theme-changed",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardCoreClass, theme_changed),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						XFDASHBOARD_TYPE_THEME);
 
 	/**
 	 * XfdashboardCore::application-launched:
@@ -934,7 +962,7 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	// TODO: priv->viewManager=NULL;
 	// TODO: priv->searchManager=NULL;
 	// TODO: priv->focusManager=NULL;
-	// TODO: priv->theme=NULL;
+	priv->theme=NULL;
 	priv->themeChangedBinding=NULL;
 	priv->isQuitting=FALSE;
 	// TODO: priv->pluginsManager=NULL;
@@ -1249,7 +1277,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	 * So if no theme object is set in this object then loading theme has
 	 * failed and we have to return FALSE.
 	 */
-	// TODO: if(!priv->theme) return(FALSE);
+	if(!priv->theme) return(FALSE);
 
 	/* Create stage containing all monitors */
 	priv->stage=XFDASHBOARD_STAGE(xfdashboard_stage_new());
@@ -1259,7 +1287,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 								self);
 
 	/* Emit signal 'theme-changed' to get current theme loaded at each stage created */
-	// TODO: g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);
+	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);
 
 	/* Initialization was successful so send signal and return TRUE */
 	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_INITIALIZED], 0);
@@ -1523,32 +1551,32 @@ XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self)
 	return(stage);
 }
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_theme:
- // TODO: * @self: A #XfdashboardCore or %NULL
- // TODO: *
- // TODO: * Retrieve the current #XfdashboardTheme of @self.
- // TODO: *
- // TODO: * If @self is %NULL the default singleton is used if it was created.
- // TODO: *
- // TODO: * Return value: (transfer none): The current #XfdashboardTheme of application at @self.
- // TODO: */
-// TODO: XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardTheme					*theme;
+/**
+ * xfdashboard_core_get_theme:
+ * @self: A #XfdashboardCore or %NULL
+ *
+ * Retrieve the current #XfdashboardTheme of @self.
+ *
+ * If @self is %NULL the default singleton is used if it was created.
+ *
+ * Return value: (transfer none): The current #XfdashboardTheme of application at @self.
+ */
+XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
+{
+	XfdashboardTheme					*theme;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: theme=NULL;
+	theme=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get theme */
-	// TODO: if(G_LIKELY(self)) theme=self->priv->theme;
+	/* Get theme */
+	if(G_LIKELY(self)) theme=self->priv->theme;
 
-	// TODO: return(theme);
-// TODO: }
+	return(theme);
+}
 
 // TODO: /**
  // TODO: * xfdashboard_core_get_application_database:

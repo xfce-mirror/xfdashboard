@@ -29,10 +29,18 @@
 #endif
 
 #include <glib.h>
+#include <glib-object.h>
+#include <gtk/gtk.h>
 
 G_BEGIN_DECLS
 
 /* Public API */
+gboolean xfdashboard_is_valid_id(const gchar *inString);
+
+gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor);
+
+gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);
+gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname);
 
 gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
 

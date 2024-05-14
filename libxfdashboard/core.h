@@ -31,16 +31,16 @@
 
 #include <gio/gio.h>
 
-// TODO: #include <libxfdashboard/theme.h>
-// TODO: #include <libxfdashboard/focusable.h>
-#include <libxfdashboard/stage.h>
-#include <libxfdashboard/settings.h>
 // TODO: #include <libxfdashboard/application-database.h>
 // TODO: #include <libxfdashboard/application-tracker.h>
 // TODO: #include <libxfdashboard/bindings-pool.h>
+// TODO: #include <libxfdashboard/focusable.h>
 // TODO: #include <libxfdashboard/focus-manager.h>
 // TODO: #include <libxfdashboard/plugins-manager.h>
 // TODO: #include <libxfdashboard/search-manager.h>
+#include <libxfdashboard/stage.h>
+#include <libxfdashboard/settings.h>
+#include <libxfdashboard/theme.h>
 // TODO: #include <libxfdashboard/view-manager.h>
 #include <libxfdashboard/window-tracker-backend.h>
 #include <libxfdashboard/window-tracker.h>
@@ -106,9 +106,9 @@ struct _XfdashboardCoreClass
 	void (*suspend)(XfdashboardCore *self);
 	void (*resume)(XfdashboardCore *self);
 
-	// TODO: void (*theme_loading)(XfdashboardCore *self, XfdashboardTheme *inTheme);
-	// TODO: void (*theme_loaded)(XfdashboardCore *self, XfdashboardTheme *inTheme);
-	// TODO: void (*theme_changed)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	void (*theme_loading)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	void (*theme_loaded)(XfdashboardCore *self, XfdashboardTheme *inTheme);
+	void (*theme_changed)(XfdashboardCore *self, XfdashboardTheme *inTheme);
 
 	void (*application_launched)(XfdashboardCore *self, GAppInfo *inAppInfo);
 
@@ -165,8 +165,7 @@ void xfdashboard_core_resume(XfdashboardCore *self);
 /* Access function for components and subsystems */
 XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self);
 XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
-// TODO: XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
-
+XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
 // TODO: XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
 // TODO: XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
 // TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);

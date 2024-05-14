@@ -4,9 +4,10 @@
 			<object class="XfdashboardActor">
 				<property name="x-expand">true</property>
 				<property name="y-expand">true</property>
-				<property name="x">0</property>
-				<property name="y">8</property>
+				<property name="margin-top">8</property>
+				<property name="margin-bottom">8</property>
 
+<!--
 				<constraint>
 					<object class="ClutterBindConstraint">
 						<property name="coordinate">width</property>
@@ -22,7 +23,9 @@
 						<property name="source" ref="secondary"></property>
 					</object>
 				</constraint>
+-->
 
+<!--
 				<layout>
 					<object class="XfdashboardBoxLayout">
 						<property name="orientation">horizontal</property>
@@ -30,7 +33,9 @@
 						<property name="homogeneous">false</property>
 					</object>
 				</layout>
+-->
 
+<!--
 				<child>
 					<object class="XfdashboardCollapseBox">
 						<property name="y-expand">true</property>
@@ -48,7 +53,9 @@
 						</child>
 					</object>
 				</child>
+-->
 
+<!--
 				<child>
 					<object class="XfdashboardWindowsView" id="windows-view">
 						<property name="view-id">windows</property>
@@ -56,11 +63,14 @@
 						<property name="y-expand">true</property>
 					</object>
 				</child>
+-->
 			</object>
 		</child>
 	</object>
 
+<!--
 	<focusables>
 		<focus ref="windows-view" />
 	</focusables>
+-->
 </interface>

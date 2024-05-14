@@ -1,0 +1,134 @@
+/*
+ * actor: Abstract base actor
+ *
+ * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation; either version 2 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
+ * MA 02110-1301, USA.
+ *
+ *
+ */
+
+#ifndef __LIBXFDASHBOARD_ACTOR__
+#define __LIBXFDASHBOARD_ACTOR__
+
+#if !defined(__LIBXFDASHBOARD_H_INSIDE__) && !defined(LIBXFDASHBOARD_COMPILATION)
+#error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
+#endif
+
+#include <gtk/gtk.h>
+
+#include <libxfdashboard/stage.h>
+
+G_BEGIN_DECLS
+
+/* Object declaration */
+#define XFDASHBOARD_TYPE_ACTOR					(xfdashboard_actor_get_type())
+#define XFDASHBOARD_ACTOR(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_ACTOR, XfdashboardActor))
+#define XFDASHBOARD_IS_ACTOR(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_ACTOR))
+#define XFDASHBOARD_ACTOR_CLASS(klass)			(G_TYPE_CHECK_CLASS_CAST((klass), XFDASHBOARD_TYPE_ACTOR, XfdashboardActorClass))
+#define XFDASHBOARD_IS_ACTOR_CLASS(klass)		(G_TYPE_CHECK_CLASS_TYPE((klass), XFDASHBOARD_TYPE_ACTOR))
+#define XFDASHBOARD_ACTOR_GET_CLASS(obj)		(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_ACTOR, XfdashboardActorClass))
+
+typedef struct _XfdashboardActor				XfdashboardActor;
+typedef struct _XfdashboardActorClass			XfdashboardActorClass;
+typedef struct _XfdashboardActorPrivate			XfdashboardActorPrivate;
+
+/**
+ * XfdashboardActor:
+ *
+ * The #XfdashboardActor structure contains only private data and
+ * should be accessed using the provided API
+ */
+struct _XfdashboardActor
+{
+	/*< private >*/
+	/* Parent instance */
+	GtkWidget					parent_instance;
+
+	/* Private structure */
+	XfdashboardActorPrivate		*priv;
+};
+
+/**
+ * XfdashboardActorClass:
+ * @get_preferred_width: Called to obtain the minimum and natural width of
+ *   widget for the requested height.
+ * @get_preferred_height: Called to obtain the minimum and natural height of
+ *   widget for the requested width.
+ *
+ * The #XfdashboardActorClass structure contains only private data
+ */
+struct _XfdashboardActorClass
+{
+	/*< private >*/
+	/* Parent class */
+	GtkWidgetClass				parent_class;
+
+	/*< public >*/
+	/* Virtual functions */
+	void (*get_preferred_width)(XfdashboardActor *inActor,
+								gint inForHeight,
+								gint *outMinWidth,
+								gint *outNaturalWidth);
+	void (*get_preferred_height)(XfdashboardActor *inActor,
+								gint inForWidth,
+								gint *outMinHeight,
+								gint *outNaturalHeight);
+};
+
+
+/* Public API */
+GType xfdashboard_actor_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_actor_new(void);
+
+XfdashboardStage* xfdashboard_actor_get_stage(XfdashboardActor *self);
+
+void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild);
+void xfdashboard_actor_remove_child(XfdashboardActor *self, GtkWidget *inChild);
+void xfdashboard_actor_remove_all_children(XfdashboardActor *self);
+
+GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
+void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);
+
+void xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
+											gint inForHeight,
+											gint *outMinWidth,
+											gint *outNaturalWidth);
+void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
+											gint inForWidth,
+											gint *outMinHeight,
+											gint *outNaturalHeight);
+
+// TODO: gboolean xfdashboard_actor_get_can_focus(XfdashboardActor *self);
+// TODO: void xfdashboard_actor_set_can_focus(XfdashboardActor *self, gboolean inCanFous);
+
+// TODO: const gchar* xfdashboard_actor_get_effects(XfdashboardActor *self);
+// TODO: void xfdashboard_actor_set_effects(XfdashboardActor *self, const gchar *inEffects);
+
+// TODO: gboolean xfdashboard_actor_get_visibility(XfdashboardActor *self);
+// TODO: void xfdashboard_actor_set_visibility(XfdashboardActor *self, gboolean inVisibility);
+
+// TODO: void xfdashboard_actor_enable_allocation_animation_once(XfdashboardActor *self);
+// TODO: void xfdashboard_actor_get_allocation_box(XfdashboardActor *self, ClutterActorBox *outAllocationBox);
+
+// TODO: gboolean xfdashboard_actor_destroy(ClutterActor *self);
+// TODO: void xfdashboard_actor_destroy_all_children(ClutterActor *self);
+// TODO: gboolean xfdashboard_actor_iter_destroy(ClutterActorIter *self);
+
+G_END_DECLS
+
+#endif

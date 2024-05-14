@@ -25,7 +25,7 @@
  * SECTION:utils
  * @title: Utilities
  * @short_description: Common functions, helpers, macros and definitions
- * @include: xfdashboard/utils.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * Utility functions to ease some common tasks.
  */
@@ -38,6 +38,262 @@
 
 
 /* IMPLEMENTATION: Public API */
+
+/**
+ * xfdashboard_is_valid_id:
+ * @inString: The string containing the ID to check
+ *
+ * Checks if ID specified at @inString matches the requirements to be a
+ * valid ID.
+ *
+ * To be a valid ID it has to begin either with one or multiple '_' (underscores)
+ * following by a character of ASCII character set or it has to begin with a
+ * character of ASCII character set directly. Each following character can either
+ * be a digit, a character of ASCII character set or any of the following symbols:
+ * '_' (underscore) or '-' (minus).
+ *
+ * Returns: %TRUE if @inString contains a valid ID, otherwise %FALSE
+ */
+gboolean xfdashboard_is_valid_id(const gchar *inString)
+{
+	const gchar					*iter;
+
+	g_return_val_if_fail(inString && *inString, FALSE);
+
+	/* Check that all characters in string matches the allowed symbols,
+	 * digits and characters. Find first one _NOT_ matching this requirement.
+	 */
+	iter=inString;
+	while(*iter)
+	{
+		if(!g_ascii_isalnum(*iter) &&
+			*iter!='_' &&
+			*iter!='-')
+		{
+			return(FALSE);
+		}
+
+		/* Check next character in string */
+		iter++;
+	}
+
+	/* Check if string begins either with '_' (underscore) or with a
+	 * character of ASCII character set.
+	 */
+	if(*inString!='_' &&
+		!g_ascii_isalpha(*inString))
+	{
+		return(FALSE);
+	}
+
+	/* If string begins with '_' (underscore) check that the first character
+	 * which is not an underscore is a character of ASCII character set.
+	 */
+	iter=inString;
+	while(*iter=='_') iter++;
+	if(!g_ascii_isalpha(*iter)) return(FALSE);
+
+	/* If we get here the ID matches the requirements so return TRUE. */
+	return(TRUE);
+}
+
+
+/* Parse hexadecimal number (up to requested number of characters) */
+static gboolean _xfdashboard_parse_rgba_color_hex(const gchar *inToken,
+													gint inLength,
+													guint16 *outColor)
+{
+	const gchar             *end;
+
+	g_return_val_if_fail(inToken && *inToken, FALSE);
+	g_return_val_if_fail(inLength>=1 && inLength<=2, FALSE);
+	g_return_val_if_fail(outColor, FALSE);
+
+	*outColor=0;
+	for(end=inToken+inLength; inToken!=end; inToken++)
+	{
+		if(g_ascii_isxdigit(*inToken))
+		{
+			*outColor=(*outColor << 4) | g_ascii_xdigit_value(*inToken);
+		}
+			else return(FALSE);
+	}
+
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_parse_rgba_color:
+ * @inString: A string containing the color to parse
+ * @outColor: The location to store parsed #GdkRGBA color at
+ *
+ * Parses color from string at @inString into a #GdkRGBA and stores it at
+ * @outColor. It handles colors beginning with a hash on its own and falls back
+ * to gdk_rgba_parse() for color names or rgb(...) or rgba(...) tokens.
+ *
+ * Returns: %TRUE if parsing the color string was successful and %FALSE if
+ *   parsing failed.
+ */
+gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor)
+{
+	g_return_val_if_fail(inString && *inString, FALSE);
+	g_return_val_if_fail(outColor, FALSE);
+
+	/* If color token begins with a hash (#) call pango's color parse function
+	 * but with alpha, i.e. pango_color_parse_with_alpha(), because function
+	 * gdk_rgba_parse() of GDK cannot parse alpha part of color.
+	 */
+	if(*inString=='#')
+	{
+		guint16		r, g, b, a;
+		gboolean	hasAlpha;
+		size_t		tokenLength;
+		gdouble		componentMaxSize;
+
+		/* Move pointer behind hash sign and get size of token */
+		inString++;
+		tokenLength=strlen(inString);
+
+		/* If length is 3 (#rgb) or 6 (#rrggbb) then parse red, green and
+		 * blue hexadecimal color components and unset has-alpha flag. But if
+		 * length is 4 (#rgba) or 8 (#rrggbbaa) then parse red, green, blue and
+		 * alpha hexadecimal color component and set has-alpha flag. If none
+		 * matches, return FALSE as the token cannot be parsed.
+		 */
+		switch(tokenLength)
+		{
+			/* Parse #rgb or #rrggbb */
+			case 3:
+			case 6:
+				tokenLength/=3;
+				hasAlpha=FALSE;
+				componentMaxSize=15;
+				break;
+
+			/* Parse #rgba or #rrggbbaa */
+			case 4:
+			case 8:
+				tokenLength/=4;
+				hasAlpha=TRUE;
+				componentMaxSize=255;
+				break;
+
+			/* Cannot parse color token */
+			default:
+				return(FALSE);
+		}
+
+		if(!_xfdashboard_parse_rgba_color_hex(inString, tokenLength, &r) ||
+			!_xfdashboard_parse_rgba_color_hex(inString+tokenLength, tokenLength, &g) ||
+			!_xfdashboard_parse_rgba_color_hex(inString+(tokenLength*2), tokenLength, &b) ||
+			(hasAlpha && !_xfdashboard_parse_rgba_color_hex(inString+(tokenLength*3), tokenLength, &a)))
+		{
+			return(FALSE);
+		}
+
+		/* Set up color parsed */
+		outColor->red=r/componentMaxSize;
+		outColor->green=g/componentMaxSize;
+		outColor->blue=b/componentMaxSize;
+
+		if(hasAlpha) outColor->alpha=a/componentMaxSize;
+			else outColor->alpha=1.0;
+
+		/* Return TRUE as we parsed color components successfully */
+		return(TRUE);
+	}
+
+	/* If we get here the token does not begin with a hash and we call
+	 * gdk_rgba_parse() function to parse color name or rgb(...) or rgba(...).
+	 */
+	return(gdk_rgba_parse(outColor, inString));
+}
+
+/**
+ * xfdashboard_get_enum_value_name:
+ * @inEnumClass: The #GType of enum class
+ * @inValue: The numeric value of enumeration at @inEnumClass
+ *
+ * Returns textual representation for numeric value @inValue of
+ * enumeration class @inEnumClass.
+ *
+ * Returns: A string containig the textual representation or %NULL if @inValue
+ *   is not a value of enumeration @inEnumClass. Use g_free() to free returned
+ *   string.
+ */
+gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue)
+{
+	GEnumClass				*enumClass;
+	GEnumValue				*enumValue;
+	gchar					*valueName;
+
+	enumClass=NULL;
+	valueName=NULL;
+
+	/* Reference enum class to keep it alive for transformation */
+	enumClass=g_type_class_ref(inEnumClass);
+
+	/* Get enum value */
+	if(enumClass)
+	{
+		enumValue=g_enum_get_value(enumClass, inValue);
+
+		/* Get a copy of value's name if it could be found as we will
+		 * unreference the enum class with may clean up all enumerations and
+		 * the value's name is lost.
+		 */
+		if(enumValue) valueName=g_strdup(enumValue->value_name);
+
+		/* Release allocated resources */
+		g_type_class_unref(enumClass);
+	}
+
+	/* Return name */
+	return(valueName);
+}
+
+/**
+ * xfdashboard_get_enum_value_from_nickname:
+ * @inEnumClass: The #GType of enum class
+ * @inNickname: The nickname for value of enumeration at @inEnumClass
+ *
+ * Returns integer value for nickname @inNickname of
+ * enumeration class @inEnumClass.
+ *
+ * NOTE: %G_MININT will be returned even if nickname was not found but it can
+ *       match the value of enumeration. So do not use this function if
+ *       %G_INTMIN could be a valid value for enumeration
+ *
+ * Returns: An integer value for nickname of enumeration or %G_MININT if
+ *   nickname was not found.
+ */
+gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname)
+{
+	GEnumClass				*enumClass;
+	GEnumValue				*enumValue;
+	gint					 value;
+
+	enumClass=NULL;
+	value=G_MININT;
+
+	/* Reference enum class to keep it alive for transformation */
+	enumClass=g_type_class_ref(inEnumClass);
+
+	/* Get enum value */
+	if(enumClass)
+	{
+		enumValue=g_enum_get_value_by_nick(enumClass, inNickname);
+
+		/* Get value of enumeration if it could be found */
+		if(enumValue) value=enumValue->value;
+
+		/* Release allocated resources */
+		if(enumClass) g_type_class_unref(enumClass);
+	}
+
+	/* Return integer value */
+	return(value);
+}
 
 /**
  * xfdashboard_strv_equal:

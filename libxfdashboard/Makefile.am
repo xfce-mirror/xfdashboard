@@ -28,10 +28,17 @@ libxfdashboard_la_built_sources = \
 	version.h
 
 libxfdashboard_la_headers = \
+	actor.h \
 	core.h \
+	css-selector.h \
 	debug.h \
 	settings.h \
 	stage.h \
+	stage-interface.h \
+	stylable.h \
+	theme.h \
+	theme-css.h \
+	theme-layout.h \
 	utils.h \
 	window-tracker.h \
 	window-tracker-backend.h \
@@ -42,10 +49,17 @@ libxfdashboard_la_headers = \
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
 	$(xfdashboard_headers) \
+	actor.c \
 	core.c \
+	css-selector.c \
 	debug.c \
 	settings.c \
 	stage.c \
+	stage-interface.c \
+	stylable.c \
+	theme.c \
+	theme-css.c \
+	theme-layout.c \
 	utils.c \
 	window-tracker.c \
 	window-tracker-backend.c \
