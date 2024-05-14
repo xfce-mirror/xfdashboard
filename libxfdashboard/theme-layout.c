@@ -28,8 +28,8 @@
  *
  * #XfdashboardThemeLayout is used to load layout XML files into a theme,
  * to parse the XML file and to set up a definition how to create custom
- * widgets, so called interfaces in layout, with all its children, constraints,
- * layout manager, static properties values etc.
+ * widgets, so called interfaces in layout, with all its children, layout
+ * manager, static properties values etc.
  *
  * Layout resources are loaded from a list provided by a theme index file
  * as describe at <link linkend="XfdashboardTheme.File-location-and-structure">
@@ -108,22 +108,20 @@
  * </warning>
  *
  * Objects are described by an `<object>` element which can contain `<property>`
- * elements, `<constraint>` elements, at most one `<layout>` element and `<child>`
- * elements. `<constraint>`, `<layout>` and `<child>` contain again exactly one
- * `<object>` element.
+ * elements, at most one `<layout>` element and `<child>` elements. `<layout>`
+ * and `<child>` contain again exactly one `<object>` element.
  *
  * `<object>` elements must at least specify the `<class>` attribute to let the
  * builder know what type of object to create. If `<object>` is a child element
- * of `<constraint>` the class specified must be derived from #ClutterConstraint,
- * if it is a child element of `<layout>` the class specified must be derived
- * from #ClutterLayoutManager and if it is a child element of `<child>` the class
- * specified must be derived from #ClutterActor. The `<id>` attribute is optional
- * but must be set to a unique identifier within the interface if the object is
- * referenced in any property, means the object is used as property value, or if
- * the `<object>` is a child of `<interface>` because each interface must have an
- * identifier and it must be unique among all interfaces described. The `<id>`
- * attribute (if set) will also be set as name of an widget if the value of
- * property `<name>` is not set explicitly.
+ * of `<layout>` the class specified must be derived from #GtkLayoutManager and
+ * if it is a child element of `<child>` the class specified must be derived
+ * from #GtkWidget. The `<id>` attribute is optional but must be set to a unique
+ * identifier within the interface if the object is referenced in any property,
+ * means the object is used as property value, or if the `<object>` is a child
+ * of `<interface>` because each interface must have an identifier and it must
+ * be unique among all interfaces described. The `<id>` attribute (if set) will
+ * also be set as name of an widget if the value of property `<name>` is not set
+ * explicitly.
  *
  * Properties of an object are easy to set. For each property to set just add a
  * `<property>` element as a child of the `<object>` element. The `<name>`
@@ -154,7 +152,7 @@
  *   <!ELEMENT interface  (object|focusables)>
  *   <!ATTLIST interface  id             ID           #IMPLIED>
  *
- *   <!ELEMENT object     (property*|constraint*|layout|child*)>
+ *   <!ELEMENT object     (property*|layout|child*)>
  *   <!ATTLIST object     id             ID           #IMPLIED
  *                        class          CDATA        #REQUIRED>
  *
@@ -163,7 +161,6 @@
  *                        translatable   (yes | no)   'no'
  *                        ref            IDREF        #IMPLIED>
  *
- *   <!ELEMENT constraint (object)>
  *   <!ELEMENT layout     (object)>
  *   <!ELEMENT child      (object)>
  *

@@ -7,24 +7,6 @@
 				<property name="margin-top">8</property>
 				<property name="margin-bottom">8</property>
 
-<!--
-				<constraint>
-					<object class="ClutterBindConstraint">
-						<property name="coordinate">width</property>
-						<property name="offset">0</property>
-						<property name="source" ref="primary"></property>
-					</object>
-				</constraint>
-
-				<constraint>
-					<object class="ClutterBindConstraint">
-						<property name="coordinate">height</property>
-						<property name="offset">-16</property>
-						<property name="source" ref="primary"></property>
-					</object>
-				</constraint>
--->
-
 				<layout>
 					<object class="GtkBoxLayout">
 						<property name="orientation">horizontal</property>
@@ -123,22 +105,6 @@
 				<property name="fixed-position-set">true</property>
 				<property name="z-position">0.1</property>
 				<property name="request-mode">height-for-width</property>
-
-				<constraint>
-					<object class="ClutterAlignConstraint">
-						<property name="align-axis">x-axis</property>
-						<property name="factor">0.5</property>
-						<property name="source" ref="primary"></property>
-					</object>
-				</constraint>
-
-				<constraint>
-					<object class="ClutterAlignConstraint">
-						<property name="align-axis">y-axis</property>
-						<property name="factor">1.0</property>
-						<property name="source" ref="primary"></property>
-					</object>
-				</constraint>
 			</object>
 		</child>
 -->
