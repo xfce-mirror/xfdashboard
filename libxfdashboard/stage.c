@@ -771,10 +771,6 @@ static void _xfdashboard_stage_size_allocate(GtkWidget *inWidget,
 	self=XFDASHBOARD_STAGE(inWidget);
 
 	/* Chain up to call default allocation function first */
-g_message("%s: widget=%s@%p, width=%d, height=%d, baseline=%d",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(inWidget), inWidget,
-			inWidth, inHeight, inBaseline);
 	GTK_WIDGET_CLASS(xfdashboard_stage_parent_class)->size_allocate(inWidget, inWidth, inHeight, inBaseline);
 
 	/* Allocate position and size of each stage interface depending on position
@@ -797,12 +793,6 @@ g_message("%s: widget=%s@%p, width=%d, height=%d, baseline=%d",
 														&childAllocation.width,
 														&childAllocation.height);
 
-g_message("%s[child-allocate]: widget=%s@%p => child=%s@%p, allocation=(%d,%d)x[%dx%d]",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(inWidget), inWidget,
-			G_OBJECT_TYPE_NAME(child), child,
-			childAllocation.x, childAllocation.y,
-			childAllocation.width, childAllocation.height);
 		gtk_widget_size_allocate(GTK_WIDGET(child), &childAllocation, inBaseline);
 	}
 }
@@ -1210,6 +1200,7 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 
 	// TODO: This is maybe only temporary */
 	gtk_window_set_hide_on_close(GTK_WINDOW(self), TRUE);
+	gtk_window_maximize(GTK_WINDOW(self));
 }
 
 

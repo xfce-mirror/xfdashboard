@@ -156,8 +156,15 @@ static void _xfdashboard_stage_interface_on_parent_changed(GObject *inObject,
 
 	if(newParent && XFDASHBOARD_IS_STAGE(newParent))
 	{
-		priv->bindingBackgroundImageType=g_object_bind_property(self, "background-image-type", newParent, "background-image-type", G_BINDING_DEFAULT);
-		priv->bindingBackgroundColor=g_object_bind_property(self, "background-color", newParent, "background-color", G_BINDING_DEFAULT);
+		priv->bindingBackgroundImageType=
+			g_object_bind_property(self, "background-image-type",
+									newParent, "background-image-type",
+									G_BINDING_DEFAULT);
+
+		priv->bindingBackgroundColor=
+			g_object_bind_property(self, "background-color",
+									newParent, "background-color",
+									G_BINDING_DEFAULT);
 	}
 }
 

@@ -65,9 +65,9 @@ struct _XfdashboardActor
 /**
  * XfdashboardActorClass:
  * @get_preferred_width: Called to obtain the minimum and natural width of
- *   widget for the requested height.
+ *   actor for the requested height.
  * @get_preferred_height: Called to obtain the minimum and natural height of
- *   widget for the requested width.
+ *   actort for the requested width.
  *
  * The #XfdashboardActorClass structure contains only private data
  */
@@ -112,22 +112,6 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 											gint inForWidth,
 											gint *outMinHeight,
 											gint *outNaturalHeight);
-
-// TODO: gboolean xfdashboard_actor_get_can_focus(XfdashboardActor *self);
-// TODO: void xfdashboard_actor_set_can_focus(XfdashboardActor *self, gboolean inCanFous);
-
-// TODO: const gchar* xfdashboard_actor_get_effects(XfdashboardActor *self);
-// TODO: void xfdashboard_actor_set_effects(XfdashboardActor *self, const gchar *inEffects);
-
-// TODO: gboolean xfdashboard_actor_get_visibility(XfdashboardActor *self);
-// TODO: void xfdashboard_actor_set_visibility(XfdashboardActor *self, gboolean inVisibility);
-
-// TODO: void xfdashboard_actor_enable_allocation_animation_once(XfdashboardActor *self);
-// TODO: void xfdashboard_actor_get_allocation_box(XfdashboardActor *self, ClutterActorBox *outAllocationBox);
-
-// TODO: gboolean xfdashboard_actor_destroy(ClutterActor *self);
-// TODO: void xfdashboard_actor_destroy_all_children(ClutterActor *self);
-// TODO: gboolean xfdashboard_actor_iter_destroy(ClutterActorIter *self);
 
 G_END_DECLS
 
