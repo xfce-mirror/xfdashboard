@@ -25,15 +25,13 @@
 				</constraint>
 -->
 
-<!--
 				<layout>
-					<object class="XfdashboardBoxLayout">
+					<object class="GtkBoxLayout">
 						<property name="orientation">horizontal</property>
-						<property name="spacing">8.0</property>
+						<property name="spacing">8</property>
 						<property name="homogeneous">false</property>
 					</object>
 				</layout>
--->
 
 <!--
 				<child>
@@ -50,28 +48,24 @@
 						<property name="x-expand">true</property>
 						<property name="y-expand">true</property>
 
-<!--
 						<layout>
-							<object class="ClutterBoxLayout">
+							<object class="GtkBoxLayout">
 								<property name="orientation">vertical</property>
-								<property name="spacing">8.0</property>
+								<property name="spacing">8</property>
 								<property name="homogeneous">false</property>
 							</object>
 						</layout>
--->
 
 						<child>
 							<object class="XfdashboardActor" id="viewselector-searchbox-box">
 								<property name="x-expand">true</property>
 
-<!--
 								<layout>
-									<object class="ClutterBoxLayout">
+									<object class="GtkBoxLayout">
 										<property name="orientation">horizontal</property>
-										<property name="spacing">8.0</property>
+										<property name="spacing">8</property>
 									</object>
 								</layout>
--->
 
 <!--
 								<child>
