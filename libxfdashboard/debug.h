@@ -60,6 +60,13 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 	XFDASHBOARD_DEBUG_ANIMATION		= 1 << 8
 } XfdashboardDebugFlags;
 
+
+/* Public data */
+extern guint xfdashboard_debug_flags;
+extern gchar **xfdashboard_debug_classes;
+
+
+/* Public API */
 #ifdef XFDASHBOARD_ENABLE_DEBUG
 
 #define XFDASHBOARD_HAS_DEBUG(inCategory) \
@@ -82,7 +89,7 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 #else /* !__GNUC__ */
 
 /* Try the C99 version; unfortunately, this does not allow us to pass empty
- * arguments to the macro, which means we have to do an intemediate printf.
+ * arguments to the macro, which means we have to do an intermediate printf.
  */
 #define XFDASHBOARD_DEBUG(self, inCategory, ...)                               \
 	G_STMT_START \
@@ -104,13 +111,6 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 #define XFDASHBOARD_DEBUG(inCategory, ...)		G_STMT_START { } G_STMT_END
 
 #endif /* XFDASHBOARD_ENABLE_DEBUG */
-
-/* Public data */
-
-extern guint xfdashboard_debug_flags;
-extern gchar **xfdashboard_debug_classes;
-
-/* Public API */
 
 void xfdashboard_debug_messagev(const char *inFormat, va_list inArgs);
 void xfdashboard_debug_message(const char *inFormat, ...) G_GNUC_PRINTF(1, 2);

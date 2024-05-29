@@ -285,6 +285,7 @@ G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardThemeLayout,
 							xfdashboard_theme_layout,
 							G_TYPE_OBJECT)
 
+
 /* IMPLEMENTATION: Private variables and methods */
 enum
 {

@@ -35,6 +35,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR					(xfdashboard_window_tracker_monitor_get_type())
 #define XFDASHBOARD_WINDOW_TRACKER_MONITOR(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR, XfdashboardWindowTrackerMonitor))
 #define XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR))
@@ -43,6 +44,17 @@ G_BEGIN_DECLS
 typedef struct _XfdashboardWindowTrackerMonitor					XfdashboardWindowTrackerMonitor;
 typedef struct _XfdashboardWindowTrackerMonitorInterface		XfdashboardWindowTrackerMonitorInterface;
 
+/**
+ * XfdashboardWindowTrackerMonitorInterface:
+ * @is_equal: Check if two monitor objects are equal
+ * @is_primary: Determine whether this monitor is the primary monitor
+ * @get_number: Get index of monitor
+ * @get_geometry: Get position and size of monitor
+ * @primary_changed: Signal emitted when the primary monitor has changed, i.e.
+ *   this monitor became the primary monitor or is not the primary one anymore
+ * @geometry_changed: Signal emitted when the position and/or size of monitor
+ *   has changed
+ */
 struct _XfdashboardWindowTrackerMonitorInterface
 {
 	/*< private >*/
@@ -62,6 +74,7 @@ struct _XfdashboardWindowTrackerMonitorInterface
 	void (*primary_changed)(XfdashboardWindowTrackerMonitor *self);
 	void (*geometry_changed)(XfdashboardWindowTrackerMonitor *self);
 };
+
 
 /* Public API */
 GType xfdashboard_window_tracker_monitor_get_type(void) G_GNUC_CONST;

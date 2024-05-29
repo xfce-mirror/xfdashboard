@@ -32,6 +32,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE				(xfdashboard_window_tracker_workspace_get_type())
 #define XFDASHBOARD_WINDOW_TRACKER_WORKSPACE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE, XfdashboardWindowTrackerWorkspace))
 #define XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE))
@@ -40,6 +41,16 @@ G_BEGIN_DECLS
 typedef struct _XfdashboardWindowTrackerWorkspace				XfdashboardWindowTrackerWorkspace;
 typedef struct _XfdashboardWindowTrackerWorkspaceInterface		XfdashboardWindowTrackerWorkspaceInterface;
 
+/**
+ * XfdashboardWindowTrackerWorkspaceInterface:
+ * @is_equal: Check if two workspacec objects are equal
+ * @get_number: Get index of workspace
+ * @get_name: Get name of workspace
+ * @get_size: Get size of workspace
+ * @is_active: Determine whether this workspace is active
+ * @activate: Activate and switch to this workspace
+ * @name_changed: Signal emitted when the name of workspace has changed
+ */
 struct _XfdashboardWindowTrackerWorkspaceInterface
 {
 	/*< private >*/
@@ -61,6 +72,7 @@ struct _XfdashboardWindowTrackerWorkspaceInterface
 	/* Signals */
 	void (*name_changed)(XfdashboardWindowTrackerWorkspace *self);
 };
+
 
 /* Public API */
 GType xfdashboard_window_tracker_workspace_get_type(void) G_GNUC_CONST;

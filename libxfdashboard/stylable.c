@@ -1686,8 +1686,8 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
  * Internally it calls the virtual function of this interface and prints a
  * warning if not implemented.
  *
- * Returns: (transfer full): A #GHashTable containing all stylable properties
- *   or %NULL if is not stylable or has no stylable property
+ * Returns: (nullable) (transfer full): A #GHashTable containing all stylable
+ *   properties or %NULL if is not stylable or has no stylable property
  */
 GHashTable* xfdashboard_stylable_get_properties(XfdashboardStylable *self)
 {
@@ -1799,6 +1799,7 @@ void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inPa
  * @inParamName: The property's name to register as stylable property
  *
  * Registers the property named @inParamName of stylable object class at @klass.
+ * See xfdashboard_stylable_install_property().
  */
 void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gchar *inParamName)
 {
@@ -1828,7 +1829,7 @@ void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gc
  * Internally it calls the virtual function of this interface and prints a
  * warning if not implemented.
  *
- * Returns: (transfer none): The name of stylable object or %NULL
+ * Returns: (nullable) (transfer none): The name of stylable object or %NULL
  */
 const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self)
 {
@@ -1859,7 +1860,7 @@ const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self)
  * Internally it calls the virtual function of this interface and prints a
  * warning if not implemented.
  *
- * Returns: (transfer none): The stylable parent object or %NULL
+ * Returns: (nullable) (transfer none): The stylable parent object or %NULL
  */
 XfdashboardStylable* xfdashboard_stylable_get_parent(XfdashboardStylable *self)
 {
@@ -1891,7 +1892,8 @@ XfdashboardStylable* xfdashboard_stylable_get_parent(XfdashboardStylable *self)
  * Internally it calls the virtual function of this interface and prints a
  * warning if not implemented.
  *
- * Returns: String containing the list of classes set
+ * Returns: (nullable) (transfer none): A dot seperated string containing the
+ *   list of CSS classes set
  */
 const gchar* xfdashboard_stylable_get_classes(XfdashboardStylable *self)
 {
@@ -2110,7 +2112,6 @@ void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *i
 	}
 }
 
-/* Call virtual function "get_pseudo_classes" */
 /**
  * xfdashboard_stylable_get_pseudo_classes:
  * @self: A #XfdashboardStylable
@@ -2122,7 +2123,8 @@ void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *i
  * Internally it calls the virtual function of this interface and prints a
  * warning if not implemented.
  *
- * Returns: String containing the list of pseudo-classes set
+ * Returns: (nullable) (transfer none): A colon seperated string containing the
+ *   list of pseudo-classes set
  */
 const gchar* xfdashboard_stylable_get_pseudo_classes(XfdashboardStylable *self)
 {

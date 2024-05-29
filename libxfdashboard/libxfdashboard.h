@@ -37,4 +37,4 @@
 
 #undef __LIBXFDASHBOARD_H_INSIDE__
 
-#endif
+#endif	/* __LIBXFDASHBOARD_H__ */

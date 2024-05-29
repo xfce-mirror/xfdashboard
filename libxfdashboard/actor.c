@@ -630,7 +630,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
  *
  * Creates a new base actor widget.
  *
- * Returns: (transfer full) a newly #XfdashboardButton
+ * Returns: (transfer full): The new #XfdashboardActor
  */
 GtkWidget* xfdashboard_actor_new(void)
 {

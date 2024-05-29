@@ -24,7 +24,7 @@
 /**
  * SECTION:theme-css
  * @short_description: A theme CSS engine and resource manager
- * @include: libxfdashboard/theme-css.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardThemeCSS is a CSS engine and resource manager to apply property
  * values to actors derived from #XfdashboardStylable from matching selectors
@@ -32,13 +32,13 @@
  *
  * ## Note about resources parser
  *
- * Because all resources for CSS and XML are texts, the parser does convert texts
- * to their needed and native type like booleans, integers etc. The parser can
- * convert textual representation for most common property types. Boolean textual
- * representations for FALSE are "FALSE, "f", "no", "n", "0" and for TRUE they are
- * "TRUE", "t", "yes", "y", "1". Enumeration and flags can be specified either by
- * their names, their nicks or integer values. Flags can be combined with "|"
- * additionally.
+ * Because all resources for CSS and XML are texts, the parser does convert
+ * texts to their needed and native type like booleans, integers etc. The parser
+ * can convert textual representation for most common property types. Boolean
+ * textual representations for FALSE are "FALSE, "f", "no", "n", "0" and for
+ * TRUE they are "TRUE", "t", "yes", "y", "1". Enumeration and flags can be
+ * specified either by their names, their nicks or integer values. Flags can be
+ * combined with "|" additionally.
  *
  * # Styling {#XfdashboardThemeCSS.Styling}
  *
@@ -53,9 +53,9 @@
  * The CSS file must follow the CSS 1.1 specification with one known exception:
  * The keyword `!important` is not supported. Elements in CSS relate to the
  * class name of the corresponding #GObject in case-sensitive manner, e.g.
- * #XfdashboardButton. IDs in CSS relate to actor names as set in property `name`
- * at #ClutterActor or set with clutter_actor_set_name(), e.g. "#quicklaunch"
- * for quicklaunch actor.. Classes and pseudo-classes are used as expected.
+ * #XfdashboardButton. IDs in CSS relate to actor names as set in property
+ * `name` at #GtkWidget or set with gtk_widget_set_name(), e.g. "#quicklaunch"
+ * or quicklaunch actor. Classes and pseudo-classes are used as expected.
  *
  * For a list of actor names which can used as ID in CSS file, see section <link
  * linkend="XfdashboardThemeLayout.Layout">Layout</link>.
@@ -63,19 +63,20 @@
  * # @-rules {#XfdashboardThemeCSS.@-rules}
  *
  * @-rules are used to define and access constant values or to use any built-in
- * function, e.g. coloring functions.
+ * function, e.g. coloring functions but prefixing these functions calls with @
+ * is optional.
  *
  * ## @constants {#XfdashboardThemeCSS.@constants}
  *
  * Constants will be defined as a `@constants` selector. The property names in
- * this selector are the constants' names accessible via `@` followed by the name
- * within the other selectors in the CSS - called @-reference. The constants'
- * values can either be numbers, colors, strings or functions whereby strings
- * must be enclosed either by single or double quotation marks. The difference
- * between these two are, that strings enclosed by double quotation marks can
- * contain special character sequences like `\n` or `\r` etc. which will be
- * unescaped to new-lines and so. Strings enclosed in single quotation marks
- * will not be unescaped and used as-is.
+ * this selector are the constants' names accessible via `@` followed by the
+ * name within the other selectors in the CSS - called @-reference. The
+ * constants' values can either be numbers, colors, strings or functions whereby
+ * strings must be enclosed either by single or double quotation marks. The
+ * difference between these two are, that strings enclosed by double quotation
+ * marks can contain special character sequences like `\n` or `\r` etc. which
+ * will be unescaped to new-lines and so on. Strings enclosed in single
+ * quotation marks will not be unescaped and used as-is.
  *
  * <warning>
  *   <para>
@@ -91,14 +92,14 @@
  * ]|
  * </warning>
  *
- * Instead of fixed values you can use any of the built-in functions to calculate
- * the property's value. These functions cannot only be used in `@constants`
- * selectors but in any selector. To call a function, do prefix its name `@`
- * followed by a comma-seperated list of function parameters enclosed by brackets,
- * e.g.
+ * Instead of fixed values you can use any of the built-in functions to
+ * calculate the property's value. These functions cannot only be used in
+ * `@constants` selectors but in any selector. To call a function, do optionally
+ * prefix its name `@` followed by a comma-seperated list of function parameters
+ * enclosed by brackets, e.g.
  *
  * |[<!-- language="text" -->
- * @rgba(17, 34, 51, 100%)
+ * @rgba(17, 34, 51, 100%) or rgba(17, 34, 51, 100%)
  * ]|
  *
  * For a list of built-in function and their function paramters, see section
@@ -106,8 +107,9 @@
  * functions</link>.
  *
  * The `@constants` selector can be declared repeatedly. The latter block will
- * overwrite the values of any previously defined constant with the same constant
- * name. The `@-references` always refer the latest definition parsed so far.
+ * overwrite the values of any previously defined constant with the same
+ * constant name. The `@-references` always refer the latest definition parsed
+ * so far.
  *
  * The following example will define the constants named `color-fixed` and
  * `color-by-function` and both with value `#112233`.
@@ -116,7 +118,7 @@
  * @constants
  * {
  *   color-fixed: #112233;
- *   color-by-function: @rga(17, 34, 51);
+ *   color-by-function: rga(17, 34, 51);
  * }
  * ]|
  *
@@ -171,9 +173,9 @@
  *       <entry>
  *         An absolute or relative path to the CSS file to import. The filename
  *         should be quoted with either by single or double quotation marks.
- *         Relative paths will be looked up first relative to the path of current
- *         CSS file being parsed. If no such file exists the relative path will
- *         be used relative the theme's path.
+ *         Relative paths will be looked up first relative to the path of
+ *         current CSS file being parsed. If no such file exists the relative
+ *         path will be used relative the theme's path.
  *       </entry>
  *     </row>
  *   </tbody>
@@ -2958,6 +2960,11 @@ void xfdashboard_theme_css_class_init(XfdashboardThemeCSSClass *klass)
 	gobjectClass->set_property=_xfdashboard_theme_css_set_property;
 
 	/* Define properties */
+	/**
+	 * XfdashboardThemeCSS:theme-path:
+	 *
+	 * The path where this theme was found and loaded from.
+	 */
 	XfdashboardThemeCSSProperties[PROP_THEME_PATH]=
 		g_param_spec_string("theme-path",
 							"Theme path",
@@ -3022,7 +3029,7 @@ G_DEFINE_QUARK(xfdashboard-theme-css-error-quark, xfdashboard_theme_css_error);
  * It is neccessary to call xfdashboard_theme_css_add_file() for each CSS
  * file to load before any style can be applied to actors.
  *
- * Return value: An initialized and empty #XfdashboardThemeCSS
+ * Returns: (transfer full): An initialized and empty #XfdashboardThemeCSS
  */
 /* Create new instance */
 XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
@@ -3045,7 +3052,7 @@ XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
  * If loading CSS resource fails, the error message will be placed inside error
  * at @outError (if not %NULL).
  *
- * Return value: %TRUE if CSS file could be loaded or %FALSE if not and error
+ * Returns: %TRUE if CSS file could be loaded or %FALSE if not and error
  *   is stored at @outError.
  */
 /* Load a CSS file into theme */
@@ -3162,9 +3169,9 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
  * The caller is responsible to free the returned hash.table with
  * g_hash_table_destroy().
  *
- * Return value: (transfer full): A #GHashtable with all matching properties and
- *   their values or %NULL in case of errors. The returned hash-table must be
- *   destroyed with g_hash_table_destroy() after use.
+ * Returns: (nullable) (transfer full): A #GHashtable with all matching
+ *   properties and their values or %NULL in case of errors. The returned
+ *   hash-table must be destroyed with g_hash_table_destroy() after use.
  */
 GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 													XfdashboardStylable *inStylable)

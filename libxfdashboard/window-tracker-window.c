@@ -21,6 +21,16 @@
  * 
  */
 
+/**
+ * SECTION:window-tracker-window
+ * @short_description: An interface for windows of window tracker backends
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowTrackerWindow is the interface implemented by all objects
+ * handling windows in their windowing system. It provides a generic and common
+ * way to access all information about a window needed in Xfdashboard.
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -185,6 +195,12 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 	if(!initialized)
 	{
 		/* Define properties */
+		/**
+		 * XfdashboardWindowTrackerWindow:state:
+		 *
+		 * The current state of window in flags of type
+		 * #XfdashboardWindowTrackerWindowState.
+		 */
 		property=g_param_spec_flags("state",
 									"State",
 									"The state of window",
@@ -193,6 +209,12 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 		g_object_interface_install_property(iface, property);
 
+		/**
+		 * XfdashboardWindowTrackerWindow:actions:
+		 *
+		 * The actions possible at window in flags of type
+		 * #XfdashboardWindowTrackerWindowAction.
+		 */
 		property=g_param_spec_flags("actions",
 									"Actions",
 									"The possible actions at window",
@@ -202,6 +224,13 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 		g_object_interface_install_property(iface, property);
 
 		/* Define signals */
+		/**
+		 * XfdashboardWindowTrackerWindow::name-changed:
+		 * @self: The window
+		 *
+		 * The ::name-changed signal is emitted whenever the window changes its
+		 * name, known as window title.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_NAME_CHANGED]=
 			g_signal_new("name-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -213,6 +242,17 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							G_TYPE_NONE,
 							0);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::state-changed:
+		 * @self: The window tracker
+		 * @inOldStates: The old states of window before it was changed 
+		 *
+		 * The ::state-changed signal is emitted whenever thewindow changes
+		 * its state. This can happen when the window at @self is (un)minimized,
+		 * (un)maximized, (un)pinned, (un)set fullscreen etc. See
+		 * #XfdashboardWindowTrackerWindowState for the complete list of states
+		 * that might have changed.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_STATE_CHANGED]=
 			g_signal_new("state-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -225,6 +265,14 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							1,
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WINDOW_STATE);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::actions-changed:
+		 * @self: The window
+		 * @inOldActions: The old actions possible before it was changed 
+		 *
+		 * The ::window-actions-changed signal is emitted whenever the availability
+		 * of actions of a window changes.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_ACTIONS_CHANGED]=
 			g_signal_new("actions-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -237,6 +285,13 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							1,
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WINDOW_ACTION);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::icon-changed:
+		 * @self: The window
+		 *
+		 * The ::icon-changed signal is emitted whenever the window changes its
+		 * icon.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_ICON_CHANGED]=
 			g_signal_new("icon-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -248,6 +303,14 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							G_TYPE_NONE,
 							0);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::workspace-changed:
+		 * @self: The window
+		 * @inOldWorkspace: The old workspace where the window was placed on
+		 *
+		 * The ::workspace-changed signal is emitted whenever the window was
+		 * moved to another workspace.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_WORKSPACE_CHANGED]=
 			g_signal_new("workspace-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -260,6 +323,14 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							1,
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::monitor-changed:
+		 * @self: The window
+		 * @inOldMonitor: The old monitor where the window was placed on
+		 *
+		 * The ::monitor-changed signal is emitted whenever the window was
+		 * moved to another monitor.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_MONITOR_CHANGED]=
 			g_signal_new("monitor-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -272,6 +343,13 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							1,
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::geometry-changed:
+		 * @self: The window
+		 *
+		 * The ::geometry-changed signal is emitted when the size or the
+		 * position of the window has changed.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_GEOMETRY_CHANGED]=
 			g_signal_new("geometry-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -283,6 +361,13 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 							G_TYPE_NONE,
 							0);
 
+		/**
+		 * XfdashboardWindowTrackerWindow::closed:
+		 * @self: The window
+		 *
+		 * The ::closed signal is emitted when the window was closed and is not
+		 * available anymore.
+		 */
 		XfdashboardWindowTrackerWindowSignals[SIGNAL_CLOSED]=
 			g_signal_new("closed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -302,7 +387,15 @@ static void xfdashboard_window_tracker_window_default_init(XfdashboardWindowTrac
 
 /* IMPLEMENTATION: Public API */
 
-/* Check if both windows are the same */
+/**
+ * xfdashboard_window_tracker_window_is_equal:
+ * @inLeft: A #XfdashboardWindowTrackerWindow
+ * @inRight: Another #XfdashboardWindowTrackerWindow
+ *
+ * Check if both windows at @inLeft and @inRight are the same.
+ *
+ * Returns: %TRUE if both windows are the same, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_equal(XfdashboardWindowTrackerWindow *inLeft,
 													XfdashboardWindowTrackerWindow *inRight)
 {
@@ -324,7 +417,17 @@ gboolean xfdashboard_window_tracker_window_is_equal(XfdashboardWindowTrackerWind
 	return(FALSE);
 }
 
-/* Determine if window is visible at all */
+/**
+ * xfdashboard_window_tracker_window_is_visible:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Determines if window at @self is really visible on screen, i.e. it is not
+ * hidden or minimized or any other state which prevents the window to be shown
+ * on screen. It does not take the window stacking order into account, i.e. a
+ * window is visible even if another visible window is on top.
+ *
+ * Returns: %TRUE if window at @self is visible, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_visible(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -344,19 +447,42 @@ gboolean xfdashboard_window_tracker_window_is_visible(XfdashboardWindowTrackerWi
 	return(FALSE);
 }
 
-/* Determine if window is visible and placed on requested workspace */
+/**
+ * xfdashboard_window_tracker_window_is_visible_on_workspace:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inWorkspace: A #XfdashboardWindowTrackerWorkspace
+ * 
+ * Determines if window at @self is visible on requested workspace at
+ * @inWorkspace.
+ *
+ * For visibility see xfdashboard_window_tracker_window_is_visible()
+ *
+ * Returns: %TRUE if window at @self is visible on workspace at @inWorkspace,
+ *   otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_visible_on_workspace(XfdashboardWindowTrackerWindow *self,
 																	XfdashboardWindowTrackerWorkspace *inWorkspace)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(inWorkspace), FALSE);
 
-	/* Check if window is visible generally and if it is on requested workspace */
+	/* Check if window is visible generally and is on requested workspace */
 	return(xfdashboard_window_tracker_window_is_visible(self) &&
 			xfdashboard_window_tracker_window_is_on_workspace(self, inWorkspace));
 }
 
-/* Determine if window is visible and placed on requested monitor */
+/**
+ * xfdashboard_window_tracker_window_is_visible_on_monitor:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inMonitor: A #XfdashboardWindowTrackerMonitor
+ * 
+ * Determines if window at @self is visible on monitor at @inMonitor.
+ *
+ * For visibility see xfdashboard_window_tracker_window_is_visible()
+ *
+ * Returns: %TRUE if window at @self is visible on monitor at @inMonitor,
+ *   otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_visible_on_monitor(XfdashboardWindowTrackerWindow *self,
 																	XfdashboardWindowTrackerMonitor *inMonitor)
 {
@@ -368,7 +494,12 @@ gboolean xfdashboard_window_tracker_window_is_visible_on_monitor(XfdashboardWind
 			xfdashboard_window_tracker_window_is_on_monitor(self, inMonitor));
 }
 
-/* Show window */
+/**
+ * xfdashboard_window_tracker_window_show:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * 
+ * Asks the windowing system to show the window at @self.
+ */
 void xfdashboard_window_tracker_window_show(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -388,7 +519,12 @@ void xfdashboard_window_tracker_window_show(XfdashboardWindowTrackerWindow *self
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "show");
 }
 
-/* Hide window */
+/**
+ * xfdashboard_window_tracker_window_hide:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * 
+ * Asks the windowing system to hide the window at @self.
+ */
 void xfdashboard_window_tracker_window_hide(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -408,7 +544,18 @@ void xfdashboard_window_tracker_window_hide(XfdashboardWindowTrackerWindow *self
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "hide");
 }
 
-/* Get parent window of this window */
+/**
+ * xfdashboard_window_tracker_window_get_parent:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Retrieves the #XfdashboardWindowTrackerWindow which is the parent window of
+ * window at @self. It will return %NULL if window has no parent or it could not
+ * be found.
+ *
+ * Returns: (nullable) (transfer none): The parent window of window. The
+ *   returned object is owned by Xfdashboard and it should not be referenced or
+ *   unreferenced.
+ */
 XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_window_get_parent(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -428,7 +575,14 @@ XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_window_get_parent(Xfd
 	return(NULL);
 }
 
-/* Get state of window */
+/**
+ * xfdashboard_window_tracker_window_get_state:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Get the state of window at @self.
+ *
+ * Returns: The state of window
+ */
 XfdashboardWindowTrackerWindowState xfdashboard_window_tracker_window_get_state(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -448,7 +602,13 @@ XfdashboardWindowTrackerWindowState xfdashboard_window_tracker_window_get_state(
 	return(0);
 }
 
-/* Set state of window */
+/**
+ * xfdashboard_window_tracker_window_set_state:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inState: State flags to set
+ *
+ * Asks the windowing system to set the state of window at @self to @inState.
+ */
 void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow *self, XfdashboardWindowTrackerWindowState inState)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -468,7 +628,14 @@ void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow 
 	return;
 }
 
-/* Get possible actions for requested window */
+/**
+ * xfdashboard_window_tracker_window_get_actions:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Get the possible actions of window at @self.
+ *
+ * Returns: The possible actions of window
+ */
 XfdashboardWindowTrackerWindowAction xfdashboard_window_tracker_window_get_actions(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -488,7 +655,15 @@ XfdashboardWindowTrackerWindowAction xfdashboard_window_tracker_window_get_actio
 	return(0);
 }
 
-/* Get name (title) of window */
+/**
+ * xfdashboard_window_tracker_window_get_name:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Retrieves the name of window at @self which is also known as the window
+ * title.
+ *
+ * Returns: (transfer none): The name of the window
+ */
 const gchar* xfdashboard_window_tracker_window_get_name(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -508,7 +683,16 @@ const gchar* xfdashboard_window_tracker_window_get_name(XfdashboardWindowTracker
 	return(NULL);
 }
 
-/* Get icon of window */
+/**
+ * xfdashboard_window_tracker_window_get_icon:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Gets the icon as #GdkPixbuf to be used for window at @self or %NULL if no
+ * icon was found.
+ *
+ * Return value: (nullable) (transfer none): The icon for window. The caller
+ *   should reference the returned icon if it needs to keep the icon around.
+ */
 GdkPixbuf* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -528,6 +712,15 @@ GdkPixbuf* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWi
 	return(NULL);
 }
 
+/**
+ * xfdashboard_window_tracker_window_get_icon:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Gets the icon name of window at @self or %NULL if no icon name could be
+ * retrieved.
+ *
+ * Return value: (transfer none): The icon name of window
+ */
 const gchar* xfdashboard_window_tracker_window_get_icon_name(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -547,7 +740,17 @@ const gchar* xfdashboard_window_tracker_window_get_icon_name(XfdashboardWindowTr
 	return(NULL);
 }
 
-/* Get workspace where window is on */
+/**
+ * xfdashboard_window_tracker_window_get_workspace:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Gets the workspace of type #XfdashboardWindowTrackerWorkspace where the
+ * window at @self is placed on.
+ *
+ * Returns: (nullable) (transfer none): The workspace where window is placed on.
+ *   The returned object is owned by Xfdashboard and it should not be referenced
+ *   or unreferenced.
+ */
 XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_window_get_workspace(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -567,7 +770,16 @@ XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_window_get_workspa
 	return(NULL);
 }
 
-/* Determine if window is on requested workspace */
+/**
+ * xfdashboard_window_tracker_window_is_on_workspace:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inWorkspace: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Determines if the window at @self is placed on the workspace at @inWorkspace.
+ *
+ * Returns: %TRUE if this window is placed on requested workspace, otherwise
+ *   %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_on_workspace(XfdashboardWindowTrackerWindow *self,
 															XfdashboardWindowTrackerWorkspace *inWorkspace)
 {
@@ -588,7 +800,14 @@ gboolean xfdashboard_window_tracker_window_is_on_workspace(XfdashboardWindowTrac
 	return(FALSE);
 }
 
-/* Move a window to another workspace */
+/**
+ * xfdashboard_window_tracker_window_move_to_workspace:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inWorkspace: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Asks the windowing system to move the window at @self to the requested
+ * workspace at @inWorkspace.
+ */
 void xfdashboard_window_tracker_window_move_to_workspace(XfdashboardWindowTrackerWindow *self,
 															XfdashboardWindowTrackerWorkspace *inWorkspace)
 {
@@ -610,7 +829,17 @@ void xfdashboard_window_tracker_window_move_to_workspace(XfdashboardWindowTracke
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "move_to_workspace");
 }
 
-/* Get monitor where window is on */
+/**
+ * xfdashboard_window_tracker_window_get_monitor:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Gets the monitor of type #XfdashboardWindowTrackerMonitor where the window at
+ * @self is placed on.
+ *
+ * Returns: (nullable) (transfer none): The monitor where window is placed on.
+ *   The returned object is owned by Xfdashboard and it should not be referenced
+ *   or unreferenced.
+ */
 XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_window_get_monitor(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -630,7 +859,16 @@ XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_window_get_monitor(X
 	return(NULL);
 }
 
-/* Determine if window is on requested monitor */
+/**
+ * xfdashboard_window_tracker_window_is_on_monitor:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inMonitor: A #XfdashboardWindowTrackerMonitor
+ *
+ * Determines if the window at @self is placed on the monitor at @inMonitor.
+ *
+ * Returns: %TRUE if this window is placed on requested monitor, otherwise
+ *   %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_on_monitor(XfdashboardWindowTrackerWindow *self,
 															XfdashboardWindowTrackerMonitor *inMonitor)
 {
@@ -651,7 +889,17 @@ gboolean xfdashboard_window_tracker_window_is_on_monitor(XfdashboardWindowTracke
 	return(FALSE);
 }
 
-/* Get geometry of window */
+/**
+ * xfdashboard_window_tracker_window_get_geometry:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @outX: (out): Return location for x-coordinate of window on screen.
+ * @outY: (out): Return location for y-coordinate of window on screen.
+ * @outWidth: (out): Return location for width of window.
+ * @outHeight: (out): Return location for height of window.
+ *
+ * Retrieves the position of window at @self in @outX and @outY within screen's
+ * dimension and its size in @outWidth and @outHeight.
+ */
 void xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *self,
 													gint *outX,
 													gint *outY,
@@ -684,7 +932,17 @@ void xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWind
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_geometry");
 }
 
-/* Set geometry of window */
+/**
+ * xfdashboard_window_tracker_window_set_geometry:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inX: The x-coordinate of window on screen or -1 to keep current x-coordinate
+ * @inY: The y-coordinate of window on screen or -1 to keep current y-coordinate
+ * @inWidth: The width of window or -1 to keep current width
+ * @inHeight: The height of window or -1 to keep current height
+ *
+ * Asks the windowing system to move the window at @self to position @inX and
+ * @inY on screen and resize it to width at @inWidth and height at @inHeight.
+ */
 void xfdashboard_window_tracker_window_set_geometry(XfdashboardWindowTrackerWindow *self,
 													gint inX,
 													gint inY,
@@ -708,7 +966,15 @@ void xfdashboard_window_tracker_window_set_geometry(XfdashboardWindowTrackerWind
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "set_geometry");
 }
 
-/* Move window */
+/**
+ * xfdashboard_window_tracker_window_move:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inX: The x-coordinate of window on screen or -1 to keep current x-coordinate
+ * @inY: The y-coordinate of window on screen or -1 to keep current y-coordinate
+ *
+ * Asks the windowing system to move the window at @self to position @inX and
+ * @inY on screen.
+ */
 void xfdashboard_window_tracker_window_move(XfdashboardWindowTrackerWindow *inWindow,
 											gint inX,
 											gint inY)
@@ -716,7 +982,15 @@ void xfdashboard_window_tracker_window_move(XfdashboardWindowTrackerWindow *inWi
 	xfdashboard_window_tracker_window_set_geometry(inWindow, inX, inY, -1, -1);
 }
 
-/* Resize window */
+/**
+ * xfdashboard_window_tracker_window_resize:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inWidth: The width of window or -1 to keep current width
+ * @inHeight: The height of window or -1 to keep current height
+ *
+ * Asks the windowing system to resize the window at @self to width at @inWidth
+ * and height at @inHeight.
+ */
 void xfdashboard_window_tracker_window_resize(XfdashboardWindowTrackerWindow *inWindow,
 												gint inWidth,
 												gint inHeight)
@@ -724,7 +998,15 @@ void xfdashboard_window_tracker_window_resize(XfdashboardWindowTrackerWindow *in
 	xfdashboard_window_tracker_window_set_geometry(inWindow, -1, -1, inWidth, inHeight);
 }
 
-/* Activate window with its transient windows */
+/**
+ * xfdashboard_window_tracker_window_activate:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Asks the windowing system to active the window at @self. This will usually
+ * bring the window to front or to top-most position in window stacking order
+ * list. It is up to the windowing system if also all parent or child windows
+ * of this window at @self will be activated as well.
+ */
 void xfdashboard_window_tracker_window_activate(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -744,7 +1026,12 @@ void xfdashboard_window_tracker_window_activate(XfdashboardWindowTrackerWindow *
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "activate");
 }
 
-/* Close window */
+/**
+ * xfdashboard_window_tracker_window_activate:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Asks the windowing system to close the window at @self.
+ */
 void xfdashboard_window_tracker_window_close(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -764,7 +1051,14 @@ void xfdashboard_window_tracker_window_close(XfdashboardWindowTrackerWindow *sel
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "close");
 }
 
-/* Determine if window is a stage window */
+/**
+ * xfdashboard_window_tracker_window_is_stage:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Determines if the window at @self is the stage window, i.e. the main window.
+ *
+ * Returns: %TRUE if this window is the stage window, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_window_is_stage(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -858,7 +1152,14 @@ void xfdashboard_window_tracker_window_hide_stage(XfdashboardWindowTrackerWindow
 	if(backend) g_object_unref(backend);
 }
 
-/* Get process ID owning the requested window */
+/**
+ * xfdashboard_window_tracker_window_get_pid:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Get process ID owning the window at @self.
+ *
+ * Returns: The process ID owning the window or -1 if no process was found
+ */
 gint xfdashboard_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
@@ -879,6 +1180,16 @@ gint xfdashboard_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *s
 }
 
 /* Try to determine AppInfo for window */
+/**
+ * xfdashboard_window_tracker_window_get_pid:
+ * @self: A #XfdashboardWindowTrackerWindow
+ *
+ * Get application information of type #GAppInfo of the application ownning the
+ * window at @self.
+ *
+ * Returns: (nullable) (transfer full): The application information of type
+ *   #GAppInfo or %NULL if no application information was found
+ */
 GAppInfo* xfdashboard_window_tracker_window_get_appinfo(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;

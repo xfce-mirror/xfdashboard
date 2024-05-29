@@ -50,6 +50,7 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_LAYOUT_BUILD_GET >*/
 	XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS
 } XfdashboardThemeLayoutBuildGet;
 
+
 /* Object declaration */
 #define XFDASHBOARD_TYPE_THEME_LAYOUT				(xfdashboard_theme_layout_get_type())
 #define XFDASHBOARD_THEME_LAYOUT(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_THEME_LAYOUT, XfdashboardThemeLayout))

@@ -24,7 +24,7 @@
 /**
  * SECTION:debug
  * @short_description: Debug functions and macros
- * @include: xfdashboard/debug.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  */
 
@@ -36,9 +36,32 @@
 
 
 /* IMPLEMENTATION: Public API */
+
+/**
+ * xfdashboard_debug_flags:
+ *
+ * This variable contains the debug flags set.
+ */
 guint		xfdashboard_debug_flags=0;
+
+/**
+ * xfdashboard_debug_classes:
+ *
+ * This variable contains a %NULL-terminated list of string. Each string marks
+ * the class names to create debug messages for. If this variable is %NULL, i.e.
+ * does not contain a %NULL-terminated list of string, the debug message will be
+ * created for all classes.
+ */
 gchar		**xfdashboard_debug_classes=NULL;
 
+/**
+ * xfdashboard_debug_messagev:
+ * @inFormat: (not nullable): A standard printf() format string
+ * @inArgs: The parameters to insert into the format string
+ *
+ * See xfdashboard_debug_message(); this version takes a va_list, e.g. for use
+ * by language bindings.
+ **/
 void xfdashboard_debug_messagev(const char *inFormat, va_list inArgs)
 {
 	static gint64		beginDebugTimestamp=-1;
@@ -62,6 +85,14 @@ void xfdashboard_debug_messagev(const char *inFormat, va_list inArgs)
 	g_free(timestamp);
 }
 
+/**
+ * xfdashboard_debug_message:
+ * @inFormat: (not nullable): A standard printf() format string
+ * @...: The parameters to insert into the format string
+ *
+ * Logs a formatted message as an error or debugging message with log level
+ * of %G_LOG_LEVEL_MESSAGE
+ */
 void xfdashboard_debug_message(const char *inFormat, ...)
 {
 	va_list		args;

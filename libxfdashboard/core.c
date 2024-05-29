@@ -25,7 +25,7 @@
 /**
  * SECTION:core
  * @short_description: The core library class
- * @include: xfdashboard/core.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardCore is a single instance object. Its main purpose
  * is to setup and start-up the library and also to manage other
@@ -997,8 +997,8 @@ GQuark xfdashboard_core_error_quark(void)
  * If initialization fails, the error message will be placed inside error
  * at @outError (if not %NULL) instead of being printed on the display.
  *
- * Return value: %TRUE if instance of #XfdashboardCore could be initialized
- *   or %FALSE if not and error is stored at @outError.
+ * Returns: %TRUE if instance of #XfdashboardCore could be initialized or %FALSE
+ *   if not and error is stored at @outError.
  */
 gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 {
@@ -1312,8 +1312,8 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
  * wants to be checked as xfdashboard_core_get_default() will create this
  * singleton instance if not available.
  *
- * Return value: %TRUE if singleton instance of #XfdashboardCore was
- *   created or %FALSE if not.
+ * Returns: %TRUE if singleton instance of #XfdashboardCore was created or
+ *   %FALSE if not.
  */
 gboolean xfdashboard_core_has_default(void)
 {
@@ -1327,9 +1327,8 @@ gboolean xfdashboard_core_has_default(void)
  *
  * Retrieves the singleton instance of #XfdashboardCore.
  *
- * Return value: (transfer none): The instance of #XfdashboardCore.
- *   The returned object is owned by Xfdashboard and it should not be
- *   unreferenced directly.
+ * Returns: (transfer none): The instance of #XfdashboardCore. The returned
+ *   object is owned by Xfdashboard and it should not be unreferenced directly.
  */
 XfdashboardCore* xfdashboard_core_get_default(void)
 {
@@ -1347,7 +1346,7 @@ XfdashboardCore* xfdashboard_core_get_default(void)
  *
  * Checks if application is in progress to quit.
  *
- * Return value: %TRUE if @self is going to quit, otherwise %FALSE.
+ * Returns: %TRUE if @self is going to quit, otherwise %FALSE.
  */
 gboolean xfdashboard_core_is_quitting(XfdashboardCore *self)
 {
@@ -1396,7 +1395,7 @@ void xfdashboard_core_quit(XfdashboardCore *self)
  *
  * If @self is %NULL the default singleton is used if it was created.
  *
- * Return value: %TRUE if suspend/resume is supported, otherwise %FALSE.
+ * Returns: %TRUE if suspend/resume is supported, otherwise %FALSE.
  */
 gboolean xfdashboard_core_can_suspend(XfdashboardCore *self)
 {
@@ -1428,7 +1427,7 @@ gboolean xfdashboard_core_can_suspend(XfdashboardCore *self)
  * Note: This state can only be checked when @self supports suspend/resume
  * which be checked by calling xfdashboard_core_can_suspend() before.
  *
- * Return value: %TRUE if @self is suspended and %FALSE if it is resumed.
+ * Returns: %TRUE if @self is suspended and %FALSE if it is resumed.
  */
 gboolean xfdashboard_core_is_suspended(XfdashboardCore *self)
 {
@@ -1505,7 +1504,7 @@ void xfdashboard_core_resume(XfdashboardCore *self)
  *
  * If @self is %NULL the default singleton is used if it was created.
  *
- * Return value: (transfer none): The #XfdashboardSettings of application at @self.
+ * Returns: (transfer none): The #XfdashboardSettings of application at @self.
  */
 XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self)
 {
@@ -1532,7 +1531,7 @@ XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self)
  *
  * If @self is %NULL the default singleton is used if it was created.
  *
- * Return value: (transfer none): The #XfdashboardStage of application at @self.
+ * Returns: (transfer none): The #XfdashboardStage of application at @self.
  */
 XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self)
 {
@@ -1559,7 +1558,8 @@ XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self)
  *
  * If @self is %NULL the default singleton is used if it was created.
  *
- * Return value: (transfer none): The current #XfdashboardTheme of application at @self.
+ * Returns: (transfer none): The current #XfdashboardTheme of application at
+ *   @self.
  */
 XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
 {
@@ -1584,7 +1584,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardApplicationDatabase from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardApplicationDatabase.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardApplicationDatabase.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self)
@@ -1613,7 +1613,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardApplicationTracker from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardApplicationTracker.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardApplicationTracker.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self)
@@ -1642,7 +1642,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardBindingsPool from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardBindingsPool.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardBindingsPool.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self)
@@ -1671,7 +1671,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardFocusManager from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardFocusManager.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardFocusManager.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self)
@@ -1700,7 +1700,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardPluginsManager from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardPluginsManager.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardPluginsManager.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self)
@@ -1729,7 +1729,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardSearchManager from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardSearchManager.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardSearchManager.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self)
@@ -1758,7 +1758,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  // TODO: * Retrieves the singleton instance of #XfdashboardViewManager from
  // TODO: * core instance at @self.
  // TODO: *
- // TODO: * Return value: (transfer full): The instance of #XfdashboardViewManager.
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardViewManager.
  // TODO: *   Use g_object_unref() when done.
  // TODO: */
 // TODO: XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
@@ -1798,7 +1798,7 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
  *   g_object_unref(backend);
  * ]|
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTracker.
+ * Returns: (transfer full): The instance of #XfdashboardWindowTracker.
  *   Use g_object_unref() when done.
  */
 XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self)
@@ -1830,7 +1830,7 @@ XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *s
  * Retrieves the singleton instance of #XfdashboardWindowTrackerBackend from
  * core instance at @self.
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTrackerBackend.
+ * Returns: (transfer full): The instance of #XfdashboardWindowTrackerBackend.
  *   Use g_object_unref() when done.
  */
 XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self)

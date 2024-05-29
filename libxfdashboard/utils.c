@@ -125,7 +125,7 @@ static gboolean _xfdashboard_parse_rgba_color_hex(const gchar *inToken,
 /**
  * xfdashboard_parse_rgba_color:
  * @inString: A string containing the color to parse
- * @outColor: The location to store parsed #GdkRGBA color at
+ * @outColor: (out): The location to store parsed #GdkRGBA color at
  *
  * Parses color from string at @inString into a #GdkRGBA and stores it at
  * @outColor. It handles colors beginning with a hash on its own and falls back
@@ -217,9 +217,9 @@ gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor)
  * Returns textual representation for numeric value @inValue of
  * enumeration class @inEnumClass.
  *
- * Returns: A string containig the textual representation or %NULL if @inValue
- *   is not a value of enumeration @inEnumClass. Use g_free() to free returned
- *   string.
+ * Returns: (nullable) (transfer full): A string containig the textual
+ *   representation or %NULL if @inValue is not a value of enumeration at
+ *   @inEnumClass. Use g_free() to free returned string.
  */
 gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue)
 {

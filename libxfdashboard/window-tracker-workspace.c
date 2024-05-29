@@ -21,6 +21,17 @@
  * 
  */
 
+/**
+ * SECTION:window-tracker-workspace
+ * @short_description: An interface for workspaces of window tracker backends
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowTrackerWorkspace is the interface implemented by all
+ * objects handling workspaces or a similar concept in their windowing system.
+ * It provides a generic and common way to access all information about a
+ * workspace needed in Xfdashboard.
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -89,9 +100,17 @@ static void xfdashboard_window_tracker_workspace_default_init(XfdashboardWindowT
 	 */
 	iface->is_equal=_xfdashboard_window_tracker_workspace_real_is_equal;
 
-	/* Define signals */
+	/* Define properties, signals and actions */
 	if(!initialized)
 	{
+		/* Define signals */
+		/**
+		 * XfdashboardWindowTrackerWorkspace::name-changed:
+		 * @self: The workspace
+		 *
+		 * The ::name-changed signal is emitted whenever the workspace changes
+		 * its name.
+		 */
 		XfdashboardWindowTrackerWorkspaceSignals[SIGNAL_NAME_CHANGED]=
 			g_signal_new("name-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -111,7 +130,15 @@ static void xfdashboard_window_tracker_workspace_default_init(XfdashboardWindowT
 
 /* IMPLEMENTATION: Public API */
 
-/* Check if both workspaces are the same */
+/**
+ * xfdashboard_window_tracker_workspace_is_equal:
+ * @inLeft: A #XfdashboardWindowTrackerWorkspace
+ * @inRight: Another #XfdashboardWindowTrackerWorkspace
+ *
+ * Check if both workspaces at @inLeft and @inRight are the same.
+ *
+ * Returns: %TRUE if both workspaces are the same, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_workspace_is_equal(XfdashboardWindowTrackerWorkspace *inLeft,
 														XfdashboardWindowTrackerWorkspace *inRight)
 {
@@ -133,7 +160,15 @@ gboolean xfdashboard_window_tracker_workspace_is_equal(XfdashboardWindowTrackerW
 	return(FALSE);
 }
 
-/* Get number of workspace */
+/**
+ * xfdashboard_window_tracker_workspace_get_number:
+ * @self: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Retrieves the index of the workspace at @self, i.e. the position in the
+ * ordered list of workspaces.
+ *
+ * Returns: The index
+ */
 gint xfdashboard_window_tracker_workspace_get_number(XfdashboardWindowTrackerWorkspace *self)
 {
 	XfdashboardWindowTrackerWorkspaceInterface		*iface;
@@ -153,7 +188,14 @@ gint xfdashboard_window_tracker_workspace_get_number(XfdashboardWindowTrackerWor
 	return(0);
 }
 
-/* Get name of workspace */
+/**
+ * xfdashboard_window_tracker_workspace_get_name:
+ * @self: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Retrieves the name of workspace at @self
+ *
+ * Returns: (transfer none): A string with name of the workspace
+ */
 const gchar* xfdashboard_window_tracker_workspace_get_name(XfdashboardWindowTrackerWorkspace *self)
 {
 	XfdashboardWindowTrackerWorkspaceInterface		*iface;
@@ -173,7 +215,14 @@ const gchar* xfdashboard_window_tracker_workspace_get_name(XfdashboardWindowTrac
 	return(NULL);
 }
 
-/* Get size of workspace */
+/**
+ * xfdashboard_window_tracker_workspace_get_size:
+ * @self: A #XfdashboardWindowTrackerWorkspace
+ * @outWidth: (out): Return location for width of workspace
+ * @outHeight: (out): Return location for height of workspace
+ *
+ * Retrieves width in @outWidth and height in @outHeight of workspace at @self.
+ */
 void xfdashboard_window_tracker_workspace_get_size(XfdashboardWindowTrackerWorkspace *self,
 													gint *outWidth,
 													gint *outHeight)
@@ -202,7 +251,14 @@ void xfdashboard_window_tracker_workspace_get_size(XfdashboardWindowTrackerWorks
 	XFDASHBOARD_WINDOWS_TRACKER_WORKSPACE_WARN_NOT_IMPLEMENTED(self, "get_size");
 }
 
-/* Determine if requested workspace is the active one */
+/**
+ * xfdashboard_window_tracker_workspace_is_active:
+ * @self: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Determines if the workspace at @self is the active one of all workspaces.
+ *
+ * Returns: %TRUE if this workspace is the active one, otherwise %FALSE.
+ */
 gint xfdashboard_window_tracker_workspace_is_active(XfdashboardWindowTrackerWorkspace *self)
 {
 	XfdashboardWindowTrackerWorkspaceInterface		*iface;
@@ -222,7 +278,12 @@ gint xfdashboard_window_tracker_workspace_is_active(XfdashboardWindowTrackerWork
 	return(FALSE);
 }
 
-/* Activate workspace */
+/**
+ * xfdashboard_window_tracker_workspace_activate:
+ * @self: A #XfdashboardWindowTrackerWorkspace
+ *
+ * Asks the windowing system to activate the workspace at @self.
+ */
 void xfdashboard_window_tracker_workspace_activate(XfdashboardWindowTrackerWorkspace *self)
 {
 	XfdashboardWindowTrackerWorkspaceInterface		*iface;

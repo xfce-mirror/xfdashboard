@@ -85,6 +85,49 @@ typedef enum /*< flags,prefix=XFDASHBOARD_WINDOW_TRACKER_WINDOW_ACTION >*/
 typedef struct _XfdashboardWindowTrackerWindow				XfdashboardWindowTrackerWindow;
 typedef struct _XfdashboardWindowTrackerWindowInterface		XfdashboardWindowTrackerWindowInterface;
 
+/**
+ * XfdashboardWindowTrackerMonitorInterface:
+ * @is_equal: Check if two monitor objects are equal
+ * @is_visible: Determine whether this window is visible or hidden
+ * @show: Show this window
+ * @hide: Hide this window
+ * @get_parent: Get the parent window of this window
+ * @get_state: Get state of this window
+ * @set_state: Set state of this window
+ * @get_actions: Get possible actions for this window
+ * @get_name: Get the window title of this window
+ * @get_icon: Get the icon of this window as object of type #GdkPixbuf
+ * @get_icon_name: Get the icon name of this window
+ * @get_workspace: Get the workspace of type #XfdashboardWindowTrackerWorkspace
+ *   this window is on
+ * @is_on_workspace: Determine whether this window is on requested workspace
+ * @get_monitor: Get the monitor of type #XfdashboardWindowTrackerMonitor this
+ *   window is on
+ * @is_on_monitor: Determine whether this window is on requested monitor
+ * @get_geometry: Get position and size of this window
+ * @set_geometry: Move and/or resize this window
+ * @move: Move this window
+ * @resize: Resize this window
+ * @move_to_workspace: Move this window to requested workspace
+ * @activate: Activate and bring this window to front
+ * @close: Close this window to front
+ * @is_stage: Determines where this window is the stage window
+ * @get_pid: Get the process ID of the process of this window
+ * @get_appinfo: Get application information of the application running by the
+ *   process of this window
+ // TODO: * @get_content: Get a content showing this window in an actor
+ * @name_changed: Signal emitted when the title of this window has changed
+ * @state_changed: Signal emitted when the state of this window has changed
+ * @actions_changed: Signal emitted when the possible actions of this window
+ *   has changed
+ * @icon_changed: Signal emitted when the icon of this window has changed
+ * @workspace_changed: Signal emitted when this window moved to another
+ *   workspace
+ * @monitor_changed: Signal emitted when this window moved to another monitor
+ * @geometry_changed: Signal emitted when the position and/or size of window
+ *   has changed
+ * @closed: Signal emitted when this window was closed
+ */
 struct _XfdashboardWindowTrackerWindowInterface
 {
 	/*< private >*/
@@ -144,6 +187,7 @@ struct _XfdashboardWindowTrackerWindowInterface
 	void (*geometry_changed)(XfdashboardWindowTrackerWindow *self);
 	void (*closed)(XfdashboardWindowTrackerWindow *self);
 };
+
 
 /* Public API */
 GType xfdashboard_window_tracker_window_get_type(void) G_GNUC_CONST;

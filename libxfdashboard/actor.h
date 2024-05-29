@@ -115,4 +115,4 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 
 G_END_DECLS
 
-#endif
+#endif	/* __LIBXFDASHBOARD_ACTOR__ */

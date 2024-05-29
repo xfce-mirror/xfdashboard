@@ -938,7 +938,8 @@ static void xfdashboard_css_selector_init(XfdashboardCssSelector *self)
  * the CSS selector from the string at @inSelector. The parsing stops at the
  * first invalid token for a selector and returns %NULL.
  *
- * Returns: A newly created #XfdashboardCssSelector or %NULL if parsing failed
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
  */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string(const gchar *inSelector)
 {
@@ -955,7 +956,8 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_string(const gchar *in
  * @inSelector. The parsing stops at the first invalid token for a selector and
  * returns %NULL.
  *
- * Returns: A newly created #XfdashboardCssSelector or %NULL if parsing failed
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
  */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(const gchar *inSelector, gint inPriority)
 {
@@ -1031,7 +1033,8 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(c
  * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE it will release the created
  * CSS selector instance and return %NULL.
  *
- * Returns: A newly created #XfdashboardCssSelector or %NULL if parsing failed
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
  */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner(GScanner *ioScanner,
 																	XfdashboardCssSelectorParseFinishCallback inFinishCallback,
@@ -1061,7 +1064,8 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner(GScanner *ioSc
  * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE it will release the created
  * CSS selector instance and return %NULL.
  *
- * Returns: A newly created #XfdashboardCssSelector or %NULL if parsing failed
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
  */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner_with_priority(GScanner *ioScanner,
 																				gint inPriority,
@@ -1123,8 +1127,9 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner_with_priority(
  *
  * Creates a string representation of CSS selector at @self.
  *
- * Returns: A string for CSS selectoror %NULL in case of errors. The caller is
- *   responsible to free returned string with g_free().
+ * Returns: (nullable) (transfer full): An allocated string for CSS selector or
+ *   %NULL in case of errors. The caller is responsible to free returned string
+ *   with g_free().
  */
 gchar* xfdashboard_css_selector_to_string(XfdashboardCssSelector *self)
 {
@@ -1205,7 +1210,7 @@ void xfdashboard_css_selector_adjust_to_offset(XfdashboardCssSelector *self, gin
  * Returns the CSS selector rule of type #XfdashboardCssSelectorRule which was
  * created when the CSS selector at @self was parsed.
  *
- * Returns: (transfer none): The CSS selector rule of type
+ * Returns: (nullable) (transfer none): The CSS selector rule of type
  *   #XfdashboardCssSelectorRule or %NULL if it failed
  */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_get_rule(XfdashboardCssSelector *self)
@@ -1221,7 +1226,7 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_get_rule(XfdashboardCssSele
  *
  * Returns the type set at CSS selector rule at @inRule or %NULL if none was set.
  *
- * Returns: The type or %NULL
+ * Returns: (nullable) (transfer none): The type or %NULL
  */
 const gchar* xfdashboard_css_selector_rule_get_type(XfdashboardCssSelectorRule *inRule)
 {
@@ -1234,10 +1239,9 @@ const gchar* xfdashboard_css_selector_rule_get_type(XfdashboardCssSelectorRule *
  * xfdashboard_css_selector_rule_get_id:
  * @inRule: A #XfdashboardCssSelectorRule
  *
- * Returns the ID set at CSS selector rule at @inRule or %NULL if none
- * was set.
+ * Returns the ID set at CSS selector rule at @inRule or %NULL if none was set.
  *
- * Returns: The ID or %NULL
+ * Returns: (nullable) (transfer none): The ID or %NULL
  */
 const gchar* xfdashboard_css_selector_rule_get_id(XfdashboardCssSelectorRule *inRule)
 {
@@ -1253,7 +1257,7 @@ const gchar* xfdashboard_css_selector_rule_get_id(XfdashboardCssSelectorRule *in
  * Returns a dot-seperated list of classes set at CSS selector rule at @inRule
  * or %NULL if none are set.
  *
- * Returns: The a dot-seperated list of classes or %NULL
+ * Returns: (nullable) (transfer none): A dot-seperated list of classes or %NULL
  */
 const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRule *inRule)
 {
@@ -1269,7 +1273,8 @@ const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRul
  * Returns a colon-seperated list of pseudo-classes set at CSS selector rule at
  * @inRule or %NULL if none are set.
  *
- * Returns: The a colon-seperated list of pseudo-classes or %NULL
+ * Returns: (nullable) (transfer none): A colon-seperated list of pseudo-classes
+ *   or %NULL
  */
 const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSelectorRule *inRule)
 {
@@ -1284,8 +1289,8 @@ const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSele
  *
  * Returns the parent of CSS selector rule at @inRule if it has a parent.
  *
- * Returns: (transfer none): The parent of type #XfdashboardCssSelectorRule
- *   if available, otherwise %NULL
+ * Returns: (nullable) (transfer none): The parent of type
+ *   #XfdashboardCssSelectorRule if available, otherwise %NULL
  */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(XfdashboardCssSelectorRule *inRule)
 {
@@ -1301,8 +1306,8 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(Xfdashboard
  *
  * Returns the ancestor of CSS selector rule at @inRule if it has an ancestor.
  *
- * Returns: (transfer none): The ancestor of type #XfdashboardCssSelectorRule
- *   if available, otherwise %NULL
+ * Returns: (nullable) (transfer none): The ancestor of type
+ *   #XfdashboardCssSelectorRule if available, otherwise %NULL
  */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(XfdashboardCssSelectorRule *inRule)
 {
@@ -1320,7 +1325,8 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(Xfdashboa
  * the file name will be returned. If the source was a string, %NULL will be
  * returned.
  *
- * Returns: The source file name of rule or %NULL if source was not a file
+ * Returns: (nullable) (transfer none): The source file name of rule or %NULL
+ *   if source was not a file
  */
 const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule *inRule)
 {

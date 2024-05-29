@@ -1000,7 +1000,7 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
  *
  * Creates an instance of #XfdashboardApplication.
  *
- * Return value: (transfer none): The instance of #XfdashboardApplication.
+ * Returns: (transfer full): The instance of #XfdashboardApplication.
  */
 XfdashboardApplication* xfdashboard_application_new(void)
 {
@@ -1043,8 +1043,8 @@ XfdashboardApplication* xfdashboard_application_new(void)
  *
  * Checks if application is running in background (daemon mode).
  *
- * Return value: %TRUE if @self is running in background and
- *   %FALSE if it is running as standalone application.
+ * Returns: %TRUE if @self is running in background and %FALSE if it is running
+ *   as standalone application.
  */
 gboolean xfdashboard_application_is_daemonized(XfdashboardApplication *self)
 {
@@ -1057,9 +1057,8 @@ gboolean xfdashboard_application_is_daemonized(XfdashboardApplication *self)
  * xfdashboard_application_quit_forced:
  * @self: A #XfdashboardApplication
  *
- * Quits @self regardless if it is running as standalone application
- * or in daemon mode. The application is really quitted after calling
- * this function.
+ * Quits @self regardless if it is running as standalone application or in
+ * daemon mode. The application is really quitted after calling this function.
  */
 void xfdashboard_application_quit_forced(XfdashboardApplication *self)
 {

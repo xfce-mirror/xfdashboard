@@ -427,7 +427,7 @@ static void xfdashboard_stage_interface_init(XfdashboardStageInterface *self)
  *
  * Creates a new stage interface widget.
  *
- * Returns: (transfer full) a newly #XfdashboardButton
+ * Returns: (transfer full): a newly #XfdashboardButton
  */
 GtkWidget* xfdashboard_stage_interface_new(void)
 {

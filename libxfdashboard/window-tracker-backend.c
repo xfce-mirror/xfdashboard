@@ -1,6 +1,6 @@
 /*
  * window-tracker-backend: Window tracker backend providing special functions
- *                         for different windowing and clutter backends.
+ *                         for different windowing backends.
  * 
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
@@ -20,6 +20,16 @@
  * MA 02110-1301, USA.
  * 
  * 
+ */
+
+/**
+ * SECTION:window-tracker-backend
+ * @short_description: An interface for window tracker backends
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowTrackerBackend is the interface implemented by all
+ * windowing system dependent backends to provide a common way to access the
+ * main window tracker of type #XfdashboardWindowTrackerBackend.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -94,7 +104,7 @@ void xfdashboard_window_tracker_backend_default_init(XfdashboardWindowTrackerBac
  * windowing backend used. If no matching window tracker backend can be found
  * or created, %NULL will returned.
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTrackerBackend
+ * Returns: (nullable) (transfer full): The instance of #XfdashboardWindowTrackerBackend
  *   or %NULL if no instance could be created
  */
 XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_create(void)
@@ -150,7 +160,8 @@ XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_create(void)
  *
  * Retrieves the name of #XfdashboardWindowTrackerBackend at @self.
  *
- * Return value: String containing the name of the window tracker backend.
+ * Returns: (nullable) (transfer none): String containing the name of the window
+ *   tracker backend.
  */
 const gchar* xfdashboard_window_tracker_backend_get_name(XfdashboardWindowTrackerBackend *self)
 {
@@ -176,9 +187,10 @@ const gchar* xfdashboard_window_tracker_backend_get_name(XfdashboardWindowTracke
  * @self: A #XfdashboardWindowTrackerBackend
  *
  * Retrieves the #XfdashboardWindowTracker used by backend @self. If not needed
- * anymore the caller must unreference the returned object instance.
+ * anymore the caller must unreference the returned object instance with
+ * g_object_unref().
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTracker.
+ * Returns: (nullable) (transfer full): The instance of #XfdashboardWindowTracker.
  */
 XfdashboardWindowTracker* xfdashboard_window_tracker_backend_get_window_tracker(XfdashboardWindowTrackerBackend *self)
 {

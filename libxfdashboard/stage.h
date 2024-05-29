@@ -34,6 +34,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_STAGE				(xfdashboard_stage_get_type())
 #define XFDASHBOARD_STAGE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_STAGE, XfdashboardStage))
 #define XFDASHBOARD_IS_STAGE(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_STAGE))
@@ -45,6 +46,12 @@ typedef struct _XfdashboardStage			XfdashboardStage;
 typedef struct _XfdashboardStageClass		XfdashboardStageClass;
 typedef struct _XfdashboardStagePrivate		XfdashboardStagePrivate;
 
+/**
+ * XfdashboardStage:
+ *
+ * The #XfdashboardStage structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardStage
 {
 	/*< private >*/
@@ -55,6 +62,11 @@ struct _XfdashboardStage
 	XfdashboardStagePrivate					*priv;
 };
 
+/**
+ * XfdashboardStageClass:
+ *
+ * The #XfdashboardStageClass structure contains only private data
+ */
 struct _XfdashboardStageClass
 {
 	/*< private >*/
@@ -72,6 +84,7 @@ struct _XfdashboardStageClass
 	// TODO: void (*show_tooltip)(XfdashboardStage *self, ClutterAction *inAction);
 	// TODO: void (*hide_tooltip)(XfdashboardStage *self, ClutterAction *inAction);
 };
+
 
 /* Public API */
 GType xfdashboard_stage_get_type(void) G_GNUC_CONST;

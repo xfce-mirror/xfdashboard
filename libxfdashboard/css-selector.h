@@ -35,6 +35,27 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+
+/**
+ * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK:
+ *
+ * Use this macro as the return value or for testing the result value of a
+ * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
+ * indicates success in parsing a CSS selector.
+ */
+#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK			TRUE
+
+/**
+ * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE:
+ *
+ * Use this macro as the return value or for testing the result value of a
+ * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
+ * indicates failure in parsing a CSS selector.
+ */
+#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE		FALSE
+
+
 /* Object declaration */
 #define XFDASHBOARD_TYPE_CSS_SELECTOR				(xfdashboard_css_selector_get_type())
 #define XFDASHBOARD_CSS_SELECTOR(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_CSS_SELECTOR, XfdashboardCssSelector))
@@ -84,27 +105,6 @@ struct _XfdashboardCssSelectorClass
  * The #XfdashboardCssSelectorRule structure contains only private data
  */
 typedef struct _XfdashboardCssSelectorRule			XfdashboardCssSelectorRule;
-
-
-/* Public declarations */
-
-/**
- * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK:
- *
- * Use this macro as the return value or for testing the result value of a
- * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
- * indicates success in parsing a CSS selector.
- */
-#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK			TRUE
-
-/**
- * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE:
- *
- * Use this macro as the return value or for testing the result value of a
- * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
- * indicates failure in parsing a CSS selector.
- */
-#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE		FALSE
 
 /**
  * XfdashboardCssSelectorParseFinishCallback:

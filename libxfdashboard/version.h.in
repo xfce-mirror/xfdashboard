@@ -40,9 +40,9 @@
 /**
  * LIBXFDASHBOARD_MAJOR_VERSION:
  *
- * Return value: the major version number of the libxfdashboard library, from the
- * headers used at application compile time, rather than from the library
- * linked against at application run time.
+ * Returns: the major version number of the libxfdashboard library, from the
+ * headers used at application compile time, rather than from the library linked
+ * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 0.)
  */
 #define LIBXFDASHBOARD_MAJOR_VERSION (@LIBXFDASHBOARD_MAJOR_VERSION@)
@@ -50,9 +50,9 @@
 /**
  * LIBXFDASHBOARD_MINOR_VERSION:
  *
- * Return value: the minor version number of the libxfdashboard library, from the
- * headers used at application compile time, rather than from the library
- * linked against at application run time.
+ * Returns: the minor version number of the libxfdashboard library, from the
+ * headers used at application compile time, rather than from the library linked
+ * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 7.)
  */
 #define LIBXFDASHBOARD_MINOR_VERSION (@LIBXFDASHBOARD_MINOR_VERSION@)
@@ -60,9 +60,9 @@
 /**
  * LIBXFDASHBOARD_MICRO_VERSION:
  *
- * Return value: the micro version number of the libxfdashboard library, from the
- * headers used at application compile time, rather than from the library
- * linked against at application run time.
+ * Returns: the micro version number of the libxfdashboard library, from the
+ * headers used at application compile time, rather than from the library linked
+ * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 1.)
  */
 #define LIBXFDASHBOARD_MICRO_VERSION (@LIBXFDASHBOARD_MICRO_VERSION@)
@@ -73,9 +73,8 @@
  * @minor: minor version (e.g. 7 for version 0.7.1)
  * @micro: micro version (e.g. 1 for version 0.7.1)
  *
- * Return value: %TRUE if the version of the libxfdashboard header files
- * is the same as or newer than the passed-in version, %FALSE
- * otherwise.
+ * Returns: %TRUE if the version of the libxfdashboard header files is the same
+ * as or newer than the passed-in version, %FALSE otherwise.
  */
 #define LIBXFDASHBOARD_CHECK_VERSION(major,minor,micro) \
 	(LIBXFDASHBOARD_MAJOR_VERSION>(major) || \

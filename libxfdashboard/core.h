@@ -47,7 +47,6 @@
 
 G_BEGIN_DECLS
 
-
 /* Object declaration */
 #define XFDASHBOARD_TYPE_CORE					(xfdashboard_core_get_type())
 #define XFDASHBOARD_CORE(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_CORE, XfdashboardCore))
@@ -85,7 +84,7 @@ struct _XfdashboardCore
  * @shutdown_final: Class handler for the #XfdashboardCoreClass::shutdown_final signal
  * @theme_changed: Class handler for the #XfdashboardCoreClass::theme_changed signal
  * @application_launched: Class handler for the #XfdashboardCoreClass::application_launched signal
- * @exit: Class handler for the #XfdashboardCoreClass::exit signal
+ // TODO: * @exit: Class handler for the #XfdashboardCoreClass::exit signal
  *
  * The #XfdashboardCoreClass structure contains only private data
  */

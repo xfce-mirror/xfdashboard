@@ -24,10 +24,13 @@
 /**
  * SECTION:settings
  * @short_description: The settings class
- * @include: xfdashboard/settings.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * This class #XfdashboardSettings contains all settings for this
- * library.
+ * library. It is extensible as well as connectable to different configuration
+ * backends by subclassing. If not subclassed, no configuration backend is used
+ * and all settings are volatile, i.e. in memory and will neither read from or
+ * written to any storage.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -144,6 +147,7 @@ static guint XfdashboardSettingsSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
 #define DEFAULT_THEME											"xfdashboard"
 #define DEFAULT_ALLOW_SUBWINDOWS								TRUE
 #define DEFAULT_ALWAYS_LAUNCH_NEW_INSTANCE						TRUE
@@ -1211,7 +1215,7 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
  // TODO: * the plugin of type #XfdashboardPlugin matching the requested plugin ID at
  // TODO: * @inPluginID.
  // TODO: *
- // TODO: * Return value: The plugin of type #XfdashboardPlugin found or %NULL if plugin
+ // TODO: * Returns: The plugin of type #XfdashboardPlugin found or %NULL if plugin
  // TODO: *   was not found.
  // TODO: */
 // TODO: XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID)
@@ -1251,7 +1255,7 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
  *
  * Retrieves the name of theme in settings at @self.
  *
- * Return value: The name of theme
+ * Returns: (transfer none): The name of theme
  */
 const gchar* xfdashboard_settings_get_theme(XfdashboardSettings *self)
 {
@@ -1300,10 +1304,10 @@ void xfdashboard_settings_set_theme(XfdashboardSettings *self, const gchar *inTh
  * xfdashboard_settings_get_allow_subwindows:
  * @self: A #XfdashboardSettings
  *
- * Retrieve if live windows (actors derived from type #XfdashboardLiveWindow) should
- * show their corresponding sub-windows from settings at @self.
+ * Retrieve if live windows (actors derived from type #XfdashboardLiveWindow)
+ * should show their corresponding sub-windows from settings at @self.
  *
- * Return value: %TRUE if sub-windows should be shown, otherwise %FALSE
+ * Returns: %TRUE if sub-windows should be shown, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_allow_subwindows(XfdashboardSettings *self)
 {
@@ -1317,10 +1321,10 @@ gboolean xfdashboard_settings_get_allow_subwindows(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inAllowSubwindows: Whether to show sub-windows of a live window
  *
- * Sets if live windows (actors derived from type #XfdashboardLiveWindow) should also show
- * their corresponding sub-windows, like dialogs etc., above the live window it shows in
- * settings at @self. If @inAllowSubwindows set to %TRUE then they will be shown and if set
- * to %FALSE they will not be shown.
+ * Sets if live windows (actors derived from type #XfdashboardLiveWindow) should
+ * also show their corresponding sub-windows, like dialogs etc., above the live
+ * window it shows in settings at @self. If @inAllowSubwindows set to %TRUE then
+ * they will be shown and if set to %FALSE they will not be shown.
  */
 void xfdashboard_settings_set_allow_subwindows(XfdashboardSettings *self, gboolean inAllowSubwindows)
 {
@@ -1347,8 +1351,8 @@ void xfdashboard_settings_set_allow_subwindows(XfdashboardSettings *self, gboole
  *
  * Retrieve the list of enabled plugins in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing
- *   the names of plugins enabled or %NULL if no plugin was enabled
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing the names of plugins enabled or %NULL if no plugin was enabled
  *   at all.
  */
 const gchar** xfdashboard_settings_get_enabled_plugins(XfdashboardSettings *self)
@@ -1404,9 +1408,10 @@ void xfdashboard_settings_set_enabled_plugins(XfdashboardSettings *self, const g
  *
  * Retrieve the list of favourite applications in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing either the
- *   desktop ID or an absolute file path to the desktop file of the favourite
- *   application or %NULL if no favourite application was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing either the desktop ID or an absolute file path to the desktop
+ *   file of the favourite application or %NULL if no favourite application was
+ *   set at all.
  */
 const gchar** xfdashboard_settings_get_favourites(XfdashboardSettings *self)
 {
@@ -1420,11 +1425,11 @@ const gchar** xfdashboard_settings_get_favourites(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inFavourites: The list of favourite applications
  *
- * Sets the list of favourite applications from @inFavourites in settings at @self.
- * The list of favourite applications at @inFavourites must be a %NULL-terminated
- * list of strings where each string contains either the desktop ID or an absolute
- * file path to the desktop file of that favourite application or set @inFavourites
- * to %NULL for an empty list.
+ * Sets the list of favourite applications from @inFavourites in settings at
+ * @self. The list of favourite applications at @inFavourites must be a
+ * %NULL-terminated list of strings where each string contains either the
+ * desktop ID or an absolute file path to the desktop file of that favourite
+ * application or set @inFavourites to %NULL for an empty list.
  */
 void xfdashboard_settings_set_favourites(XfdashboardSettings *self, const gchar **inFavourites)
 {
@@ -1462,7 +1467,7 @@ void xfdashboard_settings_set_favourites(XfdashboardSettings *self, const gchar 
  * Retrieve if always new instances of chosen applications should be launched
  * from settings at @self.
  *
- * Return value: %TRUE if always new instances should be launched, otherwise %FALSE
+ * Returns: %TRUE if always new instances should be launched, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_always_launch_new_instance(XfdashboardSettings *self)
 {
@@ -1474,12 +1479,14 @@ gboolean xfdashboard_settings_get_always_launch_new_instance(XfdashboardSettings
 /**
  * xfdashboard_settings_set_always_launch_new_instance:
  * @self: A #XfdashboardSettings
- * @inAlwaysLaunchNewInstance: Whether to always launch new instances of applications
+ * @inAlwaysLaunchNewInstance: Whether to always launch new instances of
+ *   application
  *
- * Sets if always a new instance of an application should be launched in settings
- * at @self. If @inAlwaysLaunchNewInstance is set to %TRUE, always a new instance
- * of chosen application will be launched. If it is set to %FALSE an already running
- * instance will be brought to front if existing, otherwise it launches an instance.
+ * Sets if always a new instance of an application should be launched in
+ * settings at @self. If @inAlwaysLaunchNewInstance is set to %TRUE, always a
+ * new instance of chosen application will be launched. If it is set to %FALSE
+ * an already running instance will be brought to front if existing, otherwise
+ * it launches an instance.
  */
 void xfdashboard_settings_set_always_launch_new_instance(XfdashboardSettings *self, gboolean inAlwaysLaunchNewInstance)
 {
@@ -1507,7 +1514,7 @@ void xfdashboard_settings_set_always_launch_new_instance(XfdashboardSettings *se
  * Retrieve if a workaround for unmapped windows should be enabled from settings
  * at @self.
  *
- * Return value: %TRUE if this workaround should enabled, otherwise %FALSE
+ * Returns: %TRUE if this workaround should enabled, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_enable_workaround_unmapped_window(XfdashboardSettings *self)
 {
@@ -1519,12 +1526,13 @@ gboolean xfdashboard_settings_get_enable_workaround_unmapped_window(XfdashboardS
 /**
  * xfdashboard_settings_set_enable_workaround_unmapped_window:
  * @self: A #XfdashboardSettings
- * @inEnableWorkaroundUnmappedWindow: Whether to enable a workaround for unmapped windows
+ * @inEnableWorkaroundUnmappedWindow: Whether to enable a workaround for
+ *   unmapped windows
  *
- * Sets if a workaround for unmapped windows should be enabled in settings at @self.
- * If @inEnableWorkaroundUnmappedWindow is set to %TRUE, the workaround for unmapped
- * windows is enabled and will be used. If it is set to %FALSE, it is disabled and
- * will not be used.
+ * Sets if a workaround for unmapped windows should be enabled in settings at
+ * @self. If @inEnableWorkaroundUnmappedWindow is set to %TRUE, the workaround
+ * for unmapped windows is enabled and will be used. If it is set to %FALSE, it
+ * is disabled and will not be used.
  */
 void xfdashboard_settings_set_enable_workaround_unmapped_window(XfdashboardSettings *self, gboolean inEnableWorkaroundUnmappedWindow)
 {
@@ -1551,7 +1559,7 @@ void xfdashboard_settings_set_enable_workaround_unmapped_window(XfdashboardSetti
  *
  * Retrieves the priority of window content creation from settings at @self.
  *
- * Return value: The priority
+ * Returns: (transfer none): The priority
  */
 const gchar* xfdashboard_settings_get_window_content_creation_priority(XfdashboardSettings *self)
 {
@@ -1603,7 +1611,7 @@ void xfdashboard_settings_set_window_content_creation_priority(XfdashboardSettin
  *
  * Retrieve if animations are enabled from settings at @self.
  *
- * Return value: %TRUE if animations are enabled, otherwise %FALSE
+ * Returns: %TRUE if animations are enabled, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_enable_animations(XfdashboardSettings *self)
 {
@@ -1617,9 +1625,9 @@ gboolean xfdashboard_settings_get_enable_animations(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inEnableAnimations: Whether to enable a workaround for unmapped windows
  *
- * Sets if animations as specified at theme should be applied and run in settings
- * at @self. If @inEnableAnimations is set to %TRUE, then animations are enabled
- * and run. If it is set to %FALSE no animation is played at all.
+ * Sets if animations as specified at theme should be applied and run in
+ * settings at @self. If @inEnableAnimations is set to %TRUE, then animations
+ * are enabled and run. If it is set to %FALSE no animation is played at all.
  */
 void xfdashboard_settings_set_enable_animations(XfdashboardSettings *self, gboolean inEnableAnimations)
 {
@@ -1647,7 +1655,7 @@ void xfdashboard_settings_set_enable_animations(XfdashboardSettings *self, gbool
  * Retrieve the minimum duration notifications are displayed from settings
  * at @self.
  *
- * Return value: The duration in milliseconds.
+ * Returns: The duration in milliseconds.
  */
 guint xfdashboard_settings_get_notification_timeout(XfdashboardSettings *self)
 {
@@ -1690,7 +1698,7 @@ void xfdashboard_settings_set_notification_timeout(XfdashboardSettings *self, gu
  * Retrieve if active searchs should be stopped and resetted when application
  * resumes from settings at @self.
  *
- * Return value: %TRUE if active searches should be stopped and resetted,
+ * Returns: %TRUE if active searches should be stopped and resetted,
  *   otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_reset_search_on_resume(XfdashboardSettings *self)
@@ -1703,12 +1711,13 @@ gboolean xfdashboard_settings_get_reset_search_on_resume(XfdashboardSettings *se
 /**
  * xfdashboard_settings_set_reset_search_on_resume:
  * @self: A #XfdashboardSettings
- * @inResetSearchOnResume: Whether to reset active searches when application resumes
+ * @inResetSearchOnResume: Whether to reset active searches when application
+ *   resumes
  *
- * Sets if any active and running search should be stopped and resetted in settings
- * at @self. If @inResetSearchOnResume is set to %TRUE, the search box will be emptied
- * resulting in any active running search to be stopped and resetted. If it is set
- * to %FALSE nothing happens when application resumes.
+ * Sets if any active and running search should be stopped and resetted in
+ * settings at @self. If @inResetSearchOnResume is set to %TRUE, the search box
+ * will be emptied resulting in any active running search to be stopped and
+ * resetted. If it is set to %FALSE nothing happens when application resumes.
  */
 void xfdashboard_settings_set_reset_search_on_resume(XfdashboardSettings *self, gboolean inResetSearchOnResume)
 {
@@ -1733,10 +1742,10 @@ void xfdashboard_settings_set_reset_search_on_resume(XfdashboardSettings *self, 
  * xfdashboard_settings_get_switch_to_view_on_resume:
  * @self: A #XfdashboardSettings
  *
- * Retrieves the ID of view to switch to when application resumes from
- * settings at @self.
+ * Retrieves the ID of view to switch to when application resumes from settings
+ * at @self.
  *
- * Return value: The view ID
+ * Returns: (transfer none): The view ID
  */
 const gchar* xfdashboard_settings_get_switch_to_view_on_resume(XfdashboardSettings *self)
 {
@@ -1791,7 +1800,7 @@ void xfdashboard_settings_set_switch_to_view_on_resume(XfdashboardSettings *self
  * Retrieve if to focus the actor as it was defined at theme when application
  * resumes from settings at @self.
  *
- * Return value: %TRUE if actor should be refocused, otherwise %FALSE
+ * Returns: %TRUE if actor should be refocused, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_reselect_theme_focus_on_resume(XfdashboardSettings *self)
 {
@@ -1803,13 +1812,14 @@ gboolean xfdashboard_settings_get_reselect_theme_focus_on_resume(XfdashboardSett
 /**
  * xfdashboard_settings_set_reselect_theme_focus_on_resume:
  * @self: A #XfdashboardSettings
- * @inReselectThemeFocusOnResume: Whether to refocus the actor as defined at theme
- *   when application resumes
+ * @inReselectThemeFocusOnResume: Whether to refocus the actor as defined at
+ *   theme when application resumes
  *
  * Sets if the actor, as defined at theme, should be focused when applications
- * resumes in settings at @self. If @inReselectThemeFocusOnResume is set to %TRUE,
- * the actor which has set the focus set at theme will get the focus when application
- * resumes. If it is set to %FALSE, the previous focus will be tried to be restored.
+ * resumes in settings at @self. If @inReselectThemeFocusOnResume is set to
+ * %TRUE, the actor which has set the focus set at theme will get the focus when
+ * application resumes. If it is set to %FALSE, the previous focus will be tried
+ * to be restored.
  */
 void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings *self, gboolean inReselectThemeFocusOnResume)
 {
@@ -1837,7 +1847,7 @@ void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings
  // TODO: * Retrieve the sort mode of applications of applications search provider from
  // TODO: * settings at @self.
  // TODO: *
- // TODO: * Return value: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
+ // TODO: * Returns: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
  // TODO: */
 // TODO: XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self)
 // TODO: {
@@ -1882,7 +1892,7 @@ void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings
  * Retrieve if applications in applications view are shown all at once or with menus
  * from settings at @self.
  *
- * Return value: %TRUE if all applications should be shown at once without menus,
+ * Returns: %TRUE if all applications should be shown at once without menus,
  *   otherwise %FALSE to show applications structured in menus
  */
 gboolean xfdashboard_settings_get_show_all_applications(XfdashboardSettings *self)
@@ -1929,7 +1939,7 @@ void xfdashboard_settings_set_show_all_applications(XfdashboardSettings *self, g
  * Retrieve the duration to wait before the initial search is performed from
  * settings at @self.
  *
- * Return value: The duration in milliseconds.
+ * Returns: The duration in milliseconds.
  */
 guint xfdashboard_settings_get_delay_search_timeout(XfdashboardSettings *self)
 {
@@ -1944,7 +1954,8 @@ guint xfdashboard_settings_get_delay_search_timeout(XfdashboardSettings *self)
  * @inSearchViewDelaySearchTimeout: The minimum timeout for notifications
  *
  * Sets the duration to wait before the initial search is performed in settings
- * at @self. The duration is specified in milliseconds at @inSearchViewDelaySearchTimeout.
+ * at @self. The duration is specified in milliseconds at
+ * @inSearchViewDelaySearchTimeout.
  */
 void xfdashboard_settings_set_delay_search_timeout(XfdashboardSettings *self, guint inSearchViewDelaySearchTimeout)
 {
@@ -1972,7 +1983,7 @@ void xfdashboard_settings_set_delay_search_timeout(XfdashboardSettings *self, gu
  * Retrieve if scolling through workspaces with mouse wheel in windows view is
  * enabled from settings at @self.
  *
- * Return value: %TRUE if scrolling through workspaces with mouse wheel is enabled,
+ * Returns: %TRUE if scrolling through workspaces with mouse wheel is enabled,
  *   otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_scroll_event_changes_workspace(XfdashboardSettings *self)
@@ -1985,13 +1996,13 @@ gboolean xfdashboard_settings_get_scroll_event_changes_workspace(XfdashboardSett
 /**
  * xfdashboard_settings_set_scroll_event_changes_workspace:
  * @self: A #XfdashboardSettings
- * @inWindowsViewScrollEventChangesWorkspace: Whether to enable scrolling though workspace
- *   with mouse wheel at windows view
+ * @inWindowsViewScrollEventChangesWorkspace: Whether to enable scrolling though
+ *   workspace with mouse wheel at windows view
  *
- * Sets if mouse wheel events will scroll through workspaces at windows view in settings
- * at @self. If @inWindowsViewScrollEventChangesWorkspace is set to %TRUE, it enables to scroll
- * through workspaces at windows view with the mouse whell and setting it to %FALSE will disable
- * it.
+ * Sets if mouse wheel events will scroll through workspaces at windows view in
+ * settings at @self. If @inWindowsViewScrollEventChangesWorkspace is set to
+ * %TRUE, it enables to scroll through workspaces at windows view with the mouse
+ * wheel and setting it to %FALSE will disable it.
  */
 void xfdashboard_settings_set_scroll_event_changes_workspace(XfdashboardSettings *self, gboolean inWindowsViewScrollEventChangesWorkspace)
 {
@@ -2016,11 +2027,11 @@ void xfdashboard_settings_set_scroll_event_changes_workspace(XfdashboardSettings
  * xfdashboard_settings_get_binding_files:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of file location to load and merge key and mouse
- * binding from in settings at @self.
+ * Retrieve the list of file location to load and merge key and mouse binding
+ * from in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing file
- *   locations or %NULL if no file locations were set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing file locations or %NULL if no file locations were set at all.
  */
 const gchar** xfdashboard_settings_get_binding_files(XfdashboardSettings *self)
 {
@@ -2033,11 +2044,11 @@ const gchar** xfdashboard_settings_get_binding_files(XfdashboardSettings *self)
  * xfdashboard_settings_get_theme_search_paths:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of search paths where to lookup themes at from
- * settings at @self.
+ * Retrieve the list of search paths where to lookup themes at from settings at
+ * @self.
  *
- * Return value: A %NULL-terminated list of strings containing paths
- *   or %NULL if no search path was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing paths or %NULL if no search path was set at all.
  */
 const gchar** xfdashboard_settings_get_theme_search_paths(XfdashboardSettings *self)
 {
@@ -2050,11 +2061,11 @@ const gchar** xfdashboard_settings_get_theme_search_paths(XfdashboardSettings *s
  * xfdashboard_settings_get_plugin_search_paths:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of search paths where to lookup plugins at from
- * settings at @self.
+ * Retrieve the list of search paths where to lookup plugins at from settings at
+ * @self.
  *
- * Return value: A %NULL-terminated list of strings containing paths
- *   or %NULL if no search path was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing paths or %NULL if no search path was set at all.
  */
 const gchar** xfdashboard_settings_get_plugin_search_paths(XfdashboardSettings *self)
 {
@@ -2073,8 +2084,8 @@ const gchar** xfdashboard_settings_get_plugin_search_paths(XfdashboardSettings *
  * NOTE: To retrieve the base path of configuration files for a specific plugin,
  * use xfdashboard_plugin_get_config_path() instead.
  *
- * Return value: The base path of configuration files or %NULL if support for
- *   configuration files is disabled.
+ * Returns: (nullable) (transfer none): The base path of configuration files or
+ *   %NULL if support for configuration files is disabled.
  */
 const gchar* xfdashboard_settings_get_config_path(XfdashboardSettings *self)
 {
@@ -2087,14 +2098,13 @@ const gchar* xfdashboard_settings_get_config_path(XfdashboardSettings *self)
  * xfdashboard_settings_get_data_path:
  * @self: A #XfdashboardSettings
  *
- * Retrieves the base path of data files of application in settings
- * at @self.
+ * Retrieves the base path of data files of application in settings at @self.
  *
  * NOTE: To retrieve the base path of data files for a specific plugin, use
  * xfdashboard_plugin_get_data_path() instead.
  *
- * Return value: The base path of data files or %NULL if support for
- *   data files is disabled.
+ * Returns: (nullable) (transfer none): The base path of data files or %NULL if
+ *   support for data files is disabled.
  */
 const gchar* xfdashboard_settings_get_data_path(XfdashboardSettings *self)
 {

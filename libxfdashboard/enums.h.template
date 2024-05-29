@@ -25,6 +25,10 @@
 #ifndef __LIBXFDASHBOARD_ENUMS__
 #define __LIBXFDASHBOARD_ENUMS__
 
+#if !defined(__LIBXFDASHBOARD_H_INSIDE__) && !defined(LIBXFDASHBOARD_COMPILATION)
+#error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
+#endif
+
 #include <glib-object.h>
 
 G_BEGIN_DECLS
@@ -42,5 +46,5 @@ GType @enum_name@_get_type(void) G_GNUC_CONST;
 /*** BEGIN file-tail ***/
 G_END_DECLS
 
-#endif
+#endif	/* __LIBXFDASHBOARD_ENUMS__ */
 /*** END file-tail ***/
