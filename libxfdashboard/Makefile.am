@@ -32,6 +32,7 @@ libxfdashboard_la_headers = \
 	core.h \
 	css-selector.h \
 	debug.h \
+	gradient-color.h \
 	settings.h \
 	stage.h \
 	stage-interface.h \
@@ -53,6 +54,7 @@ libxfdashboard_la_SOURCES = \
 	core.c \
 	css-selector.c \
 	debug.c \
+	gradient-color.c \
 	settings.c \
 	stage.c \
 	stage-interface.c \
