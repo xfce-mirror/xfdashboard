@@ -34,6 +34,25 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+
+/**
+ * XfdashboardActorBackgroundType:
+ * @XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE: The widget will be displayed unmodified.
+ * @XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL: The widget background will be filled with a color.
+ * @XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE: The widget will get an outline.
+ *
+ * Determines how the background of an widget will be displayed and if it get an styled outline.
+ */
+typedef enum /*< flags,prefix=XFDASHBOARD_ACTOR_BACKGROUND_TYPE >*/
+{
+	XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE=0,
+
+	XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL=1 << 0,
+	XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE=1 << 1,
+} XfdashboardActorBackgroundType;
+
+
 /* Object declaration */
 #define XFDASHBOARD_TYPE_ACTOR					(xfdashboard_actor_get_type())
 #define XFDASHBOARD_ACTOR(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_ACTOR, XfdashboardActor))

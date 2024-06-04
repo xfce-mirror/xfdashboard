@@ -40,13 +40,16 @@
 #include <libxfdashboard/actor.h>
 
 #include <glib/gi18n-lib.h>
+// TODO: #include <math.h>
 
+#include <libxfdashboard/color-content.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 // TODO: #include <libxfdashboard/focusable.h>
+#include <libxfdashboard/outline-content.h>
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
-#include <math.h>
 
 
 /* Define this class in GObject system */
@@ -56,7 +59,13 @@ static void _xfdashboard_actor_stylable_iface_init(XfdashboardStylableInterface 
 struct _XfdashboardActorPrivate
 {
 	/* Properties related */
-	GtkSizeRequestMode				requestMode;
+	GtkSizeRequestMode					requestMode;
+
+	/* Instance related */
+	XfdashboardActorBackgroundType		backgroundType;
+	XfdashboardContent					*background;
+	XfdashboardContent					*outline;
+
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardActor,
@@ -79,6 +88,19 @@ enum
 	PROP_X_EXPAND,
 	PROP_Y_EXPAND,
 
+	/* Background/outline content */
+	PROP_BACKGROUND_TYPE,
+	PROP_CORNERS,
+	PROP_CORNERS_RADIUS,
+	PROP_BACKGROUND_COLOR,
+	PROP_BACKGROUND_CORNERS,
+	PROP_BACKGROUND_CORNERS_RADIUS,
+	PROP_OUTLINE_COLOR,
+	PROP_OUTLINE_WIDTH,
+	PROP_OUTLINE_BORDERS,
+	PROP_OUTLINE_CORNERS,
+	PROP_OUTLINE_CORNERS_RADIUS,
+
 	/* Overriden properties of interface: XfdashboardStylable */
 	PROP_STYLE_CLASSES,
 	PROP_STYLE_PSEUDO_CLASSES,
@@ -91,10 +113,45 @@ static GParamSpec* XfdashboardActorProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+static XfdashboardGradientColor	*_xfdashboard_actor_background_fill_color_default=NULL;
+static XfdashboardGradientColor	*_xfdashboard_actor_background_outline_color_default=NULL;
+
 #define XFDASHBOARD_ACTOR_WARN_NOT_IMPLEMENTED(self, vfunc)           \
 	g_warning("Object of type %s does not implement required virtual function XfdashboardActor::%s", \
 				G_OBJECT_TYPE_NAME(self), \
 				vfunc);
+
+/* Content was invalidated */
+static void _xfdashboard_actor_on_content_invalidated(XfdashboardActor *self, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	/* Queue redraw of actor */
+	gtk_widget_queue_draw(GTK_WIDGET(self));
+}
+
+/* Set background content features from background type */
+static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, XfdashboardActorBackgroundType inType)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->backgroundType!=inType)
+	{
+		/* Set value */
+		priv->backgroundType=inType;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_TYPE]);
+
+		/* Queue redraw of container */
+		gtk_widget_queue_draw(GTK_WIDGET(self));
+	}
+}
 
 /* The default implementation to determine minimum and natural widths */
 static void _xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
@@ -377,6 +434,41 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	}
 }
 
+/* Snapshot this widget, i.e. create render nodes for widget */
+static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
+										GtkSnapshot *inSnapshot)
+{
+	XfdashboardActor					*self;
+	XfdashboardActorPrivate				*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
+
+	self=XFDASHBOARD_ACTOR(inWidget);
+	priv=self->priv;
+
+	/* Snapshot background content first if requested */
+	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL) &&
+		G_LIKELY(priv->background))
+	{
+		/* Create render nodes for background content */
+		xfdashboard_content_draw(priv->background, inWidget, inSnapshot);
+	}
+
+	/* TODO: Draw custom content set at actor programmically */
+
+	/* Chain up to iterate through children and snapshot each one */
+	GTK_WIDGET_CLASS(xfdashboard_actor_parent_class)->snapshot(inWidget, inSnapshot);
+
+	/* Snapshot outline content last if requested */
+	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE) &&
+		G_LIKELY(priv->outline))
+	{
+		/* Create render nodes for background content */
+		xfdashboard_content_draw(priv->outline, inWidget, inSnapshot);
+	}
+}
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -385,9 +477,37 @@ static void _xfdashboard_actor_dispose(GObject *inObject)
 {
 	XfdashboardActor			*self=XFDASHBOARD_ACTOR(inObject);
 	XfdashboardActorPrivate		*priv=self->priv;
-	GtkWidget					*child;
 
-	/* Release allocated variables */
+	/* Release allocated resources */
+	if(priv->background)
+	{
+		/* Disconnect signal handler */
+		g_signal_handlers_disconnect_by_func(priv->background,
+												G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+												self);
+
+		/* Detach from content */
+		g_signal_emit_by_name(priv->background, "detached", self);
+
+		/* Release content */
+		g_object_unref(priv->background);
+		priv->background=NULL;
+	}
+
+	if(priv->outline)
+	{
+		/* Disconnect signal handler */
+		g_signal_handlers_disconnect_by_func(priv->outline,
+												G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+												self);
+
+		/* Detach from content */
+		g_signal_emit_by_name(priv->outline, "detached", self);
+
+		/* Release content */
+		g_object_unref(priv->outline);
+		priv->outline=NULL;
+	}
 
 	/* Remove all children added to this actor */
 	xfdashboard_actor_remove_all_children(self);
@@ -426,6 +546,64 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 			gtk_widget_set_vexpand(GTK_WIDGET(self), g_value_get_boolean(inValue));
 			break;
 
+		/* Background/outline content */
+		case PROP_BACKGROUND_TYPE:
+			_xfdashboard_actor_set_background_type(self, g_value_get_flags(inValue));
+			break;
+
+		case PROP_CORNERS:
+			g_object_set_property(G_OBJECT(self->priv->background), "corners", inValue);
+			g_object_set_property(G_OBJECT(self->priv->outline), "corners", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CORNERS]);
+			break;
+
+		case PROP_CORNERS_RADIUS:
+			g_object_set_property(G_OBJECT(self->priv->background), "corners-radius", inValue);
+			g_object_set_property(G_OBJECT(self->priv->outline), "corners-radius", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CORNERS_RADIUS]);
+			break;
+
+		case PROP_BACKGROUND_COLOR:
+			g_object_set_property(G_OBJECT(self->priv->background), "color", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_COLOR]);
+			break;
+
+		case PROP_BACKGROUND_CORNERS:
+			g_object_set_property(G_OBJECT(self->priv->background), "corners", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_CORNERS]);
+			break;
+
+		case PROP_BACKGROUND_CORNERS_RADIUS:
+			g_object_set_property(G_OBJECT(self->priv->background), "corners-radius", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_CORNERS_RADIUS]);
+			break;
+
+		case PROP_OUTLINE_COLOR:
+			g_object_set_property(G_OBJECT(self->priv->outline), "color", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_COLOR]);
+			break;
+
+		case PROP_OUTLINE_WIDTH:
+			g_object_set_property(G_OBJECT(self->priv->outline), "width", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_WIDTH]);
+			break;
+
+		case PROP_OUTLINE_BORDERS:
+			g_object_set_property(G_OBJECT(self->priv->outline), "borders", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_BORDERS]);
+			break;
+
+		case PROP_OUTLINE_CORNERS:
+			g_object_set_property(G_OBJECT(self->priv->outline), "corners", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_CORNERS]);
+			break;
+
+		case PROP_OUTLINE_CORNERS_RADIUS:
+			g_object_set_property(G_OBJECT(self->priv->outline), "corners-radius", inValue);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_CORNERS_RADIUS]);
+			break;
+
+		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
 			xfdashboard_stylable_set_classes(XFDASHBOARD_STYLABLE(self),
 												g_value_get_string(inValue));
@@ -473,6 +651,44 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 			g_value_set_boolean(outValue, gtk_widget_get_vexpand(GTK_WIDGET(self)));
 			break;
 
+		/* Background/outline content */
+		case PROP_BACKGROUND_TYPE:
+			g_value_set_flags(outValue, priv->backgroundType);
+			break;
+
+		case PROP_BACKGROUND_COLOR:
+			g_object_get_property(G_OBJECT(priv->background), "color", outValue);
+			break;
+
+		case PROP_BACKGROUND_CORNERS:
+			g_object_get_property(G_OBJECT(priv->background), "corners", outValue);
+			break;
+
+		case PROP_BACKGROUND_CORNERS_RADIUS:
+			g_object_get_property(G_OBJECT(priv->background), "corners-radius", outValue);
+			break;
+
+		case PROP_OUTLINE_COLOR:
+			g_object_get_property(G_OBJECT(priv->outline), "color", outValue);
+			break;
+
+		case PROP_OUTLINE_WIDTH:
+			g_object_get_property(G_OBJECT(priv->outline), "width", outValue);
+			break;
+
+		case PROP_OUTLINE_BORDERS:
+			g_object_get_property(G_OBJECT(priv->outline), "borders", outValue);
+			break;
+
+		case PROP_OUTLINE_CORNERS:
+			g_object_get_property(G_OBJECT(priv->outline), "corners", outValue);
+			break;
+
+		case PROP_OUTLINE_CORNERS_RADIUS:
+			g_object_get_property(G_OBJECT(priv->outline), "corners-radius", outValue);
+			break;
+
+		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
 			g_value_set_string(outValue, xfdashboard_stylable_get_classes(XFDASHBOARD_STYLABLE(inObject)));
 			break;
@@ -497,6 +713,17 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 	XfdashboardStylableInterface	*stylableIface;
 
+	/* Set up default value for param spec */
+	if(G_UNLIKELY(!_xfdashboard_actor_background_fill_color_default))
+	{
+		_xfdashboard_actor_background_fill_color_default=xfdashboard_gradient_color_from_string("solid black");
+	}
+
+	if(G_UNLIKELY(!_xfdashboard_actor_background_outline_color_default))
+	{
+		_xfdashboard_actor_background_outline_color_default=xfdashboard_gradient_color_from_string("solid white");
+	}
+
 	/* Get interface class of XfdashboardStylable */
 	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
 
@@ -507,6 +734,7 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	widgetClass->get_request_mode=_xfdashboard_actor_get_request_mode;
 	widgetClass->measure=_xfdashboard_actor_measure;
 	widgetClass->size_allocate=_xfdashboard_actor_size_allocate;
+	widgetClass->snapshot=_xfdashboard_actor_snapshot;
 
 	gobjectClass->dispose=_xfdashboard_actor_dispose;
 	gobjectClass->set_property=_xfdashboard_actor_set_property;
@@ -569,6 +797,154 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 								g_object_class_find_property(gobjectClass, "vexpand"));
 
 	/**
+	 * XfdashboardActor:background-type:
+	 *
+	 * Determines what parts of background color content to draw.
+	 */
+	XfdashboardActorProperties[PROP_BACKGROUND_TYPE]=
+		g_param_spec_flags("background-type",
+							"Background type",
+							"Background type",
+							XFDASHBOARD_TYPE_ACTOR_BACKGROUND_TYPE,
+							XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:corners:
+	 *
+	 * Determines which corners of background color content are rounded
+	 * affecting background and outline.
+	 */
+	XfdashboardActorProperties[PROP_CORNERS]=
+		g_param_spec_flags("corners",
+							"Corners",
+							"Determines which corners are rounded for background and outline",
+							XFDASHBOARD_TYPE_CORNERS,
+							XFDASHBOARD_CORNERS_ALL,
+							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:corners-radius:
+	 *
+	 * The radius of rounded corners for background and outline of background
+	 * color content.
+	 */
+	XfdashboardActorProperties[PROP_CORNERS_RADIUS]=
+		g_param_spec_float("corners-radius",
+							"Corners radius",
+							"Radius of rounded corners for background and outline",
+							0.0f, G_MAXFLOAT,
+							0.0f,
+							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:background-color:
+	 *
+	 * The color of type #XfdashboardGradientColor to fill the background of
+	 * background color content with.
+	 */
+	XfdashboardActorProperties[PROP_BACKGROUND_COLOR]=
+		xfdashboard_param_spec_gradient_color("background-color",
+												"Background color",
+												"Color to fill background with",
+												_xfdashboard_actor_background_fill_color_default,
+												G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:background-corners:
+	 *
+	 * Determines which corners of background color content are rounded
+	 * affecting background only
+	 */
+	XfdashboardActorProperties[PROP_BACKGROUND_CORNERS]=
+		g_param_spec_flags("background-corners",
+							"Background corners",
+							"Determines which corners are rounded at background",
+							XFDASHBOARD_TYPE_CORNERS,
+							XFDASHBOARD_CORNERS_ALL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:background-corners-radius:
+	 *
+	 * The radius of rounded corners for background of background color content.
+	 */
+	XfdashboardActorProperties[PROP_BACKGROUND_CORNERS_RADIUS]=
+		g_param_spec_float("background-corners-radius",
+							"Background corners radius",
+							"Radius of rounded corners of background",
+							0.0f, G_MAXFLOAT,
+							0.0f,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:outline-color:
+	 *
+	 * The color of type #XfdashboardGradientColor to draw the outline of
+	 * background color content with.
+	 */
+	XfdashboardActorProperties[PROP_OUTLINE_COLOR]=
+		xfdashboard_param_spec_gradient_color("outline-color",
+												"Outline color",
+												"Color to draw outline with",
+												_xfdashboard_actor_background_outline_color_default,
+												G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:outline-width:
+	 *
+	 * The width of line used to draw the outline of background color content.
+	 */
+	XfdashboardActorProperties[PROP_OUTLINE_WIDTH]=
+		g_param_spec_float("outline-width",
+							"Outline width",
+							"Width of line used to draw outline",
+							0.0f, G_MAXFLOAT,
+							1.0f,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:outline-borders:
+	 *
+	 * Determines which sides of border of outline of background color content
+	 * should be drawn.
+	 */
+	XfdashboardActorProperties[PROP_OUTLINE_BORDERS]=
+		g_param_spec_flags("outline-borders",
+							"Outline borders",
+							"Determines which sides of border of outline should be drawn",
+							XFDASHBOARD_TYPE_BORDERS,
+							XFDASHBOARD_BORDERS_ALL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:outline-corners:
+	 *
+	 * Determines which corners are rounded at outline of background color
+	 * content.
+	 */
+	XfdashboardActorProperties[PROP_OUTLINE_CORNERS]=
+		g_param_spec_flags("outline-corners",
+							"Outline corners",
+							"Determines which corners are rounded at outline",
+							XFDASHBOARD_TYPE_CORNERS,
+							XFDASHBOARD_CORNERS_ALL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:outline-corner-radius:
+	 *
+	 * The radius of rounded corners for outline of background color content.
+	 */
+	XfdashboardActorProperties[PROP_OUTLINE_CORNERS_RADIUS]=
+		g_param_spec_float("outline-corners-radius",
+							"Outline corners radius",
+							"Radius of rounded corners of outline",
+							0.0f, G_MAXFLOAT,
+							0.0f,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
 	 * XfdashboardActor:style-classes:
 	 *
 	 * A string containing the CSS classes set at this actor. If this actor has
@@ -605,6 +981,18 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_Y_EXPAND]);
 	xfdashboard_stylable_install_property_by_name(gobjectClass, "vexpand");
 
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BACKGROUND_TYPE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CORNERS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CORNERS_RADIUS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BACKGROUND_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BACKGROUND_CORNERS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BACKGROUND_CORNERS_RADIUS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_WIDTH]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_BORDERS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_CORNERS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_CORNERS_RADIUS]);
+
 	/* Release allocated resources */
 	g_type_default_interface_unref(stylableIface);
 }
@@ -620,6 +1008,23 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 
 	/* Set up default values */
 	priv->requestMode=GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+	priv->backgroundType=XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE;
+
+	/* Set up background color content and attach to widget */
+	priv->background=xfdashboard_color_content_new();
+	g_signal_connect_swapped(priv->background,
+								"invalidate",
+								G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+								self);
+	g_signal_emit_by_name(priv->background, "attached", self);
+
+	/* Set up outline content and attach to widget */
+	priv->outline=xfdashboard_outline_content_new();
+	g_signal_connect_swapped(priv->outline,
+								"invalidate",
+								G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+								self);
+	g_signal_emit_by_name(priv->outline, "attached", self);
 }
 
 

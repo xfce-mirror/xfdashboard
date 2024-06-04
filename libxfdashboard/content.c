@@ -91,6 +91,7 @@ static void _xfdashboard_content_real_draw(XfdashboardContent *self,
 {
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	XFDASHBOARD_CONTENT_WARN_NOT_IMPLEMENTED(self, "draw");
 }
@@ -257,6 +258,7 @@ void xfdashboard_content_draw(XfdashboardContent *self,
 
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	iface=XFDASHBOARD_CONTENT_GET_IFACE(self);
 
