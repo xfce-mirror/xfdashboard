@@ -53,19 +53,19 @@
 
 
 /* Forward declaration */
-static void _xfdashboard_core_gvalue_transform_string_int(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_uint(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_long(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_ulong(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_int64(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_uint64(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_float(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_double(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_gdkrgba_string(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_int(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_uint(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_long(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_ulong(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_int64(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_uint64(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_float(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_double(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_boolean(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_flags(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_enum(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue);
 
 
 /* Define this class in GObject system */
@@ -105,19 +105,19 @@ G_DEFINE_TYPE_EXTENDED(XfdashboardCore,
 						G_ADD_PRIVATE(XfdashboardCore)
 						{
 							/* Register GValue transformation functions not provided by Glib */
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT, _xfdashboard_core_gvalue_transform_string_int);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT, _xfdashboard_core_gvalue_transform_string_uint);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_LONG, _xfdashboard_core_gvalue_transform_string_long);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ULONG, _xfdashboard_core_gvalue_transform_string_ulong);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT64, _xfdashboard_core_gvalue_transform_string_int64);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT64, _xfdashboard_core_gvalue_transform_string_uint64);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLOAT, _xfdashboard_core_gvalue_transform_string_float);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_DOUBLE, _xfdashboard_core_gvalue_transform_string_double);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_BOOLEAN, _xfdashboard_core_gvalue_transform_string_boolean);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLAGS, _xfdashboard_core_gvalue_transform_string_flags);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_enum);
-							g_value_register_transform_func(G_TYPE_STRING, GDK_TYPE_RGBA, _xfdashboard_core_gvalue_transform_string_gdkrgba);
-							g_value_register_transform_func(GDK_TYPE_RGBA, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_gdkrgba_string);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT, _xfdashboard_core_gvalue_transform_string_to_int);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT, _xfdashboard_core_gvalue_transform_string_to_uint);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_LONG, _xfdashboard_core_gvalue_transform_string_to_long);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ULONG, _xfdashboard_core_gvalue_transform_string_to_ulong);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT64, _xfdashboard_core_gvalue_transform_string_to_int64);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT64, _xfdashboard_core_gvalue_transform_string_to_uint64);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLOAT, _xfdashboard_core_gvalue_transform_string_to_float);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_DOUBLE, _xfdashboard_core_gvalue_transform_string_to_double);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_BOOLEAN, _xfdashboard_core_gvalue_transform_string_to_boolean);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLAGS, _xfdashboard_core_gvalue_transform_string_to_flags);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_to_enum);
+							g_value_register_transform_func(G_TYPE_STRING, GDK_TYPE_RGBA, _xfdashboard_core_gvalue_transform_string_to_gdkrgba);
+							g_value_register_transform_func(GDK_TYPE_RGBA, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_gdkrgba_to_string);
 						} )
 
 /* Properties */
@@ -167,47 +167,47 @@ static guint XfdashboardCoreSignals[SIGNAL_LAST]={ 0, };
 static XfdashboardCore*		_xfdashboard_core=NULL;
 
 /* GValue transformation function for G_TYPE_STRING to various other types */
-static void _xfdashboard_core_gvalue_transform_string_int(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_int(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_int=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_uint(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_uint(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_uint=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_long(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_long(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_long=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_ulong(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_ulong(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_ulong=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_int64(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_int64(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_int64=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_uint64(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_uint64(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_uint64=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_float(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_float(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_float=g_ascii_strtod(inSourceValue->data[0].v_pointer, NULL);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_double(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_double(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_double=g_ascii_strtod(inSourceValue->data[0].v_pointer, NULL);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_boolean(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	/* Convert case-insentive "true" to TRUE */
 	if(!g_ascii_strncasecmp(inSourceValue->data[0].v_pointer, "true", 4))
@@ -228,7 +228,7 @@ static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSo
 		}
 }
 
-static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_enum(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GEnumClass		*enumClass;
 	GEnumValue		*enumValue;
@@ -259,7 +259,7 @@ static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourc
 	g_type_class_unref(enumClass);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_flags(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GFlagsClass		*flagsClass;
 	GFlagsValue		*flagsValue;
@@ -305,7 +305,7 @@ static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSour
 	g_type_class_unref(flagsClass);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GdkRGBA					color;
 
@@ -316,7 +316,7 @@ static void _xfdashboard_core_gvalue_transform_string_gdkrgba(const GValue *inSo
 	g_value_set_boxed(ioDestValue, &color);
 }
 
-static void _xfdashboard_core_gvalue_transform_gdkrgba_string(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GdkRGBA					*color;
 	gchar					*result;
