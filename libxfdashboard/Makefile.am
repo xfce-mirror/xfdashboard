@@ -29,6 +29,7 @@ libxfdashboard_la_built_sources = \
 
 libxfdashboard_la_headers = \
 	actor.h \
+	content.h \
 	core.h \
 	css-selector.h \
 	debug.h \
@@ -51,6 +52,7 @@ libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
 	$(xfdashboard_headers) \
 	actor.c \
+	content.c \
 	core.c \
 	css-selector.c \
 	debug.c \
