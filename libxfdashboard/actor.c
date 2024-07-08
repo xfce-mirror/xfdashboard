@@ -61,11 +61,15 @@ struct _XfdashboardActorPrivate
 	/* Properties related */
 	GtkSizeRequestMode					requestMode;
 
+	XfdashboardContent					*content;
+
 	/* Instance related */
 	XfdashboardActorBackgroundType		backgroundType;
 	XfdashboardContent					*background;
 	XfdashboardContent					*outline;
 
+	gboolean							isInSnapshot;
+	guint								queuedRedrawID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardActor,
@@ -81,6 +85,8 @@ enum
 	PROP_0,
 
 	PROP_REQUEST_MODE,
+
+	PROP_CONTENT,
 
 	PROP_X_ALIGN,
 	PROP_Y_ALIGN,
@@ -121,13 +127,38 @@ static XfdashboardGradientColor	*_xfdashboard_actor_background_outline_color_def
 				G_OBJECT_TYPE_NAME(self), \
 				vfunc);
 
+/* The tick callback to queue a (re)draw of this widget */
+static gboolean _xfdashboard_actor_queue_redraw_tick_callback(GtkWidget *inWidget,
+																GdkFrameClock *inFrameClock,
+																gpointer inUserData)
+{
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inWidget), G_SOURCE_REMOVE);
+
+	self=XFDASHBOARD_ACTOR(inWidget);
+	priv=self->priv;
+
+	/* Queue a draw of this widget to get it redrawn */
+	gtk_widget_queue_draw(inWidget);
+
+	/* Clear source ID of this tick callback as queue job is done and we will
+	 * return G_SOURCE_REMOVE to get this callback removed.
+	 */
+	priv->queuedRedrawID=0L;
+
+	/* Return G_SOURCE_REMOVE to get this callback removed */
+	return(G_SOURCE_REMOVE);
+}
+
 /* Content was invalidated */
 static void _xfdashboard_actor_on_content_invalidated(XfdashboardActor *self, gpointer inUserData)
 {
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 
 	/* Queue redraw of actor */
-	gtk_widget_queue_draw(GTK_WIDGET(self));
+	xfdashboard_actor_queue_redraw(self);
 }
 
 /* Set background content features from background type */
@@ -149,7 +180,7 @@ static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, Xfdas
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_TYPE]);
 
 		/* Queue redraw of container */
-		gtk_widget_queue_draw(GTK_WIDGET(self));
+		xfdashboard_actor_queue_redraw(self);
 	}
 }
 
@@ -325,14 +356,14 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 	naturalBaseline=-1;
 
 	/* Depending on orientation call get_preferred_width or get_preferred_height
-	 * to retrieve the minimum and natural sizes of opposite site for requested
-	 * size in given orientation.
+	 * to retrieve the minimum and natural sizes of requested orientation for
+	 * provided size in opposize orientation.
 	 */
-	if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_height)
+	if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_height)
 	{
 		klass->get_preferred_height(self, inForSize, &minimum, &natural);
 	}
-		else if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_width)
+		else if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_width)
 		{
 			klass->get_preferred_width(self, inForSize, &minimum, &natural);
 		}
@@ -447,6 +478,9 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 	self=XFDASHBOARD_ACTOR(inWidget);
 	priv=self->priv;
 
+	/* Set flag that is widget is going to be snapshotted now */
+	priv->isInSnapshot=TRUE;
+
 	/* Snapshot background content first if requested */
 	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL) &&
 		G_LIKELY(priv->background))
@@ -455,7 +489,32 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		xfdashboard_content_draw(priv->background, inWidget, inSnapshot);
 	}
 
-	/* TODO: Draw custom content set at actor programmically */
+	/* Draw content if set */
+	if(priv->content)
+	{
+		gint						contentWidth, contentHeight;
+
+		/* Content must fit into allocation, so calculate scaling of content */
+		if(xfdashboard_content_get_preferred_size(priv->content, &contentWidth, &contentHeight))
+		{
+			gint					targetWidth, targetHeight;
+			gdouble					scaleWidth, scaleHeight;
+
+			/* Get allocation */
+			targetWidth=gtk_widget_get_width(inWidget);
+			targetHeight=gtk_widget_get_height(inWidget);
+
+			/* Calculate scale factors */
+			scaleWidth=((gdouble)targetWidth)/((gdouble)contentWidth);
+			scaleHeight=((gdouble)targetHeight)/((gdouble)contentHeight);
+
+			/* Set scaling */
+			// TODO: Not yet implemented
+		}
+
+		/* Draw content */
+		xfdashboard_content_draw(priv->content, GTK_WIDGET(self), inSnapshot);
+	}
 
 	/* Chain up to iterate through children and snapshot each one */
 	GTK_WIDGET_CLASS(xfdashboard_actor_parent_class)->snapshot(inWidget, inSnapshot);
@@ -467,6 +526,9 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		/* Create render nodes for background content */
 		xfdashboard_content_draw(priv->outline, inWidget, inSnapshot);
 	}
+
+	/* Unset flag that is widget is be snapshotted as it is done now */
+	priv->isInSnapshot=FALSE;
 }
 
 
@@ -479,6 +541,27 @@ static void _xfdashboard_actor_dispose(GObject *inObject)
 	XfdashboardActorPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->queuedRedrawID)
+	{
+		gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
+		priv->queuedRedrawID=0L;
+	}
+
+	if(priv->content)
+	{
+		/* Disconnect signal handler */
+		g_signal_handlers_disconnect_by_func(priv->content,
+												G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+												self);
+
+		/* Detach from content */
+		g_signal_emit_by_name(priv->content, "detached", self);
+
+		/* Release content */
+		g_object_unref(priv->content);
+		priv->content=NULL;
+	}
+
 	if(priv->background)
 	{
 		/* Disconnect signal handler */
@@ -528,6 +611,10 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 	{
 		case PROP_REQUEST_MODE:
 			xfdashboard_actor_set_request_mode(self, g_value_get_enum(inValue));
+			break;
+
+		case PROP_CONTENT:
+			xfdashboard_actor_set_content(self, g_value_get_object(inValue));
 			break;
 
 		case PROP_X_ALIGN:
@@ -633,6 +720,10 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 	{
 		case PROP_REQUEST_MODE:
 			g_value_set_enum(outValue, priv->requestMode);
+			break;
+
+		case PROP_CONTENT:
+			g_value_set_object(outValue, priv->content);
 			break;
 
 		case PROP_X_ALIGN:
@@ -755,6 +846,19 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							GTK_TYPE_SIZE_REQUEST_MODE,
 							GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardContainer:content:
+	 *
+	 * The #XfdashboardContent implementation that controls the content of the
+	 * widget.
+	 */
+	XfdashboardActorProperties[PROP_CONTENT]=
+		g_param_spec_object("content",
+							"Content",
+							"Delegate object for drawing content of widget",
+							XFDASHBOARD_TYPE_CONTENT,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
 	/**
 	 * XfdashboardActor:x-align:
@@ -1008,7 +1112,10 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 
 	/* Set up default values */
 	priv->requestMode=GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+	priv->content=NULL;
 	priv->backgroundType=XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE;
+	priv->isInSnapshot=FALSE;
+	priv->queuedRedrawID=0L;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -1285,4 +1392,133 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 	/* Set minimum and natural sizes */
 	if(outMinHeight) *outMinHeight=minimum;
 	if(outNaturalHeight) *outNaturalHeight=natural;
+}
+
+/**
+ * xfdashboard_actor_get_content:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves the #XfdashboardContent used by container at @self.
+ *
+ * Returns: (transfer none): A pointer to the #XfdashboardContent or %NULL
+ */
+XfdashboardContent* xfdashboard_actor_get_content(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), NULL);
+
+	priv=self->priv;
+
+	return(priv->content);
+}
+
+/**
+ * xfdashboard_actor_set_content:
+ * @self: A #XfdashboardActor
+ * @inContent: (allow-none):  The #XfdashboardContent used to draw in background
+ *
+ * Sets the content @inContent at container at @self to draw in background. The
+ * content is drawn first by the container before any child widgets.
+ */
+void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *inContent)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(!inContent || XFDASHBOARD_IS_CONTENT(inContent));
+
+	priv=self->priv;
+
+	/* Set content if changed */
+	if(priv->content!=inContent)
+	{
+		/* Release content if any set */
+		if(priv->content)
+		{
+			/* Disconnect signal handler */
+			g_signal_handlers_disconnect_by_func(priv->content,
+													G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+													self);
+
+			/* Detach from content */
+			g_signal_emit_by_name(priv->content, "detached", self);
+
+			/* Release content */
+			g_object_unref(priv->content);
+			priv->content=NULL;
+		}
+
+		/* Set new content if provided */
+		if(inContent)
+		{
+			/* Acquire content */
+			priv->content=g_object_ref(inContent);
+
+			/* Connect signal handler */
+			g_signal_connect_swapped(priv->content,
+										"invalidate",
+										G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
+										self);
+
+			/* Attach to content */
+			g_signal_emit_by_name(priv->content, "attached", self);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT]);
+	}
+}
+
+/**
+ * xfdashboard_actor_queue_redraw:
+ * @self: A #XfdashboardActor
+ *
+ * Ensures that a redraw of the widget at @self is scheduled in the paint phase
+ * of next frame.
+ */
+void xfdashboard_actor_queue_redraw(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Check if this widget is currently being snapshotted. If so queue the
+	 * redraw until the next tick of GTK, otherwise the "redraw" flag will be
+	 * reset when snapshotting ends resulting in this widget not being redrawn.
+	 * We queue a "redraw" not a "draw".
+	 *
+	 * If this widget is currently not being snapshotted, queue a draw just as
+	 * usual.
+	 */
+	if(priv->isInSnapshot)
+	{
+		/* Check if we are connected to the next tick of GTK already */
+		if(!priv->queuedRedrawID)
+		{
+			/* Connect to next tick of GTK */
+			priv->queuedRedrawID=gtk_widget_add_tick_callback(GTK_WIDGET(self),
+																_xfdashboard_actor_queue_redraw_tick_callback,
+																NULL,
+																NULL);
+		}
+	}
+		else
+		{
+			/* This widget is not being snapshotted currently, so queue a draw
+			 * as usual.
+			 */
+			gtk_widget_queue_draw(GTK_WIDGET(self));
+
+			/* If a tick callback was connected, remove it because it is not
+			 * needed anymore.
+			 */
+			if(priv->queuedRedrawID)
+			{
+				gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
+				priv->queuedRedrawID=0L;
+			}
+		}
 }

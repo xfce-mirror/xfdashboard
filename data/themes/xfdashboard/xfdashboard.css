@@ -35,7 +35,7 @@ XfdashboardWindowContent
 #notification
 {
 	background-type: fill outline;
-	background-fill-color: @overlay-background;
+	background-color: @overlay-background;
 	outline-color: @overlay-outline;
 	outline-width: 1.0;
 	text-color: #ffffffff;
@@ -45,7 +45,7 @@ XfdashboardWindowContent
 #tooltip
 {
 	background-type: fill outline;
-	background-fill-color: @overlay-background;
+	background-color: @overlay-background;
 	outline-color: @overlay-outline;
 	outline-width: 1.0;
 	text-color: #ffffffe0;
@@ -56,7 +56,7 @@ XfdashboardWindowContent
 {
 	spacing: 4.0;
 	background-type: fill outline rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	outline-color: #5792e2ff;
 	outline-width: 0.5;
 	outline-borders: top right bottom;
@@ -72,7 +72,7 @@ XfdashboardWindowContent
 #quicklaunch XfdashboardButton:hover
 {
 	background-type: fill rounded-corners;
-	background-fill-color: #93c1ffff;
+	background-color: #93c1ffff;
 	corners: all;
 	corner-radius: 4.0;
 	effects: ;
@@ -85,7 +85,7 @@ XfdashboardWindowContent
 
 #quicklaunch:drop-target
 {
-	background-fill-color: #93c1ff80;
+	background-color: #93c1ff80;
 	outline-width: 1.5;
 }
 
@@ -96,7 +96,7 @@ XfdashboardQuicklaunch
 
 XfdashboardQuicklaunch #applications-button
 {
-	background-fill-color: #5792e2a0;
+	background-color: #5792e2a0;
 	icon-name: @home-icon;
 	background-type: none;
 	button-style: icon;
@@ -116,14 +116,14 @@ XfdashboardQuicklaunch #trash-button
 {
 	icon-name: @trash-icon;
 	button-style: icon;
-	background-fill-color: #5792e2a0;
+	background-color: #5792e2a0;
 	background-type: none;
 }
 
 XfdashboardQuicklaunch #trash-button:drop-target
 {
 	background-type: fill;
-	background-fill-color: red;
+	background-color: red;
 }
 
 .drag-source-XfdashboardQuicklaunch:drag-handle
@@ -173,7 +173,7 @@ XfdashboardLiveWindow.window-state-urgent
 .drag-actor-XfdashboardLiveWindow:drag-handle
 {
 	background-type: outline fill rounded-corners;
-	background-fill-color: #5792e2a0;
+	background-color: #5792e2a0;
 	outline-color: #5792e2ff;
 	outline-width: 1.0;
 	corner-radius: 2.0;
@@ -276,7 +276,7 @@ XfdashboardWorkspaceSelector
 {
 	spacing: 8.0;
 	background-type: fill outline rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	outline-color: #5792e2ff;
 	outline-width: 0.5;
 	outline-borders: top left bottom;
@@ -297,7 +297,7 @@ XfdashboardWorkspaceSelector
 #searchbox
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: #ffffff18;
+	background-color: #ffffff18;
 	outline-color: #404040ff;
 	outline-width: 0.5;
 	corners: all;
@@ -328,7 +328,7 @@ XfdashboardWorkspaceSelector
 #view-selector XfdashboardToggleButton:toggled
 {
 	background-type: fill;
-	background-fill-color: #5792e2ff;
+	background-color: #5792e2ff;
 }
 
 /* Viewpad */
@@ -384,7 +384,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item:hover
 {
 	background-type: fill rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	corners: all;
 	corner-radius: 4.0;
 }
@@ -434,7 +434,7 @@ XfdashboardApplicationsView XfdashboardButton.view-mode-list
 XfdashboardApplicationsView XfdashboardButton:hover
 {
 	background-type: fill rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	corners: all;
 	corner-radius: 4.0;
 }
@@ -467,7 +467,7 @@ XfdashboardWindowsView
 
 #searchbox.focus
 {
-	background-fill-color: #93c1ff50;
+	background-color: #93c1ff50;
 	hint-text-color: #e0e0e0ff;
 }
 
@@ -478,13 +478,13 @@ XfdashboardWindowsView
 
 #workspace-selector.focus
 {
-	background-fill-color: #93c1ff80;
+	background-color: #93c1ff80;
 }
 
 #quicklaunch XfdashboardButton:selected
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: #93c1ffff;
+	background-color: #93c1ffff;
 	outline-color: #ffffffff;
 	corners: all;
 	corner-radius: 4.0;
@@ -495,7 +495,7 @@ XfdashboardWindowsView
 #quicklaunch #applications-button:toggled:selected
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: #93c1ffff;
+	background-color: #93c1ffff;
 	outline-color: #ffffffff;
 }
 
@@ -509,7 +509,7 @@ XfdashboardWindowsView XfdashboardLiveWindow:selected
 XfdashboardLiveWindow:selected XfdashboardButton.title
 {
 	background-type: outline fill rounded-corners;
-	background-fill-color: #5792e2f0;
+	background-color: #5792e2f0;
 	outline-color: #508ad5ff;
 	outline-width: 1.0;
 }
@@ -517,7 +517,7 @@ XfdashboardLiveWindow:selected XfdashboardButton.title
 XfdashboardApplicationsView XfdashboardButton:selected
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	outline-color: path #3d71ffff #3dffffff;
 	outline-width: 3.0;
 	corners: all;
@@ -527,7 +527,7 @@ XfdashboardApplicationsView XfdashboardButton:selected
 XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selected
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: @background;
+	background-color: @background;
 	outline-color: path #3d71ffff #3dffffff;
 	outline-width: 3.0;
 	corners: all;
@@ -538,7 +538,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 .popup-menu
 {
 	background-type: fill outline rounded-corners;
-	background-fill-color: @alpha(@background-base-color, 0.7);
+	background-color: @alpha(@background-base-color, 0.7);
 	outline-color: #5792e2ff;
 	outline-width: 1.0;
 	corners: all;
@@ -564,7 +564,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 .popup-menu-item:hover
 {
 	background-type: fill;
-	background-fill-color: #93c1ffff;
+	background-color: #93c1ffff;
 }
 
 .popup-menu.popup-menu-source-XfdashboardQuicklaunch,
