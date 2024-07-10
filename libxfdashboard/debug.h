@@ -42,22 +42,26 @@ G_BEGIN_DECLS
  * @XFDASHBOARD_DEBUG_APPLICATIONS: Application related debug message (spawing application process, application database and tracker etc.)
  * @XFDASHBOARD_DEBUG_IMAGES: Images related debug message (image cache etc.)
  * @XFDASHBOARD_DEBUG_WINDOWS: Windows related debug message (window tracker, workspaces, windows, monitors etc.)
+ * @XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG: Windows related debug message, intended for deeper debugging (windows content drawing etc.)
  * @XFDASHBOARD_DEBUG_PLUGINS: Plug-ins related debug message (plugin manager and plugin base class)
  * @XFDASHBOARD_DEBUG_ANIMATION: Animation related debug message
+ * @XFDASHBOARD_DEBUG_ACTION: Action related debug message
  *
  * Debug categories
  */
 typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 {
-	XFDASHBOARD_DEBUG_MISC			= 1 << 0,
-	XFDASHBOARD_DEBUG_ACTOR			= 1 << 1,
-	XFDASHBOARD_DEBUG_STYLE			= 1 << 2,
-	XFDASHBOARD_DEBUG_THEME			= 1 << 3,
-	XFDASHBOARD_DEBUG_APPLICATIONS	= 1 << 4,
-	XFDASHBOARD_DEBUG_IMAGES		= 1 << 5,
-	XFDASHBOARD_DEBUG_WINDOWS		= 1 << 6,
-	XFDASHBOARD_DEBUG_PLUGINS		= 1 << 7,
-	XFDASHBOARD_DEBUG_ANIMATION		= 1 << 8
+	XFDASHBOARD_DEBUG_MISC					= 1 << 0,
+	XFDASHBOARD_DEBUG_ACTOR					= 1 << 1,
+	XFDASHBOARD_DEBUG_STYLE					= 1 << 2,
+	XFDASHBOARD_DEBUG_THEME					= 1 << 3,
+	XFDASHBOARD_DEBUG_APPLICATIONS			= 1 << 4,
+	XFDASHBOARD_DEBUG_IMAGES				= 1 << 5,
+	XFDASHBOARD_DEBUG_WINDOWS				= 1 << 6,
+	XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG	= 1 << 6,
+	XFDASHBOARD_DEBUG_PLUGINS				= 1 << 8,
+	XFDASHBOARD_DEBUG_ANIMATION				= 1 << 9,
+	XFDASHBOARD_DEBUG_ACTION				= 1 << 10
 } XfdashboardDebugFlags;
 
 

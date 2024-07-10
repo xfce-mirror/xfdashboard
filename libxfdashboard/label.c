@@ -1,5 +1,5 @@
 /*
- * label: An widget representing a label and an icon (both optional)
+ * label: A widget representing a label and an icon (both optional)
  *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
@@ -1421,7 +1421,8 @@ GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo)
  * as specified at @inImageInfo. The text can be marked up with the Pango text
  * markup language.
  *
- * Returns: (transfer full): a newly #XfdashboardLabel displaying label and icon
+ * Returns: (transfer full): a newly #XfdashboardLabel displaying a label and
+ *   an icon
  */
 GtkWidget* xfdashboard_label_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo)
 {

@@ -30,6 +30,7 @@
 
 #include <gtk/gtk.h>
 
+#include <libxfdashboard/action.h>
 #include <libxfdashboard/content.h>
 #include <libxfdashboard/stage.h>
 
@@ -135,6 +136,11 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 
 XfdashboardContent* xfdashboard_actor_get_content(XfdashboardActor *self);
 void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *inContent);
+
+void xfdashboard_actor_add_action(XfdashboardActor *self, XfdashboardAction *inAction);
+void xfdashboard_actor_remove_action(XfdashboardActor *self, XfdashboardAction *inAction);
+GList* xfdashboard_actor_get_actions(XfdashboardActor *self);
+void xfdashboard_actor_clear_actions(XfdashboardActor *self);
 
 void xfdashboard_actor_queue_redraw(XfdashboardActor *self);
 

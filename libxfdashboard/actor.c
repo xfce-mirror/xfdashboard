@@ -70,6 +70,8 @@ struct _XfdashboardActorPrivate
 
 	gboolean							isInSnapshot;
 	guint								queuedRedrawID;
+
+	GList								*actions;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardActor,
@@ -182,6 +184,43 @@ static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, Xfdas
 		/* Queue redraw of container */
 		xfdashboard_actor_queue_redraw(self);
 	}
+}
+
+/* Prepares an action for removal from list of actions of actor */
+static void _xfdashboard_actor_prepare_removal_action(gpointer inData, gpointer inUserData)
+{
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
+	XfdashboardAction				*action;
+	XfdashboardActionClass			*actionClass;
+	GtkWidget						*boundWidget;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTION(inData));
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inUserData));
+
+	self=XFDASHBOARD_ACTOR(inUserData);
+	priv=self->priv;
+	action=XFDASHBOARD_ACTION(inData);
+
+	/* Show warning if action is not bound to this widget */
+	boundWidget=xfdashboard_action_get_widget(action);
+	if(boundWidget!=GTK_WIDGET(self))
+	{
+		g_warning("The action of type '%s' shoule be removed from widget '%s' but is attached to widget '%s'",
+					G_OBJECT_TYPE_NAME(self),
+					gtk_widget_get_name(GTK_WIDGET(self)) ? gtk_widget_get_name(GTK_WIDGET(self)) : G_OBJECT_TYPE_NAME(self),
+					gtk_widget_get_name(boundWidget) ? gtk_widget_get_name(boundWidget) : G_OBJECT_TYPE_NAME(boundWidget));
+	}
+
+	/* Unbind action */
+	actionClass=XFDASHBOARD_ACTION_GET_CLASS(action);
+	if(actionClass->set_widget)
+	{
+		(actionClass->set_widget)(action, NULL);
+	}
+
+	/* Release taken reference on action */
+	g_object_unref(action);
 }
 
 /* The default implementation to determine minimum and natural widths */
@@ -541,6 +580,13 @@ static void _xfdashboard_actor_dispose(GObject *inObject)
 	XfdashboardActorPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->actions)
+	{
+		g_list_foreach(priv->actions, _xfdashboard_actor_prepare_removal_action, self);
+		g_list_free(priv->actions);
+		priv->actions=NULL;
+	}
+
 	if(priv->queuedRedrawID)
 	{
 		gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
@@ -1116,6 +1162,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->backgroundType=XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE;
 	priv->isInSnapshot=FALSE;
 	priv->queuedRedrawID=0L;
+	priv->actions=NULL;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -1521,4 +1568,145 @@ void xfdashboard_actor_queue_redraw(XfdashboardActor *self)
 				priv->queuedRedrawID=0L;
 			}
 		}
+}
+
+/**
+ * xfdashboard_actor_add_action:
+ * @self: A #XfdashboardActor
+ * @inAction: A #XfdashboardAction
+ *
+ * Adds the action at @inAction to the list of actions of @self.
+ *
+ * A #XfdashboardAction can only belong to one widget at a time.
+ *
+ * The widget at @self will hold a reference on the action at @inAction until
+ * either xfdashboard_actor_remove_action() or xfdashboard_actor_clear_actions()
+ * is called or the actor is destroyed.
+ */
+void xfdashboard_actor_add_action(XfdashboardActor *self, XfdashboardAction *inAction)
+{
+	XfdashboardActorPrivate			*priv;
+	GtkWidget						*boundWidget;
+	XfdashboardActionClass			*actionClass;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_ACTION(inAction));
+
+	priv=self->priv;
+
+	/* Check that action is not attached to a widget already but return silently
+	 * if it is already attached to this widget.
+	 */
+	boundWidget=xfdashboard_action_get_widget(inAction);
+	if(boundWidget)
+	{
+		if(boundWidget!=GTK_WIDGET(self))
+		{
+			g_warning("The action of type '%s' is already attached to widget '%s' and cannot be attached to widget '%s'",
+						G_OBJECT_TYPE_NAME(self),
+						gtk_widget_get_name(boundWidget) ? gtk_widget_get_name(boundWidget) : G_OBJECT_TYPE_NAME(boundWidget),
+						gtk_widget_get_name(GTK_WIDGET(self)) ? gtk_widget_get_name(GTK_WIDGET(self)) : G_OBJECT_TYPE_NAME(self));
+		}
+
+		return;
+	}
+
+	/* Add action to list of actions but take a reference on action */
+	priv->actions=g_list_append(priv->actions, g_object_ref_sink(inAction));
+
+	/* Bind action to this widget */
+	actionClass=XFDASHBOARD_ACTION_GET_CLASS(inAction);
+	if(actionClass->set_widget)
+	{
+		(actionClass->set_widget)(inAction, GTK_WIDGET(self));
+	}
+
+	XFDASHBOARD_DEBUG(self, ACTION,
+						"Added action %s@%p to widget %s@%p",
+						G_OBJECT_TYPE_NAME(inAction), inAction,
+						G_OBJECT_TYPE_NAME(self), self);
+}
+
+/**
+ * xfdashboard_actor_remove_action:
+ * @self: A #XfdashboardActor
+ * @inAction: A #XfdashboardAction
+ *
+ * Removes the action at @inAction from the list of actions of @self.
+ *
+ * The reference held by widget at @self on the action at @inAction will be
+ * released.
+ */
+void xfdashboard_actor_remove_action(XfdashboardActor *self, XfdashboardAction *inAction)
+{
+	XfdashboardActorPrivate			*priv;
+	GList							*iter;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_ACTION(inAction));
+
+	priv=self->priv;
+
+	/* Find action in list of actions of this widget and remove it if found */
+	iter=g_list_find(priv->actions, inAction);
+	if(iter)
+	{
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Removing action %s@%p from widget %s@%p",
+							G_OBJECT_TYPE_NAME(inAction), inAction,
+							G_OBJECT_TYPE_NAME(self), self);
+
+		/* Prepare action for removal */
+		_xfdashboard_actor_prepare_removal_action(inAction, self);
+
+		/* Remove action from list of actions */
+		priv->actions=g_list_delete_link(priv->actions, iter);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_actions:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves the list of all actions attached to @self.
+ *
+ * Returns: (element-type XfdashboardAction) (transfer none): The list of
+ *   #XfdashboardAction. The list should not be modified nor freed, as it is
+ *   owned by Xfdashboard.
+ */
+GList* xfdashboard_actor_get_actions(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), NULL);
+
+	priv=self->priv;
+
+	return(priv->actions);
+}
+
+/**
+ * xfdashboard_actor_clear_actions:
+ * @self: A #XfdashboardActor
+ *
+ * Clears the list of actions of @self by removing all actions.
+ * See also xfdashboard_actor_remove_action().
+ */
+void xfdashboard_actor_clear_actions(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Iterate through list of actions and detach each one without modifying
+	 * list of actions as it will be freed.
+	 */
+	if(priv->actions)
+	{
+		g_list_foreach(priv->actions, _xfdashboard_actor_prepare_removal_action, self);
+		g_list_free(priv->actions);
+		priv->actions=NULL;
+	}
 }

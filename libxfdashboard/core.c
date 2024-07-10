@@ -1057,10 +1057,13 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 										{ "images", XFDASHBOARD_DEBUG_IMAGES },
 										{ "windows", XFDASHBOARD_DEBUG_WINDOWS },
 										{ "window-tracker", XFDASHBOARD_DEBUG_WINDOWS },
+										{ "windows-deep-debug", XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG },
 										{ "animation", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "animations", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "plugin", XFDASHBOARD_DEBUG_PLUGINS },
 										{ "plugins", XFDASHBOARD_DEBUG_PLUGINS },
+										{ "action", XFDASHBOARD_DEBUG_ACTION },
+										{ "actions", XFDASHBOARD_DEBUG_ACTION },
 									};
 
 		/* Parse debug flags */

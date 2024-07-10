@@ -28,7 +28,10 @@ libxfdashboard_la_built_sources = \
 	version.h
 
 libxfdashboard_la_headers = \
+	action.h \
 	actor.h \
+	button.h \
+	click-action.h \
 	color-content.h \
 	content.h \
 	core.h \
@@ -57,7 +60,10 @@ libxfdashboard_la_headers = \
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
 	$(xfdashboard_headers) \
+	action.c \
 	actor.c \
+	button.c \
+	click-action.c \
 	color-content.c \
 	content.c \
 	core.c \
