@@ -66,7 +66,9 @@ XfdashboardWindowContent
 #quicklaunch XfdashboardButton
 {
 	icon-size: 64;
+/*
 	effects: black-white;
+*/
 }
 
 #quicklaunch XfdashboardButton:hover
@@ -75,12 +77,16 @@ XfdashboardWindowContent
 	background-color: #93c1ffff;
 	corners: all;
 	corner-radius: 4.0;
+/*
 	effects: ;
+*/
 }
 
 #quicklaunch XfdashboardApplicationButton.running
 {
+/*
 	effects: running-application;
+*/
 }
 
 #quicklaunch:drop-target
@@ -167,7 +173,9 @@ XfdashboardLiveWindow .window-number
 
 XfdashboardLiveWindow.window-state-urgent
 {
+/*
 	effects: window-urgency;
+*/
 }
 
 .drag-actor-XfdashboardLiveWindow:drag-handle
@@ -268,7 +276,9 @@ XfdashboardApplicationButton.view-mode-list
 
 XfdashboardApplicationButton.running
 {
+/*
 	effects: running-application;
+*/
 }
 
 /* Workspace selector (incl. collapse box) */

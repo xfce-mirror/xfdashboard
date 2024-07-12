@@ -350,7 +350,7 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 	self=XFDASHBOARD_CLICK_ACTION(inAction);
 	priv=self->priv;
 
-	/* Get current widget this action is attached to */
+	/* Get current widget this action will be detached from */
 	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
 
 	/* If we have any click gesture created and connected, destroy it */
@@ -630,8 +630,6 @@ guint xfdashboard_click_action_get_press_count(XfdashboardClickAction *self)
 void xfdashboard_click_action_get_coords(XfdashboardClickAction *self, gint *outX, gint *outY)
 {
 	XfdashboardClickActionPrivate	*priv;
-	GtkWidget						*widget;
-	gint							x, y;
 
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
 

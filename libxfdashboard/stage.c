@@ -1199,6 +1199,7 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 								self);
 
 	// TODO: This is maybe only temporary */
+	gtk_window_set_default_size(GTK_WINDOW(self), 1000, 900);
 	gtk_window_set_hide_on_close(GTK_WINDOW(self), TRUE);
 	gtk_window_maximize(GTK_WINDOW(self));
 }

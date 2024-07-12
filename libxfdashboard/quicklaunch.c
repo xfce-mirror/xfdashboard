@@ -39,6 +39,7 @@
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/settings.h>
+#include <libxfdashboard/tooltip-action.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
@@ -53,7 +54,6 @@
 // TODO: #include <libxfdashboard/popup-menu.h>
 // TODO: #include <libxfdashboard/popup-menu-item-button.h>
 // TODO: #include <libxfdashboard/popup-menu-item-separator.h>
-// TODO: #include <libxfdashboard/tooltip-action.h>
 // TODO: #include <libxfdashboard/window-tracker.h>
 // TODO: #include <libxfdashboard/window-tracker-window.h>
 
@@ -1403,20 +1403,20 @@ return;
 // TODO: }
 
 /* A tooltip for a favourite will be activated */
-// TODO: static void _xfdashboard_quicklaunch_on_tooltip_activating(XfdashboardAction *inAction, gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardTooltipAction		*action;
-	// TODO: XfdashboardApplicationButton	*button;
+static void _xfdashboard_quicklaunch_on_tooltip_activating(XfdashboardAction *inAction, gpointer inUserData)
+{
+	XfdashboardTooltipAction		*action;
+	XfdashboardApplicationButton	*button;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
 
-	// TODO: action=XFDASHBOARD_TOOLTIP_ACTION(inAction);
-	// TODO: button=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
+	action=XFDASHBOARD_TOOLTIP_ACTION(inAction);
+	button=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
 
-	// TODO: /* Update tooltip text to reflect favourites current display name */
-	// TODO: xfdashboard_tooltip_action_set_text(action, xfdashboard_application_button_get_display_name(button));
-// TODO: }
+	/* Update tooltip text to reflect favourites current display name */
+	xfdashboard_tooltip_action_set_text(action, xfdashboard_application_button_get_display_name(button));
+}
 
 /* Create widget for a dynamically added non-favourite application */
 static GtkWidget* _xfdashboard_quicklaunch_create_dynamic_widget(XfdashboardQuicklaunch *self,
@@ -1447,9 +1447,9 @@ static GtkWidget* _xfdashboard_quicklaunch_create_dynamic_widget(XfdashboardQuic
 	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add tooltip action */
-	// TODO: action=xfdashboard_tooltip_action_new();
-	// TODO: g_signal_connect(action, "activating", G_CALLBACK(_xfdashboard_quicklaunch_on_tooltip_activating), widget);
-	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	action=xfdashboard_tooltip_action_new();
+	g_signal_connect(action, "activating", G_CALLBACK(_xfdashboard_quicklaunch_on_tooltip_activating), widget);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Return newly created widget */
 	return(widget);
@@ -1490,9 +1490,9 @@ static GtkWidget* _xfdashboard_quicklaunch_create_favourite_widget(XfdashboardQu
 	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add tooltip action */
-	// TODO: action=xfdashboard_tooltip_action_new();
-	// TODO: g_signal_connect(action, "activating", G_CALLBACK(_xfdashboard_quicklaunch_on_tooltip_activating), widget);
-	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	action=xfdashboard_tooltip_action_new();
+	g_signal_connect(action, "activating", G_CALLBACK(_xfdashboard_quicklaunch_on_tooltip_activating), widget);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Return newly created widget */
 	return(widget);

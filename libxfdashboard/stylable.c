@@ -355,8 +355,6 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 
 		/* Invalide styling to get it recomputed */
 		_xfdashboard_stylable_invalidate_recursive(XFDASHBOARD_STYLABLE(inWidget));
-
-		g_message("%s: changed %s@%p -> pseudo=%s", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, priv->pseudoClasses);
 	}
 }
 
