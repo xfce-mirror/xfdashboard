@@ -66,6 +66,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inIconName, gint inSize);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile);
+XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint inSize);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_pixbuf(GdkPixbuf *inPixbuf);
 
 XfdashboardImageInfo* xfdashboard_image_info_ref(XfdashboardImageInfo *self);

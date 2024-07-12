@@ -199,7 +199,7 @@ static void _xfdashboard_label_update_icon_and_size_from_image_info(XfdashboardL
 	iconSize=xfdashboard_image_info_get_size(priv->imageInfo);
 
 	/* Set new icon value if changed */
-	if(!g_strcmp0(icon, priv->icon))
+	if(g_strcmp0(icon, priv->icon))
 	{
 		/* Release old values and unset content */
 		if(priv->icon)

@@ -186,11 +186,12 @@ static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, Xfdas
 	}
 }
 
-/* Prepares an action for removal from list of actions of actor */
+/* Prepares an action for removal from list of actions of actor. Data is the
+ * action and user data is the actor.
+ */
 static void _xfdashboard_actor_prepare_removal_action(gpointer inData, gpointer inUserData)
 {
 	XfdashboardActor				*self;
-	XfdashboardActorPrivate			*priv;
 	XfdashboardAction				*action;
 	XfdashboardActionClass			*actionClass;
 	GtkWidget						*boundWidget;
@@ -199,7 +200,6 @@ static void _xfdashboard_actor_prepare_removal_action(gpointer inData, gpointer 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inUserData));
 
 	self=XFDASHBOARD_ACTOR(inUserData);
-	priv=self->priv;
 	action=XFDASHBOARD_ACTION(inData);
 
 	/* Show warning if action is not bound to this widget */
@@ -1301,6 +1301,64 @@ void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild)
 
 	/* Add child to end of list of children */
 	gtk_widget_insert_before(inChild, GTK_WIDGET(self), NULL);
+}
+
+/**
+ * xfdashboard_actor_insert_child_after:
+ * @self: A #XfdashboardActor
+ * @inChild: The child of type #GtkWidget to add
+ * @inPreviousSibling: (nullable): The new previous sibling of @inChild
+ *
+ * Inserts @inChild into the child widget list of @self.
+ *
+ * It will be placed after @inPreviousSibling or at the beginning if
+ * @inPreviousSibling is %NULL.
+ *
+ * After calling this function, `gtk_widget_get_prev_sibling(inChild)` will
+ * return @inPreviousSibling.
+ *
+ * If @self is already set as the parent widget of @inChild, this function can
+ * also be used to reorder @inChild in the child widget list of @self.
+ */
+void xfdashboard_actor_insert_child_after(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 GtkWidget *inPreviousSibling)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(inPreviousSibling==NULL || GTK_IS_WIDGET(inPreviousSibling));
+
+	/* Insert child after sibling */
+	gtk_widget_insert_after(inChild, GTK_WIDGET(self), inPreviousSibling);
+}
+
+/**
+ * xfdashboard_actor_insert_child_before:
+ * @self: A #XfdashboardActor
+ * @inChild: The child of type #GtkWidget to add
+ * @inNextSibling: (nullable): the new next sibling of @widget
+ *
+ * Inserts @inChild into the child widget list of @self.
+ *
+ * It will be placed before @inNextSibling or at the end if @inNextSibling is
+ * %NULL.
+ *
+ * After calling this function, `gtk_widget_get_next_sibling(inChild)` will
+ * return @inNextSibling.
+ *
+ * If @self is already set as the parent widget of @inChild, this function can
+ * also be used to reorder @inChild in the child widget list of @self.
+ */
+void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 GtkWidget *inNextSibling)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(inNextSibling==NULL || GTK_IS_WIDGET(inNextSibling));
+
+	/* Insert child before sibling */
+	gtk_widget_insert_before(inChild, GTK_WIDGET(self), inNextSibling);
 }
 
 /**

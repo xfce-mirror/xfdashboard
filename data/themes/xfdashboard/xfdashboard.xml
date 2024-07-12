@@ -15,7 +15,6 @@
 					</object>
 				</layout>
 
-<!--
 				<child>
 					<object class="XfdashboardQuicklaunch" id="quicklaunch">
 						<property name="can-focus">true</property>
@@ -23,7 +22,6 @@
 						<property name="y-expand">true</property>
 					</object>
 				</child>
--->
 
 				<child>
 					<object class="XfdashboardActor" id="middle">

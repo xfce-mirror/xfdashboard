@@ -32,6 +32,8 @@
 #include <glib-object.h>
 #include <gtk/gtk.h>
 
+#include <libxfdashboard/window-tracker-workspace.h>
+
 G_BEGIN_DECLS
 
 /* Public API */
@@ -43,6 +45,8 @@ gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);
 gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname);
 
 gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
+
+GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace);
 
 G_END_DECLS
 

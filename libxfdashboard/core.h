@@ -31,8 +31,8 @@
 
 #include <gio/gio.h>
 
-// TODO: #include <libxfdashboard/application-database.h>
-// TODO: #include <libxfdashboard/application-tracker.h>
+#include <libxfdashboard/application-database.h>
+#include <libxfdashboard/application-tracker.h>
 // TODO: #include <libxfdashboard/bindings-pool.h>
 // TODO: #include <libxfdashboard/focusable.h>
 // TODO: #include <libxfdashboard/focus-manager.h>
@@ -165,8 +165,8 @@ void xfdashboard_core_resume(XfdashboardCore *self);
 XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self);
 XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
 XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
-// TODO: XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
-// TODO: XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
 // TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
 // TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);

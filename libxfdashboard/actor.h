@@ -119,6 +119,12 @@ GtkWidget* xfdashboard_actor_new(void);
 XfdashboardStage* xfdashboard_actor_get_stage(XfdashboardActor *self);
 
 void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild);
+void xfdashboard_actor_insert_child_after(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 GtkWidget *inPreviousSibling);
+void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 GtkWidget *inNextSibling);
 void xfdashboard_actor_remove_child(XfdashboardActor *self, GtkWidget *inChild);
 void xfdashboard_actor_remove_all_children(XfdashboardActor *self);
 

@@ -43,13 +43,14 @@
 #include <garcon/garcon.h>
 // TODO: #include <libxfce4ui/libxfce4ui.h>
 
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/debug.h>
+
 // TODO: #include <libxfdashboard/applications-search-provider.h>
 // TODO: #include <libxfdashboard/applications-view.h>
-#include <libxfdashboard/marshal.h>
 // TODO: #include <libxfdashboard/search-view.h>
-#include <libxfdashboard/utils.h>
 // TODO: #include <libxfdashboard/windows-view.h>
-#include <libxfdashboard/debug.h>
 
 
 /* Forward declaration */
@@ -90,8 +91,8 @@ struct _XfdashboardCorePrivate
 
 	// TODO: XfdashboardBindingsPool				*bindings;
 
-	// TODO: XfdashboardApplicationDatabase		*appDatabase;
-	// TODO: XfdashboardApplicationTracker		*appTracker;
+	XfdashboardApplicationDatabase		*appDatabase;
+	XfdashboardApplicationTracker		*appTracker;
 
 	// TODO: XfdashboardPluginsManager			*pluginsManager;
 
@@ -534,17 +535,17 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		// TODO: priv->bindings=NULL;
 	// TODO: }
 
-	// TODO: if(priv->appDatabase)
-	// TODO: {
-		// TODO: g_object_unref(priv->appDatabase);
-		// TODO: priv->appDatabase=NULL;
-	// TODO: }
+	if(priv->appDatabase)
+	{
+		g_object_unref(priv->appDatabase);
+		priv->appDatabase=NULL;
+	}
 
-	// TODO: if(priv->appTracker)
-	// TODO: {
-		// TODO: g_object_unref(priv->appTracker);
-		// TODO: priv->appTracker=NULL;
-	// TODO: }
+	if(priv->appTracker)
+	{
+		g_object_unref(priv->appTracker);
+		priv->appTracker=NULL;
+	}
 
 	if(priv->theme)
 	{
@@ -1004,9 +1005,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 {
 	XfdashboardCorePrivate			*priv;
 	GError							*error;
-#if !GARCON_CHECK_VERSION(0,3,0)
 	const gchar						*desktop;
-#endif
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
@@ -1094,7 +1093,6 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 #endif
 
 	/* Initialize garcon for current desktop environment */
-#if !GARCON_CHECK_VERSION(0,3,0)
 	desktop=g_getenv("XDG_CURRENT_DESKTOP");
 	if(G_LIKELY(desktop==NULL))
 	{
@@ -1109,9 +1107,6 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 		else if(*desktop==0) desktop=NULL;
 
 	garcon_set_environment(desktop);
-#else
-	garcon_set_environment_xdg(GARCON_ENVIRONMENT_XFCE);
-#endif
 
 	/* Check for settings */
 	if(!priv->settings)
@@ -1181,41 +1176,41 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	}
 
 	/* Set up application database */
-	// TODO: priv->appDatabase=XFDASHBOARD_APPLICATION_DATABASE(g_object_new(XFDASHBOARD_TYPE_APPLICATION_DATABASE, NULL));
-	// TODO: if(!priv->appDatabase)
-	// TODO: {
-		// TODO: /* Set error */
-		// TODO: g_set_error(outError,
-					// TODO: XFDASHBOARD_CORE_ERROR,
-					// TODO: XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
-					// TODO: "Could not initialize application database");
+	priv->appDatabase=XFDASHBOARD_APPLICATION_DATABASE(g_object_new(XFDASHBOARD_TYPE_APPLICATION_DATABASE, NULL));
+	if(!priv->appDatabase)
+	{
+		/* Set error */
+		g_set_error(outError,
+					XFDASHBOARD_CORE_ERROR,
+					XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
+					"Could not initialize application database");
 
-		// TODO: /* Return failed state */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return failed state */
+		return(FALSE);
+	}
 
-	// TODO: if(!xfdashboard_application_database_load(priv->appDatabase, &error))
-	// TODO: {
-		// TODO: /* Set error */
-		// TODO: g_propagate_error(outError, error);
+	if(!xfdashboard_application_database_load(priv->appDatabase, &error))
+	{
+		/* Set error */
+		g_propagate_error(outError, error);
 
-		// TODO: /* Return failed state */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return failed state */
+		return(FALSE);
+	}
 
 	/* Set up application tracker */
-	// TODO: priv->appTracker=XFDASHBOARD_APPLICATION_TRACKER(g_object_new(XFDASHBOARD_TYPE_APPLICATION_TRACKER, NULL));
-	// TODO: if(!priv->appTracker)
-	// TODO: {
-		// TODO: /* Set error */
-		// TODO: g_set_error(outError,
-					// TODO: XFDASHBOARD_CORE_ERROR,
-					// TODO: XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
-					// TODO: "Could not initialize application tracker");
+	priv->appTracker=XFDASHBOARD_APPLICATION_TRACKER(g_object_new(XFDASHBOARD_TYPE_APPLICATION_TRACKER, NULL));
+	if(!priv->appTracker)
+	{
+		/* Set error */
+		g_set_error(outError,
+					XFDASHBOARD_CORE_ERROR,
+					XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
+					"Could not initialize application tracker");
 
-		// TODO: /* Return failed state */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return failed state */
+		return(FALSE);
+	}
 
 	/* Register built-in views (order of registration is important) */
 	// TODO: priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
@@ -1581,63 +1576,63 @@ XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
 	return(theme);
 }
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_application_database:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardApplicationDatabase from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardApplicationDatabase.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardApplicationDatabase		*applicationDatabase;
+/**
+ * xfdashboard_core_get_application_database:
+ *
+ * Retrieves the singleton instance of #XfdashboardApplicationDatabase from
+ * core instance at @self.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardApplicationDatabase.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self)
+{
+	XfdashboardApplicationDatabase		*applicationDatabase;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: applicationDatabase=NULL;
+	applicationDatabase=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get application database */
-	// TODO: if(G_LIKELY(self)) applicationDatabase=self->priv->appDatabase;
+	/* Get application database */
+	if(G_LIKELY(self)) applicationDatabase=self->priv->appDatabase;
 
-	// TODO: /* Take extra reference on object */
-	// TODO: if(applicationDatabase) g_object_ref(applicationDatabase);
+	/* Take extra reference on object */
+	if(applicationDatabase) g_object_ref(applicationDatabase);
 
-	// TODO: return(applicationDatabase);
-// TODO: }
+	return(applicationDatabase);
+}
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_application_tracker:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardApplicationTracker from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardApplicationTracker.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardApplicationTracker		*applicationTracker;
+/**
+ * xfdashboard_core_get_application_tracker:
+ *
+ * Retrieves the singleton instance of #XfdashboardApplicationTracker from
+ * core instance at @self.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardApplicationTracker.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self)
+{
+	XfdashboardApplicationTracker		*applicationTracker;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: applicationTracker=NULL;
+	applicationTracker=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get application tracker */
-	// TODO: if(G_LIKELY(self)) applicationTracker=self->priv->appTracker;
+	/* Get application tracker */
+	if(G_LIKELY(self)) applicationTracker=self->priv->appTracker;
 
-	// TODO: /* Take extra reference on object */
-	// TODO: if(applicationTracker) g_object_ref(applicationTracker);
+	/* Take extra reference on object */
+	if(applicationTracker) g_object_ref(applicationTracker);
 
-	// TODO: return(applicationTracker);
-// TODO: }
+	return(applicationTracker);
+}
 
 // TODO: /**
  // TODO: * xfdashboard_core_get_bindings_pool:

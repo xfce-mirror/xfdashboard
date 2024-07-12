@@ -247,6 +247,7 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 	GtkStateFlags					addedFlags;
 	GtkStateFlags					removedFlags;
 	GString							*newPseudoClasses;
+	gboolean						didChange;
 
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget));
@@ -266,6 +267,7 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 	 * those entries which match the added ones as they will be re-added later
 	 * in an easy way.
 	 */
+	didChange=FALSE;
 	newPseudoClasses=NULL;
 	if(priv->pseudoClasses)
 	{
@@ -294,6 +296,9 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 			if((flag & addedFlags) ||
 				(flag & removedFlags))
 			{
+				/* Set flag that pseudo-class will change */
+				didChange=TRUE;
+
 				/* Move iterator to next entry */
 				iter++;
 				continue;
@@ -327,19 +332,31 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 
 		/* Release allocated resources */
 		g_free(addedPseudoClasses);
+
+		/* Set flag that pseudo-class will change */
+		didChange=TRUE;
 	}
 
-	/* Release old pseudo-classes */
-	if(priv->pseudoClasses)
+	/* Set new pseudo-classes if any change happened */
+	if(didChange)
 	{
-		g_free(priv->pseudoClasses);
-		priv->pseudoClasses=NULL;
-	}
+		/* Release old pseudo-classes */
+		if(priv->pseudoClasses)
+		{
+			g_free(priv->pseudoClasses);
+			priv->pseudoClasses=NULL;
+		}
 
-	/* Convert widget stage flags to pseudo-classes */
-	if(newPseudoClasses)
-	{
-		priv->pseudoClasses=g_string_free(newPseudoClasses, FALSE);
+		/* Convert widget stage flags to pseudo-classes */
+		if(newPseudoClasses)
+		{
+			priv->pseudoClasses=g_string_free(newPseudoClasses, FALSE);
+		}
+
+		/* Invalide styling to get it recomputed */
+		_xfdashboard_stylable_invalidate_recursive(XFDASHBOARD_STYLABLE(inWidget));
+
+		g_message("%s: changed %s@%p -> pseudo=%s", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, priv->pseudoClasses);
 	}
 }
 

@@ -455,8 +455,8 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inI
 XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath)
 {
 	XfdashboardImageInfo		*self;
-	GFile					*file;
-	gchar					*filePath;
+	GFile						*file;
+	gchar						*filePath;
 
 	g_return_val_if_fail(inPath && *inPath, NULL);
 
@@ -539,9 +539,9 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath)
 XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 {
 	XfdashboardImageInfo		*self;
-	gchar					*filePath;
-	XfdashboardTheme		*theme;
-	GFile					*themeFile;
+	gchar						*filePath;
+	XfdashboardTheme			*theme;
+	GFile						*themeFile;
 
 	g_return_val_if_fail(G_IS_FILE(inFile), NULL);
 
@@ -600,6 +600,169 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 }
 
 /**
+ * xfdashboard_image_info_new_from_gicon:
+ * @inIcon: A #GIcon of an image
+ * @inSize: The size in pixels for themed icon or -1
+ *
+ * Creates a new image info from a #GIcon at @inIcon.
+ *
+ * If @inIcon is a themed icon then an image info for themed icon is created and
+ * the size @inSize will be set as icon size. In this case the size must be
+ * greater than zero.
+ *
+ * If @inIcon is a file icon then an image info for a file is created and the
+ * size is ignored.
+ *
+ * If @inIcon is a pixbuf then an image info for a pixbuf is created and the
+ * size is ignored.
+ *
+ * The size at @inSize can be set to -1 if the size is unknown but no image info
+ * for themed icons can be created as it needs a size greater than zero.
+ *
+ * Returns: (transfer full): A newly created #XfdashboardImageInfo
+ */
+XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint inSize)
+{
+	XfdashboardImageInfo		*self;
+	gchar					*serialized;
+
+	g_return_val_if_fail(G_IS_ICON(inIcon), NULL);
+	g_return_val_if_fail(inSize==-1 || inSize>0, NULL);
+
+	/* Create image info */
+	self=_xfdashboard_image_info_new_empty();
+
+	/* If GIcon is a themed icon, check if size is valid and set up for image
+	 * type 'icon'.
+	 */
+	if(G_IS_THEMED_ICON(inIcon))
+	{
+		const gchar* const *	*iconNames;
+		gchar					*token;
+
+		/* Check for valid size */
+		if(inSize<0)
+		{
+			/* Show error */
+			g_critical("Could not create image info from GIcon of type %s because size %d is invalid",
+						G_OBJECT_TYPE_NAME(inIcon),
+						inSize);
+
+			/* Return invalid image info as it was not set up yet */
+			return(self);
+		}
+
+		/* Get icon names from themed icon to build key and token */
+		iconNames=g_themed_icon_get_names(G_THEMED_ICON(inIcon));
+
+		/* Build token */
+		token=g_strjoinv(" ", iconNames);
+
+		/* Set up image info for icon from icon name(s) and size */
+		self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;
+		self->key=g_strdup_printf("icon:%s@%d", token, inSize);
+		self->token=g_strdup(iconNames[0]);
+		self->size=inSize;
+		self->icon=g_object_ref(inIcon);
+
+		/* Release allocated resources */
+		if(token) g_free(token);
+
+		/* Return newly created and set up image info */
+		return(self);
+	}
+
+	/* If GIcon is a file icon, set up for image type 'file' */
+	if(G_IS_FILE_ICON(inIcon))
+	{
+		GFile					*fileIcon;
+		gchar					*filePath;
+		XfdashboardTheme		*theme;
+		GFile					*themeFile;
+
+		/* Get file path of file icon */
+		fileIcon=g_file_icon_get_file(G_FILE_ICON(inIcon));
+
+		/* Take reference on file object to keep it alive */
+		g_object_ref(fileIcon);
+
+		/* Check if file is a relative file to path of current theme and if it is,
+		 * get relative path to create key. Otheriwse get path from provided file
+		 * object to create key.
+		 */
+		theme=xfdashboard_core_get_theme(NULL);
+		g_object_ref(theme);
+
+		themeFile=g_file_new_for_path(xfdashboard_theme_get_path(theme));
+		filePath=g_file_get_relative_path(themeFile, fileIcon);
+		if(!filePath)
+		{
+			/* Get full path from provided file object as it is no child of
+			 * theme's path.
+			 */
+			filePath=g_file_get_path(fileIcon);
+		}
+
+		g_object_unref(theme);
+
+		if(!filePath)
+		{
+			/* Show error message */
+			g_critical("Could not create image info from GIcon of type %s because could not get path of file",
+						G_OBJECT_TYPE_NAME(inIcon));
+
+			/* Release taken extra reference on file object */
+			g_object_unref(fileIcon);
+
+			/* Return invalid image info as it was not set up yet */
+			return(self);
+		}
+
+		/* Set up image info for icon from file path */
+		self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_FILE;
+		self->key=g_strdup_printf("file:%s", filePath);
+		self->token=g_strdup(filePath);
+		self->icon=g_object_ref(inIcon);
+		self->size=0;
+
+		/* Release allocated resources */
+		if(filePath) g_free(filePath);
+
+		/* Release taken extra reference on file object */
+		g_object_unref(fileIcon);
+
+		/* Return newly created and set up image info */
+		return(self);
+	}
+
+	/* If GIcon is a pixbuf, set up for image type 'pixbuf' */
+	if(GDK_IS_PIXBUF(inIcon))
+	{
+		gchar					*serialized;
+
+		/* Convert pixbuf to string for token */
+		serialized=g_icon_to_string(inIcon);
+
+		/* Set up image info for icon from pixbuf */
+		self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_PIXBUF;
+		self->key=g_strdup_printf("pixbuf:%u", g_icon_hash(inIcon));
+		self->token=g_strdup_printf("data:%s", serialized);
+		self->icon=G_ICON(g_object_ref(inIcon));
+		self->size=0;
+
+		/* Release allocated resources */
+		if(serialized) g_free(serialized);
+	}
+
+	/* If we get here, return invalid image info as it was not set up as the
+	 * GIcon class type is not supported.
+	 */
+	g_critical("Could not create image info from unsupported GIcon of type %s",
+				G_OBJECT_TYPE_NAME(inIcon));
+	return(self);
+}
+
+/**
  * xfdashboard_image_info_new_from_pixbuf:
  * @inPixbuf: A #GdkPixbuf of an image
  *
@@ -610,7 +773,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 XfdashboardImageInfo* xfdashboard_image_info_new_from_pixbuf(GdkPixbuf *inPixbuf)
 {
 	XfdashboardImageInfo		*self;
-	gchar					*serialized;
+	gchar						*serialized;
 
 	g_return_val_if_fail(GDK_IS_PIXBUF(inPixbuf), NULL);
 
@@ -628,7 +791,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_pixbuf(GdkPixbuf *inPixbuf
 	self->size=0;
 
 	/* Release allocated resources */
-	g_free(serialized);
+	if(serialized) g_free(serialized);
 
 	/* Return newly created and set up image info */
 	return(self);

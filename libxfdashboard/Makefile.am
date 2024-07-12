@@ -30,6 +30,9 @@ libxfdashboard_la_built_sources = \
 libxfdashboard_la_headers = \
 	action.h \
 	actor.h \
+	application-button.h \
+	application-database.h \
+	application-tracker.h \
 	button.h \
 	click-action.h \
 	color-content.h \
@@ -37,11 +40,14 @@ libxfdashboard_la_headers = \
 	core.h \
 	css-selector.h \
 	debug.h \
+	desktop-app-info.h \
+	desktop-app-info-action.h \
 	gradient-color.h \
 	image-content.h \
 	image-info.h \
 	label.h \
 	outline-content.h \
+	quicklaunch.h \
 	settings.h \
 	stage.h \
 	stage-interface.h \
@@ -62,6 +68,9 @@ libxfdashboard_la_SOURCES = \
 	$(xfdashboard_headers) \
 	action.c \
 	actor.c \
+	application-button.c \
+	application-database.c \
+	application-tracker.c \
 	button.c \
 	click-action.c \
 	color-content.c \
@@ -69,11 +78,14 @@ libxfdashboard_la_SOURCES = \
 	core.c \
 	css-selector.c \
 	debug.c \
+	desktop-app-info.c \
+	desktop-app-info-action.c \
 	gradient-color.c \
 	image-content.c \
 	image-info.c \
 	label.c \
 	outline-content.c \
+	quicklaunch.c \
 	settings.c \
 	stage.c \
 	stage-interface.c \

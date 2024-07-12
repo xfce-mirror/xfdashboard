@@ -36,6 +36,8 @@
 
 #include <libxfdashboard/utils.h>
 
+#include <libxfdashboard/core.h>
+
 
 /* IMPLEMENTATION: Public API */
 
@@ -317,4 +319,49 @@ gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight)
 
 	/* Now compare them */
 	return(g_strv_equal(inLeft, inRight));
+}
+
+/**
+ * xfdashboard_create_app_context:
+ * @inWorkspace: (nullable): The workspace where to place application windows on
+ *   or %NULL
+ *
+ * Returns a #GAppLaunchContext suitable for launching applications on the
+ * given display and workspace by GIO.
+ *
+ * If @inWorkspace is specified it sets workspace on which applications will
+ * be launched when using this context when running under a window manager
+ * that supports multiple workspaces.
+ *
+ * When the workspace is not specified it is up to the window manager to pick
+ * one, typically it will be the current workspace.
+ *
+ * Returns: (transfer full): The newly created #GAppLaunchContext or %NULL in
+ *   case of an error. Use g_object_unref() to free return value.
+ */
+GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace)
+{
+	GdkAppLaunchContext				*context;
+	XfdashboardWindowTracker		*tracker;
+
+	g_return_val_if_fail(inWorkspace==NULL || XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(inWorkspace), NULL);
+
+	/* Get active workspace if not specified */
+	if(!inWorkspace)
+	{
+		tracker=xfdashboard_core_get_window_tracker(NULL);
+		inWorkspace=xfdashboard_window_tracker_get_active_workspace(tracker);
+		g_object_unref(tracker);
+	}
+
+	/* Create and set up application context to use either the workspace specified
+	* or otherwise current active workspace. We will even set the current active
+	* explicitly to launch the application on current workspace even if user changes
+	* workspace in the time between launching application and showing first window.
+	*/
+	context=gdk_display_get_app_launch_context(gdk_display_get_default());
+	gdk_app_launch_context_set_desktop(context, xfdashboard_window_tracker_workspace_get_number(inWorkspace));
+
+	/* Return application context */
+	return(G_APP_LAUNCH_CONTEXT(context));
 }
