@@ -72,7 +72,7 @@ struct _XfdashboardQuicklaunchPrivate
 	/* Properties related */
 	gchar							**favourites;
 
-	gint							normalIconSize;
+	gint							unscaledIconSize;
 	gfloat							scaleMin;
 	gfloat							scaleMax;
 	gfloat							scaleStep;
@@ -115,7 +115,7 @@ enum
 	PROP_0,
 
 	PROP_FAVOURITES,
-	PROP_NORMAL_ICON_SIZE,
+	PROP_UNSCALED_ICON_SIZE,
 	PROP_SPACING,
 	PROP_ORIENTATION,
 
@@ -790,7 +790,7 @@ return;
 	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(inWidget));
 
 	// TODO: dragHandle=xfdashboard_application_button_new_from_app_info(appInfo);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->normalIconSize);
+	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->unscaledIconSize);
 	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(dragHandle), FALSE);
 	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(dragHandle), XFDASHBOARD_LABEL_STYLE_ICON);
 	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(container), dragHandle);
@@ -935,7 +935,7 @@ return;
 	 // TODO: * is bound to - the drag action will be cancelled by GTK+.
 	 // TODO: */
 	// TODO: priv->dragPreviewIcon=xfdashboard_application_button_new_from_app_info(appInfo);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), priv->normalIconSize);
+	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), priv->unscaledIconSize);
 	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), FALSE);
 	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->dragPreviewIcon), XFDASHBOARD_LABEL_STYLE_ICON);
 	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(self), priv->dragPreviewIcon);
@@ -1433,7 +1433,7 @@ static GtkWidget* _xfdashboard_quicklaunch_create_dynamic_widget(XfdashboardQuic
 
 	/* Create and set up widget */
 	widget=xfdashboard_application_button_new_from_app_info(inAppInfo);
-	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(widget), priv->normalIconSize);
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(widget), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(widget), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_ICON);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "dynamic-app");
@@ -1470,7 +1470,7 @@ static GtkWidget* _xfdashboard_quicklaunch_create_favourite_widget(XfdashboardQu
 
 	/* Create and set up widget */
 	widget=xfdashboard_application_button_new_from_app_info(inAppInfo);
-	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(widget), priv->normalIconSize);
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(widget), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(widget), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_ICON);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "favourite-app");
@@ -2851,7 +2851,7 @@ static void _xfdashboard_quicklaunch_size_allocate(GtkWidget *inWidget,
 		childAllocation.height=childSize.height*priv->scaleCurrent;
 
 		/* Set icon size depending on allocation */
-		iconSize=floor((gfloat)priv->normalIconSize*priv->scaleCurrent);
+		iconSize=floor((gfloat)priv->unscaledIconSize*priv->scaleCurrent);
 		xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(child), iconSize);
 
 		/* Allocate child */
@@ -3153,7 +3153,7 @@ static void _xfdashboard_quicklaunch_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_quicklaunch_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_quicklaunch_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -3167,8 +3167,8 @@ static void _xfdashboard_quicklaunch_set_property(GObject *inObject,
 			_xfdashboard_quicklaunch_set_favourites(self, inValue);
 			break;
 
-		case PROP_NORMAL_ICON_SIZE:
-			xfdashboard_quicklaunch_set_normal_icon_size(self, g_value_get_int(inValue));
+		case PROP_UNSCALED_ICON_SIZE:
+			xfdashboard_quicklaunch_set_unscaled_icon_size(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_SPACING:
@@ -3185,6 +3185,7 @@ static void _xfdashboard_quicklaunch_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_quicklaunch_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -3199,8 +3200,8 @@ static void _xfdashboard_quicklaunch_get_property(GObject *inObject,
 			g_value_set_boxed(outValue, priv->favourites);
 			break;
 
-		case PROP_NORMAL_ICON_SIZE:
-			g_value_set_int(outValue, priv->normalIconSize);
+		case PROP_UNSCALED_ICON_SIZE:
+			g_value_set_int(outValue, priv->unscaledIconSize);
 			break;
 
 		case PROP_SPACING:
@@ -3259,14 +3260,27 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 							G_TYPE_STRV,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardQuicklaunchProperties[PROP_NORMAL_ICON_SIZE]=
-		g_param_spec_int("normal-icon-size",
-							"Normal icon size",
+	/**
+	 * XfdashboardQuicklaunch:unscaled-icon-size:
+	 *
+	 * The normal and unscaled size in pixels of icons at children. If this
+	 * widget has too many children to fit into allocation the icon size will be
+	 * decreased until all icons fit into this widget. But the icon size will
+	 * never become greater than this size.
+	 */
+	XfdashboardQuicklaunchProperties[PROP_UNSCALED_ICON_SIZE]=
+		g_param_spec_int("unscaled-icon-size",
+							"Unscaled icon size",
 							"Unscaled size of icon",
 							1, G_MAXINT,
 							64,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardQuicklaunch:spacing:
+	 *
+	 * The space in pixels between children.
+	 */
 	XfdashboardQuicklaunchProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
@@ -3275,10 +3289,15 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardQuicklaunch:orientation:
+	 *
+	 * The orientation how children at this widget will be arrange.
+	 */
 	XfdashboardQuicklaunchProperties[PROP_ORIENTATION]=
 		g_param_spec_enum("orientation",
 							"Orientation",
-							"The orientation to layout children",
+							"The orientation how to arrange children",
 							GTK_TYPE_ORIENTATION,
 							GTK_ORIENTATION_VERTICAL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
@@ -3286,11 +3305,19 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardQuicklaunchProperties);
 
 	/* Define stylable properties */
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_NORMAL_ICON_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_UNSCALED_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SPACING]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_ORIENTATION]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardQuicklaunch::favourite-added:
+	 * @self: The #XfdashboardQuicklaunch
+	 * @inAppInfo: The #GAppInfo of the application added to favourites
+	 *
+	 * The ::favourite-added signal is emitted when a new favourite application
+	 * was added to quicklaunch.
+	 */
 	XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED]=
 		g_signal_new("favourite-added",
 						G_TYPE_FROM_CLASS(klass),
@@ -3303,6 +3330,14 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 						1,
 						G_TYPE_APP_INFO);
 
+	/**
+	 * XfdashboardQuicklaunch::favourite-removed:
+	 * @self: The #XfdashboardQuicklaunch
+	 * @inAppInfo: The #GAppInfo of the application removed from favourites
+	 *
+	 * The ::favourite-removed signal is emitted when a favourite application
+	 * was removed from quicklaunch.
+	 */
 	XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED]=
 		g_signal_new("favourite-removed",
 						G_TYPE_FROM_CLASS(klass),
@@ -3414,7 +3449,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->favourites=NULL;
 	priv->spacing=0;
 	priv->orientation=GTK_ORIENTATION_VERTICAL;
-	priv->normalIconSize=64;
+	priv->unscaledIconSize=64;
 	priv->scaleCurrent=DEFAULT_SCALE_MAX;
 	priv->scaleMin=DEFAULT_SCALE_MIN;
 	priv->scaleMax=DEFAULT_SCALE_MAX;
@@ -3442,7 +3477,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	/* Add "applications" button */
 	// TODO: priv->appsButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Applications"), "go-home-symbolic");
 	// TODO: gtk_widget_set_name(priv->appsButton, "applications-button");
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->normalIconSize);
+	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
 	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
 	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
 	// TODO: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
@@ -3450,7 +3485,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	/* Next add trash button to box but initially hidden and register as drop target */
 	// TODO: priv->trashButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Remove"), "user-trash-symbolic");
 	// TODO: gtk_widget_set_name(priv->trashButton, "trash-button");
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->trashButton), priv->normalIconSize);
+	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->trashButton), priv->unscaledIconSize);
 	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->trashButton), FALSE);
 	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->trashButton), XFDASHBOARD_LABEL_STYLE_ICON);
 	// TODO: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->trashButton);
@@ -3494,12 +3529,26 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new widget */
+/**
+ * xfdashboard_quicklaunch_new:
+ *
+ * Creates a new quicklaunch widget with default orientation.
+ *
+ * Returns: (transfer full): A newly #XfdashboardQuicklaunch
+ */
 GtkWidget* xfdashboard_quicklaunch_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_QUICKLAUNCH, NULL));
 }
 
+/**
+ * xfdashboard_quicklaunch_new:
+ * @inOrientation: The orientation how to arrange children
+ *
+ * Creates a new quicklaunch widget with orientation of @inOrientation
+ *
+ * Returns: (transfer full): A newly #XfdashboardQuicklaunch
+ */
 GtkWidget* xfdashboard_quicklaunch_new_with_orientation(GtkOrientation inOrientation)
 {
 	g_return_val_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL || inOrientation==GTK_ORIENTATION_VERTICAL, NULL);
@@ -3509,15 +3558,32 @@ GtkWidget* xfdashboard_quicklaunch_new_with_orientation(GtkOrientation inOrienta
 						NULL));
 }
 
-/* Get/set spacing between children */
-gint xfdashboard_quicklaunch_get_normal_icon_size(XfdashboardQuicklaunch *self)
+/**
+ * xfdashboard_quicklaunch_get_unscaled_icon_size:
+ * @self: A #XfdashboardQuicklaunch
+ *
+ * Gets normal unscaled size of icons at children in pixels at @self.
+ *
+ * Returns: The normal unscaled size of icons
+ */
+gint xfdashboard_quicklaunch_get_unscaled_icon_size(XfdashboardQuicklaunch *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), 0);
 
-	return(self->priv->normalIconSize);
+	return(self->priv->unscaledIconSize);
 }
 
-void xfdashboard_quicklaunch_set_normal_icon_size(XfdashboardQuicklaunch *self, const gint inIconSize)
+/**
+ * xfdashboard_quicklaunch_set_unscaled_icon_size:
+ * @self: A #XfdashboardQuicklaunch
+ * @inIconSize: The size of icon in pixels
+ *
+ * Sets normal and unscaled size of icons at chidren of @self to @inSize pixels.
+ * If too many children are added to this widget the icon size will be decreased
+ * until all icons fit into widget. But the icon size will never become greater
+ * than the size at @inIconSize.
+ */
+void xfdashboard_quicklaunch_set_unscaled_icon_size(XfdashboardQuicklaunch *self, const gint inIconSize)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
 
@@ -3527,18 +3593,25 @@ void xfdashboard_quicklaunch_set_normal_icon_size(XfdashboardQuicklaunch *self, 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->normalIconSize!=inIconSize)
+	if(priv->unscaledIconSize!=inIconSize)
 	{
 		/* Set value */
-		priv->normalIconSize=inIconSize;
+		priv->unscaledIconSize=inIconSize;
 		gtk_widget_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_NORMAL_ICON_SIZE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_UNSCALED_ICON_SIZE]);
 	}
 }
 
-/* Get/set spacing between children */
+/**
+ * xfdashboard_quicklaunch_get_spacing:
+ * @self: A #XfdashboardQuicklaunch
+ *
+ * Gets the spacing in pixels at @self between children.
+ *
+ * Returns: The spacing between children
+ */
 gint xfdashboard_quicklaunch_get_spacing(XfdashboardQuicklaunch *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), 0);
@@ -3546,6 +3619,13 @@ gint xfdashboard_quicklaunch_get_spacing(XfdashboardQuicklaunch *self)
 	return(self->priv->spacing);
 }
 
+/**
+ * xfdashboard_quicklaunch_set_spacing:
+ * @self: A #XfdashboardQuicklaunch
+ * @inSpacing: The spacing between children in pixels
+ *
+ * Sets the spacing between children to @inSpacing in pixels at @self.
+ */
 void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gint inSpacing)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
@@ -3567,7 +3647,14 @@ void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gin
 	}
 }
 
-/* Get/set orientation */
+/**
+ * xfdashboard_quicklaunch_get_orientation:
+ * @self: A #XfdashboardQuicklaunch
+ *
+ * Gets the orienation how the children at @self are arranged.
+ *
+ * Returns: The orientation how children are arraged
+ */
 GtkOrientation xfdashboard_quicklaunch_get_orientation(XfdashboardQuicklaunch *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GTK_ORIENTATION_VERTICAL);
@@ -3575,6 +3662,13 @@ GtkOrientation xfdashboard_quicklaunch_get_orientation(XfdashboardQuicklaunch *s
 	return(self->priv->orientation);
 }
 
+/**
+ * xfdashboard_quicklaunch_set_orientation:
+ * @self: A #XfdashboardQuicklaunch
+ * @inOrientation: The orientation how to arrange children
+ *
+ * Sets the orientation how to arrage children at @self to @inOrientation.
+ */
 void xfdashboard_quicklaunch_set_orientation(XfdashboardQuicklaunch *self, GtkOrientation inOrientation)
 {
 	XfdashboardQuicklaunchPrivate	*priv;

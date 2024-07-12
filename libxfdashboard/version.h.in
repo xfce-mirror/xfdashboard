@@ -40,7 +40,7 @@
 /**
  * LIBXFDASHBOARD_MAJOR_VERSION:
  *
- * Returns: the major version number of the libxfdashboard library, from the
+ * Returns: The major version number of the libxfdashboard library, from the
  * headers used at application compile time, rather than from the library linked
  * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 0.)
@@ -50,7 +50,7 @@
 /**
  * LIBXFDASHBOARD_MINOR_VERSION:
  *
- * Returns: the minor version number of the libxfdashboard library, from the
+ * Returns: The minor version number of the libxfdashboard library, from the
  * headers used at application compile time, rather than from the library linked
  * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 7.)
@@ -60,7 +60,7 @@
 /**
  * LIBXFDASHBOARD_MICRO_VERSION:
  *
- * Returns: the micro version number of the libxfdashboard library, from the
+ * Returns: The micro version number of the libxfdashboard library, from the
  * headers used at application compile time, rather than from the library linked
  * against at application run time.
  * (e.g. in libxfdashboard version 0.7.1 this is 1.)

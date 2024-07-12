@@ -363,7 +363,7 @@ static void xfdashboard_action_init(XfdashboardAction *self)
  *
  * Returns the widget being observed by the action at @self.
  *
- * Returns: (transfer none): the #GtkWidget being observed
+ * Returns: (transfer none): The #GtkWidget being observed
  */
 GtkWidget* xfdashboard_action_get_widget(XfdashboardAction *self)
 {

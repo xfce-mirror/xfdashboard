@@ -1041,7 +1041,7 @@ gboolean xfdashboard_gradient_color_get_repeat(const XfdashboardGradientColor *s
  * length of 0.0 means the whole area this gradient pattern is applied to, i.e.
  * the pattern is not repeated.
  *
- * Returns: the length of gradient pattern
+ * Returns: The length of gradient pattern
  */
 gdouble xfdashboard_gradient_color_get_length(const XfdashboardGradientColor *self)
 {

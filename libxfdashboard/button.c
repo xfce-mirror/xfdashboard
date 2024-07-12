@@ -221,7 +221,7 @@ static void xfdashboard_button_init(XfdashboardButton *self)
  *
  * See also xfdashboard_label_new().
  *
- * Returns: (transfer full): a newly #XfdashboardButton
+ * Returns: (transfer full): A newly #XfdashboardButton
  */
 GtkWidget* xfdashboard_button_new(void)
 {
@@ -240,7 +240,7 @@ GtkWidget* xfdashboard_button_new(void)
  *
  * See also xfdashboard_label_new().
  *
- * Returns: (transfer full): a newly #XfdashboardButton
+ * Returns: (transfer full): A newly #XfdashboardButton
  */
 GtkWidget* xfdashboard_button_new_with_text(const gchar *inText)
 {
@@ -256,7 +256,7 @@ GtkWidget* xfdashboard_button_new_with_text(const gchar *inText)
  *
  * Creates a new button displaying an icon or image as specified at @inImageInfo.
  *
- * Returns: (transfer full): a newly #XfdashboardButton displaying an icon
+ * Returns: (transfer full): A newly #XfdashboardButton displaying an icon
  */
 GtkWidget* xfdashboard_button_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {
@@ -275,7 +275,7 @@ GtkWidget* xfdashboard_button_new_with_icon(XfdashboardImageInfo *inImageInfo)
  * image as specified at @inImageInfo. The text can be marked up with the Pango
  * text markup language.
  *
- * Returns: (transfer full): a newly #XfdashboardButton displaying a label and
+ * Returns: (transfer full): A newly #XfdashboardButton displaying a label and
  *   an icon
  */
 GtkWidget* xfdashboard_button_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo)

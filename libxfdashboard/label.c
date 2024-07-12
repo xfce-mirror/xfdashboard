@@ -1369,7 +1369,7 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
  *
  * Creates a new empty label.
  *
- * Returns: (transfer full): a newly #XfdashboardLabel
+ * Returns: (transfer full): A newly #XfdashboardLabel
  */
 GtkWidget* xfdashboard_label_new(void)
 {
@@ -1386,7 +1386,7 @@ GtkWidget* xfdashboard_label_new(void)
  * Creates a new label displaying only the given text at @inText. The text can
  * be marked up with the Pango text markup language.
  *
- * Returns: (transfer full): a newly #XfdashboardLabel
+ * Returns: (transfer full): A newly #XfdashboardLabel
  */
 GtkWidget* xfdashboard_label_new_with_text(const gchar *inText)
 {
@@ -1402,7 +1402,7 @@ GtkWidget* xfdashboard_label_new_with_text(const gchar *inText)
  *
  * Creates a new label displaying an icon or image as specified at @inImageInfo.
  *
- * Returns: (transfer full): a newly #XfdashboardLabel displaying an icon
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying an icon
  */
 GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {
@@ -1421,7 +1421,7 @@ GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo)
  * as specified at @inImageInfo. The text can be marked up with the Pango text
  * markup language.
  *
- * Returns: (transfer full): a newly #XfdashboardLabel displaying a label and
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying a label and
  *   an icon
  */
 GtkWidget* xfdashboard_label_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo)

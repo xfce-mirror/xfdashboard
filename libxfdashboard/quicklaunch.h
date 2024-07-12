@@ -115,8 +115,8 @@ GType xfdashboard_quicklaunch_get_type(void) G_GNUC_CONST;
 GtkWidget* xfdashboard_quicklaunch_new(void);
 GtkWidget* xfdashboard_quicklaunch_new_with_orientation(GtkOrientation inOrientation);
 
-gint xfdashboard_quicklaunch_get_normal_icon_size(XfdashboardQuicklaunch *self);
-void xfdashboard_quicklaunch_set_normal_icon_size(XfdashboardQuicklaunch *self, const gint inIconSize);
+gint xfdashboard_quicklaunch_get_unscaled_icon_size(XfdashboardQuicklaunch *self);
+void xfdashboard_quicklaunch_set_unscaled_icon_size(XfdashboardQuicklaunch *self, const gint inIconSize);
 
 gint xfdashboard_quicklaunch_get_spacing(XfdashboardQuicklaunch *self);
 void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gint inSpacing);
