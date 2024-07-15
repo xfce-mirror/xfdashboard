@@ -354,7 +354,7 @@ static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWid
 		}
 
 		/* Invalide styling to get it recomputed */
-		_xfdashboard_stylable_invalidate_recursive(XFDASHBOARD_STYLABLE(inWidget));
+		_xfdashboard_stylable_invalidate_recursive(G_OBJECT(inWidget));
 	}
 }
 

@@ -624,7 +624,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint inSize)
 {
 	XfdashboardImageInfo		*self;
-	gchar					*serialized;
 
 	g_return_val_if_fail(G_IS_ICON(inIcon), NULL);
 	g_return_val_if_fail(inSize==-1 || inSize>0, NULL);
@@ -637,7 +636,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 	 */
 	if(G_IS_THEMED_ICON(inIcon))
 	{
-		const gchar* const *	*iconNames;
+		const gchar* const		*iconNames;
 		gchar					*token;
 
 		/* Check for valid size */
@@ -656,7 +655,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 		iconNames=g_themed_icon_get_names(G_THEMED_ICON(inIcon));
 
 		/* Build token */
-		token=g_strjoinv(" ", iconNames);
+		token=g_strjoinv(" ", (gchar**)iconNames);
 
 		/* Set up image info for icon from icon name(s) and size */
 		self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;

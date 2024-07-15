@@ -1734,7 +1734,7 @@ static void _xfdashboard_quicklaunch_set_favourites(XfdashboardQuicklaunch *self
 
 /* Get scale factor to fit all children into given width */
 static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch *self,
-															gint inWidth,
+															gint inForWidth,
 															gfloat *outMinimumScale,
 															gfloat *outNaturalScale)
 {
@@ -1749,7 +1749,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 	gboolean						recheck;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	g_return_if_fail(inWidth>=0);
+	g_return_if_fail(inForWidth>=0);
 
 	priv=self->priv;
 
@@ -1794,7 +1794,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 	/* Determine scalable height. That is the height without spacing
 	 * between children and the spacing used as padding.
 	 */
-	scalableMinimum=scalableNatural=inWidth-((numberChildren-1)*priv->spacing);
+	scalableMinimum=scalableNatural=inForWidth-((numberChildren-1)*priv->spacing);
 
 	/* Get scale factors */
 	scaleMinimum=priv->scaleMax;
@@ -1848,7 +1848,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 			/* If total width is greater than given width, decrease scale factor
 			 * by one step and recheck
 			 */
-			if(totalMinimum>inWidth && scaleMinimum>priv->scaleMin)
+			if(totalMinimum>inForWidth && scaleMinimum>priv->scaleMin)
 			{
 				scaleMinimum-=priv->scaleStep;
 				recheck=TRUE;
@@ -1889,7 +1889,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 			/* If total width is greater than given width, decrease scale factor
 			 * by one step and recheck.
 			 */
-			if(totalNatural>inWidth && scaleNatural>priv->scaleMin)
+			if(totalNatural>inForWidth && scaleNatural>priv->scaleMin)
 			{
 				scaleNatural-=priv->scaleStep;
 				recheck=TRUE;
@@ -1906,7 +1906,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 
 /* Get scale factor to fit all children into given height */
 static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch *self,
-															gint inHeight,
+															gint inForHeight,
 															gfloat *outMinimumScale,
 															gfloat *outNaturalScale)
 {
@@ -1921,7 +1921,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch
 	gboolean						recheck;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	g_return_if_fail(inHeight>=0);
+	g_return_if_fail(inForHeight>=0);
 
 	priv=self->priv;
 
@@ -1967,7 +1967,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch
 	/* Determine scalable height. That is the height without spacing
 	 * between children and the spacing used as padding.
 	 */
-	scalableMinimum=scalableNatural=inHeight-((numberChildren-1)*priv->spacing);
+	scalableMinimum=scalableNatural=inForHeight-((numberChildren-1)*priv->spacing);
 
 	/* Get scale factors */
 	scaleMinimum=priv->scaleMax;
@@ -2021,7 +2021,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch
 			/* If total height is greater than given height, decrease scale
 			 * factor by one step and recheck.
 			 */
-			if(totalMinimum>inHeight && scaleMinimum>priv->scaleMin)
+			if(totalMinimum>inForHeight && scaleMinimum>priv->scaleMin)
 			{
 				scaleMinimum-=priv->scaleStep;
 				recheck=TRUE;
@@ -2062,7 +2062,7 @@ static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch
 			/* If total height is greater than given height, decrease scale
 			 * factor by one step and recheck.
 			 */
-			if(totalNatural>inHeight && scaleNatural>priv->scaleMin)
+			if(totalNatural>inForHeight && scaleNatural>priv->scaleMin)
 			{
 				scaleNatural-=priv->scaleStep;
 				recheck=TRUE;
@@ -2596,7 +2596,7 @@ static void _xfdashboard_quicklaunch_on_app_tracker_state_changed(XfdashboardQui
 
 /* Get preferred height of widget */
 static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inActor,
-															gint inWidth,
+															gint inForWidth,
 															gint *outMinimumHeight,
 															gint *outNaturalHeight)
 {
@@ -2631,7 +2631,7 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
 
 			/* Get sizes of child */
-			childSize=inWidth;
+			childSize=inForWidth;
 			if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &childSize, NULL, NULL, NULL);
 			gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize, &childMinHeight, &childNaturalHeight, NULL, NULL);
 
@@ -2646,9 +2646,9 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 		/* Check if we need to scale width because of the need to fit
 		 * all visible children into given limiting width
 		 */
-		if(inWidth>=0)
+		if(inForWidth>=0)
 		{
-			_xfdashboard_quicklaunch_get_scale_for_width(self, inWidth, &minScale, &naturalScale);
+			_xfdashboard_quicklaunch_get_scale_for_width(self, inForWidth, &minScale, &naturalScale);
 			minHeight*=minScale;
 			naturalHeight*=naturalScale;
 		}
@@ -2667,7 +2667,7 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
 
 				/* Get child's size */
-				childSize=inWidth;
+				childSize=inForWidth;
 				if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &childSize, NULL, NULL, NULL);
 				gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize, &childMinHeight, &childNaturalHeight, NULL, NULL);
 
@@ -2694,7 +2694,7 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 
 /* Get preferred width of widget */
 static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inActor,
-															gint inHeight,
+															gint inForHeight,
 															gint *outMinimumWidth,
 															gint *outNaturalWidth)
 {
@@ -2729,7 +2729,7 @@ static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inAct
 			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
 
 			/* Get child's size */
-			childSize=inHeight;
+			childSize=inForHeight;
 			if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, &childSize, NULL, NULL, NULL);
 			gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, childSize, &childMinWidth, &childNaturalWidth, NULL, NULL);
 
@@ -2762,7 +2762,7 @@ static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inAct
 				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
 
 				/* Get sizes of child */
-				childSize=inHeight;
+				childSize=inForHeight;
 				if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, &childSize, NULL, NULL, NULL);
 				gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, childSize, &childMinWidth, &childNaturalWidth, NULL, NULL);
 
@@ -2777,9 +2777,9 @@ static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inAct
 			/* Check if we need to scale width because of the need to fit
 			 * all visible children into given limiting height
 			 */
-			if(inHeight>=0)
+			if(inForHeight>=0)
 			{
-				_xfdashboard_quicklaunch_get_scale_for_height(self, inHeight, &minScale, &naturalScale);
+				_xfdashboard_quicklaunch_get_scale_for_height(self, inForHeight, &minScale, &naturalScale);
 				minWidth*=minScale;
 				naturalWidth*=naturalScale;
 			}

@@ -41,7 +41,7 @@
 #include <libxfdashboard/stage.h>
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/theme.h>
-// TODO: #include <libxfdashboard/view-manager.h>
+#include <libxfdashboard/view-manager.h>
 #include <libxfdashboard/window-tracker-backend.h>
 #include <libxfdashboard/window-tracker.h>
 
@@ -171,7 +171,7 @@ XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(Xfdashbo
 // TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
 // TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
-// TODO: XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
+XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
 XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
 XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
 

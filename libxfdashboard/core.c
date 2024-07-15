@@ -82,7 +82,7 @@ struct _XfdashboardCorePrivate
 	gboolean							isQuitting;
 
 	XfdashboardStage					*stage;
-	// TODO: XfdashboardViewManager				*viewManager;
+	XfdashboardViewManager				*viewManager;
 	// TODO: XfdashboardSearchManager			*searchManager;
 	// TODO: XfdashboardFocusManager				*focusManager;
 
@@ -506,12 +506,12 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		priv->themeChangedBinding=NULL;
 	}
 
-	// TODO: if(priv->viewManager)
-	// TODO: {
-		// TODO: /* Unregisters all remaining registered views - no need to unregister them here */
-		// TODO: g_object_unref(priv->viewManager);
-		// TODO: priv->viewManager=NULL;
-	// TODO: }
+	if(priv->viewManager)
+	{
+		/* Unregisters all remaining registered views - no need to unregister them here */
+		g_object_unref(priv->viewManager);
+		priv->viewManager=NULL;
+	}
 
 	// TODO: if(priv->searchManager)
 	// TODO: {
@@ -960,7 +960,7 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	priv->initialized=FALSE;
 	priv->settings=NULL;
 	priv->stage=NULL;
-	// TODO: priv->viewManager=NULL;
+	priv->viewManager=NULL;
 	// TODO: priv->searchManager=NULL;
 	// TODO: priv->focusManager=NULL;
 	priv->theme=NULL;
@@ -1213,7 +1213,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	}
 
 	/* Register built-in views (order of registration is important) */
-	// TODO: priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
+	priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
 
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
@@ -1750,34 +1750,34 @@ XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(Xfdashbo
 	// TODO: return(searchManager);
 // TODO: }
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_view_manager:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardViewManager from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardViewManager.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardViewManager				*viewManager;
+/**
+ * xfdashboard_core_get_view_manager:
+ *
+ * Retrieves the singleton instance of #XfdashboardViewManager from
+ * core instance at @self.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardViewManager.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
+{
+	XfdashboardViewManager				*viewManager;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: viewManager=NULL;
+	viewManager=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get view manager */
-	// TODO: if(G_LIKELY(self)) viewManager=self->priv->viewManager;
+	/* Get view manager */
+	if(G_LIKELY(self)) viewManager=self->priv->viewManager;
 
-	// TODO: /* Take extra reference on object */
-	// TODO: if(viewManager) g_object_ref(viewManager);
+	/* Take extra reference on object */
+	if(viewManager) g_object_ref(viewManager);
 
-	// TODO: return(viewManager);
-// TODO: }
+	return(viewManager);
+}
 
 /**
  * xfdashboard_core_get_window_tracker:

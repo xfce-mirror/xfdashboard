@@ -58,6 +58,8 @@ libxfdashboard_la_headers = \
 	tooltip-action.h \
 	types.h \
 	utils.h \
+	view.h \
+	view-manager.h \
 	window-tracker.h \
 	window-tracker-backend.h \
 	window-tracker-monitor.h \
@@ -96,6 +98,8 @@ libxfdashboard_la_SOURCES = \
 	theme-layout.c \
 	tooltip-action.c \
 	utils.c \
+	view.c \
+	view-manager.c \
 	window-tracker.c \
 	window-tracker-backend.c \
 	window-tracker-monitor.c \
