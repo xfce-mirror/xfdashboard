@@ -392,7 +392,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_NONE,
+						G_TYPE_BOOLEAN,
 						0);
 
 	XfdashboardViewSignals[SIGNAL_DEACTIVATED]=
@@ -403,7 +403,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_NONE,
+						G_TYPE_BOOLEAN,
 						0);
 
 	XfdashboardViewSignals[SIGNAL_ENABLED]=
@@ -414,7 +414,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_NONE,
+						G_TYPE_BOOLEAN,
 						0);
 
 	XfdashboardViewSignals[SIGNAL_DISABLED]=
@@ -425,7 +425,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_NONE,
+						G_TYPE_BOOLEAN,
 						0);
 
 	XfdashboardViewSignals[SIGNAL_NAME_CHANGED]=

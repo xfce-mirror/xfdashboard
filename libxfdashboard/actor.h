@@ -127,6 +127,7 @@ void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
 											 GtkWidget *inNextSibling);
 void xfdashboard_actor_remove_child(XfdashboardActor *self, GtkWidget *inChild);
 void xfdashboard_actor_remove_all_children(XfdashboardActor *self);
+gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inDescendant);
 
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
 void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);

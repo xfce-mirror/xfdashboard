@@ -1410,6 +1410,41 @@ void xfdashboard_actor_remove_all_children(XfdashboardActor *self)
 }
 
 /**
+ * xfdashboard_actor_contains_child:
+ * @self: A #XfdashboardActor
+ * @inDescendant: A #GtkWidget, possibly contained in @self
+ *
+ * Determines if @inDescendant is contained inside @self (either as an immediate
+ * child, or as a deeper descendant). If @self and @inDescendant point to the
+ * same actor then it will also return %TRUE.
+ *
+ * Return value: %TRUE if @inDescendant is contained within @self, otherwise
+ *   %FALSE
+ */
+gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inDescendant)
+{
+	GtkWidget 					*widget;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inDescendant), FALSE);
+
+	/* Check if current iterated child is this actor. If not, get parent of the
+	 * currently iterated child and check again (recursive) until no parent is
+	 * available (it is the root widget).
+	 */
+	for(widget=inDescendant; widget; widget=gtk_widget_get_parent(widget))
+	{
+		if(widget==GTK_WIDGET(self)) return(TRUE);
+	}
+
+	/* If we get here, we reached the root widget and no widget on this way up
+	 * matched this actor. So it is not contained by this actor and we return
+	 * FALSE here.
+	 */
+	return(FALSE);
+}
+
+/**
  * xfdashboard_actor_get_preferred_width:
  * @self: A #XfdashboardActor
  * @inForHeight: The height to determine the width for or -1 if size is unknown

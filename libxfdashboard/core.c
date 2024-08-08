@@ -43,12 +43,12 @@
 #include <garcon/garcon.h>
 // TODO: #include <libxfce4ui/libxfce4ui.h>
 
+#include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 // TODO: #include <libxfdashboard/applications-search-provider.h>
-// TODO: #include <libxfdashboard/applications-view.h>
 // TODO: #include <libxfdashboard/search-view.h>
 // TODO: #include <libxfdashboard/windows-view.h>
 
@@ -1216,7 +1216,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
 
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
-	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
+	xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
 
 	/* Register built-in search providers */

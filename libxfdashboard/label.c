@@ -884,12 +884,30 @@ static void _xfdashboard_label_size_allocate(GtkWidget *inWidget,
 		boundingBox.y2=MAX(boundingBox.y2, (iconAllocation.y+iconAllocation.height));
 	}
 
-	/* Center the visible widgets in available space and set allocation */
-	centerBox.x1=(inWidth-(boundingBox.x2-boundingBox.x1))/2;
-	centerBox.x2=centerBox.x1+(boundingBox.x2-boundingBox.x1);
+	/* Center the visible widgets in available space and oritenation if not
+	 * expanded and set allocation of visible widgets.
+	 */
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_HORIZONTAL))
+	{
+		centerBox.x1=0;
+		centerBox.x2=inWidth;
+	}
+		else
+		{
+			centerBox.x1=(inWidth-(boundingBox.x2-boundingBox.x1))/2;
+			centerBox.x2=centerBox.x1+(boundingBox.x2-boundingBox.x1);
+		}
 
-	centerBox.y1=(inHeight-(boundingBox.y2-boundingBox.y1))/2;
-	centerBox.y2=centerBox.y1+(boundingBox.y2-boundingBox.y1);
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_VERTICAL))
+	{
+		centerBox.y1=0;
+		centerBox.y2=inHeight;
+	}
+		else
+		{
+			centerBox.y1=(inHeight-(boundingBox.y2-boundingBox.y1))/2;
+			centerBox.y2=centerBox.y1+(boundingBox.y2-boundingBox.y1);
+		}
 
 	if(gtk_widget_get_visible(priv->widgetLabel))
 	{

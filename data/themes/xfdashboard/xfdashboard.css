@@ -134,7 +134,7 @@ XfdashboardQuicklaunch #trash-button:drop-target
 
 .drag-source-XfdashboardQuicklaunch:drag-handle
 {
-	icon-size: 64.0;
+	icon-size: 64;
 	button-style: icon;
 	sync-icon-size: false;
 }
@@ -374,20 +374,20 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardApplicationBut
 XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item.view-mode-icon
 {
 	button-style: both;
-	icon-size: 64.0;
+	icon-size: 64;
 	single-line: false;
 	sync-icon-size: false;
-	icon-orientation: top;
+	icon-position: top;
 	text-justify: center;
 }
 
 XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item.view-mode-list
 {
 	button-style: both;
-	icon-size: 64.0;
+	icon-size: 64;
 	single-line: false;
 	sync-icon-size: false;
-	icon-orientation: left;
+	icon-position: left;
 	text-justify: left;
 }
 
@@ -401,7 +401,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 
 .drag-source-XfdashboardSearchView:drag-handle
 {
-	icon-size: 64.0;
+	icon-size: 64;
 	button-style: icon;
 	sync-icon-size: false;
 }
@@ -424,20 +424,20 @@ XfdashboardApplicationsView XfdashboardApplicationButton
 XfdashboardApplicationsView XfdashboardButton.view-mode-icon
 {
 	button-style: both;
-	icon-size: 64.0;
+	icon-size: 64;
 	single-line: false;
 	sync-icon-size: false;
-	icon-orientation: top;
+	icon-position: top;
 	text-justify: center;   
 }
 
 XfdashboardApplicationsView XfdashboardButton.view-mode-list
 {
 	button-style: both;
-	icon-size: 64.0;
+	icon-size: 64;
 	single-line: false;
 	sync-icon-size: false;
-	icon-orientation: left;
+	icon-position: left;
 	text-justify: left;
 }
 
@@ -451,7 +451,7 @@ XfdashboardApplicationsView XfdashboardButton:hover
 
 .drag-source-XfdashboardApplicationsView:drag-handle
 {
-	icon-size: 64.0;
+	icon-size: 64;
 	button-style: icon;
 	sync-icon-size: false;
 }

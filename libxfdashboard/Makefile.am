@@ -33,6 +33,8 @@ libxfdashboard_la_headers = \
 	application-button.h \
 	application-database.h \
 	application-tracker.h \
+	applications-menu-model.h \
+	applications-view.h \
 	button.h \
 	click-action.h \
 	color-content.h \
@@ -42,10 +44,12 @@ libxfdashboard_la_headers = \
 	debug.h \
 	desktop-app-info.h \
 	desktop-app-info-action.h \
+	flow-layout.h \
 	gradient-color.h \
 	image-content.h \
 	image-info.h \
 	label.h \
+	model.h \
 	outline-content.h \
 	quicklaunch.h \
 	settings.h \
@@ -74,6 +78,8 @@ libxfdashboard_la_SOURCES = \
 	application-button.c \
 	application-database.c \
 	application-tracker.c \
+	applications-menu-model.c \
+	applications-view.c \
 	button.c \
 	click-action.c \
 	color-content.c \
@@ -83,10 +89,12 @@ libxfdashboard_la_SOURCES = \
 	debug.c \
 	desktop-app-info.c \
 	desktop-app-info-action.c \
+	flow-layout.c \
 	gradient-color.c \
 	image-content.c \
 	image-info.c \
 	label.c \
+	model.c \
 	outline-content.c \
 	quicklaunch.c \
 	settings.c \
