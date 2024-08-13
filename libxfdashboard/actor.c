@@ -445,6 +445,9 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	GtkRequisition						childMinSize, childNaturalSize;
 	gint								baseline;
 	graphene_rect_t						childBounds;
+	gint								marginLeft, marginRight;
+	gint								marginTop, marginBottom;
+	GtkTextDirection					direction;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inWidth>=0);
@@ -457,13 +460,51 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 		/* Skip hidden widgets */
 		if(!gtk_widget_get_visible(child)) continue;
 
-		/* Get position from allocation and the preferred size */
-		if(!gtk_widget_compute_bounds(child, inWidget, &childBounds))
+		/* Get preferred size of widget */
+		gtk_widget_get_preferred_size(child, &childMinSize, &childNaturalSize);
+
+		/* Get margins of widget */
+		direction=gtk_widget_get_direction(child);
+		if(direction==GTK_TEXT_DIR_NONE) direction=gtk_widget_get_default_direction();
+		if(direction==GTK_TEXT_DIR_LTR)
 		{
-			graphene_rect_init(&childBounds, 0, 0, gtk_widget_get_width(child), gtk_widget_get_height(child));
+			marginLeft=gtk_widget_get_margin_start(child);
+			marginRight=gtk_widget_get_margin_end(child);
+		}
+			else
+			{
+				marginLeft=gtk_widget_get_margin_end(child);
+				marginRight=gtk_widget_get_margin_start(child);
+			}
+
+		marginTop=gtk_widget_get_margin_top(child);
+		marginBottom=gtk_widget_get_margin_bottom(child);
+
+		/* Get position from computed bounds which is the content area of the
+		 * widget. The content area does not include margins, so we have to
+		 * adjust the position and size by the margin at each side of child.
+		 * If determining the computed bounds (content area) fails or returns
+		 * a position and size of zero, we assume that this child has not got
+		 * any allocation yet and we set the initial position to top-left margin
+		 * and size to the preferred natural size.
+		 */
+		if(!gtk_widget_compute_bounds(child, inWidget, &childBounds) ||
+			(childBounds.origin.x==0 &&
+				childBounds.origin.y==0 &&
+				childBounds.size.width==0 &&
+				childBounds.size.height==0))
+		{
+			graphene_rect_init(&childBounds,
+								marginLeft, marginTop,
+								childNaturalSize.width, childNaturalSize.height);
 		}
 
-		gtk_widget_get_preferred_size(child, &childMinSize, &childNaturalSize);
+		/* Adjust position and size by margin at each side of child */
+		childBounds.origin.x-=marginLeft;
+		childBounds.size.width+=(marginLeft+marginRight);
+
+		childBounds.origin.y-=marginTop;
+		childBounds.size.height+=(marginTop+marginBottom);
 
 		/* GTK+4 ensures a minimum allocation of 0x0. So if we get such
 		 * an allocation from the child we interpret this that the child
