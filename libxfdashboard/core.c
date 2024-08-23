@@ -699,7 +699,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	/* Define signals */
 	/**
 	 * XfdashboardCore::initialized:
-	 * @self: The core instance was fully initialized
+	 * @self: The core instance which was fully initialized
 	 *
 	 * The ::initialized signal is emitted when the core instance was fully
 	 * initialized.
@@ -721,7 +721,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 
 	/**
 	 * XfdashboardCore::quit:
-	 * @self: The core instance is requested to quit
+	 * @self: The core instance which is requested to quit
 	 *
 	 * The ::quit signal is emitted when the core library is requested to quit.
 	 * It up to the connected signal handlers to shutdown or suspend the core
@@ -740,7 +740,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 
 	/**
 	 * XfdashboardCore::shutdown-final:
-	 * @self: The core instance will shut down
+	 * @self: The core instance which should will shut down
 	 *
 	 * The ::shutdown-final signal is emitted when the core library object
 	 * is currently destroyed and can be considered as quitted. It is the

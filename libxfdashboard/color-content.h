@@ -92,6 +92,11 @@ void xfdashboard_color_content_set_corners(XfdashboardColorContent *self, const 
 gfloat xfdashboard_color_content_get_corners_radius(XfdashboardColorContent *self);
 void xfdashboard_color_content_set_corners_radius(XfdashboardColorContent *self, const gfloat inRadius);
 
+void xfdashboard_color_content_draw_into_cairo(XfdashboardColorContent *self,
+												cairo_t *inCairoContext,
+												gint inWidth,
+												gint inHeight);
+
 G_END_DECLS
 
 #endif

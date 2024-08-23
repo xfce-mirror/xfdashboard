@@ -36,6 +36,7 @@ libxfdashboard_la_headers = \
 	applications-menu-model.h \
 	applications-view.h \
 	button.h \
+	canvas-content.h \
 	click-action.h \
 	color-content.h \
 	content.h \
@@ -52,6 +53,7 @@ libxfdashboard_la_headers = \
 	model.h \
 	outline-content.h \
 	quicklaunch.h \
+	scrollbar.h \
 	settings.h \
 	stage.h \
 	stage-interface.h \
@@ -63,6 +65,7 @@ libxfdashboard_la_headers = \
 	types.h \
 	utils.h \
 	view.h \
+	viewpad.h \
 	view-manager.h \
 	window-tracker.h \
 	window-tracker-backend.h \
@@ -81,6 +84,7 @@ libxfdashboard_la_SOURCES = \
 	applications-menu-model.c \
 	applications-view.c \
 	button.c \
+	canvas-content.c \
 	click-action.c \
 	color-content.c \
 	content.c \
@@ -97,6 +101,7 @@ libxfdashboard_la_SOURCES = \
 	model.c \
 	outline-content.c \
 	quicklaunch.c \
+	scrollbar.c \
 	settings.c \
 	stage.c \
 	stage-interface.c \
@@ -107,6 +112,7 @@ libxfdashboard_la_SOURCES = \
 	tooltip-action.c \
 	utils.c \
 	view.c \
+	viewpad.c \
 	view-manager.c \
 	window-tracker.c \
 	window-tracker-backend.c \

@@ -67,9 +67,6 @@ struct _XfdashboardColorContentPrivate
 	XfdashboardGradientColor			*color;
 	XfdashboardCorners					corners;
 	gfloat								cornersRadius;
-
-	/* Instance related */
-	GList								*attachedWidgets;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardColorContent,
@@ -441,7 +438,6 @@ static void _xfdashboard_color_content_xfdashboard_content_iface_draw(Xfdashboar
 																		GtkSnapshot *inSnapshot)
 {
 	XfdashboardColorContent					*self;
-	XfdashboardColorContentPrivate			*priv;
 	gint									w, h;
 	cairo_t									*cairoContext;
 
@@ -450,7 +446,6 @@ static void _xfdashboard_color_content_xfdashboard_content_iface_draw(Xfdashboar
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_COLOR_CONTENT(inContent);
-	priv=self->priv;
 
 	/* Do not draw content if width or height of widget is below 1 pixel as it
 	 * does not make sense to draw anything and it may cause trouble (like
@@ -463,27 +458,9 @@ static void _xfdashboard_color_content_xfdashboard_content_iface_draw(Xfdashboar
 	/* Get cairo context of widget to draw color into */
 	cairoContext=gtk_snapshot_append_cairo(inSnapshot, &GRAPHENE_RECT_INIT(0, 0, w, h));
 
-	/* Depending on color type call draw function */
+	/* Draw content into provided cairo context */
 	cairo_set_operator(cairoContext, CAIRO_OPERATOR_OVER);
-
-	switch(xfdashboard_gradient_color_get_gradient_type(priv->color))
-	{
-		case XFDASHBOARD_GRADIENT_TYPE_SOLID:
-		case XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT:
-			_xfdashboard_color_content_draw_simple_color(self, cairoContext, w, h);
-			break;
-
-		case XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT:
-			_xfdashboard_color_content_draw_path_gradient(self, cairoContext, w, h);
-			break;
-
-		default:
-			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot draw color content of unknown gradient color type %d for widget of type %s",
-								xfdashboard_gradient_color_get_gradient_type(priv->color),
-								G_OBJECT_TYPE_NAME(inWidget));
-			break;
-	}
+	xfdashboard_color_content_draw_into_cairo(self, cairoContext, w, h);
 
 	/* Release allocated resources */
 	cairo_destroy(cairoContext);
@@ -813,5 +790,49 @@ void xfdashboard_color_content_set_corners_radius(XfdashboardColorContent *self,
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
+	}
+}
+
+/**
+ * xfdashboard_color_content_draw_into_cairo:
+ * @self: A #XfdashboardColorContent
+ * @inCairoContext: The cairo context to draw into
+ * @inWidth: The width of cairo surface in cairo context
+ * @inHeight: The height of cairo surface in cairo context
+ *
+ * Draws the content at @self into the cairo context and its surface at
+ * @inCairContext with requested width at @inWidth and height at @inHeight.
+ */
+void xfdashboard_color_content_draw_into_cairo(XfdashboardColorContent *self,
+												cairo_t *inCairoContext,
+												gint inWidth,
+												gint inHeight)
+{
+	XfdashboardColorContentPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_COLOR_CONTENT(self));
+	g_return_if_fail(inCairoContext);
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
+
+	priv=self->priv;
+
+	/* Depending on color type call draw function */
+	switch(xfdashboard_gradient_color_get_gradient_type(priv->color))
+	{
+		case XFDASHBOARD_GRADIENT_TYPE_SOLID:
+		case XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT:
+			_xfdashboard_color_content_draw_simple_color(self, inCairoContext, inWidth, inHeight);
+			break;
+
+		case XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT:
+			_xfdashboard_color_content_draw_path_gradient(self, inCairoContext, inWidth, inHeight);
+			break;
+
+		default:
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"Cannot draw color content of unknown gradient color type %d into cairo",
+								xfdashboard_gradient_color_get_gradient_type(priv->color));
+			break;
 	}
 }

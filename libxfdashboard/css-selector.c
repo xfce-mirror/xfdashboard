@@ -312,15 +312,15 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		ruleTypeID=g_type_from_name(inRule->type);
 		if(!ruleTypeID) return(-1);
 
-		/* Get type of other rule to check against and score it */
+		/* Get type of stylable to check against and score it */
 		nodeTypeID=G_OBJECT_TYPE(inStylable);
 		if(!nodeTypeID) return(-1);
 
 		/* Check if type of this rule matches type of other rule */
 		if(!g_type_is_a(nodeTypeID, ruleTypeID)) return(-1);
 
-		/* Determine depth difference between both types
-		 * which is the score of this test with a maximum of 99
+		/* Determine depth difference between both types which is the score of
+		 * this test with a maximum of 99
 		 */
 		c=g_type_depth(ruleTypeID)-g_type_depth(nodeTypeID);
 		c=MAX(ABS(c), 99);
@@ -345,9 +345,9 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		/* If node has no pseudo class return immediately */
 		if(!classes) return(-1);
 
-		/* Check that each class from the selector's rule appears in the
-		 * list of classes from the node, i.e. the selector's rule class list
-		 * is a subset of the node's class list
+		/* Check that each class from the selector's rule appears in the list of
+		 * classes from the node, i.e. the selector's rule class list is a
+		 * subset of the node's class list
 		 */
 		numberMatches=0;
 		for(needle=inRule->classes; needle; needle=strchr(needle, '.'))
@@ -1156,7 +1156,7 @@ gchar* xfdashboard_css_selector_to_string(XfdashboardCssSelector *self)
  * @self: A #XfdashboardCssSelector
  * @inStylable: The #XfdashboardStylable to check and score against
  *
- * Checks and scores the CSS selector at @self againt the stylable node at
+ * Checks and scores the CSS selector at @self against the stylable node at
  * @inStylable. The higher the returned score the better this selector matches
  * the given stylable node. A score below 0 means that the selector did not
  * match the stylable node at all.

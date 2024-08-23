@@ -520,7 +520,7 @@ static void xfdashboard_view_init(XfdashboardView *self)
 	priv->fitMode=XFDASHBOARD_VIEW_FIT_MODE_NONE;
 	priv->isEnabled=TRUE;
 
-	/* Set up actor */
+	/* Set up this actor */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 }
 

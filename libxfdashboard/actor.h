@@ -88,7 +88,9 @@ struct _XfdashboardActor
  * @get_preferred_width: Called to obtain the minimum and natural width of
  *   actor for the requested height.
  * @get_preferred_height: Called to obtain the minimum and natural height of
- *   actort for the requested width.
+ *   actor for the requested width.
+ * @snapshot_children: Called to snapshot the children of actor after background
+ *   content and before foreground content.
  *
  * The #XfdashboardActorClass structure contains only private data
  */
@@ -100,14 +102,17 @@ struct _XfdashboardActorClass
 
 	/*< public >*/
 	/* Virtual functions */
-	void (*get_preferred_width)(XfdashboardActor *inActor,
+	void (*get_preferred_width)(XfdashboardActor *self,
 								gint inForHeight,
 								gint *outMinWidth,
 								gint *outNaturalWidth);
-	void (*get_preferred_height)(XfdashboardActor *inActor,
-								gint inForWidth,
-								gint *outMinHeight,
-								gint *outNaturalHeight);
+	void (*get_preferred_height)(XfdashboardActor *self,
+									gint inForWidth,
+									gint *outMinHeight,
+									gint *outNaturalHeight);
+
+	void (*snapshot_children)(XfdashboardActor *self,
+								GtkSnapshot *inSnapshot);
 };
 
 
@@ -140,6 +145,12 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 											gint inForWidth,
 											gint *outMinHeight,
 											gint *outNaturalHeight);
+
+gboolean xfdashboard_actor_has_clip(XfdashboardActor *self);
+gboolean xfdashboard_actor_get_clip(XfdashboardActor *self,
+									GdkRectangle *outClip);
+void xfdashboard_actor_set_clip(XfdashboardActor *self,
+								GdkRectangle *inClip);
 
 XfdashboardContent* xfdashboard_actor_get_content(XfdashboardActor *self);
 void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *inContent);

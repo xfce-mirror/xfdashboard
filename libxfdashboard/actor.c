@@ -63,6 +63,8 @@ struct _XfdashboardActorPrivate
 
 	XfdashboardContent					*content;
 
+	graphene_rect_t						clip;
+
 	/* Instance related */
 	XfdashboardActorBackgroundType		backgroundType;
 	XfdashboardContent					*background;
@@ -72,6 +74,8 @@ struct _XfdashboardActorPrivate
 	guint								queuedRedrawID;
 
 	GList								*actions;
+
+	gboolean							hasClip;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardActor,
@@ -95,6 +99,8 @@ enum
 
 	PROP_X_EXPAND,
 	PROP_Y_EXPAND,
+
+	PROP_CLIP,
 
 	/* Background/outline content */
 	PROP_BACKGROUND_TYPE,
@@ -223,8 +229,26 @@ static void _xfdashboard_actor_prepare_removal_action(gpointer inData, gpointer 
 	g_object_unref(action);
 }
 
+/* The default implementation to snapshot the children of this widget */
+static void _xfdashboard_actor_real_snapshot_children(XfdashboardActor *self,
+														GtkSnapshot *inSnapshot)
+{
+	GtkWidget		*widget;
+	GtkWidget		*child;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
+
+	/* Iterate through children and snapshot them */
+	widget=GTK_WIDGET(self);
+	for(child=gtk_widget_get_first_child(widget); child; child=gtk_widget_get_next_sibling(child))
+	{
+		gtk_widget_snapshot_child(widget, child, inSnapshot);
+	}
+}
+
 /* The default implementation to determine minimum and natural widths */
-static void _xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
+static void _xfdashboard_actor_real_get_preferred_width(XfdashboardActor *self,
 													gint inForHeight,
 													gint *outMinWidth,
 													gint *outNaturalWidth)
@@ -264,11 +288,12 @@ static void _xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
 }
 
 /* The default implementation to determine minimum and natural heights */
-static void _xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
+static void _xfdashboard_actor_real_get_preferred_height(XfdashboardActor *self,
 													gint inForWidth,
 													gint *outMinHeight,
 													gint *outNaturalHeight)
 {
+	GtkLayoutManager			*layoutManager;
 	GtkWidgetClass				*widgetClass;
 	gint						minimum;
 	gint						natural;
@@ -283,20 +308,41 @@ static void _xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 	minimumBaseline=-1;
 	naturalBaseline=-1;
 
-	/* Get parent class to use its virtual functions */
-	widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
-
-	/* Call measure function of GtkWidget to get minimum and natural sizes */
-	if(widgetClass->measure)
+	/* If widget has a layout manager, ask the layout manager for the preferred
+	 * height of this widget.
+	 */
+	layoutManager=gtk_widget_get_layout_manager(GTK_WIDGET(self));
+	if(layoutManager)
 	{
-		widgetClass->measure(GTK_WIDGET(self),
-								GTK_ORIENTATION_VERTICAL,
-								inForWidth,
-								&minimum,
-								&natural,
-								&minimumBaseline,
-								&naturalBaseline);
+		gtk_layout_manager_measure(layoutManager,
+									GTK_WIDGET(self),
+									GTK_ORIENTATION_VERTICAL,
+									inForWidth,
+									&minimum,
+									&natural,
+									&minimumBaseline,
+									&naturalBaseline);
 	}
+		/* If widget has not layout manager, call the virtual "measure" function
+		 * of parent class.
+		 */
+		else
+		{
+			/* Get parent class to use its virtual functions */
+			widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
+
+			/* Call measure function of GtkWidget to get minimum and natural sizes */
+			if(widgetClass->measure)
+			{
+				widgetClass->measure(GTK_WIDGET(self),
+										GTK_ORIENTATION_VERTICAL,
+										inForWidth,
+										&minimum,
+										&natural,
+										&minimumBaseline,
+										&naturalBaseline);
+			}
+		}
 
 	/* Set minimum and natural sizes */
 	if(outMinHeight) *outMinHeight=minimum;
@@ -551,6 +597,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 {
 	XfdashboardActor					*self;
 	XfdashboardActorPrivate				*priv;
+	XfdashboardActorClass				*klass;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
@@ -560,6 +607,12 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 
 	/* Set flag that is widget is going to be snapshotted now */
 	priv->isInSnapshot=TRUE;
+
+	/* If a clip is set, push snapshot */
+	if(priv->hasClip)
+	{
+      gtk_snapshot_push_clip(inSnapshot, &priv->clip);
+	}
 
 	/* Snapshot background content first if requested */
 	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL) &&
@@ -596,8 +649,12 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		xfdashboard_content_draw(priv->content, GTK_WIDGET(self), inSnapshot);
 	}
 
-	/* Chain up to iterate through children and snapshot each one */
-	GTK_WIDGET_CLASS(xfdashboard_actor_parent_class)->snapshot(inWidget, inSnapshot);
+	/* Call virtual function to snapshot the children */
+	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
+	if(klass->snapshot_children)
+	{
+		klass->snapshot_children(self, inSnapshot);
+	}
 
 	/* Snapshot outline content last if requested */
 	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE) &&
@@ -605,6 +662,12 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 	{
 		/* Create render nodes for background content */
 		xfdashboard_content_draw(priv->outline, inWidget, inSnapshot);
+	}
+
+	/* If a clip is set, pop snapshot */
+	if(priv->hasClip)
+	{
+		gtk_snapshot_pop(inSnapshot);
 	}
 
 	/* Unset flag that is widget is be snapshotted as it is done now */
@@ -906,8 +969,9 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
 
 	/* Override functions */
-	klass->get_preferred_width=_xfdashboard_actor_get_preferred_width;
-	klass->get_preferred_height=_xfdashboard_actor_get_preferred_height;
+	klass->get_preferred_width=_xfdashboard_actor_real_get_preferred_width;
+	klass->get_preferred_height=_xfdashboard_actor_real_get_preferred_height;
+	klass->snapshot_children=_xfdashboard_actor_real_snapshot_children;
 
 	widgetClass->get_request_mode=_xfdashboard_actor_get_request_mode;
 	widgetClass->measure=_xfdashboard_actor_measure;
@@ -986,6 +1050,19 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	XfdashboardActorProperties[PROP_Y_EXPAND]=
 		g_param_spec_override("y-expand",
 								g_object_class_find_property(gobjectClass, "vexpand"));
+
+	/**
+	 * XfdashboardActor:clip:
+	 *
+	 * The visible region of the actor, in relative coordinates to upper-left
+	 * of actor.
+	 */
+	XfdashboardActorProperties[PROP_CLIP]=
+		g_param_spec_boxed("clip",
+							"Clip",
+							"The clip region for the actor",
+							GDK_TYPE_RECTANGLE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardActor:background-type:
@@ -1204,6 +1281,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->isInSnapshot=FALSE;
 	priv->queuedRedrawID=0L;
 	priv->actions=NULL;
+	priv->hasClip=FALSE;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -1576,6 +1654,133 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 }
 
 /**
+ * xfdashboard_actor_has_clip:
+ * @self: A #XfdashboardActor
+ *
+ * Determines whether the actor at @self has a clip area set or not.
+ *
+ * Return value: %TRUE if the actor has a clip area set, otherwise %FALSE.
+ */
+gboolean xfdashboard_actor_has_clip(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
+
+	priv=self->priv;
+
+	return(priv->hasClip);
+}
+
+/**
+ * xfdashboard_actor_get_clip:
+ * @self: A #XfdashboardActor
+ * @outClip: (out) (nullable): Return location for rectangle of clip area
+ *
+ * Gets the clip area for actor at @self, if any is set, and stores it at
+ * @outClip if not %NULL.
+ * 
+ * Return value: %TRUE if the actor has a clip area set, otherwise %FALSE.
+ */
+gboolean xfdashboard_actor_get_clip(XfdashboardActor *self,
+									GdkRectangle *outClip)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
+
+	priv=self->priv;
+
+	/* Set position and size to zero if actor has no clip area set */
+	if(!priv->hasClip)
+	{
+		if(outClip)
+		{
+			outClip->x=0;
+			outClip->y=0;
+			outClip->width=0;
+			outClip->height=0;
+		}
+
+		return(FALSE);
+	}
+
+	/* Store clip area of actor */
+	if(outClip)
+	{
+		outClip->x=priv->clip.origin.x;
+		outClip->y=priv->clip.origin.y;
+		outClip->width=priv->clip.size.width;
+		outClip->height=priv->clip.size.height;
+	}
+
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_actor_set_clip:
+ * @self: A #XfdashboardActor
+ * @inClip: (nullable): The rectangle of new clip area or %NULL to remove clip
+ *
+ * Sets clip area for actor at @self to the rectangle at @inClip if @inClip is
+ * not %NULL. If @inClip is %NULL, the clip is removed.
+ */
+void xfdashboard_actor_set_clip(XfdashboardActor *self,
+								GdkRectangle *inClip)
+{
+	XfdashboardActorPrivate		*priv;
+	gboolean					hasChanged;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+	hasChanged=FALSE;
+
+	/* Set value if changed */
+	if((inClip && !priv->hasClip) ||
+		(!inClip && priv->hasClip))
+	{
+		hasChanged=TRUE;
+	}
+
+	if(!hasChanged &&
+		priv->hasClip &&
+		inClip)
+	{
+		if(priv->clip.origin.x!=inClip->x ||
+			priv->clip.origin.y!=inClip->y ||
+			priv->clip.size.width!=inClip->width ||
+			priv->clip.size.height!=inClip->height)
+		{
+			hasChanged=TRUE;
+		}
+	}
+
+	if(hasChanged)
+	{
+		/* Set new value */
+		if(inClip)
+		{
+			priv->hasClip=TRUE;
+			priv->clip.origin.x=inClip->x;
+			priv->clip.origin.y=inClip->y;
+			priv->clip.size.width=inClip->width;
+			priv->clip.size.height=inClip->height;
+		}
+			else
+			{
+				priv->hasClip=FALSE;
+			}
+
+		/* Force a redraw of this actor because of changed clip */
+		xfdashboard_actor_queue_redraw(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CLIP]);
+	}
+}
+
+/**
  * xfdashboard_actor_get_content:
  * @self: A #XfdashboardActor
  *
@@ -1645,6 +1850,9 @@ void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *i
 			/* Attach to content */
 			g_signal_emit_by_name(priv->content, "attached", self);
 		}
+
+		/* Force a redraw of this actor because of changed content */
+		xfdashboard_actor_queue_redraw(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT]);

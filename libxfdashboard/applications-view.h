@@ -72,6 +72,7 @@ struct _XfdashboardApplicationsViewClass
 	XfdashboardViewClass				parent_class;
 };
 
+
 /* Public API */
 GType xfdashboard_applications_view_get_type(void) G_GNUC_CONST;
 

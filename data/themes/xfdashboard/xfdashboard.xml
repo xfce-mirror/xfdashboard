@@ -67,7 +67,6 @@
 							</object>
 						</child>
 
-<!--
 						<child>
 							<object class="XfdashboardViewpad" id="viewpad">
 								<property name="can-focus">true</property>
@@ -75,7 +74,6 @@
 								<property name="y-expand">true</property>
 							</object>
 						</child>
--->
 					</object>
 				</child>
 

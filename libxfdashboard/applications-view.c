@@ -55,6 +55,10 @@
 // TODO: #include <libxfdashboard/debug.h>
 
 
+/* Forward declarations */
+static void _xfdashboard_applications_view_on_item_clicked(XfdashboardApplicationsView *self, gpointer inUserData);
+
+
 /* Define this class in GObject system */
 // TODO: static void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInterface *iface);
 
@@ -106,27 +110,6 @@ static GParamSpec* XfdashboardApplicationsViewProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 #define ALL_APPLICATIONS_MENU_ICON		"applications-other"
-
-/* Forward declarations */
-static void _xfdashboard_applications_view_on_item_clicked(XfdashboardApplicationsView *self, gpointer inUserData);
-
-static void xfdashboard_widget_add_class(GtkWidget *inWidget, const gchar *inClass)
-{
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget) || GTK_IS_WIDGET(inWidget));
-	g_return_if_fail(inClass && *inClass);
-
-	if(XFDASHBOARD_IS_STYLABLE(inWidget)) xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(inWidget), inClass);
-		else gtk_widget_add_css_class(GTK_WIDGET(inWidget), inClass);
-}
-
-static void xfdashboard_widget_remove_class(GtkWidget *inWidget, const gchar *inClass)
-{
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget) || GTK_IS_WIDGET(inWidget));
-	g_return_if_fail(inClass && *inClass);
-
-	if(XFDASHBOARD_IS_STYLABLE(inWidget)) xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(inWidget), inClass);
-		else gtk_widget_remove_css_class(GTK_WIDGET(inWidget), inClass);
-}
 
 /* Set up child actor for current view mode */
 static void _xfdashboard_applications_view_setup_widget_for_view_mode(XfdashboardApplicationsView *self, GtkWidget *inWidget)
@@ -189,8 +172,16 @@ static void _xfdashboard_applications_view_setup_widget_for_view_mode(Xfdashboar
 	gtk_widget_set_vexpand(inWidget, vexpand);
 
 	/* Set classes of widget */
-	xfdashboard_widget_add_class(inWidget, addClass);
-	xfdashboard_widget_remove_class(inWidget, removeClass);
+	if(XFDASHBOARD_IS_STYLABLE(inWidget))
+	{
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(inWidget), addClass);
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(inWidget), removeClass);
+	}
+		else
+		{
+			gtk_widget_add_css_class(GTK_WIDGET(inWidget), addClass);
+			gtk_widget_remove_css_class(GTK_WIDGET(inWidget), removeClass);
+		}
 }
 
 /* Drag of an menu item begins */

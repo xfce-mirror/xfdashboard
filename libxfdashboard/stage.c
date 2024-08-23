@@ -793,6 +793,11 @@ static void _xfdashboard_stage_size_allocate(GtkWidget *inWidget,
 														&childAllocation.width,
 														&childAllocation.height);
 
+		/* TODO: Remove this block as it is for development to create a smaller monitor */
+		childAllocation.width=inWidth;
+		childAllocation.height=inHeight;
+		/* TODO: Remove this block as it is for development to create a smaller monitor - END*/
+
 		gtk_widget_size_allocate(GTK_WIDGET(child), &childAllocation, inBaseline);
 	}
 }

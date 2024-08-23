@@ -16,14 +16,18 @@
 XfdashboardStageInterface
 {
 	background-color: #000000d0;
+/*
 	background-image-type: desktop;
+*/
 }
 
 /* Image content */
+/* TODO:
 XfdashboardImageContent
 {
 	missing-icon-name: "image-missing";
 }
+*/
 
 /* Window content */
 XfdashboardWindowContent
@@ -54,7 +58,7 @@ XfdashboardWindowContent
 /* Quicklaunch */
 #quicklaunch
 {
-	spacing: 4.0;
+	spacing: 4;
 	background-type: fill outline rounded-corners;
 	background-color: @background;
 	outline-color: #5792e2ff;
@@ -76,7 +80,7 @@ XfdashboardWindowContent
 	background-type: fill rounded-corners;
 	background-color: #93c1ffff;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 /*
 	effects: ;
 */
@@ -95,10 +99,12 @@ XfdashboardWindowContent
 	outline-width: 1.5;
 }
 
+/*
 XfdashboardQuicklaunch
 {
-	normal-icon-size: 64.0;
+	normal-icon-size: 64;
 }
+*/
 
 XfdashboardQuicklaunch #applications-button
 {
@@ -142,15 +148,15 @@ XfdashboardQuicklaunch #trash-button:drop-target
 /* Live windows */
 XfdashboardLiveWindow
 {
-	title-padding: 4.0;
-	close-padding: 4.0;
+	title-padding: 4;
+	close-padding: 4;
 }
 
 XfdashboardLiveWindow .title
 {
 	button-style: both;
 	background-type: fill rounded-corners;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 XfdashboardLiveWindow .close-button
@@ -158,7 +164,7 @@ XfdashboardLiveWindow .close-button
 	icon-name: @close-icon;
 	button-style: icon;
 	background-type: fill rounded-corners;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 XfdashboardLiveWindow .window-number
@@ -168,7 +174,7 @@ XfdashboardLiveWindow .window-number
 	font: bold;
 	color: white;
 	background-type: fill rounded-corners;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 XfdashboardLiveWindow.window-state-urgent
@@ -184,18 +190,20 @@ XfdashboardLiveWindow.window-state-urgent
 	background-color: #5792e2a0;
 	outline-color: #5792e2ff;
 	outline-width: 1.0;
-	corner-radius: 2.0;
+	corners-radius: 2.0;
 }
 
 /* Live workspaces */
 XfdashboardLiveWorkspace
 {
 	background-type: outline;
+/*
 	background-image-type: desktop;
+*/
 	outline-color: #404040ff;
 	outline-width: 1.0;
 	show-workspace-name: false;
-	workspace-name-padding: 4.0;
+	workspace-name-padding: 4;
 }
 
 XfdashboardLiveWorkspace:active
@@ -209,34 +217,39 @@ XfdashboardLiveWorkspace .title
 {
 	button-style: text;
 	background-type: fill rounded-corners;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 /* Scrollbars */
 XfdashboardScrollbar
 {
-	spacing: 2.0;
-	page-size-factor: 0.5;
-	slider-width: 8.0;
-	slider-radius: 4.0;
-	slider-color: #5792e260;
+	spacing: 2;
+	slider-width: 8;
+	page-size-fraction: 0.5;
 }
 
-XfdashboardScrollbar:hover
+XfdashboardScrollbar .slider
 {
-	slider-color: #5792e2a0;
+	background-type: fill rounded-corners;
+	corners-radius: 4.0;
+	background-color: #5792e260;
 }
 
-XfdashboardScrollbar:pressed
+XfdashboardScrollbar .slider:hover
 {
-	slider-color: #5792e2ff;
+	background-color: #5792e2a0;
+}
+
+XfdashboardScrollbar .slider:dragged
+{
+	background-color: #5792e2ff;
 }
 
 /* Text boxes */
 XfdashboardTextBox
 {
-	padding: 4.0;
-	spacing: 4.0;
+	padding: 4;
+	spacing: 4;
 	text-color: #ffffffff;
 	hint-text-color: #c0c0c0ff;
 }
@@ -244,7 +257,7 @@ XfdashboardTextBox
 XfdashboardTextBox .primary-icon,
 XfdashboardTextBox .secondary-icon
 {
-	padding: 0.0;
+	padding: 0;
 	button-style: icon;
 	icon-sync-size: false;
 }
@@ -284,7 +297,7 @@ XfdashboardApplicationButton.running
 /* Workspace selector (incl. collapse box) */
 XfdashboardWorkspaceSelector
 {
-	spacing: 8.0;
+	spacing: 8;
 	background-type: fill outline rounded-corners;
 	background-color: @background;
 	outline-color: #5792e2ff;
@@ -299,7 +312,7 @@ XfdashboardWorkspaceSelector
 
 #workspace-selector-collapse-box
 {
-	collapsed-size: 64.0;
+	collapsed-size: 64;
 	collapse-orientation: left;
 }
 
@@ -311,8 +324,8 @@ XfdashboardWorkspaceSelector
 	outline-color: #404040ff;
 	outline-width: 0.5;
 	corners: all;
-	corner-radius: 4.0;
-	padding: 4.0;
+	corners-radius: 4.0;
+	padding: 4;
 	primary-icon-name: @search-icon;
 	hint-text-color: #c0c0c080;
 }
@@ -325,7 +338,7 @@ XfdashboardWorkspaceSelector
 /* View selector */
 #view-selector
 {
-	spacing: 4.0;
+	spacing: 4;
 }
 
 #view-selector XfdashboardToggleButton
@@ -344,7 +357,7 @@ XfdashboardWorkspaceSelector
 /* Viewpad */
 #viewpad
 {
-	spacing: 4.0;
+	spacing: 4;
 	horizontal-scrollbar-policy: automatic;
 	vertical-scrollbar-policy: automatic;
 }
@@ -354,8 +367,8 @@ XfdashboardSearchView XfdashboardSearchResultContainer
 {
 	title-format: "<b><big>%s</big></b>";
 	view-mode: list;
-	spacing: 4.0;
-	padding: 4.0;
+	spacing: 4;
+	padding: 4;
 }
 
 XfdashboardSearchView XfdashboardSearchResultContainer .title
@@ -396,7 +409,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 	background-type: fill rounded-corners;
 	background-color: @background;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 .drag-source-XfdashboardSearchView:drag-handle
@@ -410,13 +423,15 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 XfdashboardApplicationsView
 {
 	view-mode: list;
-	spacing: 4.0;
+	spacing: 4;
 }
 
 XfdashboardApplicationsView,
 XfdashboardApplicationsView XfdashboardApplicationButton
 {
+/* TODO:
 	parent-menu-icon: go-up;
+*/
 	format-title-only: "<b>%s</b>";
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
 }
@@ -446,7 +461,7 @@ XfdashboardApplicationsView XfdashboardButton:hover
 	background-type: fill rounded-corners;
 	background-color: @background;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 .drag-source-XfdashboardApplicationsView:drag-handle
@@ -459,7 +474,7 @@ XfdashboardApplicationsView XfdashboardButton:hover
 /* Windows view */
 XfdashboardWindowsView
 {
-	spacing: 8.0;
+	spacing: 8;
 	prevent-upscaling: true;
 	view-icon: windows-view.png;
 	filter-monitor-windows: true;
@@ -497,7 +512,7 @@ XfdashboardWindowsView
 	background-color: #93c1ffff;
 	outline-color: #ffffffff;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 #quicklaunch #applications-button:selected,
@@ -531,7 +546,7 @@ XfdashboardApplicationsView XfdashboardButton:selected
 	outline-color: path #3d71ffff #3dffffff;
 	outline-width: 3.0;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selected
@@ -541,7 +556,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 	outline-color: path #3d71ffff #3dffffff;
 	outline-width: 3.0;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 /* Popup menus */
@@ -552,7 +567,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 	outline-color: #5792e2ff;
 	outline-width: 1.0;
 	corners: all;
-	corner-radius: 4.0;
+	corners-radius: 4.0;
 }
 
 .popup-menu-title
