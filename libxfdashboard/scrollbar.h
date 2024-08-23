@@ -63,6 +63,7 @@ struct _XfdashboardScrollbar
 
 /**
  * XfdashboardScrollbarClass:
+ * @value_changed: Class handler for the #XfdashboardScrollbarClass::value-changed signal
  *
  * The #XfdashboardScrollbarClass structure contains only private data
  */
