@@ -249,9 +249,9 @@ static void _xfdashboard_actor_real_snapshot_children(XfdashboardActor *self,
 
 /* The default implementation to determine minimum and natural widths */
 static void _xfdashboard_actor_real_get_preferred_width(XfdashboardActor *self,
-													gint inForHeight,
-													gint *outMinWidth,
-													gint *outNaturalWidth)
+														gint inForHeight,
+														gint *outMinWidth,
+														gint *outNaturalWidth)
 {
 	GtkWidgetClass				*widgetClass;
 	gint						minimum;
@@ -289,9 +289,9 @@ static void _xfdashboard_actor_real_get_preferred_width(XfdashboardActor *self,
 
 /* The default implementation to determine minimum and natural heights */
 static void _xfdashboard_actor_real_get_preferred_height(XfdashboardActor *self,
-													gint inForWidth,
-													gint *outMinHeight,
-													gint *outNaturalHeight)
+															gint inForWidth,
+															gint *outMinHeight,
+															gint *outNaturalHeight)
 {
 	GtkLayoutManager			*layoutManager;
 	GtkWidgetClass				*widgetClass;
@@ -475,7 +475,6 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 	if(outNaturalSize) *outNaturalSize=natural;
 	if(outMinimumBaseline) *outMinimumBaseline=minimumBaseline;
 	if(outNaturalBaseline) *outNaturalBaseline=naturalBaseline;
-
 }
 
 /* Allocate position and size of children which is called only if widget does

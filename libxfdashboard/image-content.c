@@ -714,9 +714,9 @@ static void  _xfdashboard_image_content_set_image_info(XfdashboardImageContent *
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Get preferred size of content */
-gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																		gint *outWidth,
-																		gint *outHeight)
+static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																			gint *outWidth,
+																			gint *outHeight)
 {
 	XfdashboardImageContent					*self;
 	XfdashboardImageContentPrivate			*priv;

@@ -82,7 +82,7 @@ gint xfdashboard_image_info_get_size(const XfdashboardImageInfo *self);
 gint xfdashboard_image_info_compare(XfdashboardImageInfo *inLeft, XfdashboardImageInfo *inRight);
 gboolean xfdashboard_image_info_equal(XfdashboardImageInfo *inLeft, XfdashboardImageInfo *inRight);
 
-const gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self);
+gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self);
 gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 													gchar **outToken,
 													gint *outSize,

@@ -109,7 +109,10 @@ XfdashboardQuicklaunch
 XfdashboardQuicklaunch #applications-button
 {
 	background-color: #5792e2a0;
+/*
 	icon-name: @home-icon;
+*/
+	image-info: @home-icon 64;
 	background-type: none;
 	button-style: icon;
 }
@@ -119,7 +122,7 @@ XfdashboardQuicklaunch #applications-button.search-active
 	icon-name: @search-icon;
 }
 
-XfdashboardQuicklaunch #applications-button:toggled
+XfdashboardQuicklaunch #applications-button:checked
 {
 	background-type: fill;
 }
@@ -259,7 +262,7 @@ XfdashboardTextBox .secondary-icon
 {
 	padding: 0;
 	button-style: icon;
-	icon-sync-size: false;
+	sync-icon-size: false;
 }
 
 /* Buttons */
@@ -348,7 +351,7 @@ XfdashboardWorkspaceSelector
 	sync-icon-size: true;
 }
 
-#view-selector XfdashboardToggleButton:toggled
+#view-selector XfdashboardToggleButton:checked
 {
 	background-type: fill;
 	background-color: #5792e2ff;
@@ -517,7 +520,7 @@ XfdashboardWindowsView
 
 #quicklaunch #applications-button:selected,
 #quicklaunch #applications-button.search-active:selected,
-#quicklaunch #applications-button:toggled:selected
+#quicklaunch #applications-button:checked:selected
 {
 	background-type: fill outline rounded-corners;
 	background-color: #93c1ffff;

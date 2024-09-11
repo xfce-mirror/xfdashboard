@@ -75,6 +75,7 @@ G_DEFINE_BOXED_TYPE_WITH_CODE(XfdashboardGradientColor,
 								xfdashboard_gradient_color_copy,
 								xfdashboard_gradient_color_free,
 								{
+									/* Register GValue transformation functions not provided by Glib */
 									g_value_register_transform_func(G_TYPE_STRING, g_define_type_id, _xfdashboard_gradient_color_transform_from_string);
 									g_value_register_transform_func(g_define_type_id, G_TYPE_STRING, _xfdashboard_gradient_color_transform_to_string);
 								} );

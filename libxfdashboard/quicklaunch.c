@@ -3442,6 +3442,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
 	XfdashboardAction				*dropAction;
+	XfdashboardImageInfo			*imageInfo;
 
 	priv=self->priv=xfdashboard_quicklaunch_get_instance_private(self);
 
@@ -3476,11 +3477,16 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 
 	/* Add "applications" button */
 	// TODO: priv->appsButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Applications"), "go-home-symbolic");
-	// TODO: gtk_widget_set_name(priv->appsButton, "applications-button");
+	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic", priv->unscaledIconSize);
+
+	priv->appsButton=xfdashboard_toggle_button_new_full(_("Applications"), imageInfo);
+	gtk_widget_set_name(priv->appsButton, "applications-button");
 	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
+	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
+	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
+
+	xfdashboard_image_info_unref(imageInfo);
 
 	/* Next add trash button to box but initially hidden and register as drop target */
 	// TODO: priv->trashButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Remove"), "user-trash-symbolic");

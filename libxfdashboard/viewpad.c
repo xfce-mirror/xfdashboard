@@ -303,13 +303,13 @@ static void _xfdashboard_viewpad_on_view_enabled(XfdashboardViewpad *self, Xfdas
 
 /* Scroll to requested position in view */
 static void _xfdashboard_viewpad_on_view_scroll_to(XfdashboardViewpad *self,
-													gfloat inX,
-													gfloat inY,
+													gint inX,
+													gint inY,
 													gpointer inUserData)
 {
 	XfdashboardViewpadPrivate	*priv;
 	XfdashboardView				*view;
-	gfloat						x, y, w, h;
+	GdkRectangle				clip;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(self));
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(inUserData));
@@ -322,24 +322,26 @@ static void _xfdashboard_viewpad_on_view_scroll_to(XfdashboardViewpad *self,
 	 */
 	if(view==priv->activeView)
 	{
-		if(inX>=0.0f) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar), inX);
-		if(inY>=0.0f) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar), inY);
+		if(inX>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar), inX);
+		if(inY>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar), inY);
 	}
-		/* If to-scroll view is not the active one update its clipping */
+		/* If to-scroll view is not the active one, update its clipping only */
 		else
 		{
-			// TODO: if(clutter_actor_has_clip(CLUTTER_ACTOR(view)))
-			// TODO: {
-				// TODO: clutter_actor_get_clip(CLUTTER_ACTOR(view), &x, &y, &w, &h);
-				// TODO: if(inX>=0.0f) x=inX;
-				// TODO: if(inY>=0.0f) y=inY;
-			// TODO: }
-				// TODO: else
-				// TODO: {
-					// TODO: x=y=0.0f;
-					// TODO: clutter_actor_get_size(CLUTTER_ACTOR(view), &w, &h);
-				// TODO: }
-			// TODO: clutter_actor_set_clip(CLUTTER_ACTOR(view), x, y, w, h);
+			if(xfdashboard_actor_has_clip(XFDASHBOARD_ACTOR(view)))
+			{
+				xfdashboard_actor_get_clip(XFDASHBOARD_ACTOR(view), &clip);
+				if(inX>=0) clip.x=inX;
+				if(inY>=0) clip.y=inY;
+			}
+				else
+				{
+					clip.x=clip.y=0;
+					clip.width=gtk_widget_get_width(GTK_WIDGET(view));
+					clip.height=gtk_widget_get_height(GTK_WIDGET(view));
+				}
+
+			xfdashboard_actor_set_clip(XFDASHBOARD_ACTOR(view), &clip);
 		}
 }
 

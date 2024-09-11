@@ -61,12 +61,14 @@ libxfdashboard_la_headers = \
 	theme.h \
 	theme-css.h \
 	theme-layout.h \
+	toggle-button.h \
 	tooltip-action.h \
 	types.h \
 	utils.h \
 	view.h \
 	viewpad.h \
 	view-manager.h \
+	view-selector.h \
 	window-tracker.h \
 	window-tracker-backend.h \
 	window-tracker-monitor.h \
@@ -109,11 +111,13 @@ libxfdashboard_la_SOURCES = \
 	theme.c \
 	theme-css.c \
 	theme-layout.c \
+	toggle-button.c \
 	tooltip-action.c \
 	utils.c \
 	view.c \
 	viewpad.c \
 	view-manager.c \
+	view-selector.c \
 	window-tracker.c \
 	window-tracker-backend.c \
 	window-tracker-monitor.c \

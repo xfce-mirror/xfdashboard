@@ -47,13 +47,11 @@
 									</object>
 								</layout>
 
-<!--
 								<child>
 									<object class="XfdashboardViewSelector" id="view-selector">
 										<property name="viewpad" ref="viewpad"></property>
 									</object>
 								</child>
--->
 
 <!--
 								<child>

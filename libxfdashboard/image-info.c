@@ -55,6 +55,11 @@
 #include <libxfdashboard/utils.h>
 
 
+/* Forward declarions */
+static void _xfdashboard_image_info_transform_from_string(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_image_info_transform_to_string(const GValue *inSourceValue, GValue *ioDestValue);
+
+
 /* Define this boxed type in GObject system */
 struct _XfdashboardImageInfo
 {
@@ -66,16 +71,65 @@ struct _XfdashboardImageInfo
 	gint							size;
 };
 
-G_DEFINE_BOXED_TYPE(XfdashboardImageInfo,
-					xfdashboard_image_info,
-					xfdashboard_image_info_ref,
-					xfdashboard_image_info_unref);
+G_DEFINE_BOXED_TYPE_WITH_CODE(XfdashboardImageInfo,
+								xfdashboard_image_info,
+								xfdashboard_image_info_ref,
+								xfdashboard_image_info_unref,
+								{
+									/* Register GValue transformation functions not provided by Glib */
+									g_value_register_transform_func(G_TYPE_STRING, g_define_type_id, _xfdashboard_image_info_transform_from_string);
+									g_value_register_transform_func(g_define_type_id, G_TYPE_STRING, _xfdashboard_image_info_transform_to_string);
+								} );
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* Transform string value to XfdashboardImageInfo value */
+static void _xfdashboard_image_info_transform_from_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	const gchar						*text;
+	XfdashboardImageInfo			*imageInfo;
+
+	g_return_if_fail(G_VALUE_HOLDS_STRING(inSourceValue));
+	g_return_if_fail(XFDASHBOARD_VALUE_HOLDS_IMAGE_INFO(ioDestValue));
+
+	imageInfo=NULL;
+
+	/* If value contains a string, then parse it and create image info from it */
+	text=g_value_get_string(inSourceValue);
+	if(text) imageInfo=xfdashboard_image_info_new(text);
+
+	/* Set tranformed value */
+	g_value_set_boxed(ioDestValue, imageInfo);
+
+	/* Release allocated resources */
+	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
+}
+
+/* Transform XfdashboardImageInfo value to string value */
+static void _xfdashboard_image_info_transform_to_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	XfdashboardImageInfo		*imageInfo;
+	gchar						*text;
+
+	g_return_if_fail(XFDASHBOARD_VALUE_HOLDS_IMAGE_INFO(inSourceValue));
+	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
+
+	/* Get image info from boxed type */
+	imageInfo=g_value_get_boxed(inSourceValue);
+
+	/* Get text representation for image info */
+	text=xfdashboard_image_info_to_string(imageInfo);
+
+	/* Set text representation at destination */
+	g_value_set_string(ioDestValue, text);
+
+	/* Release allocated resources */
+	g_free(text);
+}
+
 /* Create a new uninitialized image info */
-static XfdashboardImageInfo* _xfdashboard_image_info_new_empty()
+static XfdashboardImageInfo* _xfdashboard_image_info_new_empty(void)
 {
 	XfdashboardImageInfo		*self;
 
@@ -975,7 +1029,7 @@ gboolean xfdashboard_image_info_equal(XfdashboardImageInfo *inLeft, XfdashboardI
  * Returns: (nullable) (transfer full): A string for image info or %NULL in case
  *   of errors. The caller is responsible to free returned string with g_free().
  **/
-const gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self)
+gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self)
 {
 	GString			*str;
 	gchar			*iter;

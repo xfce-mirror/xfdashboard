@@ -115,6 +115,28 @@ typedef struct
 	gint		y2;
 } XfdashboardLabelRect;
 
+/* Determine the effective state of "sync-icon-size" as it can only be handled
+ * if it is set and both widget, icon and label, are visible, i.e. the style of
+ * label is "both".
+ */
+static gboolean _xfdashboard_label_should_sync_icon_size(XfdashboardLabel *self)
+{
+	XfdashboardLabelPrivate			*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
+
+	priv=self->priv;
+
+	/* "sync-icon-size" must be set and style must be "both" */
+	if(priv->syncIconSize &&
+		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
+	{
+		return(TRUE);
+	}
+
+	return(FALSE);
+}
+
 /* Update image info from icon and icon size */
 static void _xfdashboard_label_update_image_info_from_icon_and_size(XfdashboardLabel *self)
 {
@@ -369,7 +391,7 @@ static gboolean _xfdashboard_label_get_preferred_icon_size(XfdashboardLabel *sel
 		 * to -1, scale size of content to icon size. Otherwise keep determined
 		 * content size unmodified.
 		 */
-		if(!priv->syncIconSize &&
+		if(!_xfdashboard_label_should_sync_icon_size(self) &&
 			priv->iconSize>=0)
 		{
 			gfloat					aspect;
@@ -432,7 +454,7 @@ static void _xfdashboard_label_compute_size(XfdashboardLabel *self,
 						NULL, NULL);
 
 	/* If icon synchronisation is turned on, adjust icon size to label size */
-	if(priv->syncIconSize)
+	if(_xfdashboard_label_should_sync_icon_size(self))
 	{
 		/* If orientation of icon is the same as the requested orientation then
 		 * we can to determine the minimum and natural size of label in the
@@ -728,7 +750,8 @@ static void _xfdashboard_label_size_allocate(GtkWidget *inWidget,
 			 */
 			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.height, &minLabel.width, &naturalLabel.width, NULL, NULL);
 
-			if(!priv->syncIconSize || labelIconOrientation==GTK_ORIENTATION_VERTICAL)
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_VERTICAL)
 			{
 				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minIcon.height, &minIcon.width, NULL);
 				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minIcon.width, &minIcon.height);
@@ -759,7 +782,8 @@ static void _xfdashboard_label_size_allocate(GtkWidget *inWidget,
 			 */
 			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.width, &minLabel.height, &naturalLabel.height, NULL, NULL);
 
-			if(!priv->syncIconSize || labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
 			{
 				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minIcon.width, NULL, &minIcon.height);
 				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minIcon.width, &minIcon.height);

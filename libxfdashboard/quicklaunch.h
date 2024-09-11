@@ -30,7 +30,7 @@
 
 #include <libxfdashboard/actor.h>
 // TODO: #include <libxfdashboard/focusable.h>
-// TODO: #include <libxfdashboard/toggle-button.h>
+#include <libxfdashboard/toggle-button.h>
 
 #include <gtk/gtk.h>
 
