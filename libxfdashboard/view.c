@@ -47,7 +47,7 @@ struct _XfdashboardViewPrivate
 	/* Properties related */
 	gchar						*viewID;
 	gchar						*viewName;
-	gchar						*viewIcon;
+	XfdashboardImageInfo		*viewIcon;
 	XfdashboardViewFitMode		fitMode;
 	gboolean					isEnabled;
 };
@@ -241,7 +241,7 @@ static void _xfdashboard_view_dispose(GObject *inObject)
 
 	if(priv->viewIcon)
 	{
-		g_free(priv->viewIcon);
+		xfdashboard_image_info_unref(priv->viewIcon);
 		priv->viewIcon=NULL;
 	}
 
@@ -268,7 +268,7 @@ static void _xfdashboard_view_set_property(GObject *inObject,
 			break;
 			
 		case PROP_VIEW_ICON:
-			xfdashboard_view_set_icon(self, g_value_get_string(inValue));
+			xfdashboard_view_set_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		case PROP_VIEW_FIT_MODE:
@@ -304,7 +304,7 @@ static void _xfdashboard_view_get_property(GObject *inObject,
 			break;
 
 		case PROP_VIEW_ICON:
-			g_value_set_string(outValue, self->priv->viewIcon);
+			xfdashboard_value_set_image_info(outValue, self->priv->viewIcon);
 			break;
 
 		case PROP_VIEW_FIT_MODE:
@@ -355,12 +355,16 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 							NULL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:icon:
+	*
+	* The image info used to load and to display as icon of view.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_ICON]=
-		g_param_spec_string("view-icon",
-							"View icon",
-							"Icon of view used to display. Icon name can be a themed icon name or file name",
-							NULL,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		xfdashboard_param_spec_image_info("view-icon",
+											"View icon",
+											"The image info for the icon of view used to display",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	XfdashboardViewProperties[PROP_VIEW_FIT_MODE]=
 		g_param_spec_enum("view-fit-mode",
@@ -447,10 +451,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_STRUCT_OFFSET(XfdashboardViewClass, icon_changed),
 						NULL,
 						NULL,
-						g_cclosure_marshal_VOID__STRING,
+						g_cclosure_marshal_VOID__OBJECT,
 						G_TYPE_NONE,
 						1,
-						G_TYPE_STRING);
+						XFDASHBOARD_TYPE_IMAGE_INFO);
 
 	// TODO: XfdashboardViewSignals[SIGNAL_SCROLL_TO]=
 		// TODO: g_signal_new("scroll-to",
@@ -621,11 +625,11 @@ void xfdashboard_view_set_name(XfdashboardView *self, const gchar *inName)
  * xfdashboard_view_get_icon:
  * @self: A #XfdashboardView
  *
- * Returns the icon name of view at @self.
+ * Returns the image info for icon of view at @self.
  *
- * Returns: The view's icon name
+ * Returns: (transfer none): The view's icon of type #XfdashboardImageInfo
  */
-const gchar* xfdashboard_view_get_icon(XfdashboardView *self)
+XfdashboardImageInfo* xfdashboard_view_get_icon(XfdashboardView *self)
 {
   g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
 
@@ -635,35 +639,34 @@ const gchar* xfdashboard_view_get_icon(XfdashboardView *self)
 /**
  * xfdashboard_view_set_name:
  * @self: A #XfdashboardView
- * @inIcon: The view's icon name to set
+ * @inIcon: A #XfdashboardImageInfo used for view's icon
  *
- * Sets the icon name of view at @self to @inName.
+ * Sets the image info for icon of view at @self to @inIcon.
  */
-void xfdashboard_view_set_icon(XfdashboardView *self, const gchar *inIcon)
+void xfdashboard_view_set_icon(XfdashboardView *self, XfdashboardImageInfo *inIcon)
 {
 	XfdashboardViewPrivate	*priv;
-	gchar					*oldIcon;
+	XfdashboardImageInfo	*oldIcon;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
-	g_return_if_fail(inIcon && *inIcon);
 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(priv->viewIcon, inIcon)!=0)
+	if(!xfdashboard_image_info_equal(priv->viewIcon, inIcon))
 	{
 		/* Remember old value for signal emission */
 		oldIcon=priv->viewIcon;
 
 		/* Set new value */
-		priv->viewIcon=g_strdup(inIcon);
+		priv->viewIcon=xfdashboard_image_info_ref(inIcon);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_ICON]);
 		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_ICON_CHANGED], 0, oldIcon);
 
 		/* Release old value */
-		if(oldIcon) g_free(oldIcon);
+		if(oldIcon) xfdashboard_image_info_unref(oldIcon);
 	}
 }
 

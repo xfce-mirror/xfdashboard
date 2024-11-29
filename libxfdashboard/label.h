@@ -112,11 +112,8 @@ XfdashboardLabelStyle xfdashboard_label_get_style(XfdashboardLabel *self);
 void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelStyle inStyle);
 
 /* Icon functions */
-XfdashboardImageInfo* xfdashboard_label_get_image_info(XfdashboardLabel *self);
-void xfdashboard_label_set_image_info(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo);
-
-const gchar* xfdashboard_label_get_icon(XfdashboardLabel *self);
-void xfdashboard_label_set_icon(XfdashboardLabel *self, const gchar *inIcon);
+XfdashboardImageInfo* xfdashboard_label_get_icon(XfdashboardLabel *self);
+void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo);
 
 gint xfdashboard_label_get_icon_size(XfdashboardLabel *self);
 void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize);

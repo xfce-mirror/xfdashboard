@@ -82,9 +82,8 @@ enum
 	PROP_SPACING,
 	PROP_STYLE,
 
-	PROP_IMAGE_ICON,
-	PROP_SYNC_ICON_SIZE,
 	PROP_ICON,
+	PROP_SYNC_ICON_SIZE,
 	PROP_ICON_SIZE,
 	PROP_ICON_POSITION,
 
@@ -135,117 +134,6 @@ static gboolean _xfdashboard_label_should_sync_icon_size(XfdashboardLabel *self)
 	}
 
 	return(FALSE);
-}
-
-/* Update image info from icon and icon size */
-static void _xfdashboard_label_update_image_info_from_icon_and_size(XfdashboardLabel *self)
-{
-	XfdashboardLabelPrivate			*priv;
-	XfdashboardImageInfo			*imageInfo;
-	XfdashboardImageInfoImageType	imageType;
-	XfdashboardContent				*content;
-	GError							*error;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-
-	priv=self->priv;
-	error=NULL;
-
-	/* Determine image type for icon. If this fails, do not update image info */
-	if(!xfdashboard_image_info_parse_icon_string(priv->icon, NULL, NULL, &imageType, &error))
-	{
-		g_critical("Failed to create image info for icon string '%s': %s",
-					priv->icon,
-					error ? error->message : "Unknown error");
-		if(error) g_error_free(error);
-
-		return;
-	}
-
-	/* Get image info for icon and icon size but handle image info for image
-	 * type "icon" differently.
-	 */
-	if(imageType==XFDASHBOARD_IMAGE_INFO_TYPE_ICON)
-	{
-		imageInfo=xfdashboard_image_info_new_from_icon_name(priv->icon, priv->iconSize);
-	}
-		else
-		{
-			imageInfo=xfdashboard_image_info_new(priv->icon);
-		}
-
-	/* Set new image value if changed */
-	if(!xfdashboard_image_info_equal(imageInfo, priv->imageInfo))
-	{
-		/* Release old values and unset content */
-		if(priv->imageInfo)
-		{
-			xfdashboard_image_info_unref(priv->imageInfo);
-			priv->imageInfo=NULL;
-		}
-
-		/* Set new value (but do not take a reference as we take owenership of
-		 * image info) and set up content.
-		 */
-		priv->imageInfo=xfdashboard_image_info_ref(imageInfo);
-		content=xfdashboard_image_content_new(priv->imageInfo);
-
-		xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), content);
-
-		g_object_unref(content);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_IMAGE_ICON]);
-	}
-
-	/* Release allocated resources */
-	xfdashboard_image_info_unref(imageInfo);
-}
-
-/* Update icona and icon size from image info */
-static void _xfdashboard_label_update_icon_and_size_from_image_info(XfdashboardLabel *self)
-{
-	XfdashboardLabelPrivate			*priv;
-	const gchar						*icon;
-	gint							iconSize;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-
-	priv=self->priv;
-
-	/* Do nothing if no image info is available */
-	if(!priv->imageInfo) return;
-
-	/* Get icon and icon size from image info */
-	icon=xfdashboard_image_info_to_string(priv->imageInfo);
-	iconSize=xfdashboard_image_info_get_size(priv->imageInfo);
-
-	/* Set new icon value if changed */
-	if(g_strcmp0(icon, priv->icon))
-	{
-		/* Release old values and unset content */
-		if(priv->icon)
-		{
-			g_free(priv->icon);
-			priv->icon=NULL;
-		}
-
-		/* Set new value */
-		priv->icon=g_strdup(icon);;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON]);
-	}
-
-	/* Set new size value if changed */
-	if(priv->iconSize!=iconSize)
-	{
-		/* Set new value */
-		priv->iconSize=iconSize;;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SIZE]);
-	}
 }
 
 /* Get orientation (horizontal, vertical) from requested position (left, right,
@@ -1037,18 +925,14 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			xfdashboard_label_set_style(self, g_value_get_enum(inValue));
 			break;
 
-		case PROP_IMAGE_ICON:
-			xfdashboard_label_set_image_info(self, xfdashboard_value_get_image_info(inValue));
+		case PROP_ICON:
+			xfdashboard_label_set_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		case PROP_SYNC_ICON_SIZE:
 			xfdashboard_label_set_sync_icon_size(self, g_value_get_boolean(inValue));
 			break;
 
-		case PROP_ICON:
-			xfdashboard_label_set_icon(self, g_value_get_string(inValue));
-			break;
-			
 		case PROP_ICON_SIZE:
 			xfdashboard_label_set_icon_size(self, g_value_get_uint(inValue));
 			break;
@@ -1106,16 +990,12 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			g_value_set_enum(outValue, priv->style);
 			break;
 
-		case PROP_IMAGE_ICON:
+		case PROP_ICON:
 			xfdashboard_value_set_image_info(outValue, priv->imageInfo);
 			break;
 
 		case PROP_SYNC_ICON_SIZE:
 			g_value_set_boolean(outValue, priv->syncIconSize);
-			break;
-
-		case PROP_ICON:
-			g_value_set_string(outValue, priv->icon);
 			break;
 
 		case PROP_ICON_SIZE:
@@ -1206,13 +1086,13 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	/**
-	* XfdashboardLabel:image-info:
+	* XfdashboardLabel:icon:
 	*
-	* The image info used to load and display as icon of label.
+	* The image info used to load and to display as icon of label.
 	*/
-	XfdashboardLabelProperties[PROP_IMAGE_ICON]=
-		xfdashboard_param_spec_image_info("image-info",
-											"Image info",
+	XfdashboardLabelProperties[PROP_ICON]=
+		xfdashboard_param_spec_image_info("icon",
+											"Icon",
 											"The image info for the icon",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
@@ -1227,20 +1107,6 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 								"Synchronize icon size with text size",
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	* XfdashboardLabel:icon:
-	*
-	* The icon string representation to create image info to load and display
-	* as icon of label.
-	*/
-	XfdashboardLabelProperties[PROP_ICON]=
-		g_param_spec_string("icon",
-							"Icon",
-							"The image info for the icon",
-							N_(""),
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
 
 	/**
 	 * XfdashboardLabel:icon-size:
@@ -1352,7 +1218,7 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	/* Define stylable properties */
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_SPACING]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_STYLE]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_IMAGE_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_POSITION]);
@@ -1449,7 +1315,7 @@ GtkWidget* xfdashboard_label_new_with_text(const gchar *inText)
 GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"image-info", inImageInfo,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_ICON,
 						NULL));
 }
@@ -1470,7 +1336,7 @@ GtkWidget* xfdashboard_label_new_full(const gchar *inText, XfdashboardImageInfo 
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
 						"text", inText,
-						"image-info", inImageInfo,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_BOTH,
 						NULL));
 }
@@ -1578,14 +1444,14 @@ void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelS
 }
 
 /**
- * xfdashboard_label_get_image_info:
+ * xfdashboard_label_get_icon:
  * @self: A #XfdashboardLabel
  *
  * Gets image info for icon used at @self.
  *
  * Returns: The image info of type #XfdashboardImageInfo
  */
-XfdashboardImageInfo* xfdashboard_label_get_image_info(XfdashboardLabel *self)
+XfdashboardImageInfo* xfdashboard_label_get_icon(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
@@ -1593,7 +1459,7 @@ XfdashboardImageInfo* xfdashboard_label_get_image_info(XfdashboardLabel *self)
 }
 
 /**
- * xfdashboard_label_set_image_info:
+ * xfdashboard_label_set_icon:
  * @self: A #XfdashboardLabel
  * @inImageInfo: A #XfdashboardImageInfo for icon
  *
@@ -1602,7 +1468,7 @@ XfdashboardImageInfo* xfdashboard_label_get_image_info(XfdashboardLabel *self)
  * If @inImageInfo is %NULL, the icon will be cleared and no icon will be
  * displayed.
  */
-void xfdashboard_label_set_image_info(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo)
+void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo)
 {
 	XfdashboardLabelPrivate		*priv;
 	XfdashboardContent			*content;
@@ -1615,12 +1481,6 @@ void xfdashboard_label_set_image_info(XfdashboardLabel *self, XfdashboardImageIn
 	/* Set value if changed */
 	if(!xfdashboard_image_info_equal(priv->imageInfo, inImageInfo))
 	{
-		/* The 'property-changed' notification will be freezed and thawed (fired
-		 * at once) after all properties of this instance are set as image info
-		 * may also be changed.
-		 */
-		g_object_freeze_notify(G_OBJECT(self));
-
 		/* Release old values and unset content */
 		if(priv->imageInfo)
 		{
@@ -1640,79 +1500,7 @@ void xfdashboard_label_set_image_info(XfdashboardLabel *self, XfdashboardImageIn
 		}
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_IMAGE_ICON]);
-
-		/* Update icon and icon size from image info if neccessary */
-		_xfdashboard_label_update_icon_and_size_from_image_info(self);
-
-		/* All properties are set now. So thaw 'property-changed' notification
-		 * now to fire all notifications at once.
-		 */
-		g_object_thaw_notify(G_OBJECT(self));
-	}
-}
-
-/**
- * xfdashboard_label_get_icon:
- * @self: A #XfdashboardLabel
- *
- * Gets the icon of label at @self.
- *
- * Returns: The icon of label
- */
-const gchar* xfdashboard_label_get_icon(XfdashboardLabel *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
-
-	return(gtk_label_get_label(GTK_LABEL(self->priv->widgetLabel)));
-}
-
-/**
- * xfdashboard_label_set_icon:
- * @self: A #XfdashboardLabel
- * @inIcon: The icon to set at label
- *
- * Sets the icon to display as icon of label at @self to @inIcon.
- */
-void xfdashboard_label_set_icon(XfdashboardLabel *self, const gchar *inIcon)
-{
-	XfdashboardLabelPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(inIcon && *inIcon);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(g_strcmp0(priv->icon, inIcon)!=0)
-	{
-		/* The 'property-changed' notification will be freezed and thawed (fired
-		 * at once) after all properties of this instance are set as image info
-		 * may also be changed.
-		 */
-		g_object_freeze_notify(G_OBJECT(self));
-
-		/* Set value */
-		if(priv->icon)
-		{
-			g_free(priv->icon);
-			priv->icon=NULL;
-		}
-
-		priv->icon=g_strdup(inIcon);
-
-		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON]);
-
-		/* Update image info from icon and icon size which will queue a resize
-		 * (relayout) of this widget if neccessary.
-		 */
-		_xfdashboard_label_update_image_info_from_icon_and_size(self);
-
-		/* All properties are set now. So thaw 'property-changed' notification
-		 * now to fire all notifications at once.
-		 */
-		g_object_thaw_notify(G_OBJECT(self));
 	}
 }
 
@@ -1752,27 +1540,12 @@ void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize)
 	/* Set value if changed */
 	if(priv->iconSize!=inSize)
 	{
-		/* The 'property-changed' notification will be freezed and thawed (fired
-		 * at once) after all properties of this instance are set as image info
-		 * may also be changed.
-		 */
-		g_object_freeze_notify(G_OBJECT(self));
-
 		/* Set value */
 		priv->iconSize=inSize;
+		gtk_widget_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SIZE]);
-
-		/* Update image info from icon and icon size which will queue a resize
-		 * (relayout) of this widget if neccessary.
-		 */
-		_xfdashboard_label_update_image_info_from_icon_and_size(self);
-
-		/* All properties are set now. So thaw 'property-changed' notification
-		 * now to fire all notifications at once.
-		 */
-		g_object_thaw_notify(G_OBJECT(self));
 	}
 }
 

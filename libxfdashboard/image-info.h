@@ -63,10 +63,10 @@ GType xfdashboard_image_info_get_type(void) G_GNUC_CONST;
 
 /* Creation functions */
 XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString);
-XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inIconName, gint inSize);
+XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inIconName);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile);
-XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint inSize);
+XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon);
 XfdashboardImageInfo* xfdashboard_image_info_new_from_pixbuf(GdkPixbuf *inPixbuf);
 
 XfdashboardImageInfo* xfdashboard_image_info_ref(XfdashboardImageInfo *self);
@@ -76,7 +76,6 @@ void xfdashboard_image_info_unref(XfdashboardImageInfo *self);
 XfdashboardImageInfoImageType xfdashboard_image_info_get_image_type(const XfdashboardImageInfo *self);
 const gchar* xfdashboard_image_info_get_key(const XfdashboardImageInfo *self);
 GIcon* xfdashboard_image_info_get_icon(const XfdashboardImageInfo *self);
-gint xfdashboard_image_info_get_size(const XfdashboardImageInfo *self);
 
 /* Utility functions */
 gint xfdashboard_image_info_compare(XfdashboardImageInfo *inLeft, XfdashboardImageInfo *inRight);
@@ -85,7 +84,6 @@ gboolean xfdashboard_image_info_equal(XfdashboardImageInfo *inLeft, XfdashboardI
 gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self);
 gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 													gchar **outToken,
-													gint *outSize,
 													XfdashboardImageInfoImageType *outImageType,
 													GError **outError);
 

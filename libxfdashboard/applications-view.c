@@ -67,7 +67,7 @@ struct _XfdashboardApplicationsViewPrivate
 	/* Properties related */
 	XfdashboardViewMode					viewMode;
 	gint								spacing;
-	gchar								*parentMenuIcon;
+	XfdashboardImageInfo				*parentMenuIcon;
 	gchar								*formatTitleOnly;
 	gchar								*formatTitleDescription;
 
@@ -715,10 +715,15 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 		(!priv->currentRootMenuElement || !parentMenu))
 	{
 		gchar							*widgetText;
+		XfdashboardImageInfo			*imageInfo;
 
-		/* Create and adjust of "parent menu" button to application buttons */
+		/* Create and adjust "parent menu" button to application buttons */
 		widget=xfdashboard_button_new();
-		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), ALL_APPLICATIONS_MENU_ICON);
+
+		imageInfo=xfdashboard_image_info_new_from_icon_name(ALL_APPLICATIONS_MENU_ICON);
+		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
+		xfdashboard_image_info_unref(imageInfo);
+
 		xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
 
 		if(priv->viewMode==XFDASHBOARD_VIEW_MODE_LIST) widgetText=g_markup_printf_escaped(priv->formatTitleDescription, _("All applications"), _("List of all installed applications"));
@@ -781,7 +786,12 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 					iconName=garcon_menu_element_get_icon_name(menuElement);
 					if(iconName)
 					{
-						xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), iconName);
+						XfdashboardImageInfo	*imageInfo;
+
+						imageInfo=xfdashboard_image_info_new_from_icon_name(iconName);
+						xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
+						xfdashboard_image_info_unref(imageInfo);
+
 						xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
 					}
 
@@ -1425,7 +1435,7 @@ static void _xfdashboard_applications_view_dispose(GObject *inObject)
 
 	if(priv->parentMenuIcon)
 	{
-		g_free(priv->parentMenuIcon);
+		xfdashboard_image_info_unref(priv->parentMenuIcon);
 		priv->parentMenuIcon=NULL;
 	}
 
@@ -1445,7 +1455,7 @@ static void _xfdashboard_applications_view_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_applications_view_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_applications_view_set_property(GObject *inObject,
 														guint inPropID,
 														const GValue *inValue,
@@ -1466,7 +1476,7 @@ static void _xfdashboard_applications_view_set_property(GObject *inObject,
 			break;
 
 		case PROP_PARENT_MENU_ICON:
-			xfdashboard_applications_view_set_parent_menu_icon(self, g_value_get_string(inValue));
+			xfdashboard_applications_view_set_parent_menu_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		case PROP_FORMAT_TITLE_ONLY:
@@ -1487,6 +1497,7 @@ static void _xfdashboard_applications_view_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_applications_view_get_property(GObject *inObject,
 														guint inPropID,
 														GValue *outValue,
@@ -1509,7 +1520,7 @@ static void _xfdashboard_applications_view_get_property(GObject *inObject,
 			break;
 
 		case PROP_PARENT_MENU_ICON:
-			g_value_set_string(outValue, priv->parentMenuIcon);
+			xfdashboard_value_set_image_info(outValue, priv->parentMenuIcon);
 			break;
 
 		case PROP_FORMAT_TITLE_ONLY:
@@ -1560,12 +1571,16 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardApplicationsView:parent-menu-icon:
+	*
+	* The image info used for entries to go back to parent menu.
+	*/
 	XfdashboardApplicationsViewProperties[PROP_PARENT_MENU_ICON]=
-		g_param_spec_string("parent-menu-icon",
-								"Parent menu icon",
-								"Name of icon to use for 'go-back-to-parent-menu' entries",
-								NULL,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		xfdashboard_param_spec_image_info("parent-menu-icon",
+											"Parent menu icon",
+											"The image info for entries to go back to parent menu",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	XfdashboardApplicationsViewProperties[PROP_FORMAT_TITLE_ONLY]=
 		g_param_spec_string("format-title-only",
@@ -1606,6 +1621,7 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	XfdashboardApplicationsViewPrivate	*priv;
 	XfdashboardCore						*core;
 	XfdashboardSettings					*settings;
+	XfdashboardImageInfo				*imageInfo;
 
 	self->priv=priv=xfdashboard_applications_view_get_instance_private(self);
 
@@ -1623,7 +1639,10 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 
 	/* Set up view */
 	xfdashboard_view_set_name(XFDASHBOARD_VIEW(self), _("Applications"));
-	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), "go-home");
+
+	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home");
+	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), imageInfo);
+	xfdashboard_image_info_unref(imageInfo);
 
 	/* Set up actor */
 	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
@@ -1756,14 +1775,14 @@ void xfdashboard_applications_view_set_spacing(XfdashboardApplicationsView *self
 }
 
 /* Get/set icon name for 'go-back-to-parent-menu' entries */
-const gchar* xfdashboard_applications_view_get_parent_menu_icon(XfdashboardApplicationsView *self)
+XfdashboardImageInfo* xfdashboard_applications_view_get_parent_menu_icon(XfdashboardApplicationsView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self), NULL);
 
 	return(self->priv->parentMenuIcon);
 }
 
-void xfdashboard_applications_view_set_parent_menu_icon(XfdashboardApplicationsView *self, const gchar *inIconName)
+void xfdashboard_applications_view_set_parent_menu_icon(XfdashboardApplicationsView *self, XfdashboardImageInfo *inIcon)
 {
 	XfdashboardApplicationsViewPrivate		*priv;
 
@@ -1772,16 +1791,19 @@ void xfdashboard_applications_view_set_parent_menu_icon(XfdashboardApplicationsV
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(priv->parentMenuIcon, inIconName)!=0)
+	if(!xfdashboard_image_info_equal(priv->parentMenuIcon, inIcon))
 	{
 		/* Set value */
 		if(priv->parentMenuIcon)
 		{
-			g_free(priv->parentMenuIcon);
+			xfdashboard_image_info_unref(priv->parentMenuIcon);
 			priv->parentMenuIcon=NULL;
 		}
 
-		if(inIconName) priv->parentMenuIcon=g_strdup(inIconName);
+		if(inIcon)
+		{
+			priv->parentMenuIcon=xfdashboard_image_info_ref(inIcon);
+		}
 
 		/* Update actor */
 		_xfdashboard_applications_view_on_filter_changed(self, NULL);

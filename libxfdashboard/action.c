@@ -117,8 +117,8 @@ static void _xfdashboard_action_disable(XfdashboardAction *self)
 /* Deconfigure old widget and configure new widget for observation by this
  * action.
  */
-void _xfdashboard_action_set_widget(XfdashboardAction *self,
-									GtkWidget *inWidget)
+static void _xfdashboard_action_set_widget(XfdashboardAction *self,
+											GtkWidget *inWidget)
 {
 	XfdashboardActionPrivate	*priv;
 

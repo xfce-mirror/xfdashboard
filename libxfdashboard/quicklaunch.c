@@ -3441,7 +3441,7 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
-	XfdashboardAction				*dropAction;
+	// TODO: XfdashboardAction				*dropAction;
 	XfdashboardImageInfo			*imageInfo;
 
 	priv=self->priv=xfdashboard_quicklaunch_get_instance_private(self);
@@ -3477,7 +3477,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 
 	/* Add "applications" button */
 	// TODO: priv->appsButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Applications"), "go-home-symbolic");
-	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic", priv->unscaledIconSize);
+	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic");
 
 	priv->appsButton=xfdashboard_toggle_button_new_full(_("Applications"), imageInfo);
 	gtk_widget_set_name(priv->appsButton, "applications-button");

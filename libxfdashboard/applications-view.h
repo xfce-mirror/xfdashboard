@@ -82,8 +82,8 @@ void xfdashboard_applications_view_set_view_mode(XfdashboardApplicationsView *se
 gint xfdashboard_applications_view_get_spacing(XfdashboardApplicationsView *self);
 void xfdashboard_applications_view_set_spacing(XfdashboardApplicationsView *self, const gint inSpacing);
 
-const gchar* xfdashboard_applications_view_get_parent_menu_icon(XfdashboardApplicationsView *self);
-void xfdashboard_applications_view_set_parent_menu_icon(XfdashboardApplicationsView *self, const gchar *inIconName);
+XfdashboardImageInfo* xfdashboard_applications_view_get_parent_menu_icon(XfdashboardApplicationsView *self);
+void xfdashboard_applications_view_set_parent_menu_icon(XfdashboardApplicationsView *self, XfdashboardImageInfo *inIcon);
 
 const gchar* xfdashboard_applications_view_get_format_title_only(XfdashboardApplicationsView *self);
 void xfdashboard_applications_view_set_format_title_only(XfdashboardApplicationsView *self, const gchar *inFormat);

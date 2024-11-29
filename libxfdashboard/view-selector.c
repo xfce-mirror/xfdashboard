@@ -370,7 +370,7 @@ static void _xfdashboard_view_selector_on_view_icon_changed(XfdashboardViewSelec
 {
 	XfdashboardView						*view;
 	XfdashboardViewSelectorEntry		*entry;
-	const gchar							*icon;
+	XfdashboardImageInfo				*icon;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(inUserData));
@@ -391,13 +391,6 @@ static void _xfdashboard_view_selector_on_view_icon_changed(XfdashboardViewSelec
 
 	/* Set new icon at button */
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), icon);
-
-	XFDASHBOARD_DEBUG(entry->widget, ACTOR,
-						"Change icon from '%s' to '%s' at button %s@%p for view '%s' at view selector as icon changed",
-						inOldIcon,
-						icon,
-						G_OBJECT_TYPE_NAME(entry->widget), entry->widget,
-						xfdashboard_view_get_id(view));
 }
 
 /* Called when the name of a view has changed */
@@ -426,7 +419,7 @@ static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *se
 	XfdashboardViewSelectorPrivate		*priv;
 	XfdashboardViewSelectorEntry		*entry;
 	gchar								*viewName;
-	const gchar							*viewIcon;
+	XfdashboardImageInfo				*viewIcon;
 	gboolean							isActive;
 	XfdashboardAction					*action;
 
@@ -515,11 +508,6 @@ static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *se
 						xfdashboard_view_get_enabled(inView) ? "visible" : "hidden",
 						xfdashboard_view_get_enabled(inView) ? "enabled" : "disabled",
 						xfdashboard_view_get_id(inView));
-g_message("%s: Added button %s@%p for view %s@%p to %s@%p",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(entry->widget), entry->widget,
-			G_OBJECT_TYPE_NAME(inView), inView,
-			G_OBJECT_TYPE_NAME(self), self);
 
 	/* Add entry for view to list */
 	priv->entries=g_list_prepend(priv->entries, entry);

@@ -38,8 +38,8 @@ G_BEGIN_DECLS
  * XfdashboardImageContentLoadingState:
  * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE: The image content was not loaded
  * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADING: The image content is loading currently
- * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY: The image content was loaded successfully
- * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED: The image content could not be loaded
+ * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS: The image content was loaded successfully
+ * @XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED: The image content could not be loaded
  *
  * Determines the state of the #XfdashboardImageContent content.
  */
@@ -47,8 +47,8 @@ typedef enum /*< prefix=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE >*/
 {
 	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE=0,
 	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADING,
-	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY,
-	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED
+	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS,
+	XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED
 } XfdashboardImageContentLoadingState;
 
 
@@ -82,8 +82,7 @@ struct _XfdashboardImageContent
 
 /**
  * XfdashboardImageContentClass:
- * @loaded: Class handler for the #XfdashboardImageContentClass::loaded signal
- * @loading_failed: Class handler for the #XfdashboardImageContentClass::loading_failed signal
+ * @loading_state_changed: Class handler for the #XfdashboardImageContentClass::loading-state-changed signal
  *
  * The #XfdashboardImageContentClass structure contains only private data
  */
@@ -95,8 +94,7 @@ struct _XfdashboardImageContentClass
 
 	/*< public >*/
 	/* Virtual functions */
-	void (*loaded)(XfdashboardImageContent *self);
-	void (*loading_failed)(XfdashboardImageContent *self);
+	void (*loading_state_changed)(XfdashboardImageContent *self);
 };
 
 /* Public API */

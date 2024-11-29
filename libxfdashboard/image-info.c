@@ -68,7 +68,6 @@ struct _XfdashboardImageInfo
 	gchar							*key;
 	gchar							*token;
 	GIcon							*icon;
-	gint							size;
 };
 
 G_DEFINE_BOXED_TYPE_WITH_CODE(XfdashboardImageInfo,
@@ -147,7 +146,6 @@ static XfdashboardImageInfo* _xfdashboard_image_info_new_empty(void)
 /* Parse icon string into token and size */
 static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconString,
 															gchar **outToken,
-															gint *outSize,
 															GError **outError)
 {
 	const gchar			*iter;
@@ -157,13 +155,11 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 	gunichar			c;
 	GString				*stringToken;
 	gchar				*iconToken;
-	gint				iconSize;
 
 	g_return_val_if_fail(inIconString && *inIconString, FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
 
 	iconToken=NULL;
-	iconSize=0;
 
 	/* Split icon string representation into token and size (if available). The
 	 * token may be quoted so we have to check for it too.
@@ -210,8 +206,7 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 				else
 				{
 					/* Check if character is a space and quote flag is not set,
-					 * then stop iterating as the seperator between icon and
-					 * size was found.
+					 * then stop iterating as the the end of icon was found.
 					 */
 					if(g_unichar_isspace(c) && !inQuote)
 					{
@@ -267,24 +262,19 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 		return(FALSE);
 	}
 
-	/* If iterator did not stop at end of string, a size must follow. Convert
-	 * remaining string into an integer.
+	/* Iterate through remaining string and check if only whitespaces follow
+	 * which could be truncated, otherwise the string is invalid.
 	 */
-	if(*iter)
+	while(*iter)
 	{
-		gchar			*outNumberStringEnd;
-
-		/* Try to convert string to number */
-		iconSize=g_ascii_strtoll(iter, &outNumberStringEnd, 10);
-
-		/* Check if invalid base was specified */
-		if(errno==EINVAL)
+		/* Check if currently iterated character is a whitespace */
+		if(!g_unichar_isspace(*iter))
 		{
 			/* Set error */
 			g_set_error(outError,
 							XFDASHBOARD_IMAGE_INFO_ERROR,
 							XFDASHBOARD_IMAGE_INFO_ERROR_PARSE_ERROR,
-							"Invalid icon string because of invalid base for number conversion");
+							"Invalid icon string because of garbage at end of string");
 
 			/* Release allocated resources */
 			if(stringToken) g_string_free(stringToken, TRUE);
@@ -293,57 +283,8 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 			return(FALSE);
 		}
 
-		/* Check if integer is out of range */
-		if(errno==ERANGE)
-		{
-			/* Set error */
-			g_set_error(outError,
-							XFDASHBOARD_IMAGE_INFO_ERROR,
-							XFDASHBOARD_IMAGE_INFO_ERROR_PARSE_ERROR,
-							"Invalid icon string because number is out of range");
-
-			/* Release allocated resources */
-			if(stringToken) g_string_free(stringToken, TRUE);
-
-			/* Return FALSE for failure */
-			return(FALSE);
-		}
-
-		/* If converted integer resulted in zero check if end pointer has moved
-		 * and does not match start pointer and points to a NULL byte (as
-		 * NULL-terminated strings must be provided).
-		 */
-		if(iconSize==0 &&
-			(outNumberStringEnd==iter || *outNumberStringEnd!=0))
-		{
-			/* Set error */
-			g_set_error(outError,
-							XFDASHBOARD_IMAGE_INFO_ERROR,
-							XFDASHBOARD_IMAGE_INFO_ERROR_PARSE_ERROR,
-							"Invalid icon string because conversion to number failed");
-
-			/* Release allocated resources */
-			if(stringToken) g_string_free(stringToken, TRUE);
-
-			/* Return FALSE for failure */
-			return(FALSE);
-		}
-
-		/* Check that icon size above zero */
-		if(iconSize<=0)
-		{
-			/* Set error */
-			g_set_error(outError,
-							XFDASHBOARD_IMAGE_INFO_ERROR,
-							XFDASHBOARD_IMAGE_INFO_ERROR_PARSE_ERROR,
-							"Invalid icon string because size must be 1 or above");
-
-			/* Release allocated resources */
-			if(stringToken) g_string_free(stringToken, TRUE);
-
-			/* Return FALSE for failure */
-			return(FALSE);
-		}
+		/* Move to next UTF-8 character in string */
+		iter=g_utf8_next_char(iter);
 	}
 
 	/* Get icon token */
@@ -351,9 +292,8 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 
 	/* Set up result */
 	if(outToken) *outToken=g_strdup(iconToken);
-	if(outSize) *outSize=iconSize;
 
-	/* Release allocated resources but "stringToken" was already release when
+	/* Release allocated resources but "stringToken" was already released when
 	 * g_string_free() was called above.
 	 */
 	g_free(iconToken);
@@ -370,7 +310,6 @@ G_DEFINE_QUARK(xfdashboard-image-info-error-quark, xfdashboard_image_info_error)
 
 /* IMPLEMENTATION: Public API */
 
-
 /**
  * xfdashboard_image_info_new:
  * @inIconString: An icon string representation of a #XfdashboardImageInfo
@@ -385,7 +324,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 {
 	XfdashboardImageInfo				*self;
 	gchar								*iconToken;
-	gint								iconSize;
 	XfdashboardImageInfoImageType		iconType;
 	GIcon								*pixbuf;
 	GError								*error;
@@ -394,13 +332,12 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 
 	self=NULL;
 	iconToken=NULL;
-	iconSize=0;
 	iconType=XFDASHBOARD_IMAGE_INFO_TYPE_NONE;
 	pixbuf=NULL;
 	error=NULL;
 
 	/* Parse icon string representation into token, size and image type */
-	if(!xfdashboard_image_info_parse_icon_string(inIconString, &iconToken, &iconSize, &iconType, &error))
+	if(!xfdashboard_image_info_parse_icon_string(inIconString, &iconToken, &iconType, &error))
 	{
 		g_critical("Failed to create image info for icon string '%20s': %s",
 					inIconString,
@@ -423,7 +360,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 
 		case XFDASHBOARD_IMAGE_INFO_TYPE_ICON:
 			/* Create image info for icon */
-			self=xfdashboard_image_info_new_from_icon_name(iconToken, iconSize);
+			self=xfdashboard_image_info_new_from_icon_name(iconToken);
 			break;
 
 		case XFDASHBOARD_IMAGE_INFO_TYPE_FILE:
@@ -433,7 +370,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 
 		case XFDASHBOARD_IMAGE_INFO_TYPE_PIXBUF:
 			/* Create pixbuf from serialized data */
-			pixbuf=g_icon_new_for_string(inIconString+5, &error);
+			pixbuf=g_icon_new_for_string(iconToken, &error);
 			if(!pixbuf || error)
 			{
 				/* Show error message */
@@ -471,28 +408,25 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 /**
  * xfdashboard_image_info_new_from_icon_name:
  * @inIconName: The icon name
- * @inSize: The size in pixels of icon
  *
- * Creates a new image info for a themed icon named @inIconName at size @inSize.
+ * Creates a new image info for a themed icon named @inIconName.
  *
  * Returns: (transfer full): A newly created #XfdashboardImageInfo
  */
-XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inIconName, gint inSize)
+XfdashboardImageInfo* xfdashboard_image_info_new_from_icon_name(const gchar *inIconName)
 {
 	XfdashboardImageInfo		*self;
 
 	g_return_val_if_fail(inIconName && *inIconName, NULL);
-	g_return_val_if_fail(inSize>0, NULL);
 
 	/* Create image info */
 	self=_xfdashboard_image_info_new_empty();
 
 	/* Set up image info for icon from icon name and size */
 	self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;
-	self->key=g_strdup_printf("icon:%s@%d", inIconName, inSize);
+	self->key=g_strdup_printf("icon:%s", inIconName);
 	self->token=g_strdup(inIconName);
 	self->icon=g_themed_icon_new(inIconName);
-	self->size=inSize;
 
 	/* Return newly created and set up image info */
 	return(self);
@@ -571,7 +505,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath)
 	self->key=g_strdup_printf("file:%s", filePath);
 	self->token=g_strdup(inPath);
 	self->icon=g_file_icon_new(file);
-	self->size=0;
 
 	/* Release allocated resources */
 	if(file) g_object_unref(file);
@@ -641,7 +574,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 	self->key=g_strdup_printf("file:%s", filePath);
 	self->token=g_strdup(filePath);
 	self->icon=g_file_icon_new(inFile);
-	self->size=0;
 
 	/* Release allocated resources */
 	if(filePath) g_free(filePath);
@@ -656,31 +588,24 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 /**
  * xfdashboard_image_info_new_from_gicon:
  * @inIcon: A #GIcon of an image
- * @inSize: The size in pixels for themed icon or -1
  *
  * Creates a new image info from a #GIcon at @inIcon.
  *
- * If @inIcon is a themed icon then an image info for themed icon is created and
- * the size @inSize will be set as icon size. In this case the size must be
- * greater than zero.
+ * If @inIcon is a themed icon then an image info for themed icon is created.
  *
- * If @inIcon is a file icon then an image info for a file is created and the
- * size is ignored.
+ * If @inIcon is a file icon then an image info for a file is created.
  *
- * If @inIcon is a pixbuf then an image info for a pixbuf is created and the
- * size is ignored.
+ * If @inIcon is a pixbuf then an image info for a pixbuf is created.
  *
- * The size at @inSize can be set to -1 if the size is unknown but no image info
- * for themed icons can be created as it needs a size greater than zero.
+ * If @inIcon is of an unsupported type, an empty image info will be returned.
  *
  * Returns: (transfer full): A newly created #XfdashboardImageInfo
  */
-XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint inSize)
+XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon)
 {
 	XfdashboardImageInfo		*self;
 
 	g_return_val_if_fail(G_IS_ICON(inIcon), NULL);
-	g_return_val_if_fail(inSize==-1 || inSize>0, NULL);
 
 	/* Create image info */
 	self=_xfdashboard_image_info_new_empty();
@@ -693,18 +618,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 		const gchar* const		*iconNames;
 		gchar					*token;
 
-		/* Check for valid size */
-		if(inSize<0)
-		{
-			/* Show error */
-			g_critical("Could not create image info from GIcon of type %s because size %d is invalid",
-						G_OBJECT_TYPE_NAME(inIcon),
-						inSize);
-
-			/* Return invalid image info as it was not set up yet */
-			return(self);
-		}
-
 		/* Get icon names from themed icon to build key and token */
 		iconNames=g_themed_icon_get_names(G_THEMED_ICON(inIcon));
 
@@ -713,9 +626,8 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 
 		/* Set up image info for icon from icon name(s) and size */
 		self->imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;
-		self->key=g_strdup_printf("icon:%s@%d", token, inSize);
+		self->key=g_strdup_printf("icon:%s", token);
 		self->token=g_strdup(iconNames[0]);
-		self->size=inSize;
 		self->icon=g_object_ref(inIcon);
 
 		/* Release allocated resources */
@@ -776,7 +688,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 		self->key=g_strdup_printf("file:%s", filePath);
 		self->token=g_strdup(filePath);
 		self->icon=g_object_ref(inIcon);
-		self->size=0;
 
 		/* Release allocated resources */
 		if(filePath) g_free(filePath);
@@ -801,7 +712,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon, gint 
 		self->key=g_strdup_printf("pixbuf:%u", g_icon_hash(inIcon));
 		self->token=g_strdup_printf("data:%s", serialized);
 		self->icon=G_ICON(g_object_ref(inIcon));
-		self->size=0;
 
 		/* Release allocated resources */
 		if(serialized) g_free(serialized);
@@ -841,7 +751,6 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_pixbuf(GdkPixbuf *inPixbuf
 	self->key=g_strdup_printf("pixbuf:%u", g_icon_hash(G_ICON(inPixbuf)));
 	self->token=g_strdup_printf("data:%s", serialized);
 	self->icon=G_ICON(g_object_ref(inPixbuf));
-	self->size=0;
 
 	/* Release allocated resources */
 	if(serialized) g_free(serialized);
@@ -956,22 +865,6 @@ GIcon* xfdashboard_image_info_get_icon(const XfdashboardImageInfo *self)
 }
 
 /**
- * xfdashboard_image_info_get_size:
- * @self: A #XfdashboardImageInfo
- *
- * Gets the size of @self if image type is an icon. For all other image type a
- * size of 0 pixels will be returned.
- *
- * Returns: The size of image info
- */
-gint xfdashboard_image_info_get_size(const XfdashboardImageInfo *self)
-{
-	g_return_val_if_fail(self, 0);
-
-	return(self->size);
-}
-
-/**
  * xfdashboard_image_info_compare:
  * @inLeft: A #XfdashboardImageInfo
  * @inRight: A #XfdashboardImageInfo
@@ -1067,12 +960,6 @@ gchar* xfdashboard_image_info_to_string(XfdashboardImageInfo *self)
 	str=g_string_append(str, self->token);
 	if(doQuote) str=g_string_append(str, "\"");
 
-	/* If size is not zero, append it to string */
-	if(self->size>0)
-	{
-		g_string_append_printf(str, " %d", self->size);
-	}
-
 	/* Return text representation */
 	return(g_string_free(str, FALSE));
 }
@@ -1086,7 +973,7 @@ struct _XfdashboardParamSpecImageInfo
 	GParamSpec						parent_instance;
 
 	/*< public >*/
-	XfdashboardImageInfo				*defaultValue;
+	XfdashboardImageInfo			*defaultValue;
 };
 
 /* Initialize param spec for XfdashboardImageInfo */
@@ -1224,31 +1111,31 @@ void xfdashboard_value_set_image_info(GValue *ioValue, XfdashboardImageInfo *inI
 /**
  * xfdashboard_image_info_parse_icon_string:
  * @inIconString: A string representation of a #XfdashboardImageInfo
+ * @outToken: (out) (optional): A return location for parsed token or %NULL
+ * @outImageType: (out) (optional): A return location for parsed type or %NULL
  * @outError: A return location for a #GError or %NULL
  *
  * Parses the icon string at @inIconString and returns the icon name or file
- * name as token at @outToken (if not %NULL), the size at @outSize (if not %NULL)
- * and the determined image type at @outImageType (if not %NULL).
+ * name as token at @outToken (if not %NULL) and the determined image type at
+ * @outImageType (if not %NULL).
  *
  * The icon string has the following syntax:
  *
  * |[<!-- language="text" -->
- * <ICON-NAME/FILE-NAME/data:...> [<SIZE IN PIXELS>]
+ * <ICON-NAME/FILE-NAME/data:...>
  * ]|
  *
- * If a themed icon of current theme icon should be used, then ICON-NAME and
- * SIZE must be given in icon string.
+ * If a themed icon of current theme icon should be used, then ICON-NAME must be
+ * given in icon string.
  *
- * If an absolute file path is provided as FILE-NAME then this file is used and
- * no size must be given.
+ * If an absolute file path is provided as FILE-NAME then this file is used.
  *
  * If a relateive file path is provided as FILE-NAME then the path to current
  * theme is prepended to the file name to get the absolute file path and then
- * this file is used and no size must be given.
+ * this file is used.
  *
  * If a string prefixed with "data:" is provided, then the remaining string
- * is interpreted as raw image data and the resulting pixbuf is used and no size
- * must be given.
+ * is interpreted as raw image data and the resulting pixbuf is used.
  *
  * The icon string can be retrieved by calling xfdashboard_image_info_to_string().
  *
@@ -1256,13 +1143,11 @@ void xfdashboard_value_set_image_info(GValue *ioValue, XfdashboardImageInfo *inI
  **/
 gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 													gchar **outToken,
-													gint *outSize,
 													XfdashboardImageInfoImageType *outImageType,
 													GError **outError)
 {
 	gchar								*iconToken;
 	gint								iconTokenOffset;
-	gint								iconSize;
 	XfdashboardImageInfoImageType		imageType;
 	GError								*error;
 
@@ -1271,12 +1156,11 @@ gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 
 	iconToken=NULL;
 	iconTokenOffset=0;
-	iconSize=0;
 	imageType=XFDASHBOARD_IMAGE_INFO_TYPE_NONE;
 	error=NULL;
 
 	/* Split string representation into token and size */
-	if(!_xfdashboard_image_info_parse_token_size(inIconString, &iconToken, &iconSize, &error))
+	if(!_xfdashboard_image_info_parse_token_size(inIconString, &iconToken, &error))
 	{
 		g_propagate_error(outError, error);
 		return(FALSE);
@@ -1324,7 +1208,6 @@ gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 
 	/* Set up parse result */
 	if(outToken) *outToken=g_strdup(iconToken+iconTokenOffset);
-	if(outSize) *outSize=iconSize;
 	if(outImageType) *outImageType=imageType;
 
 	/* Release allocated resources */

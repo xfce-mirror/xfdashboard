@@ -31,6 +31,7 @@
 #include <gtk/gtk.h>
 
 #include <libxfdashboard/actor.h>
+#include <libxfdashboard/image-info.h>
 // TODO: #include <libxfdashboard/focusable.h>
 
 G_BEGIN_DECLS
@@ -123,7 +124,7 @@ struct _XfdashboardViewClass
 	gboolean (*disabled)(XfdashboardView *self);
 
 	void (*name_changed)(XfdashboardView *self, const gchar *inOldName);
-	void (*icon_changed)(XfdashboardView *self, const gchar *inOldIcon);
+	void (*icon_changed)(XfdashboardView *self, XfdashboardImageInfo *inOldIcon);
 
 	void (*set_view_fit_mode)(XfdashboardView *self, XfdashboardViewFitMode inFitMode);
 
@@ -148,8 +149,8 @@ gboolean xfdashboard_view_has_id(XfdashboardView *self, const gchar *inID);
 const gchar* xfdashboard_view_get_name(XfdashboardView *self);
 void xfdashboard_view_set_name(XfdashboardView *self, const gchar *inName);
 
-const gchar* xfdashboard_view_get_icon(XfdashboardView *self);
-void xfdashboard_view_set_icon(XfdashboardView *self, const gchar *inIcon);
+XfdashboardImageInfo* xfdashboard_view_get_icon(XfdashboardView *self);
+void xfdashboard_view_set_icon(XfdashboardView *self, XfdashboardImageInfo *inIcon);
 
 XfdashboardViewFitMode xfdashboard_view_get_view_fit_mode(XfdashboardView *self);
 void xfdashboard_view_set_view_fit_mode(XfdashboardView *self, XfdashboardViewFitMode inFitMode);

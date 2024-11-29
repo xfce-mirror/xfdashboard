@@ -127,69 +127,30 @@ static void _xfdashboard_application_button_update_icon(XfdashboardApplicationBu
 {
 	XfdashboardApplicationButtonPrivate		*priv;
 	GIcon									*gicon;
+	XfdashboardImageInfo					*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self));
 
 	priv=self->priv;
 	gicon=NULL;
+	imageInfo=NULL;
 
-	/* Get icon and set up button icon */
+	/* Get icon for application info */
 	if(priv->appInfo)
 	{
 		gicon=g_app_info_get_icon(G_APP_INFO(priv->appInfo));
 	}
 
-	if(gicon)
-	{
-		XfdashboardImageInfo				*imageInfo;
-		gint								iconSize;
+	/* Create image info for application icon if we got a gicon or set up an
+	 * icon for missing image and set up button icon.
+	 */
+	if(gicon) imageInfo=xfdashboard_image_info_new_from_gicon(gicon);
+		else imageInfo=xfdashboard_image_info_new_from_icon_name("image-missing");
 
-		/* Get icon size as it is needed to create image info if GIcon of
-		 * application icon is a themed icon. If we cannot get a size, try to
-		 * get a valid preferred size.
-		 */
-		iconSize=xfdashboard_label_get_icon_size(XFDASHBOARD_LABEL(self));
-		if(iconSize==0)
-		{
-			GtkSizeRequestMode				requestMode;
-
-			/* Use preferred width and height as icon size depending on request
-			 * mode of widget.
-			 */
-			requestMode=gtk_widget_get_request_mode(GTK_WIDGET(self));
-			if(requestMode==GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH ||
-				requestMode==GTK_SIZE_REQUEST_CONSTANT_SIZE)
-			{
-				gtk_widget_measure(GTK_WIDGET(self),
-									GTK_ORIENTATION_VERTICAL,
-									-1,
-									&iconSize, NULL,
-									NULL, NULL);
-			}
-				else
-				{
-					gtk_widget_measure(GTK_WIDGET(self),
-										GTK_ORIENTATION_HORIZONTAL,
-										-1,
-										&iconSize, NULL,
-										NULL, NULL);
-				}
-
-			/* The icon size should be at least one pixel */
-			iconSize=MAX(iconSize, 1);
-		}
-
-		/* Create image info for application icon and set it at label */
-		imageInfo=xfdashboard_image_info_new_from_gicon(gicon, iconSize);
-		if(imageInfo)
-		{
-			xfdashboard_label_set_image_info(XFDASHBOARD_LABEL(self), imageInfo);
-			xfdashboard_image_info_unref(imageInfo);
-		}
-	}
-		else xfdashboard_label_set_icon(XFDASHBOARD_LABEL(self), "image-missing");
+	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(self), imageInfo);
 
 	/* Release allocated resources */
+	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
 	if(gicon) g_object_unref(gicon);
 }
 

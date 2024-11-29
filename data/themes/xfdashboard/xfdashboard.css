@@ -21,14 +21,6 @@ XfdashboardStageInterface
 */
 }
 
-/* Image content */
-/* TODO:
-XfdashboardImageContent
-{
-	missing-icon-name: "image-missing";
-}
-*/
-
 /* Window content */
 XfdashboardWindowContent
 {
@@ -109,17 +101,14 @@ XfdashboardQuicklaunch
 XfdashboardQuicklaunch #applications-button
 {
 	background-color: #5792e2a0;
-/*
-	icon-name: @home-icon;
-*/
-	image-info: @home-icon 64;
+	icon: @home-icon;
 	background-type: none;
 	button-style: icon;
 }
 
 XfdashboardQuicklaunch #applications-button.search-active
 {
-	icon-name: @search-icon;
+	icon: @search-icon;
 }
 
 XfdashboardQuicklaunch #applications-button:checked
@@ -129,7 +118,7 @@ XfdashboardQuicklaunch #applications-button:checked
 
 XfdashboardQuicklaunch #trash-button
 {
-	icon-name: @trash-icon;
+	icon: @trash-icon;
 	button-style: icon;
 	background-color: #5792e2a0;
 	background-type: none;
@@ -164,7 +153,7 @@ XfdashboardLiveWindow .title
 
 XfdashboardLiveWindow .close-button
 {
-	icon-name: @close-icon;
+	icon: @close-icon;
 	button-style: icon;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;

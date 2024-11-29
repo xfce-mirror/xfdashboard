@@ -261,7 +261,7 @@ GtkWidget* xfdashboard_button_new_with_text(const gchar *inText)
 GtkWidget* xfdashboard_button_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_BUTTON,
-						"image-info", inImageInfo,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_ICON,
 						NULL));
 }
@@ -282,7 +282,7 @@ GtkWidget* xfdashboard_button_new_full(const gchar *inText, XfdashboardImageInfo
 {
 	return(g_object_new(XFDASHBOARD_TYPE_BUTTON,
 						"text", inText,
-						"image-info", inImageInfo,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_BOTH,
 						NULL));
 }

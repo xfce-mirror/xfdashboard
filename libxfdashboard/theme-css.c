@@ -694,7 +694,8 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 /* CSS function: try_icons(icon_name[, ...])
  * Takes a variable number of arguments. Each argument is a string containing
  * the icon name to lookup. The first one which could be found successfully
- * will be returned. If no one could be found an empty string will be returned.
+ * will be returned. If no one could be found the last string looked up will be
+ * returned.
  */
 static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *self,
 															const gchar *inName,
@@ -735,7 +736,6 @@ static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *s
 		{
 			/* Set up result */
 			g_value_set_string(outResult, iconName);
-
 			return(TRUE);
 		}
 
@@ -766,6 +766,17 @@ static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *s
 
 		/* The icon name could not be found try next one */
 		inArguments=g_list_next(inArguments);
+
+		/* If no argument to try is left, use the currently checked one, which
+		 * is the last one in list
+		 */
+		if(!inArguments)
+		{
+			/* Set up result */
+			g_value_set_string(outResult, iconName);
+
+			return(TRUE);
+		}
 	}
 
 	return(TRUE);

@@ -180,9 +180,9 @@ static void _xfdashboard_canvas_content_set_height(XfdashboardCanvasContent *sel
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Get preferred size of content */
-gboolean _xfdashboard_canvas_content_xfdashboard_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																					gint *outWidth,
-																					gint *outHeight)
+static gboolean _xfdashboard_canvas_content_xfdashboard_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																							gint *outWidth,
+																							gint *outHeight)
 {
 	XfdashboardCanvasContent				*self;
 	XfdashboardCanvasContentPrivate			*priv;

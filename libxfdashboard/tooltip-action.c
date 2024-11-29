@@ -118,12 +118,12 @@ static guint XfdashboardTooltipActionSignals[SIGNAL_LAST]={ 0, };
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Checks if tooltip has to be shown and update tooltip text at provided tooltip */
-gboolean _xfdashboard_tooltip_on_query_tooltip(XfdashboardTooltipAction *self,
-												gint inX,
-												gint inY,
-												gboolean inKeyboardMode,
-												GtkTooltip *inTooltip,
-												gpointer inUserData)
+static gboolean _xfdashboard_tooltip_on_query_tooltip(XfdashboardTooltipAction *self,
+														gint inX,
+														gint inY,
+														gboolean inKeyboardMode,
+														GtkTooltip *inTooltip,
+														gpointer inUserData)
 {
 	XfdashboardTooltipActionPrivate		*priv;
 
@@ -232,12 +232,9 @@ static void _xfdashboard_tooltip_action_attached(XfdashboardAction *inAction)
 /* Enable action */
 static void _xfdashboard_tooltip_action_enable(XfdashboardAction *inAction)
 {
-	XfdashboardTooltipAction			*self;
 	GtkWidget							*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
-
-	self=XFDASHBOARD_TOOLTIP_ACTION(inAction);
 
 	/* Get current widget this action is attached to */
 	widget=xfdashboard_action_get_widget(inAction);
@@ -253,12 +250,9 @@ static void _xfdashboard_tooltip_action_enable(XfdashboardAction *inAction)
 /* Disable action */
 static void _xfdashboard_tooltip_action_disable(XfdashboardAction *inAction)
 {
-	XfdashboardTooltipAction			*self;
 	GtkWidget							*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
-
-	self=XFDASHBOARD_TOOLTIP_ACTION(inAction);
 
 	/* Get current widget this action is attached to */
 	widget=xfdashboard_action_get_widget(inAction);
