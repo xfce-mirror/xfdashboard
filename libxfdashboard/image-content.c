@@ -579,7 +579,7 @@ static void _xfdashboard_image_content_load_texture_async_callback(GObject *inSo
 				{
 					g_critical("Could not create texture from pixbuf for image with key '%s': %s",
 								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-								(error && error->message) ? error->message : "unknown error");
+								error ? error->message : "Unknown error");
 
 					/* Set failed state first and empty image based on load state last */
 					loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
@@ -688,7 +688,7 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 					g_critical("Could not create texture from pixbuf of themed icon of size %d for image with key '%s': %s",
 								asyncData->loadingSizeEntry ? asyncData->loadingSizeEntry->size : 0,
 								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-								(error && error->message) ? error->message : "unknown error");
+								error ? error->message : "Unknown error");
 
 					/* Set failed state and ensure empty image */
 					loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
@@ -860,7 +860,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 	{
 		g_critical("Could not open stream for themed icon of image with key '%s': %s",
 					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-					(error && error->message) ? error->message : "unknown error");
+					error ? error->message : "Unknown error");
 
 		/* Release allocated resources */
 		if(iconPaintable) g_object_unref(iconPaintable);
@@ -975,7 +975,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_loadable_icon(Xfdas
 	{
 		g_critical("Could not open stream for image with key '%s': %s",
 					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-					(error && error->message) ? error->message : "unknown error");
+					error ? error->message : "Unknown error");
 
 		/* Release allocated resources */
 		if(stream) g_object_unref(stream);

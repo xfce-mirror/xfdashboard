@@ -1031,7 +1031,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 							styleName,
 							G_OBJECT_TYPE_NAME(self),
 							g_type_name(G_PARAM_SPEC_VALUE_TYPE(realParamSpec)),
-							(error && error->message) ? error->message : "Unknown error");
+							error ? error->message : "Unknown error");
 			}
 	}
 

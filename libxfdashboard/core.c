@@ -388,7 +388,7 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 			/* Show critical warning at console */
 			g_critical("Could not load theme '%s': %s",
 						inThemeName,
-						(error && error->message) ? error->message : "unknown error");
+						error ? error->message : "Unknown error");
 
 			/* Show warning as notification */
 			// TODO: xfdashboard_notify(NULL,

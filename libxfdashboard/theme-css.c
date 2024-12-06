@@ -1777,7 +1777,7 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 										"Calling function %s with %d arguments failed: %s",
 										identifier,
 										g_list_length(arguments),
-										(functionError && functionError->message) ? functionError->message : "Unknown error");
+										functionError ? functionError->message : "Unknown error");
 
 					/* Set error message */
 					if(functionError && functionError->message)
@@ -2618,7 +2618,7 @@ static GTokenType _xfdashboard_theme_css_command_import(XfdashboardThemeCSS *sel
 		/* Build error message */
 		errorMessage=g_strdup_printf("Failed to import CSS file '%s': %s",
 										filename,
-										error && error->message ? error->message : "Unknown error");
+										error ? error->message : "Unknown error");
 
 		/* Show parser error message */
 		g_scanner_unexp_token(inScanner,

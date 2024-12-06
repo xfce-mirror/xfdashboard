@@ -375,7 +375,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString)
 			{
 				/* Show error message */
 				g_critical("Could not create image info for pixbuf: %s",
-							(error && error->message) ? error->message : _("unknown error"));
+							error ? error->message : "Unknown error");
 
 				if(error) g_error_free(error);
 			}
