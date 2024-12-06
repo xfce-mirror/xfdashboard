@@ -274,7 +274,7 @@ struct _XfdashboardThemeCSSSharedValue
 {
 	gint								refCount;
 	gchar								*value;
-	// TODO: GList								*convertedValues;
+	GSList								*transformedValues;
 };
 
 /* The CSS value */
@@ -369,6 +369,15 @@ static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_ref(X
 }
 
 /* Unreference a css shared value entry */
+static void _xfdashboard_theme_css_shared_value_free_transformed_value(GValue *inData)
+{
+	g_return_if_fail(inData);
+
+	/* Release allocated resources */
+	g_value_unset(inData);
+	g_slice_free(GValue, inData);
+}
+
 static void _xfdashboard_theme_css_shared_value_unref(XfdashboardThemeCSSSharedValue *self)
 {
 	g_return_if_fail(self);
@@ -388,7 +397,11 @@ static void _xfdashboard_theme_css_shared_value_unref(XfdashboardThemeCSSSharedV
 		self->value=NULL;
 	}
 
-	// TODO: Release: self->convertedValues
+	if(self->transformedValues)
+	{
+		g_slist_free_full(self->transformedValues, (GDestroyNotify)_xfdashboard_theme_css_shared_value_free_transformed_value);
+		self->transformedValues=NULL;
+	}
 
 	g_free(self);
 }
@@ -446,12 +459,24 @@ static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_get(X
 /* Create css value instance */
 static XfdashboardThemeCSSValue* _xfdashboard_theme_css_value_new(void)
 {
-	return(g_slice_new0(XfdashboardThemeCSSValue));
+	XfdashboardThemeCSSValue			*self;
+
+	/* Create empty CSS self */
+	self=g_slice_new0(XfdashboardThemeCSSValue);
+
+	/* Return created CSS self */
+	return(self);
 }
 
 /* Destroy css value instance */
 static void _xfdashboard_theme_css_value_free(XfdashboardThemeCSSValue *self)
 {
+	g_return_if_fail(self);
+
+	/* Release allocated resources */
+	if(self->sharedValue) _xfdashboard_theme_css_shared_value_unref(self->sharedValue);
+
+	/* Free CSS self */
 	g_slice_free(XfdashboardThemeCSSValue, self);
 }
 
@@ -472,7 +497,7 @@ static void _xfdashboard_theme_css_copy_table(gpointer inKey, gpointer inValue, 
 	/* Create and set up CSS value from value and copy data */
 	value=_xfdashboard_theme_css_value_new();
 	value->source=copyData->source;
-	value->sharedValue=(XfdashboardThemeCSSSharedValue*)inValue;
+	value->sharedValue=_xfdashboard_theme_css_shared_value_ref((XfdashboardThemeCSSSharedValue*)inValue);
 
 	/* Add CSS value to hashtable at copy data */
 	g_hash_table_insert(copyData->hashtable, inKey, value);
@@ -566,12 +591,15 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	numberArguments=g_list_length(inArguments);
 	if(inArgumentIndex>=numberArguments)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Cannot get argument %d because only %d arguments are available",
 											inArgumentIndex,
 											numberArguments);
+
+		/* Return NULL to indicate error */
 		return(NULL);
 	}
 
@@ -579,11 +607,14 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	resultValue=g_new0(GValue, 1);
 	if(!resultValue)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Cannot allocate memory for argument %d",
 											inArgumentIndex);
+
+		/* Return NULL to indicate error */
 		return(NULL);
 	}
 
@@ -596,7 +627,7 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	/* Transform argument value to result value of requested type */
 	if(!g_value_transform(&argValue, resultValue))
 	{
-		/* Set error */
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
@@ -605,7 +636,7 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 											g_type_name(G_VALUE_TYPE(&argValue)),
 											g_type_name(G_VALUE_TYPE(resultValue)));
 
-		/* Unset result value so that NULL will returned at the end */
+		/* Unset result value so that NULL will be returned at the end */
 		g_value_unset(resultValue);
 		g_free(resultValue);
 		resultValue=NULL;
@@ -614,7 +645,7 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	/* Release allocated resources */
 	g_value_unset(&argValue);
 
-	/* Return argument value of requested type */
+	/* Return argument value of requested type which may be NULL on error */
 	return(resultValue);
 }
 
@@ -770,10 +801,13 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 	/* Check if string is given */
 	if(!inString || *inString==0)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Missing string to convert to color component value.");
+
+		/* Return with error status */
 		return(FALSE);
 	}
 
@@ -3019,7 +3053,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	}
 		else
 		{
-			/* Set error */
+			/* Set error message */
 			_xfdashboard_theme_css_set_error(self,
 												outError,
 												XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
@@ -3296,7 +3330,6 @@ G_DEFINE_QUARK(xfdashboard-theme-css-error-quark, xfdashboard_theme_css_error);
  *
  * Returns: (transfer full): An initialized and empty #XfdashboardThemeCSS
  */
-/* Create new instance */
 XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
 {
 	return(XFDASHBOARD_THEME_CSS(g_object_new(XFDASHBOARD_TYPE_THEME_CSS,
@@ -3320,7 +3353,6 @@ XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
  * Returns: %TRUE if CSS file could be loaded or %FALSE if not and error
  *   is stored at @outError.
  */
-/* Load a CSS file into theme */
 gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 											const gchar *inPath,
 											gint inPriority,
@@ -3347,12 +3379,14 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	file=g_file_new_for_path(inPath);
 	if(!file)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
 											"Could not get file for path '%s'",
 											inPath);
 
+		/* Return with error status */
 		return(FALSE);
 	}
 
@@ -3567,9 +3601,10 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
  * xfdashboard_theme_css_value_get_value:
  * @self: A #XfdashboardThemeCSSValue
  *
- * Returns the value of the CSS value at @self.
+ * Returns the string value as read from CSS file or calculated from CSS value
+ * at @self.
  *
- * Returns: The value of CSS value as string
+ * Returns: (transfer none): The CSS value
  */
 const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self)
 {
@@ -3583,13 +3618,115 @@ const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *sel
  * xfdashboard_theme_css_value_get_source:
  * @self: A #XfdashboardThemeCSSValue
  *
- * Returns the source of the CSS value at @self as file and line number.
+ * Returns the source where CSS string value of @self was read in or calculated
+ * from CSS file.
  *
- * Returns: The source of CSS value
+ * Returns: (transfer none): The source of CSS value
  */
 const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self)
 {
 	g_return_val_if_fail(self, NULL);
 
 	return(self->source);
+}
+
+/**
+ * xfdashboard_theme_css_value_transform:
+ * @self: A #XfdashboardThemeCSSValue
+ * @inType: The #GType to convert CSS value to
+ * @outError: A return location for a #GError or %NULL
+ *
+ * Returns the converted value of CSS value at @self to the requested type at
+ * @inType. If the CSS value was already converted once to the requested type,
+ * the value from cache is returned, otherwise the value will be converted and
+ * the resulting value stored in cache for later use.
+ *
+ * If conversion fails, the error message will be placed inside error at
+ * @outError (if not %NULL).
+ *
+ * Returns: (nullable) (transfer none): The converted value of CSS value or
+ *   %NULL if value could not be converted and error is stored at @outError.
+ */
+GValue* xfdashboard_theme_css_value_transform(XfdashboardThemeCSSValue *self,
+												GType inType,
+												GError **outError)
+{
+	XfdashboardThemeCSSSharedValue	*sharedValue;
+	GValue							sourceValue=G_VALUE_INIT;
+	GValue							*destValue;
+	GSList							*iter;
+
+	g_return_val_if_fail(self, NULL);
+	g_return_val_if_fail(self->sharedValue, NULL);
+	g_return_val_if_fail(self->sharedValue->value, NULL);
+	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
+
+	sharedValue=self->sharedValue;
+
+	/* Lookup list of already transformed values of CSS value if it has a match
+	 * for requested type and return the transformed value from list if found.
+	 */
+	for(iter=sharedValue->transformedValues; iter; iter=g_slist_next(iter))
+	{
+		/* Get currently iterated already transformed value of CSS value */
+		destValue=(GValue*)iter->data;
+		if(!destValue) continue;
+
+		/* Check if type of currently iterated already transformed value matches
+		 * the requested type.
+		 */
+		if(G_VALUE_TYPE(destValue)==inType)
+		{
+			/* Return found pre-transformed value */
+			return(destValue);
+		}
+	}
+
+	/* Set up source GValue to transform from string to requested value type as
+	 * we did not find any previous transformation of this value for the
+	 * requested type. So try it now and store the transformed value for re-use.
+	 */
+	g_value_init(&sourceValue, G_TYPE_STRING);
+	g_value_set_string(&sourceValue, sharedValue->value);
+
+	destValue=g_slice_new0(GValue);
+	if(!destValue)
+	{
+		/* Set error message */
+		_xfdashboard_theme_css_set_error(NULL,
+											outError,
+											XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR,
+											"Cannot allocate memory for conversion");
+
+		/* Return NULL to indicate failure */
+		return(NULL);
+	}
+
+	g_value_init(destValue, inType);
+	if(!g_value_transform(&sourceValue, destValue))
+	{
+		/* Set error message */
+		_xfdashboard_theme_css_set_error(NULL,
+											outError,
+											XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR,
+											"Cannot convert value");
+
+		/* Transformation failed, so release allocated resources */
+		g_value_unset(&sourceValue);
+		g_slice_free(GValue, destValue);
+
+		/* Return NULL to indicate failure */
+		return(NULL);
+	}
+
+	/* Transformation succeeded, so store transformed value in list of already
+	 * transformed values of CSS value.
+	 */
+	sharedValue->transformedValues=g_slist_prepend(sharedValue->transformedValues, destValue);
+
+	/* Release allocated resources */
+	g_value_unset(&sourceValue);
+
+	/* Return transformed value */
+	return(destValue);
 }

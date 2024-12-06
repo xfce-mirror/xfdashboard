@@ -107,7 +107,8 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_CSS_ERROR >*/
 	XFDASHBOARD_THEME_CSS_ERROR_INVALID_ARGUMENT,
 	XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
 	XFDASHBOARD_THEME_CSS_ERROR_PARSER_ERROR,
-	XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR
+	XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
+	XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR
 } XfdashboardThemeCSSError;
 
 
@@ -126,6 +127,9 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 
 const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self);
 const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self);
+GValue* xfdashboard_theme_css_value_transform(XfdashboardThemeCSSValue *self,
+												GType inTransformType,
+												GError **outError);
 
 G_END_DECLS
 

@@ -1127,11 +1127,7 @@ static void _xfdashboard_image_content_on_core_shutdown_final(XfdashboardCore *i
  */
 static void _xfdashboard_image_content_on_core_shutdown(XfdashboardImageContent *self, gpointer inUserData)
 {
-	XfdashboardImageContentPrivate		*priv;
-
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-
-	priv=self->priv;
 
 	/* Remove toggle ref which causes disposal of object immediately usually */
 	g_object_remove_toggle_ref(G_OBJECT(self),
@@ -1206,12 +1202,10 @@ static void _xfdashboard_image_content_on_reap_toggle_ref_changed(gpointer inUse
 static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUserData)
 {
 	XfdashboardImageContent				*self;
-	XfdashboardImageContentPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inUserData), G_SOURCE_REMOVE);
 
 	self=XFDASHBOARD_IMAGE_CONTENT(inUserData);
-	priv=self->priv;
 
 	/* Remove toggle ref to detect destruction of this object instance which
 	 * will cause this object instance to be disposed finally.

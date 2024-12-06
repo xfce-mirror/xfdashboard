@@ -980,9 +980,11 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	g_hash_table_iter_init(&hashIter, themeStyleSet);
 	while(g_hash_table_iter_next(&hashIter, (gpointer*)&styleName, (gpointer*)&styleValue))
 	{
-		GValue					cssValue=G_VALUE_INIT;
-		GValue					propertyValue=G_VALUE_INIT;
+		GValue					*propertyValue;
 		GParamSpec				*realParamSpec;
+		GError					*error;
+
+		error=NULL;
 
 		/* Check if key is a valid object property name */
 		if(!g_hash_table_lookup_extended(possibleStyleSet, styleName, NULL, (gpointer*)&paramSpec))
@@ -1002,25 +1004,22 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		/* Convert style value to type of object property and set value if
 		 * conversion was successful. Otherwise do nothing.
 		 */
-		g_value_init(&cssValue, G_TYPE_STRING);
-		g_value_set_string(&cssValue, xfdashboard_theme_css_value_get_value(styleValue));
-
-		g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec));
-
-		if(g_param_value_convert(realParamSpec, &cssValue, &propertyValue, FALSE))
+		propertyValue=xfdashboard_theme_css_value_transform(styleValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec), &error);
+		if(propertyValue &&
+			!g_param_value_validate(realParamSpec, propertyValue))
 		{
-			g_object_set_property(G_OBJECT(self), styleName, &propertyValue);
+			g_object_set_property(G_OBJECT(self), styleName, propertyValue);
 			didChange=TRUE;
 #ifdef DEBUG
 			if(doDebug)
 			{
 				gchar					*valstr;
 
-				valstr=g_strdup_value_contents(&propertyValue);
+				valstr=g_strdup_value_contents(propertyValue);
 				XFDASHBOARD_DEBUG(self, STYLE,
-									"Setting theme value of style property [%s] %s=%s\n",
-									G_OBJECT_TYPE_NAME(self),
+									"Setting style property '%s' of class %s to: %s\n",
 									styleName,
+									G_OBJECT_TYPE_NAME(self),
 									valstr);
 				g_free(valstr);
 			}
@@ -1028,13 +1027,12 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		}
 			else
 			{
-				g_warning("Could not transform CSS string value for property '%s' to type %s of class %s",
-							styleName, g_type_name(G_PARAM_SPEC_VALUE_TYPE(realParamSpec)), G_OBJECT_TYPE_NAME(self));
+				g_warning("Could not transform CSS string value for property '%s' of class %s to type %s: %s",
+							styleName,
+							G_OBJECT_TYPE_NAME(self),
+							g_type_name(G_PARAM_SPEC_VALUE_TYPE(realParamSpec)),
+							(error && error->message) ? error->message : "Unknown error");
 			}
-
-		/* Release allocated resources */
-		g_value_unset(&propertyValue);
-		g_value_unset(&cssValue);
 	}
 
 	/* Now remove all duplicate keys in set of properties we have changed the
