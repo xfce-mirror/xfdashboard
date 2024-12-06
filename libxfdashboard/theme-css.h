@@ -37,17 +37,6 @@ G_BEGIN_DECLS
 /* Public definitions */
 typedef struct _XfdashboardThemeCSSValue			XfdashboardThemeCSSValue;
 
-/**
- * XfdashboardThemeCSSValue:
- * @value: The textual value (string) of a CSS property
- * @source: The source CSS file
- */
-struct _XfdashboardThemeCSSValue
-{
-	const gchar						*value;
-	const gchar						*source;
-};
-
 
 /* Object declaration */
 #define XFDASHBOARD_TYPE_THEME_CSS					(xfdashboard_theme_css_get_type())
@@ -134,6 +123,9 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 
 GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 													XfdashboardStylable *inStylable);
+
+const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self);
+const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self);
 
 G_END_DECLS
 

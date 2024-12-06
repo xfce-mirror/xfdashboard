@@ -208,6 +208,7 @@ struct _XfdashboardThemeCSSPrivate
 
 	GList		*selectors;
 	GList		*styles;
+	GList		*sharedValues;
 	GSList		*names;
 
 	GHashTable	*registeredFunctions;
@@ -234,6 +235,7 @@ static GParamSpec* XfdashboardThemeCSSProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* The type of CSS selector */
 typedef enum /*< skip,prefix=XFDASHBOARD_THEME_CSS_SELECTOR_TYPE >*/
 {
 	XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_NONE=0,
@@ -241,26 +243,45 @@ typedef enum /*< skip,prefix=XFDASHBOARD_THEME_CSS_SELECTOR_TYPE >*/
 	XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT
 } XfdashboardThemeCSSSelectorType;
 
+/* The CSS selector */
 typedef struct _XfdashboardThemeCSSSelector			XfdashboardThemeCSSSelector;
 struct _XfdashboardThemeCSSSelector
 {
-	XfdashboardThemeCSSSelectorType	type;
-	XfdashboardCssSelector			*selector;
-	GHashTable						*style;
+	XfdashboardThemeCSSSelectorType		type;
+	XfdashboardCssSelector				*selector;
+	GHashTable							*style;
 };
 
+/* The matching CSS selector and its score */
 typedef struct _XfdashboardThemeCSSSelectorMatch	XfdashboardThemeCSSSelectorMatch;
 struct _XfdashboardThemeCSSSelectorMatch
 {
-	XfdashboardThemeCSSSelector		*selector;
-	gint							score;
+	XfdashboardThemeCSSSelector			*selector;
+	gint								score;
 };
 
+/* The data object used to copy CSS values */
 typedef struct _XfdashboardThemeCSSTableCopyData	XfdashboardThemeCSSTableCopyData;
 struct _XfdashboardThemeCSSTableCopyData
 {
-	GHashTable						*table;
-	const gchar						*name;
+	GHashTable							*hashtable;
+	gchar								*source;
+};
+
+/* The shared value for CSS values */
+typedef struct _XfdashboardThemeCSSSharedValue		XfdashboardThemeCSSSharedValue;
+struct _XfdashboardThemeCSSSharedValue
+{
+	gint								refCount;
+	gchar								*value;
+	// TODO: GList								*convertedValues;
+};
+
+/* The CSS value */
+struct _XfdashboardThemeCSSValue
+{
+	const gchar							*source;
+	XfdashboardThemeCSSSharedValue		*sharedValue;
 };
 
 #define XFDASHBOARD_THEME_CSS_FUNCTION_CALLBACK(f)	((XfdashboardThemeCSSFunctionCallback)(f))
@@ -281,12 +302,14 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																	GScanner *inScanner,
 																	GScanner *inScopeScanner,
 																	GList *inScopeSelectors,
+																	GHashTable *inScopeSharedValues,
 																	const gchar *inRecursionIdentifier);
 
 static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(XfdashboardThemeCSS *self,
 																		const gchar *inValue,
 																		GScanner *inScopeScanner,
 																		GList *inScopeSelectors,
+																		GHashTable *inScopeSharedValues,
 																		const gchar *inRecursionIdentifier);
 
 /* Helper function to set up GError object in this parser */
@@ -315,6 +338,111 @@ static void _xfdashboard_theme_css_set_error(XfdashboardThemeCSS *self,
 	g_free(message);
 }
 
+/* Create css shared value entry */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_new(const gchar *inValue)
+{
+	XfdashboardThemeCSSSharedValue		*self;
+
+	g_return_val_if_fail(inValue && *inValue, NULL);
+
+	/* Create a css shared value entry and initialize it with provided value
+	 * as static string.
+	 */ 
+	self=g_new0(XfdashboardThemeCSSSharedValue, 1);
+	self->refCount=1;
+	self->value=g_strdup(inValue);
+
+	/* Return new css shared value entry */
+	return(self);
+}
+
+/* Reference a css shared value entry */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_ref(XfdashboardThemeCSSSharedValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	/* Increase reference counter */
+	self->refCount++;
+
+	/* Return with increased reference counter */
+	return(self);
+}
+
+/* Unreference a css shared value entry */
+static void _xfdashboard_theme_css_shared_value_unref(XfdashboardThemeCSSSharedValue *self)
+{
+	g_return_if_fail(self);
+
+	/* Decrease reference counter */
+	self->refCount--;
+
+	/* Return here and do not free memory and allocated resources if reference
+	 * counter is above zero.
+	 */
+	if(self->refCount>0) return;
+
+	/* Release memory of boxed type and its allocated resources */
+	if(self->value)
+	{
+		g_free(self->value);
+		self->value=NULL;
+	}
+
+	// TODO: Release: self->convertedValues
+
+	g_free(self);
+}
+
+/* Find a css shared value entry in already loaded list or in optional provided
+ * hash-table of currently loaded css file.
+ */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_get(XfdashboardThemeCSS *self,
+																				GHashTable *inScopeSharedValues,
+																				const gchar *inValue)
+{
+	XfdashboardThemeCSSPrivate			*priv;
+	GList								*iter;
+	XfdashboardThemeCSSSharedValue		*sharedValue;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), NULL);
+	g_return_val_if_fail(inValue && *inValue, NULL);
+
+	priv=self->priv;
+
+	/* Lookup value in theme's already loaded shared values */
+	for(iter=priv->sharedValues; iter; iter=g_list_next(iter))
+	{
+		GHashTable						*sharedValuesTable;
+
+		/* Get currently iterated shared value hashtable */
+		sharedValuesTable=(GHashTable*)iter->data;
+		if(!sharedValuesTable) continue;
+
+		/* Lookup value in shared value hashtable */
+		if(g_hash_table_lookup_extended(sharedValuesTable, inValue, NULL, (gpointer*)&sharedValue))
+		{
+			/* Return found shared value */
+			return(sharedValue);
+		}
+	}
+
+	/* Lookup value in shared values of current scope if provided */
+	if(inScopeSharedValues)
+	{
+		/* Lookup value in provided hashtable of current scope */
+		if(g_hash_table_lookup_extended(inScopeSharedValues, inValue, NULL, (gpointer*)&sharedValue))
+		{
+			/* Return found shared value */
+			return(sharedValue);
+		}
+	}
+
+	/* If we get here, we did not find a matching shared value entry in any
+	 * list or hash-table. So return NULL.
+	 */
+	return(NULL);
+}
+
 /* Create css value instance */
 static XfdashboardThemeCSSValue* _xfdashboard_theme_css_value_new(void)
 {
@@ -329,15 +457,25 @@ static void _xfdashboard_theme_css_value_free(XfdashboardThemeCSSValue *self)
 
 
 /* Copy a property */
-static void _xfdashboard_theme_css_copy_table(gpointer *inKey, gpointer *inValue, XfdashboardThemeCSSTableCopyData *inData)
+static void _xfdashboard_theme_css_copy_table(gpointer inKey, gpointer inValue, gpointer inUserData)
 {
-	XfdashboardThemeCSSValue		*value;
+	XfdashboardThemeCSSValue			*value;
+	XfdashboardThemeCSSTableCopyData	*copyData;
 
+	g_return_if_fail(inKey);
+	g_return_if_fail(inValue);
+	g_return_if_fail(inUserData);
+
+	/* Get copy data */
+	copyData=(XfdashboardThemeCSSTableCopyData*)inUserData;
+
+	/* Create and set up CSS value from value and copy data */
 	value=_xfdashboard_theme_css_value_new();
-	value->source=inData->name;
-	value->value=(gchar*)inValue;
+	value->source=copyData->source;
+	value->sharedValue=(XfdashboardThemeCSSSharedValue*)inValue;
 
-	g_hash_table_insert(inData->table, inKey, value);
+	/* Add CSS value to hashtable at copy data */
+	g_hash_table_insert(copyData->hashtable, inKey, value);
 }
 
 /* Free selector match */
@@ -1243,6 +1381,7 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 															GScanner *ioScanner,
 															GScanner *inScopeScanner,
 															GList *inScopeSelectors,
+															GHashTable *inScopeSharedValues,
 															const gchar *inRecursionIdentifier,
 															gboolean inUseCurrentToken)
 {
@@ -1250,8 +1389,6 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 	GTokenType								token;
 	gchar									*identifier;
 	GList									*iter;
-	XfdashboardThemeCSSSelector				*selector;
-	gpointer								value;
 	gchar									*errorMessage;
 	XfdashboardThemeCSSFunctionCallback		functionCallback;
 
@@ -1357,6 +1494,7 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 																						ioScanner,
 																						inScopeScanner,
 																						inScopeSelectors,
+																						inScopeSharedValues,
 																						inRecursionIdentifier,
 																						TRUE);
 
@@ -1370,6 +1508,7 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 																											resolvedValue,
 																											inScopeScanner,
 																											inScopeSelectors,
+																											inScopeSharedValues,
 																											inRecursionIdentifier);
 
 								/* Release old value and set new one */
@@ -1643,8 +1782,8 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 
 	/* Identifier is a constant so lookup constant by iterating through all
 	 * constants selectors backwards and use first value found. We iterate
-	 * through these selectors backwards (first in selectors of current file/scope
-	 * then all previous ones) to let last definition win.
+	 * through these selectors backwards (first in selectors of current
+	 * file/scope  then all previous ones) to let last definition win.
 	 */
 	if(inRecursionIdentifier &&
 		g_strcmp0(identifier, inRecursionIdentifier)==0)
@@ -1673,36 +1812,46 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 
 	for(iter=g_list_last(inScopeSelectors); iter; iter=g_list_previous(iter))
 	{
+		XfdashboardThemeCSSSelector			*selector;
+		XfdashboardThemeCSSSharedValue		*sharedValue;
+
+		/* Get selector */
 		selector=(XfdashboardThemeCSSSelector*)iter->data;
 
 		/* Handle only constants selectors */
 		if(selector->type==XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT)
 		{
-			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, &value))
+			/* Lookup (shared) value of constant selector */
+			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, (gpointer*)&sharedValue))
 			{
 				/* Release allocated resources */
 				g_free(identifier);
 
 				/* Return value found */
-				return(g_strdup(value));
+				return(g_strdup(sharedValue->value));
 			}
 		}
 	}
 
 	for(iter=g_list_last(priv->selectors); iter; iter=g_list_previous(iter))
 	{
+		XfdashboardThemeCSSSelector			*selector;
+		XfdashboardThemeCSSSharedValue		*sharedValue;
+
+		/* Get selector */
 		selector=(XfdashboardThemeCSSSelector*)iter->data;
 
 		/* Handle only constants selectors */
 		if(selector->type==XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT)
 		{
-			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, &value))
+			/* Lookup (shared) value of constant selector */
+			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, (gpointer*)&sharedValue))
 			{
 				/* Release allocated resources */
 				g_free(identifier);
 
 				/* Return value found */
-				return(g_strdup(value));
+				return(g_strdup(sharedValue->value));
 			}
 		}
 	}
@@ -1729,6 +1878,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																	GScanner *inScanner,
 																	GScanner *inScopeScanner,
 																	GList *inScopeSelectors,
+																	GHashTable *inScopeSharedValues,
 																	const gchar *inRecursionIdentifier)
 {
 	GTokenType		token;
@@ -1757,7 +1907,13 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 					/* Resolve value and append resolved value but stop parsing
 					 * and return NULL if unresolvable.
 					 */
-					functionValue=_xfdashboard_theme_css_parse_at_identifier(self, inScanner, inScopeScanner, inScopeSelectors, inRecursionIdentifier, TRUE);
+					functionValue=_xfdashboard_theme_css_parse_at_identifier(self,
+																				inScanner,
+																				inScopeScanner,
+																				inScopeSelectors,
+																				inScopeSharedValues,
+																				inRecursionIdentifier,
+																				TRUE);
 					if(!functionValue)
 					{
 						g_free(value);
@@ -1796,7 +1952,13 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 
 					if(!haveResolvedAtIdentifier) haveResolvedAtIdentifier=g_strdup(inScanner->next_value.v_identifier);
 
-					constantValue=_xfdashboard_theme_css_parse_at_identifier(self, inScanner, inScopeScanner, inScopeSelectors, inRecursionIdentifier, FALSE);
+					constantValue=_xfdashboard_theme_css_parse_at_identifier(self,
+																				inScanner,
+																				inScopeScanner,
+																				inScopeSelectors,
+																				inScopeSharedValues,
+																				inRecursionIdentifier,
+																				FALSE);
 					if(!constantValue)
 					{
 						g_free(value);
@@ -1842,6 +2004,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																				value,
 																				inScopeScanner,
 																				inScopeSelectors,
+																				inScopeSharedValues,
 																				haveResolvedAtIdentifier);
 
 		XFDASHBOARD_DEBUG(self, THEME,
@@ -1866,6 +2029,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 																		const gchar *inText,
 																		GScanner *inScopeScanner,
 																		GList *inScopeSelectors,
+																		GHashTable *inScopeSharedValues,
 																		const gchar *inRecursionIdentifier)
 {
 	GScanner		*scanner;
@@ -1929,6 +2093,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 																scanner,
 																inScopeScanner,
 																inScopeSelectors,
+																inScopeSharedValues,
 																inRecursionIdentifier);
 
 	/* Destroy scanner */
@@ -1945,6 +2110,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS *self,
 																GScanner *inScanner,
 																GList *inScopeSelectors,
+																GHashTable *inScopeSharedValues,
 																gboolean inDoResolveAt,
 																gchar **outKey,
 																gchar **outValue)
@@ -1973,6 +2139,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 
 	if(token!=G_TOKEN_IDENTIFIER)
 	{
+		/* Show parser error message */
 		g_scanner_unexp_token(inScanner,
 								G_TOKEN_IDENTIFIER,
 								NULL,
@@ -1981,6 +2148,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 								"Invalid property name",
 								TRUE);
 
+		/* Return error result */
 		return(G_TOKEN_IDENTIFIER);
 	}
 
@@ -2105,6 +2273,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 																				*outValue,
 																				inScanner,
 																				inScopeSelectors,
+																				inScopeSharedValues,
 																				NULL);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Resolved css value '%s' to '%s'",
@@ -2136,15 +2305,18 @@ static GTokenType _xfdashboard_theme_css_parse_css_styles(XfdashboardThemeCSS *s
 															GScanner *inScanner,
 															GList *inScopeSelectors,
 															gboolean inDoResolveAt,
-															GHashTable *ioHashtable)
+															GHashTable *ioStyles,
+															GHashTable *ioSharedValues)
 {
-	GTokenType		token;
-	gchar			*key;
-	gchar			*value;
+	GTokenType						token;
+	gchar							*key;
+	gchar							*value;
+	XfdashboardThemeCSSSharedValue	*sharedValue;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
-	g_return_val_if_fail(ioHashtable, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioStyles, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioSharedValues, G_TOKEN_ERROR);
 
 	/* Check that style begin with left curly bracket */
 	token=g_scanner_get_next_token(inScanner);
@@ -2161,13 +2333,41 @@ static GTokenType _xfdashboard_theme_css_parse_css_styles(XfdashboardThemeCSS *s
 		token=_xfdashboard_theme_css_parse_css_key_value(self,
 															inScanner,
 															inScopeSelectors,
+															ioSharedValues,
 															inDoResolveAt,
 															&key,
 															&value);
 		if(token!=G_TOKEN_NONE) return(token);
 
+		/* Determine if a shared value entry is already available in theme or
+		 * was loaded in this scope. If no such shared value exists, create a
+		 * new one in this scope.
+		 */
+		sharedValue=_xfdashboard_theme_css_shared_value_get(self, ioSharedValues, value);
+		if(!sharedValue)
+		{
+			/* Create a new shared value entry for value */
+			sharedValue=_xfdashboard_theme_css_shared_value_new(value);
+			if(!sharedValue)
+			{
+				/* Show parser error message */
+				g_scanner_error(inScanner,
+								"Could not create entry for value of key '%s'",
+								key);
+
+				/* Return error result */
+				return(G_TOKEN_ERROR);
+			}
+
+			/* Add new shared value entry for value to this scope */
+			g_hash_table_insert(ioSharedValues, sharedValue->value, sharedValue);
+		}
+
 		/* Insert key and value into hashtable */
-		g_hash_table_insert(ioHashtable, key, value);
+		g_hash_table_insert(ioStyles, key, _xfdashboard_theme_css_shared_value_ref(sharedValue));
+
+		/* Release allocated resources */
+		g_free(value);
 
 		/* Get next token */
 		token=g_scanner_peek_next_token(inScanner);
@@ -2464,12 +2664,14 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 	GTokenType						token;
 	XfdashboardThemeCSSSelector		*selector;
 	gboolean						hasAtSelector;
+	guint							numberSelectors;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioSelectors, G_TOKEN_ERROR);
 
 	priv=self->priv;
+	numberSelectors=0;
 
 	/* Parse comma-seperated selectors until a left curly bracket is found */
 	selector=NULL;
@@ -2478,6 +2680,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 	token=g_scanner_peek_next_token(inScanner);
 	while(token!=G_TOKEN_LEFT_CURLY)
 	{
+		/* A selector or @-identifier is parsed, so count it */
+		numberSelectors++;
+
 		/* Check if a @-identifier was parsed because it can only be one in a
 		 * ruleset and @-identifers and selectors cannot be mixed.
 		 */
@@ -2549,6 +2754,22 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 											"An identifier must follow '@'",
 											TRUE);
 					return(token);
+				}
+
+				/* Check if a @-identifier is the first "selector" parsed,
+				 * because selectors and @-identifers cannot be mixed.
+				 */
+				if(numberSelectors>1)
+				{
+					g_scanner_get_next_token(inScanner);
+					g_scanner_unexp_token(inScanner,
+											G_TOKEN_LEFT_CURLY,
+											NULL,
+											NULL,
+											NULL,
+											"Mixing selectors and '@' identifiers in a ruleset is not allowed",
+											TRUE);
+					return(G_TOKEN_LEFT_CURLY);
 				}
 
 				/* Handle '@constants'-identifier */
@@ -2649,7 +2870,8 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *self,
 															GScanner *inScanner,
 															GList **ioSelectors,
-															GList **ioStyles)
+															GList **ioStyles,
+															GHashTable *ioSharedValues)
 {
 	GTokenType						token;
 	GList							*selectors;
@@ -2662,6 +2884,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioSelectors, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioStyles, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioSharedValues, G_TOKEN_ERROR);
 
 	selectors=NULL;
 	styles=NULL;
@@ -2670,8 +2893,10 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	token=_xfdashboard_theme_css_parse_css_ruleset(self, inScanner, &selectors);
 	if(token!=G_TOKEN_NONE)
 	{
+		/* Release allocated resources */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
 
+		/* Return token as error */
 		return(token);
 	}
 
@@ -2686,6 +2911,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 		{
 			g_assert(g_list_length(selectors)==1);
 			doResolveAt=FALSE;
+			break;
 		}
 	}
 
@@ -2693,19 +2919,21 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	styles=g_hash_table_new_full(g_str_hash,
 									g_str_equal,
 									g_free,
-									(GDestroyNotify)g_free);
+									(GDestroyNotify)_xfdashboard_theme_css_shared_value_unref);
 
 	token=_xfdashboard_theme_css_parse_css_styles(self,
 													inScanner,
 													*ioSelectors,
 													doResolveAt,
-													styles);
+													styles,
+													ioSharedValues);
 	if(token!=G_TOKEN_NONE)
 	{
+		/* Release allocated resources */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
-
 		g_hash_table_unref(styles);
 
+		/* Return token as error */
 		return(token);
 	}
 
@@ -2716,7 +2944,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 		selector->style=g_hash_table_ref(styles);
 	}
 
-	/* Store selectors and styles */
+	/* Store selectors and styles. Shared values are already stored in
+	 * hashtable.
+	 */
 	*ioSelectors=g_list_concat(*ioSelectors, selectors);
 	*ioStyles=g_list_append(*ioStyles, styles);
 
@@ -2729,6 +2959,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 													gint inPriority,
 													GList **outSelectors,
 													GList **outStyles,
+													GList **outSharedValues,
 													GError **outError)
 {
 	XfdashboardThemeCSSPrivate		*priv;
@@ -2737,17 +2968,26 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	gboolean						success;
 	GList							*selectors;
 	GList							*styles;
+	GHashTable						*sharedValues;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(G_IS_INPUT_STREAM(inStream), FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
 	g_return_val_if_fail(outSelectors && *outSelectors==NULL, FALSE);
 	g_return_val_if_fail(outStyles && *outStyles==NULL, FALSE);
+	g_return_val_if_fail(outSharedValues && *outSharedValues==NULL, FALSE);
 
 	priv=self->priv;
 	success=TRUE;
 	selectors=NULL;
 	styles=NULL;
+	sharedValues=NULL;
+
+	/* Create hashtable for shared values of this css source */
+	sharedValues=g_hash_table_new_full(g_str_hash,
+										g_str_equal,
+										NULL,
+										(GDestroyNotify)_xfdashboard_theme_css_shared_value_unref);
 
 	/* Create scanner object with default settings */
 	scanner=g_scanner_new(NULL);
@@ -2789,6 +3029,9 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 			/* Destroy scanner */
 			g_scanner_destroy(scanner);
 
+			/* Release allocated resources */
+			if(sharedValues) g_hash_table_destroy(sharedValues);
+
 			/* Return failure result */
 			return(FALSE);
 		}
@@ -2797,7 +3040,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	token=g_scanner_peek_next_token(scanner);
 	while(token!=G_TOKEN_EOF)
 	{
-		token=_xfdashboard_theme_css_parse_css_block(self, scanner, &selectors, &styles);
+		token=_xfdashboard_theme_css_parse_css_block(self, scanner, &selectors, &styles, sharedValues);
 		if(token!=G_TOKEN_NONE) break;
 
 		/* Get next token of input stream */
@@ -2825,12 +3068,15 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 
 		success=FALSE;
 
-		/* Free selectors and styles */
+		/* Free selectors, styles and shared values */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
 		selectors=NULL;
 
 		g_list_free_full(styles, (GDestroyNotify)g_hash_table_unref);
 		styles=NULL;
+
+		g_hash_table_destroy(sharedValues);
+		sharedValues=NULL;
 	}
 
 	/* Add lines parsed in scanner to line offset */
@@ -2839,6 +3085,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	/* Return selectors and styles */
 	if(outSelectors) *outSelectors=selectors;
 	if(outStyles) *outStyles=styles;
+	if(outSharedValues) *outSharedValues=g_list_append(*outSharedValues, sharedValues);
 
 	/* Destroy scanner */
 	g_scanner_destroy(scanner);
@@ -2913,6 +3160,12 @@ static void _xfdashboard_theme_css_dispose(GObject *inObject)
 	{
 		g_list_free_full(priv->styles, (GDestroyNotify)g_hash_table_unref);
 		priv->styles=NULL;
+	}
+
+	if(priv->sharedValues)
+	{
+		g_list_free_full(priv->sharedValues, (GDestroyNotify)g_hash_table_unref);
+		priv->sharedValues=NULL;
 	}
 
 	if(priv->names)
@@ -2999,6 +3252,7 @@ void xfdashboard_theme_css_init(XfdashboardThemeCSS *self)
 	priv->themePath=NULL;
 	priv->selectors=NULL;
 	priv->styles=NULL;
+	priv->sharedValues=NULL;
 	priv->names=NULL;
 	priv->registeredFunctions=NULL;
 	priv->offsetLine=0;
@@ -3078,6 +3332,7 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	GError							*error;
 	GList							*selectors;
 	GList							*styles;
+	GList							*sharedValues;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inPath!=NULL && *inPath!=0, FALSE);
@@ -3086,6 +3341,7 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	priv=self->priv;
 	selectors=NULL;
 	styles=NULL;
+	sharedValues=NULL;
 
 	/* Load and parse CSS file */
 	file=g_file_new_for_path(inPath);
@@ -3118,6 +3374,7 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 										inPriority,
 										&selectors,
 										&styles,
+										&sharedValues,
 										&error);
 	if(error)
 	{
@@ -3148,6 +3405,16 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	if(styles)
 	{
 		priv->styles=g_list_concat(priv->styles, styles);
+		XFDASHBOARD_DEBUG(self, THEME,
+							"Successfully parsed '%s' and added %d styles - total %d styles",
+							inPath,
+							g_list_length(styles),
+							g_list_length(priv->styles));
+	}
+
+	if(sharedValues)
+	{
+		priv->sharedValues=g_list_concat(priv->sharedValues, sharedValues);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Successfully parsed '%s' and added %d styles - total %d styles",
 							inPath,
@@ -3259,17 +3526,25 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 	for(entry=matches; entry; entry=g_list_next(entry))
 	{
 		XfdashboardThemeCSSTableCopyData	copyData;
+		XfdashboardCssSelectorRule			*rule;
 
 		/* Get selector */
 		match=(XfdashboardThemeCSSSelectorMatch*)entry->data;
 
+		/* Get CSS selector rule */
+		rule=xfdashboard_css_selector_get_rule(match->selector->selector);
+
 		/* Copy selector properties to result set */
-		copyData.name=xfdashboard_css_selector_rule_get_source(xfdashboard_css_selector_get_rule(match->selector->selector));
-		copyData.table=result;
+		copyData.source=g_strdup_printf("%s:%u",
+											xfdashboard_css_selector_rule_get_source(rule),
+											xfdashboard_css_selector_rule_get_line(rule));
+		copyData.hashtable=result;
 
 		g_hash_table_foreach(match->selector->style,
 								(GHFunc)_xfdashboard_theme_css_copy_table,
 								&copyData);
+
+		g_free(copyData.source);
 	}
 
 	g_list_free_full(matches, (GDestroyNotify)_xfdashboard_themes_css_selector_match_free);
@@ -3286,4 +3561,35 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 
 	/* Return found properties */
 	return(result);
+}
+
+/**
+ * xfdashboard_theme_css_value_get_value:
+ * @self: A #XfdashboardThemeCSSValue
+ *
+ * Returns the value of the CSS value at @self.
+ *
+ * Returns: The value of CSS value as string
+ */
+const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+	g_return_val_if_fail(self->sharedValue, NULL);
+
+	return(self->sharedValue->value);
+}
+
+/**
+ * xfdashboard_theme_css_value_get_source:
+ * @self: A #XfdashboardThemeCSSValue
+ *
+ * Returns the source of the CSS value at @self as file and line number.
+ *
+ * Returns: The source of CSS value
+ */
+const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->source);
 }

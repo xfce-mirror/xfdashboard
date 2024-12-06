@@ -960,9 +960,9 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 			XFDASHBOARD_DEBUG(self, STYLE,
 								"%d: [%s] %s=%s\n",
 								++i,
-								styleValue->source,
+								xfdashboard_theme_css_value_get_source(styleValue),
 								(gchar*)styleName,
-								styleValue->value);
+								xfdashboard_theme_css_value_get_value(styleValue));
 		}
 
 		XFDASHBOARD_DEBUG(self, STYLE, "End of styles from theme");
@@ -1003,7 +1003,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		 * conversion was successful. Otherwise do nothing.
 		 */
 		g_value_init(&cssValue, G_TYPE_STRING);
-		g_value_set_string(&cssValue, styleValue->value);
+		g_value_set_string(&cssValue, xfdashboard_theme_css_value_get_value(styleValue));
 
 		g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec));
 

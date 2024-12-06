@@ -774,7 +774,7 @@ XfdashboardImageInfo* xfdashboard_image_info_ref(XfdashboardImageInfo *self)
 	/* Increase reference counter */
 	self->refCount++;
 
-	/* Return the boxed type with incresed reference counter */
+	/* Return the boxed type with increased reference counter */
 	return(self);
 }
 
@@ -792,7 +792,7 @@ void xfdashboard_image_info_unref(XfdashboardImageInfo *self)
 	/* Decrease reference counter */
 	self->refCount--;
 
-	/* Return here and do not free memory and allocated resource if reference
+	/* Return here and do not free memory and allocated resources if reference
 	 * counter is above zero.
 	 */
 	if(self->refCount>0) return;
