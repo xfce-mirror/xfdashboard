@@ -55,7 +55,6 @@ struct _XfdashboardLabelPrivate
 
 	XfdashboardImageInfo		*imageInfo;
 	gboolean					syncIconSize;
-	gchar						*icon;
 	gint						iconSize;
 	GtkPositionType				iconPosition;
 
@@ -885,12 +884,6 @@ static void _xfdashboard_label_dispose(GObject *inObject)
 		priv->imageInfo=NULL;
 	}
 
-	if(priv->icon)
-	{
-		g_free(priv->icon);
-		priv->icon=NULL;
-	}
-
 	if(priv->labelFont)
 	{
 		g_free(priv->labelFont);
@@ -934,7 +927,7 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			break;
 
 		case PROP_ICON_SIZE:
-			xfdashboard_label_set_icon_size(self, g_value_get_uint(inValue));
+			xfdashboard_label_set_icon_size(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_ICON_POSITION:
@@ -999,7 +992,7 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			break;
 
 		case PROP_ICON_SIZE:
-			g_value_set_uint(outValue, priv->iconSize);
+			g_value_set_int(outValue, priv->iconSize);
 			break;
 
 		case PROP_ICON_POSITION:
@@ -1115,10 +1108,10 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	 * info which is loaded and displayed as icon of label.
 	 */
 	XfdashboardLabelProperties[PROP_ICON_SIZE]=
-		g_param_spec_uint("icon-size",
+		g_param_spec_int("icon-size",
 							"Icon size",
 							"Size of icon if image info type is icon",
-							1, G_MAXUINT,
+							-1, G_MAXINT,
 							16,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
@@ -1243,7 +1236,6 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 	priv->spacing=0;
 	priv->style=-1;
 	priv->syncIconSize=TRUE;
-	priv->icon=NULL;
 	priv->iconSize=16;
 	priv->iconPosition=-1;
 	priv->labelFont=NULL;

@@ -255,7 +255,7 @@ static gboolean _xfdashboard_css_selector_list_contains(const gchar *inNeedle,
  * A score below 0 means that they did not match.
  */
 static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inRule,
-															XfdashboardStylable *inStylable)
+													XfdashboardStylable *inStylable)
 {
 	gint					score;
 	gint					a, b, c;

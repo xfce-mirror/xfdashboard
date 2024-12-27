@@ -36,6 +36,8 @@
 #include <libxfdashboard/application-button.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/desktop-app-info.h>
+#include <libxfdashboard/drag-action.h>
+#include <libxfdashboard/drop-action.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/settings.h>
@@ -49,8 +51,6 @@
 // TODO: #include <libxfdashboard/click-action.h>
 // TODO: #include <libxfdashboard/focusable.h>
 // TODO: #include <libxfdashboard/desktop-app-info-action.h>
-// TODO: #include <libxfdashboard/drag-action.h>
-// TODO: #include <libxfdashboard/drop-action.h>
 // TODO: #include <libxfdashboard/popup-menu.h>
 // TODO: #include <libxfdashboard/popup-menu-item-button.h>
 // TODO: #include <libxfdashboard/popup-menu-item-separator.h>
@@ -757,650 +757,613 @@ return;
 // TODO: }
 
 /* Drag of a quicklaunch icon begins */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_drag_begin(XfdashboardDragAction *inAction,
-																// TODO: GtkWidget *inWidget,
-																// TODO: gint inStageX,
-																// TODO: gint inStageY,
-																// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunch			*self;
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: XfdashboardStage				*stage;
-	// TODO: GtkWidget						*container;
-	// TODO: GtkWidget						*dragHandle;
-	// TODO: GAppInfo						*appInfo;
+static void _xfdashboard_quicklaunch_on_favourite_drag_begin(XfdashboardDragAction *inAction,
+																GtkWidget *inWidget,
+																gint inStageX,
+																gint inStageY,
+																gpointer inUserData)
+{
+	XfdashboardQuicklaunch			*self;
+	XfdashboardQuicklaunchPrivate	*priv;
+	XfdashboardImageInfo			*imageInfo;
+	gint							iconSize;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inUserData));
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(inUserData);
-	// TODO: priv=self->priv;
+	self=XFDASHBOARD_QUICKLAUNCH(inUserData);
+	priv=self->priv;
 
-	// TODO: /* Prevent signal "clicked" from being emitted on dragged icon */
-	// TODO: g_signal_handlers_block_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
+	/* Prevent signal "clicked" from being emitted on dragged icon */
+	g_signal_handlers_block_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
 
-	// TODO: /* Get stage and its container */
-	// TODO: stage=xfdashboard_core_get_stage(NULL);
-	// TODO: container=gtk_bin_get_child(GTK_BIN(stage));
+	/* Set up drag handle from application button being dragged */
+	imageInfo=xfdashboard_label_get_icon(XFDASHBOARD_LABEL(inWidget));
 
-	// TODO: /* Create a clone of application icon for drag handle and hide it
-	 // TODO: * initially. It is only shown if pointer is outside of quicklaunch.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(inWidget));
+	iconSize=xfdashboard_label_get_icon_size(XFDASHBOARD_LABEL(inWidget));
+	if(iconSize<=0) iconSize=priv->unscaledIconSize;
 
-	// TODO: dragHandle=xfdashboard_application_button_new_from_app_info(appInfo);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->unscaledIconSize);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(dragHandle), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(dragHandle), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(container), dragHandle);
-	// TODO: gtk_widget_hide(dragHandle);
-
-	// TODO: xfdashboard_drag_action_set_drag_handle(inAction, dragHandle);
-// TODO: }
+	xfdashboard_drag_action_set_drag_icon(inAction, imageInfo);
+	xfdashboard_drag_action_set_drag_icon_size(inAction, iconSize);
+}
 
 /* Drag of a quicklaunch icon ends */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_drag_end(XfdashboardDragAction *inAction,
-															// TODO: GtkWidget *inWidget,
-															// TODO: gint inStageX,
-															// TODO: gint inStageY,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GtkWidget						*dragHandle;
+static void _xfdashboard_quicklaunch_on_favourite_drag_end(XfdashboardDragAction *inAction,
+															GtkWidget *inWidget,
+															gint inX,
+															gint inY,
+															gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inUserData));
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inUserData));
-
-	// TODO: /* Destroy clone of application icon used as drag handle */
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(inAction);
-	// TODO: if(dragHandle) gtk_widget_unparent(dragHandle);
-
-	// TODO: /* Allow signal "clicked" from being emitted again */
-	// TODO: g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
-// TODO: }
-
-/* Prevent the origin dragged widget to be drawn, i.e. to be pseudo-hidden */
-// TODO: static gboolean _xfdashboard_quicklaunch_on_drop_draw_hidden_dragged_widget(XfdashboardQuicklaunch *self,
-																			// TODO: cairo_t *inContext,
-																			// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Allow signal "clicked" from being emitted again */
+	g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
+}
 
 /* Drag of an widget to quicklaunch as drop target begins */
-// TODO: static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *self,
-														// TODO: XfdashboardDragAction *inDragAction,
-														// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*dragSource;
-	// TODO: GtkWidget						*draggedWidget;
-	// TODO: GAppInfo						*appInfo;
-	// TODO: GList							*children;
-	// TODO: GList							*iter;
-	// TODO: GtkWidget						*child;
+static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *self,
+														XfdashboardDragAction *inDragAction,
+														gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*dragSource;
+	GtkWidget						*draggedWidget;
+	GAppInfo						*appInfo;
+	GtkWidget						*child;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData), FALSE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get source where dragging started and widget being dragged */
-	// TODO: dragSource=xfdashboard_drag_action_get_source(inDragAction);
-	// TODO: draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
+	/* Get source where dragging started and widget being dragged */
+	dragSource=xfdashboard_drag_action_get_source(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
-	// TODO: /* Reset drag mode to nothing */
-	// TODO: priv->dragMode=DRAG_MODE_NONE;
+	/* Reset drag mode to nothing */
+	priv->dragMode=DRAG_MODE_NONE;
 
-	// TODO: /* Quicklaunch can only handle drops of application buttons */
-	// TODO: if(!XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTION,
-							// TODO: "Dragged widget of type %s cannot be dropped on %s because widget of type %s is expected",
-							// TODO: G_OBJECT_TYPE_NAME(draggedWidget),
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
+	/* Quicklaunch can only handle drops of application buttons */
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	{
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Dragged widget of type %s cannot be dropped on %s because widget of type %s is expected",
+							G_OBJECT_TYPE_NAME(draggedWidget),
+							G_OBJECT_TYPE_NAME(self),
+							g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
 
-		// TODO: /* Return FALSE as we cannot handle this dragged widget because it is
-		 // TODO: * not an application button.
-		 // TODO: */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return FALSE as we cannot handle this dragged widget because it is
+		 * not an application button.
+		 */
+		return(FALSE);
+	}
 
-	// TODO: /* An application button is dragged, so fetch application information.
-	 // TODO: * If it is invalid, it cannot be dropped here and we return FALSE.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
-	// TODO: if(!appInfo)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTION,
-							// TODO: "The dragged widget of type %s cannot be dropped on %s because it has invalid info",
-							// TODO: G_OBJECT_TYPE_NAME(draggedWidget),
-							// TODO: G_OBJECT_TYPE_NAME(self));
+	/* An application button is dragged, so fetch application information.
+	 * If it is invalid, it cannot be dropped here and we return FALSE.
+	 */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+	if(!appInfo)
+	{
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"The dragged widget of type %s cannot be dropped on %s because it has invalid info",
+							G_OBJECT_TYPE_NAME(draggedWidget),
+							G_OBJECT_TYPE_NAME(self));
 
-		// TODO: /* Return FALSE as we cannot handle this dragged widget because its
-		 // TODO: * application information is invalid.
-		 // TODO: */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return FALSE as we cannot handle this dragged widget because its
+		 * application information is invalid.
+		 */
+		return(FALSE);
+	}
 
-	// TODO: /* If source of dragged widget is this quicklaunch then set drag mode to
-	 // TODO: * to 'move-existing' ...
-	 // TODO: */
-	// TODO: if(dragSource && XFDASHBOARD_IS_QUICKLAUNCH(dragSource))
-	// TODO: {
-		// TODO: priv->dragMode=DRAG_MODE_MOVE_EXISTING;
-	// TODO: }
-		// TODO: /* ... otherwise a new application will be dropped here, so check if
-		 // TODO: * already exists to avoid duplicates. If it exists, keep drag mode
-		 // TODO: * set to nothing and return FALSE as we cannot handle it. If it does
-		 // TODO: * not exist, set drag mode to 'create' for a new application.
-		 // TODO: */
-		// TODO: else if(_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
-		// TODO: {
-			// TODO: XFDASHBOARD_DEBUG(self, ACTION,
-								// TODO: "Dragged widget of type %s cannot be dropped on %s as application '%s' is already in favourites",
-								// TODO: G_OBJECT_TYPE_NAME(draggedWidget),
-								// TODO: G_OBJECT_TYPE_NAME(self),
-								// TODO: g_app_info_get_display_name(appInfo));
+	/* If source of dragged widget is this quicklaunch then set drag mode to
+	 * 'move-existing' ...
+	 */
+	if(dragSource && XFDASHBOARD_IS_QUICKLAUNCH(dragSource))
+	{
+		priv->dragMode=DRAG_MODE_MOVE_EXISTING;
+	}
+		/* ... otherwise a new application will be dropped here, so check if
+		 * already exists to avoid duplicates. If it exists, keep drag mode
+		 * set to nothing and return FALSE as we cannot handle it. If it does
+		 * not exist, set drag mode to 'create' for a new application.
+		 */
+		else
+		{
+			if(_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
+			{
+				XFDASHBOARD_DEBUG(self, ACTION,
+									"Dragged widget of type %s cannot be dropped on %s as application '%s' is already in favourites",
+									G_OBJECT_TYPE_NAME(draggedWidget),
+									G_OBJECT_TYPE_NAME(self),
+									g_app_info_get_display_name(appInfo));
 
-			// TODO: /* Return FALSE as this application is already in quicklaunch */
-			// TODO: return(FALSE);
-		// TODO: }
+				/* Return FALSE as this application is already in quicklaunch */
+				return(FALSE);
+			}
 
-	// TODO: XFDASHBOARD_DEBUG(self, ACTION,
-						// TODO: "Begin drag of widget %s@%p for source %s@%p on drop target %s@%p with mode '%s'",
-						// TODO: G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget,
-						// TODO: G_OBJECT_TYPE_NAME(dragSource), dragSource,
-						// TODO: G_OBJECT_TYPE_NAME(self), self,
-						// TODO: priv->dragMode==DRAG_MODE_CREATE ? "create" : priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "none");
+			/* Set drag mode to 'create' */
+			priv->dragMode=DRAG_MODE_CREATE;
+		}
 
-	// TODO: /* Create a visible copy of dragged application button and insert it
-	 // TODO: * after dragged icon in quicklaunch. This one is the one which is
-	 // TODO: * moved within quicklaunch. It is used as preview how quicklaunch
-	 // TODO: * will look like if drop will be successful. It is also needed to
-	 // TODO: * restore original order of all favourite icons if drag was
-	 // TODO: * cancelled by just destroying this preview icon.
-	 // TODO: * If dragging an favourite icon we will do nothing as all layout
-	 // TODO: * and display function will check if a favourite icon is being
-	 // TODO: * by checking for CSS class "dragged" which will be set by drag
-	 // TODO: * action and will neither count the widget as a visible one and
-	 // TODO: * allocating the smallest possible allocation to it to get it
-	 // TODO: * not drawn - it will be pseudo-hidden. In addition we connect
-	 // TODO: * to the "draw" signal of dragged widget to prevent it being
-	 // TODO: * drawn - to be (pseudo-)hidden. The problem is that if we hide
-	 // TODO: * the favourite icon - the dragged widget to which the drag action
-	 // TODO: * is bound to - the drag action will be cancelled by GTK+.
-	 // TODO: */
-	// TODO: priv->dragPreviewIcon=xfdashboard_application_button_new_from_app_info(appInfo);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), priv->unscaledIconSize);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->dragPreviewIcon), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(self), priv->dragPreviewIcon);
-	// TODO: if(priv->dragMode==DRAG_MODE_CREATE) gtk_widget_hide(priv->dragPreviewIcon);
+	XFDASHBOARD_DEBUG(self, ACTION,
+						"Begin drag of widget %s for source %s on drop target %s with mode '%s'",
+						G_OBJECT_TYPE_NAME(draggedWidget),
+						G_OBJECT_TYPE_NAME(dragSource),
+						G_OBJECT_TYPE_NAME(self),
+						priv->dragMode==DRAG_MODE_CREATE ? "create" : priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "none");
 
-	// TODO: if(priv->dragMode==DRAG_MODE_MOVE_EXISTING)
-	// TODO: {
-		// TODO: xfdashboard_container_set_child_below(XFDASHBOARD_CONTAINER(self),
-												// TODO: priv->dragPreviewIcon,
-												// TODO: draggedWidget);
+	/* Create a visible copy of dragged application button and insert it after
+	 * the dragged icon in quicklaunch. This one is the one which is moved in
+	 * quicklaunch. It is used as preview how quicklaunch will look like if the
+	 * drop will be successful. It is also needed to restore the original order
+	 * of all favourite icons if drag will be cancelled by just destroying this
+	 * preview icon. If dragging a favourite icon, we will hide the the preview
+	 * icon and leave it untouched when drag is cancelled.
+	 */
+	priv->dragPreviewIcon=xfdashboard_application_button_new_from_app_info(appInfo);
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), priv->unscaledIconSize);
+	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->dragPreviewIcon), FALSE);
+	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->dragPreviewIcon), XFDASHBOARD_LABEL_STYLE_ICON);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->dragPreviewIcon);
+	if(priv->dragMode==DRAG_MODE_CREATE) gtk_widget_set_visible(priv->dragPreviewIcon, FALSE);
 
-		// TODO: /* Prevent the dragged widget to be drawn */
-		// TODO: g_signal_connect_swapped(draggedWidget, "draw", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_draw_hidden_dragged_widget), self);
-	// TODO: }
+	if(priv->dragMode==DRAG_MODE_MOVE_EXISTING)
+	{
+		/* Insert preview icon after application button being dragged */
+		xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self),
+												priv->dragPreviewIcon,
+												draggedWidget);
 
-	// TODO: /* Hide all dynamically added application button for non-favourite apps */
-	// TODO: children=gtk_container_get_children(GTK_CONTAINER(self));
-	// TODO: for(iter=children; iter; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: /* Only check application buttons */
-		// TODO: if(!iter->data || !XFDASHBOARD_IS_APPLICATION_BUTTON(iter->data)) continue;
-		// TODO: child=GTK_WIDGET(iter->data);
+		/* Hide application button being dragged */
+		gtk_widget_set_visible(draggedWidget, FALSE);
+	}
 
-		// TODO: /* If widget is an application button for non-favourite apps,
-		 // TODO: * hide it now.
-		 // TODO: */
-		// TODO: if(xfdashboard_widget_has_class(child, "dynamic-app"))
-		// TODO: {
-			// TODO: gtk_widget_hide(child);
-		// TODO: }
-	// TODO: }
-	// TODO: g_list_free(children);
+	/* Hide all dynamically added application button for non-favourite apps */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check application buttons */
+		if(!XFDASHBOARD_IS_APPLICATION_BUTTON(child)) continue;
 
-	// TODO: /* If we get here we could handle the drop of dragged widget here */
-	// TODO: return(TRUE);
-// TODO: }
+		/* If widget is an application button for non-favourite apps,
+		 * hide it now.
+		 */
+		if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(child), "dynamic-app"))
+		{
+			gtk_widget_set_visible(child, FALSE);
+		}
+	}
+
+	/* If we get here we could handle the drop of dragged widget here */
+g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), preview-icon=%s@%p (%s)",
+			__FUNCTION__,
+		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
+		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
+		G_OBJECT_TYPE_NAME(priv->dragPreviewIcon), priv->dragPreviewIcon,  gtk_widget_get_visible(priv->dragPreviewIcon) ? "visible" : "hidden");
+	return(TRUE);
+}
 
 /* Dragged widget was dropped on this drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
-													// TODO: XfdashboardDragAction *inDragAction,
-													// TODO: gint inX,
-													// TODO: gint inY,
-													// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
-	// TODO: GtkWidget							*draggedWidget;
-	// TODO: GList								*children;
-	// TODO: GList								*iter;
-	// TODO: GtkWidget							*child;
+static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
+													XfdashboardDragAction *inDragAction,
+													gint inX,
+													gint inY,
+													gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	GtkWidget							*draggedWidget;
+	GtkWidget							*child;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get dragged widget */
-	// TODO: draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get dragged widget */
+	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	// TODO: /* Allow the dragged widget to be drawn again */
-	// TODO: g_signal_handlers_disconnect_by_func(draggedWidget, G_CALLBACK(_xfdashboard_quicklaunch_on_drop_draw_hidden_dragged_widget), self);
-
-	// TODO: /* Remove dynamically added non-favourite application buttons and
-	 // TODO: * emit signal when a favourite icon was added.
-	 // TODO: */
-	// TODO: if(priv->dragMode==DRAG_MODE_CREATE)
-	// TODO: {
-		// TODO: GAppInfo						*appInfo;
-		// TODO: GtkWidget						*widget;
+	/* Remove dynamically added non-favourite application buttons and emit
+	 * signal when a favourite icon was added.
+	 */
+	if(priv->dragMode==DRAG_MODE_CREATE)
+	{
+		GAppInfo						*appInfo;
+		GtkWidget						*widget;
 
 		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
 							// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)),
 							// TODO: _("Favourite '%s' added"),
 							// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)));
 
-		// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
-		// TODO: if(appInfo)
-		// TODO: {
-			// TODO: /* Remove any application button marked as dynamically added for non-favourite
-			 // TODO: * apps for the newly added favourite if available.
-			 // TODO: */
-			// TODO: widget=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
-			// TODO: if(widget) gtk_widget_unparent(widget);
+		appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+		if(appInfo)
+		{
+			/* Remove any application button marked as dynamically added for
+			 * non-favourite apps for the newly added favourite if available.
+			 */
+			widget=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
+			if(widget) gtk_widget_unparent(widget);
 
-			// TODO: /* Emit signal for newly added favourite */
-			// TODO: g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
-		// TODO: }
+			/* Emit signal for newly added favourite */
+			g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
+		}
 
-		// TODO: /* Set CSS class for favourite to get it included when property is updated
-		 // TODO: * in function _xfdashboard_quicklaunch_update_property_from_icons.
-		 // TODO: */
-		// TODO: xfdashboard_widget_add_class(priv->dragPreviewIcon, "favourite-app");
-	// TODO: }
+		/* Set CSS class for favourite to get it included when property is
+		 * updated in _xfdashboard_quicklaunch_update_property_from_icons().
+		 */
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragPreviewIcon), "favourite-app");
+g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), added-app-widget=%s@%p (%s)",
+			__FUNCTION__,
+		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
+		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
+		G_OBJECT_TYPE_NAME(widget), widget,  gtk_widget_get_visible(widget) ? "visible" : "hidden");
+	}
 
-	// TODO: /* If drag mode is reorder move originally dragged application icon
-	 // TODO: * to its final position and destroy preview application icon.
-	 // TODO: */
-	// TODO: if(priv->dragMode==DRAG_MODE_MOVE_EXISTING)
-	// TODO: {
-		// TODO: xfdashboard_container_set_child_below(XFDASHBOARD_CONTAINER(self),
-												// TODO: draggedWidget,
-												// TODO: priv->dragPreviewIcon);
-		// TODO: gtk_widget_show(draggedWidget);
+	/* If drag mode is reorder move originally dragged application icon to its
+	 * final position and destroy preview application icon.
+	 */
+	if(priv->dragMode==DRAG_MODE_MOVE_EXISTING)
+	{
+		xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self),
+												draggedWidget,
+												priv->dragPreviewIcon);
+		gtk_widget_set_visible(draggedWidget, TRUE);
 
-		// TODO: if(priv->dragPreviewIcon)
-		// TODO: {
-			// TODO: gtk_widget_unparent(priv->dragPreviewIcon);
-			// TODO: priv->dragPreviewIcon=NULL;
-		// TODO: }
-	// TODO: }
+		if(priv->dragPreviewIcon)
+		{
+			gtk_widget_unparent(priv->dragPreviewIcon);
+			priv->dragPreviewIcon=NULL;
+		}
+g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), moved-app-widget=%s@%p (%s)",
+			__FUNCTION__,
+		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
+		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
+		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget,  gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden");
+	}
 
-	// TODO: /* Show (remaining) hidden application buttons for non-favourite apps again */
-	// TODO: children=gtk_container_get_children(GTK_CONTAINER(self));
-	// TODO: for(iter=children; iter; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: /* Only check application buttons */
-		// TODO: if(!iter->data || !XFDASHBOARD_IS_APPLICATION_BUTTON(iter->data)) continue;
-		// TODO: child=GTK_WIDGET(iter->data);
+	/* Show (remaining) hidden application buttons for non-favourites again */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check application buttons */
+		if(!XFDASHBOARD_IS_APPLICATION_BUTTON(child)) continue;
 
-		// TODO: /* If widget is an application button for non-favourite apps,
-		 // TODO: * hide it now.
-		 // TODO: */
-		// TODO: if(xfdashboard_widget_has_class(child, "dynamic-app"))
-		// TODO: {
-			// TODO: gtk_widget_show(child);
-		// TODO: }
-	// TODO: }
-	// TODO: g_list_free(children);
+		/* If widget is an application button for non-favourite apps, hide it */
+		if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(child), "dynamic-app"))
+		{
+			gtk_widget_set_visible(child, TRUE);
+		}
+	}
 
-	// TODO: /* Update favourites from icon order */
-	// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+	/* Update favourites from icon order */
+	_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-	// TODO: /* Reset drag mode */
-	// TODO: priv->dragMode=DRAG_MODE_NONE;
-// TODO: }
+	/* Reset drag mode */
+	priv->dragMode=DRAG_MODE_NONE;
+}
 
 /* Drag of an widget to this drop target ended without widget being dropped here */
-// TODO: static void _xfdashboard_quicklaunch_on_drop_end(XfdashboardQuicklaunch *self,
-													// TODO: XfdashboardDragAction *inDragAction,
-													// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
-	// TODO: GtkWidget							*draggedWidget;
-	// TODO: GList								*children;
-	// TODO: GList								*iter;
-	// TODO: GtkWidget							*child;
+static void _xfdashboard_quicklaunch_on_drop_end(XfdashboardQuicklaunch *self,
+													XfdashboardDragAction *inDragAction,
+													gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	GtkWidget							*draggedWidget;
+	GtkWidget							*child;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get dragged widget */
-	// TODO: draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get dragged widget */
+	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	// TODO: /* Allow the dragged widget to be drawn again */
-	// TODO: g_signal_handlers_disconnect_by_func(draggedWidget, G_CALLBACK(_xfdashboard_quicklaunch_on_drop_draw_hidden_dragged_widget), self);
+	/* Show hidden application buttons for non-favourite apps again */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check application buttons */
+		if(!XFDASHBOARD_IS_APPLICATION_BUTTON(child)) continue;
 
-	// TODO: /* Show hidden application buttons for non-favourite apps again */
-	// TODO: children=gtk_container_get_children(GTK_CONTAINER(self));
-	// TODO: for(iter=children; iter; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: /* Only check application buttons */
-		// TODO: if(!iter->data || !XFDASHBOARD_IS_APPLICATION_BUTTON(iter->data)) continue;
-		// TODO: child=GTK_WIDGET(iter->data);
+		/* If widget is an application button for non-favourite apps, hide it */
+		if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(child), "dynamic-app"))
+		{
+			gtk_widget_set_visible(child, TRUE);
+		}
+	}
 
-		// TODO: /* If widget is an application button for non-favourite apps,
-		 // TODO: * hide it now.
-		 // TODO: */
-		// TODO: if(xfdashboard_widget_has_class(child, "dynamic-app"))
-		// TODO: {
-			// TODO: gtk_widget_show(child);
-		// TODO: }
-	// TODO: }
-	// TODO: g_list_free(children);
+	/* Destroy preview icon and show originally dragged favourite icon.
+	 * Doing it this way will restore the order of favourite icons.
+	 */
+	if(priv->dragPreviewIcon)
+	{
+		gtk_widget_unparent(priv->dragPreviewIcon);
+		priv->dragPreviewIcon=NULL;
+	}
 
-	// TODO: /* Destroy preview icon and show originally dragged favourite icon.
-	 // TODO: * Doing it this way will restore the order of favourite icons.
-	 // TODO: */
-	// TODO: if(priv->dragPreviewIcon)
-	// TODO: {
-		// TODO: gtk_widget_unparent(priv->dragPreviewIcon);
-		// TODO: priv->dragPreviewIcon=NULL;
-	// TODO: }
+	if(priv->dragMode==DRAG_MODE_MOVE_EXISTING)
+	{
+		gtk_widget_set_visible(draggedWidget, TRUE);
+	}
 
-	// TODO: if(priv->dragMode==DRAG_MODE_MOVE_EXISTING) gtk_widget_show(draggedWidget);
-	// TODO: priv->dragMode=DRAG_MODE_NONE;
-// TODO: }
+	/* Reset drag mode */
+	priv->dragMode=DRAG_MODE_NONE;
+}
 
 /* Drag of an widget entered this drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_drop_enter(XfdashboardQuicklaunch *self,
-													// TODO: XfdashboardDragAction *inDragAction,
-													// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GtkWidget					*dragHandle;
+static void _xfdashboard_quicklaunch_on_drop_enter(XfdashboardQuicklaunch *self,
+													XfdashboardDragAction *inDragAction,
+													gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
-
-	// TODO: /* Get drag handle and hide it in this quicklaunch */
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(XFDASHBOARD_DRAG_ACTION(inDragAction));
-	// TODO: gtk_widget_hide(dragHandle);
-// TODO: }
+	/* Hide drag handle in this quicklaunch */
+	xfdashboard_drag_action_set_drag_icon_visible(inDragAction, FALSE);
+}
 
 /* Drag of an widget moves over this drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_drop_motion(XfdashboardQuicklaunch *self,
-													// TODO: XfdashboardDragAction *inDragAction,
-													// TODO: gint inX,
-													// TODO: gint inY,
-													// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*draggedWidget;
-	// TODO: GtkWidget						*dragHandle;
+static void _xfdashboard_quicklaunch_on_drop_motion(XfdashboardQuicklaunch *self,
+													XfdashboardDragAction *inDragAction,
+													gint inX,
+													gint inY,
+													gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*draggedWidget;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get widget being dragged and the drag handle */
-	// TODO: draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(inDragAction);
+	/* Get widget being dragged and the drag handle */
+	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	// TODO: /* Get new position of preview application icon in quicklaunch
-	 // TODO: * if dragged widget is an application icon
-	 // TODO: */
-	// TODO: if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
-	// TODO: {
-		// TODO: XfdashboardStage			*stage;
-		// TODO: gboolean					oldPreviewSensitive;
-		// TODO: gboolean					oldHandleSensitive;
-		// TODO: gint						stageX, stageY;
-		// TODO: gint						deltaX, deltaY;
-		// TODO: GtkWidget					*widgetUnderMouse;
+	/* Get new position of preview application icon in quicklaunch
+	 * if dragged widget is an application icon
+	 */
+	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	{
+		GtkWidget					*child;
+		graphene_point_t			childCoords;
+		gint						deltaX, deltaY;
 
-		// TODO: /* Preview icon and drag handle should not be reactive to prevent
-		 // TODO: * xfdashboard_stage_get_widget_at_position() choosing one of both
-		 // TODO: * as the widget under mouse. But remember their state to reset it later.
-		 // TODO: */
-		// TODO: oldPreviewSensitive=gtk_widget_get_sensitive(priv->dragPreviewIcon);
-		// TODO: gtk_widget_set_sensitive(priv->dragPreviewIcon, FALSE);
+		/* Find widget at position */
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Only check application buttons */
+			if(!XFDASHBOARD_IS_APPLICATION_BUTTON(child)) continue;
 
-		// TODO: oldHandleSensitive=gtk_widget_get_sensitive(dragHandle);
-		// TODO: gtk_widget_set_sensitive(dragHandle, FALSE);
+			/* Skip the preview icon */
+			if(child==priv->dragPreviewIcon) continue;
 
-		// TODO: /* Get new position and move preview icon */
-		// TODO: xfdashboard_drag_action_get_motion_coords(inDragAction, &stageX, &stageY);
-		// TODO: xfdashboard_drag_action_get_motion_delta(inDragAction, &deltaX, &deltaY);
+			/* Transform quicklaunch widget coordinates into widget coordinates
+			 * of currently iterated child widget and test if transformed widget
+			 * coordinate fit into currenlty iterated child. If it does, it is
+			 * the widget we are looking for, so move preview icon.
+			 */
+			if(gtk_widget_compute_point(GTK_WIDGET(self), child, &GRAPHENE_POINT_INIT(inX, inY), &childCoords) &&
+				gtk_widget_contains(child, childCoords.x, childCoords.y))
+			{
+				/* Get direction of this drag motion */
+				xfdashboard_drag_action_get_motion_delta(inDragAction, &deltaX, &deltaY);
 
-		// TODO: stage=xfdashboard_core_get_stage(NULL);
-		// TODO: widgetUnderMouse=xfdashboard_stage_get_widget_at_position(stage, stageX, stageY);
-		// TODO: if(G_LIKELY(widgetUnderMouse) &&
-			// TODO: XFDASHBOARD_IS_APPLICATION_BUTTON(widgetUnderMouse) &&
-			// TODO: widgetUnderMouse!=priv->dragPreviewIcon)
-		// TODO: {
-			// TODO: if((priv->orientation==GTK_ORIENTATION_HORIZONTAL && deltaX<0) ||
-				// TODO: (priv->orientation==GTK_ORIENTATION_VERTICAL && deltaY<0))
-			// TODO: {
-				// TODO: xfdashboard_container_set_child_below(XFDASHBOARD_CONTAINER(self),
-														// TODO: priv->dragPreviewIcon,
-														// TODO: widgetUnderMouse);
-			// TODO: }
-				// TODO: else
-				// TODO: {
-					// TODO: xfdashboard_container_set_child_above(XFDASHBOARD_CONTAINER(self),
-															// TODO: priv->dragPreviewIcon,
-															// TODO: widgetUnderMouse);
-				// TODO: }
+				/* Move preview icon according to direction */
+				if((priv->orientation==GTK_ORIENTATION_HORIZONTAL && deltaX<0) ||
+					(priv->orientation==GTK_ORIENTATION_VERTICAL && deltaY<0))
+				{
+					xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self),
+															priv->dragPreviewIcon,
+															child);
+				}
+					else
+					{
+						xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self),
+																priv->dragPreviewIcon,
+																child);
+					}
 
-			// TODO: /* Show preview icon now if drag mode is "new". Doing it earlier will
-			 // TODO: * show preview icon at wrong position when entering quicklaunch
-			 // TODO: */
-			// TODO: if(priv->dragMode==DRAG_MODE_CREATE) gtk_widget_show(priv->dragPreviewIcon);
-		// TODO: }
-
-		// TODO: /* Reset reactive state of preview icon and drag handle */
-		// TODO: gtk_widget_set_sensitive(priv->dragPreviewIcon, oldPreviewSensitive);
-		// TODO: gtk_widget_set_sensitive(dragHandle, oldHandleSensitive);
-	// TODO: }
-// TODO: }
+				/* Show preview icon now if drag mode is "new". Doing it earlier
+				 * will show preview icon at wrong position when entering the
+				 * quicklaunch.
+				 */
+				if(priv->dragMode==DRAG_MODE_CREATE)
+				{
+					gtk_widget_set_visible(priv->dragPreviewIcon, TRUE);
+				}
+			}
+		}
+	}
+}
 
 /* Drag of an widget entered this drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_drop_leave(XfdashboardQuicklaunch *self,
-													// TODO: XfdashboardDragAction *inDragAction,
-													// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*dragHandle;
+static void _xfdashboard_quicklaunch_on_drop_leave(XfdashboardQuicklaunch *self,
+													XfdashboardDragAction *inDragAction,
+													gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get drag handle and show drag handle outside this quicklaunch */
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(XFDASHBOARD_DRAG_ACTION(inDragAction));
-	// TODO: gtk_widget_show(dragHandle);
+	/* Show drag handle outside this quicklaunch */
+	xfdashboard_drag_action_set_drag_icon_visible(inDragAction, TRUE);
 
-	// TODO: /* Hide preview icon if drag mode is "create new" favourite */
-	// TODO: if(priv->dragMode==DRAG_MODE_CREATE) gtk_widget_hide(priv->dragPreviewIcon);
-// TODO: }
+	/* Hide preview icon if drag mode is "create new" favourite */
+	if(priv->dragMode==DRAG_MODE_CREATE)
+	{
+		gtk_widget_set_visible(priv->dragPreviewIcon, FALSE);
+	}
+}
 
 /* Drag of an widget to trash drop target begins */
-// TODO: static gboolean _xfdashboard_quicklaunch_on_trash_drop_begin(XfdashboardQuicklaunch *self,
-																// TODO: XfdashboardDragAction *inDragAction,
-																// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*dragSource;
-	// TODO: GtkWidget						*draggedWidget;
+static gboolean _xfdashboard_quicklaunch_on_trash_drop_begin(XfdashboardQuicklaunch *self,
+																XfdashboardDragAction *inDragAction,
+																gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*dragSource;
+	GtkWidget						*draggedWidget;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData), FALSE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get source where dragging started and widget being dragged */
-	// TODO: dragSource=xfdashboard_drag_action_get_source(inDragAction);
-	// TODO: draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get source where dragging started and widget being dragged */
+	dragSource=xfdashboard_drag_action_get_source(inDragAction);
+	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	// TODO: /* Check if we can handle dragged widget from given source */
-	// TODO: if(XFDASHBOARD_IS_QUICKLAUNCH(dragSource) &&
-		// TODO: XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
-	// TODO: {
-		// TODO: /* Dragged widget is a favourite icon from quicklaunch. So hide
-		 // TODO: * "applications" button and show an unhighlited trash button instead.
-		 // TODO: * Trash button will be hidden and "applications" button shown again
-		 // TODO: * when drag ends.
-		 // TODO: */
-		// TODO: gtk_widget_hide(priv->appsButton);
-		// TODO: gtk_widget_show(priv->trashButton);
+	/* Check if we can handle dragged widget from given source */
+	if(XFDASHBOARD_IS_QUICKLAUNCH(dragSource) &&
+		XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	{
+		/* Dragged widget is a favourite icon from quicklaunch. So hide
+		 * "applications" button and show an unhighlited trash button instead.
+		 * Trash button will be hidden and "applications" button shown again
+		 * when drag ends.
+		 */
+		gtk_widget_set_visible(priv->appsButton, FALSE);
+		gtk_widget_set_visible(priv->trashButton, TRUE);
 
-		// TODO: return(TRUE);
-	// TODO: }
+		return(TRUE);
+	}
 
-	// TODO: /* If we get here we cannot handle dragged widget at trash drop target */
-	// TODO: return(FALSE);
-// TODO: }
+	/* If we get here we cannot handle dragged widget at trash drop target */
+	return(FALSE);
+}
 
 /* Dragged widget was dropped on trash drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_trash_drop_drop(XfdashboardQuicklaunch *self,
-															// TODO: XfdashboardDragAction *inDragAction,
-															// TODO: gfloat inX,
-															// TODO: gfloat inY,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*draggedWidget;
-	// TODO: GAppInfo						*appInfo;
+static void _xfdashboard_quicklaunch_on_trash_drop_drop(XfdashboardQuicklaunch *self,
+															XfdashboardDragAction *inDragAction,
+															gint inX,
+															gint inY,
+															gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*draggedWidget;
+	GAppInfo						*appInfo;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get dragged favourite icon */
-	// TODO: draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get dragged favourite icon */
+	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	// TODO: /* Notify about removal of favourite icon */
+	/* Notify about removal of favourite icon */
 	// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
 						// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)),
 						// TODO: _("Favourite '%s' removed"),
 						// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)));
 
-	// TODO: /* Emit signal and re-add removed favourite as dynamically added
-	 // TODO: * application button for non-favourites apps when it is still running.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
-	// TODO: if(appInfo)
-	// TODO: {
-		// TODO: /* Emit signal */
-		// TODO: g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
+	/* Emit signal and re-add removed favourite as dynamically added
+	 * application button for non-favourites apps when it is still running.
+	 */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+	if(appInfo)
+	{
+		/* Emit signal */
+		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
 
-		// TODO: /* Re-add removed favourite as dynamically added application button
-		 // TODO: * for non-favourites apps when it is still running.
-		 // TODO: */
-		// TODO: if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
-		// TODO: {
-			// TODO: GtkWidget				*widget;
+		/* Re-add removed favourite as dynamically added application button
+		 * for non-favourites apps when it is still running.
+		 */
+		if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
+		{
+			GtkWidget				*widget;
 
-			// TODO: widget=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
-			// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(self), widget);
-			// TODO: gtk_widget_show(widget);
-		// TODO: }
-	// TODO: }
+			widget=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
+			xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), widget);
+			gtk_widget_set_visible(widget, TRUE);
+		}
+	}
 
-	// TODO: /* Destroy dragged favourite icon before updating property */
-	// TODO: gtk_widget_unparent(draggedWidget);
+	/* Destroy dragged favourite icon before updating property */
+	gtk_widget_unparent(draggedWidget);
 
-	// TODO: /* Destroy preview icon before updating property */
-	// TODO: if(priv->dragPreviewIcon)
-	// TODO: {
-		// TODO: gtk_widget_unparent(priv->dragPreviewIcon);
-		// TODO: priv->dragPreviewIcon=NULL;
-	// TODO: }
+	/* Destroy preview icon before updating property */
+	if(priv->dragPreviewIcon)
+	{
+		gtk_widget_unparent(priv->dragPreviewIcon);
+		priv->dragPreviewIcon=NULL;
+	}
 
-	// TODO: /* Show "applications" button again and hide trash button instead */
-	// TODO: gtk_widget_hide(priv->trashButton);
-	// TODO: gtk_widget_show(priv->appsButton);
+	/* Show "applications" button again and hide trash button instead */
+	gtk_widget_set_visible(priv->trashButton, FALSE);
+	gtk_widget_set_visible(priv->appsButton, TRUE);
 
-	// TODO: /* Update favourites from icon order */
-	// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+	/* Update favourites from icon order */
+	_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-	// TODO: /* Reset drag mode */
-	// TODO: priv->dragMode=DRAG_MODE_NONE;
-// TODO: }
+	/* Reset drag mode */
+	priv->dragMode=DRAG_MODE_NONE;
+}
 
 /* Drag of an widget to trash drop target ended without widget being dropped here */
-// TODO: static void _xfdashboard_quicklaunch_on_trash_drop_end(XfdashboardQuicklaunch *self,
-														// TODO: XfdashboardDragAction *inDragAction,
-														// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
+static void _xfdashboard_quicklaunch_on_trash_drop_end(XfdashboardQuicklaunch *self,
+														XfdashboardDragAction *inDragAction,
+														gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Show "applications" button again and hide trash button instead */
-	// TODO: gtk_widget_hide(priv->trashButton);
-	// TODO: gtk_widget_show(priv->appsButton);
-// TODO: }
+	/* Show "applications" button again and hide trash button instead */
+	gtk_widget_set_visible(priv->trashButton, FALSE);
+	gtk_widget_set_visible(priv->appsButton, TRUE);
+}
 
 /* Drag of an widget entered trash drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_trash_drop_enter(XfdashboardQuicklaunch *self,
-															// TODO: XfdashboardDragAction *inDragAction,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
+static void _xfdashboard_quicklaunch_on_trash_drop_enter(XfdashboardQuicklaunch *self,
+															XfdashboardDragAction *inDragAction,
+															gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Set toggle state on trash drop target as dragged widget is over it */
-	// TODO: xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->trashButton), TRUE);
-// TODO: }
+	/* Set toggle state on trash drop target as dragged widget is over it */
+	xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->trashButton), TRUE);
+}
 
 /* Drag of an widget leaves trash drop target */
-// TODO: static void _xfdashboard_quicklaunch_on_trash_drop_leave(XfdashboardQuicklaunch *self,
-															// TODO: XfdashboardDragAction *inDragAction,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
+static void _xfdashboard_quicklaunch_on_trash_drop_leave(XfdashboardQuicklaunch *self,
+															XfdashboardDragAction *inDragAction,
+															gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
+	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Set toggle state on trash drop target as dragged widget is over it */
-	// TODO: xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->trashButton), FALSE);
-// TODO: }
+	/* Set toggle state on trash drop target as dragged widget is over it */
+	xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->trashButton), FALSE);
+}
 
 /* A tooltip for a favourite will be activated */
 static void _xfdashboard_quicklaunch_on_tooltip_activating(XfdashboardAction *inAction, gpointer inUserData)
@@ -1484,10 +1447,10 @@ static GtkWidget* _xfdashboard_quicklaunch_create_favourite_widget(XfdashboardQu
 	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add drag'n'drop action */
-	// TODO: action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
-	// TODO: g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_drag_begin), self);
-	// TODO: g_signal_connect(action, "drag-end", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_drag_end), self);
-	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
+	g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_drag_begin), self);
+	g_signal_connect(action, "drag-end", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_drag_end), self);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add tooltip action */
 	action=xfdashboard_tooltip_action_new();
@@ -3441,7 +3404,7 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: XfdashboardAction				*dropAction;
+	XfdashboardAction				*dropAction;
 	XfdashboardImageInfo			*imageInfo;
 
 	priv=self->priv=xfdashboard_quicklaunch_get_instance_private(self);
@@ -3466,22 +3429,21 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	gtk_widget_set_hexpand(GTK_WIDGET(self), priv->orientation==GTK_ORIENTATION_HORIZONTAL ? TRUE : FALSE);
 	gtk_widget_set_vexpand(GTK_WIDGET(self), priv->orientation==GTK_ORIENTATION_VERTICAL ? TRUE : FALSE);
 
-	// TODO: dropAction=xfdashboard_drop_action_new();
-	// TODO: g_signal_connect_swapped(dropAction, "begin", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_begin), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drop", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_drop), self);
-	// TODO: g_signal_connect_swapped(dropAction, "end", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_end), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drag-enter", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_enter), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drag-motion", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_motion), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drag-leave", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_leave), self);
-	// TODO: xfdashboard_actor_add_action(GTK_WIDGET(self), dropAction);
+	dropAction=xfdashboard_drop_action_new();
+	g_signal_connect_swapped(dropAction, "begin", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_begin), self);
+	g_signal_connect_swapped(dropAction, "drop", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_drop), self);
+	g_signal_connect_swapped(dropAction, "end", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_end), self);
+	g_signal_connect_swapped(dropAction, "drag-enter", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_enter), self);
+	g_signal_connect_swapped(dropAction, "drag-motion", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_motion), self);
+	g_signal_connect_swapped(dropAction, "drag-leave", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_leave), self);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), dropAction);
 
 	/* Add "applications" button */
-	// TODO: priv->appsButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Applications"), "go-home-symbolic");
 	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic");
 
 	priv->appsButton=xfdashboard_toggle_button_new_full(_("Applications"), imageInfo);
 	gtk_widget_set_name(priv->appsButton, "applications-button");
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
@@ -3489,21 +3451,25 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	xfdashboard_image_info_unref(imageInfo);
 
 	/* Next add trash button to box but initially hidden and register as drop target */
-	// TODO: priv->trashButton=xfdashboard_toggle_button_new_full_with_icon_name(_("Remove"), "user-trash-symbolic");
-	// TODO: gtk_widget_set_name(priv->trashButton, "trash-button");
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->trashButton), priv->unscaledIconSize);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->trashButton), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->trashButton), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->trashButton);
-	// TODO: gtk_widget_hide(priv->trashButton);
+	imageInfo=xfdashboard_image_info_new_from_icon_name("user-trash-symbolic");
 
-	// TODO: dropAction=xfdashboard_drop_action_new();
-	// TODO: g_signal_connect_swapped(dropAction, "begin", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_begin), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drop", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_drop), self);
-	// TODO: g_signal_connect_swapped(dropAction, "end", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_end), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drag-enter", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_enter), self);
-	// TODO: g_signal_connect_swapped(dropAction, "drag-leave", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_leave), self);
-	// TODO: xfdashboard_actor_add_action(priv->trashButton, dropAction);
+	priv->trashButton=xfdashboard_toggle_button_new_full(_("Remove"), imageInfo);
+	gtk_widget_set_name(priv->trashButton, "trash-button");
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->trashButton), priv->unscaledIconSize);
+	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->trashButton), FALSE);
+	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->trashButton), XFDASHBOARD_LABEL_STYLE_ICON);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->trashButton);
+	gtk_widget_set_visible(priv->trashButton, FALSE);
+
+	xfdashboard_image_info_unref(imageInfo);
+
+	dropAction=xfdashboard_drop_action_new();
+	g_signal_connect_swapped(dropAction, "begin", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_begin), self);
+	g_signal_connect_swapped(dropAction, "drop", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_drop), self);
+	g_signal_connect_swapped(dropAction, "end", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_end), self);
+	g_signal_connect_swapped(dropAction, "drag-enter", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_enter), self);
+	g_signal_connect_swapped(dropAction, "drag-leave", G_CALLBACK(_xfdashboard_quicklaunch_on_trash_drop_leave), self);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(priv->trashButton), dropAction);
 
 	/* Add a hidden widget used as separator between application buttons for
 	 * favourites and dynamically added one (for running non-favourite

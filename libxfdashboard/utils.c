@@ -365,3 +365,119 @@ GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorksp
 	/* Return application context */
 	return(G_APP_LAUNCH_CONTEXT(context));
 }
+
+/**
+ * xfdashboard_transform_coords_from_widget_to_stage:
+ * @inSourceWidget: A #GtkWidget
+ * @inWidgetX: X position relative to widget @inSourceWidget
+ * @inWidgetY: Y position relative to widget @inSourceWidget
+ * @outStageX: (out) (optional): Location to store X position relative to stage
+ * @outStageY: (out) (optional): Location to store Y position relative to stage
+ *
+ * Translate coordinates @inWidgetX and @inWidgetY relative to allocation of
+ * widget at @inSourceWidget to coordinates relative to stage and stores them
+ * at @outStageX and @outStageY.
+ *
+ * In order to perform this operation, both - widget and stage - must be realized.
+ *
+ * Returns: %FALSE if either widget or stage was not realized. In this case,
+ *   nothing is stored in @outStageX and @outStageY. Otherwise %TRUE.
+ **/
+gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWidget,
+															gint inWidgetX, gint inWidgetY,
+															gint *outStageX, gint *outStageY)
+{
+	XfdashboardStage		*stage;
+	graphene_point_t		transformedPoint;
+	gboolean				success;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inSourceWidget), FALSE);
+
+	/* Get stage */
+	stage=xfdashboard_core_get_stage(NULL);
+if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
+	if(!stage) return(FALSE);
+
+	/* Translate coordinates */
+	success=gtk_widget_compute_point(inSourceWidget,
+										GTK_WIDGET(stage),
+										&GRAPHENE_POINT_INIT(inWidgetX, inWidgetY),
+										&transformedPoint);
+
+	/* Store result if successful */
+	if(success)
+	{
+		if(outStageX) *outStageX=transformedPoint.x;
+		if(outStageY) *outStageY=transformedPoint.y;
+	}
+
+#if DEBUG
+	if(!success)
+	{
+		g_warning("Could not translate widget coords [%d,%d] of widget %s@%p to stage",
+					inWidgetX, inWidgetY,
+					G_OBJECT_TYPE_NAME(inSourceWidget), inSourceWidget);
+	}
+#endif
+
+	/* Return success state */
+	return(success);
+}
+
+/**
+ * xfdashboard_transform_coords_from_stage_to_widget:
+ * @inDestWidget: A #GtkWidget
+ * @inStageX: X position relative to stage
+ * @inStageY: Y position relative to stage
+ * @outWidgetX: (out) (optional): Location to store X position relative to widget
+ * @outWidgetY: (out) (optional): Location to store Y position relative to widget
+ *
+ * Translate coordinates @inStageX and @inStageY relative to stage to
+ * coordinates relative to allocation of widget at @inDestWidget and stores
+ * them at @outWidgetX and @outWidgetY.
+ *
+ * In order to perform this operation, both - widget and stage - must be realized.
+ *
+ * Returns: %FALSE if either widget or stage was not realized. In this case,
+ *   nothing is stored in @outWidgetX and @outWidgetY. Otherwise %TRUE.
+ **/
+gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidget,
+															gint inStageX, gint inStageY,
+															gint *outWidgetX, gint *outWidgetY)
+{
+	XfdashboardStage		*stage;
+	graphene_point_t		transformedPoint;
+	gboolean				success;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inDestWidget), FALSE);
+
+	/* Get stage */
+	stage=xfdashboard_core_get_stage(NULL);
+if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
+	if(!stage) return(FALSE);
+
+	/* Translate coordinates */
+	success=gtk_widget_compute_point(GTK_WIDGET(stage),
+										inDestWidget,
+										&GRAPHENE_POINT_INIT(inStageX, inStageY),
+										&transformedPoint);
+
+	/* Store result if successful */
+	if(success)
+	{
+		if(outWidgetX) *outWidgetX=transformedPoint.x;
+		if(outWidgetY) *outWidgetY=transformedPoint.y;
+	}
+
+#if DEBUG
+	if(!success)
+	{
+		g_warning("Could not translate stage coords [%d,%d] to widget %s@%p",
+					inStageX, inStageY,
+					G_OBJECT_TYPE_NAME(inDestWidget), inDestWidget);
+	}
+#endif
+
+/* Return success state */
+return(success);
+}

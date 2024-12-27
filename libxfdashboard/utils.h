@@ -48,6 +48,14 @@ gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
 
 GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace);
 
+gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWidget,
+															gint inWidgetX, gint inWidgetY,
+															gint *outStageX, gint *outStageY);
+
+gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidget,
+															gint inStageX, gint inStageY,
+															gint *outWidgetX, gint *outWidgetY);
+
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_UTILS__ */

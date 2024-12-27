@@ -1963,9 +1963,9 @@ void xfdashboard_actor_add_action(XfdashboardActor *self, XfdashboardAction *inA
 	}
 
 	XFDASHBOARD_DEBUG(self, ACTION,
-						"Added action %s@%p to widget %s@%p",
-						G_OBJECT_TYPE_NAME(inAction), inAction,
-						G_OBJECT_TYPE_NAME(self), self);
+						"Added action %s to widget %s",
+						G_OBJECT_TYPE_NAME(inAction),
+						G_OBJECT_TYPE_NAME(self));
 }
 
 /**
@@ -1993,9 +1993,9 @@ void xfdashboard_actor_remove_action(XfdashboardActor *self, XfdashboardAction *
 	if(iter)
 	{
 		XFDASHBOARD_DEBUG(self, ACTION,
-							"Removing action %s@%p from widget %s@%p",
-							G_OBJECT_TYPE_NAME(inAction), inAction,
-							G_OBJECT_TYPE_NAME(self), self);
+							"Removing action %s from widget %s",
+							G_OBJECT_TYPE_NAME(inAction),
+							G_OBJECT_TYPE_NAME(self));
 
 		/* Prepare action for removal */
 		_xfdashboard_actor_prepare_removal_action(inAction, self);

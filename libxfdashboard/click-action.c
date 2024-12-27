@@ -303,7 +303,7 @@ static void _xfdashboard_click_action_on_click_begin(XfdashboardClickAction *sel
 
 /* IMPLEMENTATION: XfdashboardAction */
 
-/* This action was detached to a widget */
+/* This action was detached from a widget */
 static void _xfdashboard_click_action_detached(XfdashboardAction *inAction)
 {
 	XfdashboardClickAction			*self;
@@ -315,17 +315,17 @@ static void _xfdashboard_click_action_detached(XfdashboardAction *inAction)
 	self=XFDASHBOARD_CLICK_ACTION(inAction);
 	priv=self->priv;
 
-	/* Get current widget this action is attached to */
+	/* Get current widget this action is detached from */
 	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
 
 	/* If we have any click gesture created and connected, destroy it */
 	if(priv->clickAction)
 	{
 		XFDASHBOARD_DEBUG(self, ACTION,
-							"Destroying gesture %s@%p of click action %s@%p as widget %s@%p was detached",
-							G_OBJECT_TYPE_NAME(priv->clickAction), priv->clickAction,
-							G_OBJECT_TYPE_NAME(self), self,
-							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
+							"Destroying gesture %s of click action %s as widget %s was detached",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
 
 		/* Remove gesture from widget */
 		gtk_widget_remove_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
@@ -350,20 +350,30 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 	self=XFDASHBOARD_CLICK_ACTION(inAction);
 	priv=self->priv;
 
-	/* Get current widget this action will be detached from */
+	/* Get current widget this action will be attached to */
 	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
 
 	/* If we have any click gesture created and connected, destroy it */
 	if(priv->clickAction)
 	{
+		GtkEventController			*eventController;
+		GtkWidget					*eventControllerWidget;
+
+		/* Get event controller of gesture and the widget it relates to for
+		 * removal.
+		 */
+		eventController=GTK_EVENT_CONTROLLER(priv->clickAction);
+		eventControllerWidget=gtk_event_controller_get_widget(eventController);
+
 		XFDASHBOARD_DEBUG(self, ACTION,
-							"Destroying gesture %s@%p for click action %s@%p as widget %s@%p was attached",
-							G_OBJECT_TYPE_NAME(priv->clickAction), priv->clickAction,
-							G_OBJECT_TYPE_NAME(self), self,
-							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
+							"Destroying gesture %s for click action %s as widget will change from %s to %s",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							eventControllerWidget ? G_OBJECT_TYPE_NAME(eventControllerWidget) : "<nil>",
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
 
 		/* Remove gesture from widget */
-		gtk_widget_remove_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
+		if(eventControllerWidget) gtk_widget_remove_controller(eventControllerWidget, eventController);
 
 		/* Remove gesture */
 		g_signal_handlers_disconnect_by_data(priv->clickAction, self);
@@ -400,10 +410,10 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 		gtk_widget_add_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
 
 		XFDASHBOARD_DEBUG(self, ACTION,
-							"Assigned gesture %s@%p to click action %s@%p as widget %s@%p was attached",
-							G_OBJECT_TYPE_NAME(priv->clickAction), priv->clickAction,
-							G_OBJECT_TYPE_NAME(self), self,
-							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
+							"Assigned gesture %s to click action %s as widget %s was attached",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
 	}
 }
 

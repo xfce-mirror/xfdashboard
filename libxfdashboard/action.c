@@ -156,17 +156,20 @@ static void _xfdashboard_action_set_widget(XfdashboardAction *self,
 		 */
 		 else
 		 {
-			/* An action can only be bound to one widget, so either no widget
-			 * is bound to this action or it is the same widget as currently
-			 * bound.
+			/* An action can only be bound to one widget, so no widget must be
+			 * bound to this action.
 			 */
-			if(priv->widget &&
-				priv->widget!=inWidget)
+			if(priv->widget)
 			{
-				g_warning("The action of type '%s' is already attached to widget '%s' and cannot be attached to widget '%s'",
-							G_OBJECT_TYPE_NAME(self),
-							gtk_widget_get_name(priv->widget) ? gtk_widget_get_name(priv->widget) : G_OBJECT_TYPE_NAME(priv->widget),
-							gtk_widget_get_name(inWidget) ? gtk_widget_get_name(inWidget) : G_OBJECT_TYPE_NAME(inWidget));
+				/* Show warning if it is not the same widget as already bound */
+				if(priv->widget!=inWidget)
+				{
+					g_warning("The action of type '%s' is already attached to widget '%s' and cannot be attached to widget '%s'",
+								G_OBJECT_TYPE_NAME(self),
+								gtk_widget_get_name(priv->widget) ? gtk_widget_get_name(priv->widget) : G_OBJECT_TYPE_NAME(priv->widget),
+								gtk_widget_get_name(inWidget) ? gtk_widget_get_name(inWidget) : G_OBJECT_TYPE_NAME(inWidget));
+				}
+
 				return;
 			}
 

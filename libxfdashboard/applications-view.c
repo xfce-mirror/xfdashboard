@@ -35,12 +35,12 @@
 #include <libxfdashboard/click-action.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/desktop-app-info.h>
+#include <libxfdashboard/drag-action.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/flow-layout.h>
 #include <libxfdashboard/model.h>
 #include <libxfdashboard/utils.h>
 // TODO: #include <libxfdashboard/types.h>
-// TODO: #include <libxfdashboard/drag-action.h>
 // TODO: #include <libxfdashboard/stylable.h>
 // TODO: #include <libxfdashboard/focusable.h>
 // TODO: #include <libxfdashboard/focus-manager.h>
@@ -110,6 +110,8 @@ static GParamSpec* XfdashboardApplicationsViewProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 #define ALL_APPLICATIONS_MENU_ICON		"applications-other"
+#define DND_FALLBACK_SIZE				32
+
 
 /* Set up child actor for current view mode */
 static void _xfdashboard_applications_view_setup_widget_for_view_mode(XfdashboardApplicationsView *self, GtkWidget *inWidget)
@@ -185,60 +187,48 @@ static void _xfdashboard_applications_view_setup_widget_for_view_mode(Xfdashboar
 }
 
 /* Drag of an menu item begins */
-// TODO: static void _xfdashboard_applications_view_on_drag_begin(XfdashboardDragAction *inAction,
-															// TODO: GtkWidget *inWidget,
-															// TODO: gint inStageX,
-															// TODO: gint inStageY,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GAppInfo							*appInfo;
-	// TODO: GtkWidget							*dragHandle;
-	// TODO: XfdashboardStage					*stage;
-	// TODO: GtkWidget							*container;
+static void _xfdashboard_applications_view_on_drag_begin(XfdashboardDragAction *inAction,
+															GtkWidget *inWidget,
+															gint inStageX,
+															gint inStageY,
+															gpointer inUserData)
+{
+	GAppInfo						*appInfo;
+	GtkWidget						*dragHandle;
+	XfdashboardImageInfo			*imageInfo;
+	gint							iconSize;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inUserData));
 
-	// TODO: /* Prevent signal "clicked" from being emitted on dragged icon */
-	// TODO: g_signal_handlers_block_by_func(inWidget, _xfdashboard_applications_view_on_item_clicked, inUserData);
+	/* Prevent signal "clicked" from being emitted on dragged icon */
+	g_signal_handlers_block_by_func(inWidget, _xfdashboard_applications_view_on_item_clicked, inUserData);
 
-	// TODO: /* Get stage and its container */
-	// TODO: stage=xfdashboard_core_get_stage(NULL);
-	// TODO: container=gtk_bin_get_child(GTK_BIN(stage));
+	/* Set up drag handle from application button being dragged */
+	imageInfo=xfdashboard_label_get_icon(XFDASHBOARD_LABEL(inWidget));
 
-	// TODO: /* Create a application icon for drag handle */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(inWidget));
+	iconSize=xfdashboard_label_get_icon_size(XFDASHBOARD_LABEL(inWidget));
+	if(iconSize<=0) iconSize=DND_FALLBACK_SIZE;
 
-	// TODO: dragHandle=xfdashboard_application_button_new_from_app_info(appInfo);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->normalIconSize);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(dragHandle), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(dragHandle), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(container), dragHandle);
-
-	// TODO: xfdashboard_drag_action_set_drag_handle(inAction, dragHandle);
-// TODO: }
+	xfdashboard_drag_action_set_drag_icon(inAction, imageInfo);
+	xfdashboard_drag_action_set_drag_icon_size(inAction, iconSize);
+}
 
 /* Drag of an menu item ends */
-// TODO: static void _xfdashboard_applications_view_on_drag_end(XfdashboardDragAction *inAction,
-														// TODO: GtkWidget *inWidget,
-														// TODO: gint inEndX,
-														// TODO: gint inEndY,
-														// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GtkWidget							*dragHandle;
+static void _xfdashboard_applications_view_on_drag_end(XfdashboardDragAction *inAction,
+														GtkWidget *inWidget,
+														gint inEndX,
+														gint inEndY,
+														gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inUserData));
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inUserData));
-
-	// TODO: /* Destroy clone of application icon used as drag handle */
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(inAction);
-	// TODO: if(dragHandle) gtk_widget_destroy(dragHandle);
-
-	// TODO: /* Allow signal "clicked" from being emitted again */
-	// TODO: g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_applications_view_on_item_clicked, inUserData);
-// TODO: }
+	/* Allow signal "clicked" from being emitted again */
+	g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_applications_view_on_item_clicked, inUserData);
+}
 
 /* Filter of applications data model has changed */
 static void _xfdashboard_applications_view_on_menu_clicked(XfdashboardButton *inButton, gpointer inUserData)
@@ -558,7 +548,7 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	XfdashboardDesktopAppInfo			*appInfo;
 	XfdashboardApplicationDatabase		*appDB;
 	// TODO: XfdashboardAction					*clickAction;
-	// TODO: XfdashboardAction					*dragAction;
+	XfdashboardAction					*dragAction;
 	gchar								*widgetText;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
@@ -632,10 +622,10 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
 		/* Add drag action to actor */
-		// TODO: dragAction=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
-		// TODO: xfdashboard_action_set_widget(dragAction, widget);
-		// TODO: g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
-		// TODO: g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
+		dragAction=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
+		xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), dragAction);
+		g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
+		g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
 
 		/* If no item was selected (i.e. no "parent menu" item) select this one
 		 * which is usually the first menu item.

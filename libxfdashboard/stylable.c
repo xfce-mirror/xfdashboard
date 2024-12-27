@@ -1443,13 +1443,14 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @self: A #XfdashboardStylable
 		 *
 		 * The ::style-revalidated signal is emitted when the style information
-		 * for @self were invalidated and the new style information were calculated
-		 * and applied.
+		 * for @self were invalidated and the new style information were
+		 * calculated and applied.
 		 *
-		 * Connecting to this signal is mostly useful for stylable non-actor object,
-		 * i.e. objects which are no sub-class of #XfdashboardActor (neither directly
-		 * not indirectly) but inherit the #XfdashboardStylable interface, to invalidate
-		 * their style information and to get them recalculated and applied.
+		 * Connecting to this signal is mostly useful for stylable non-actor
+		 * object, i.e. objects which are no sub-class of #XfdashboardActor
+		 * (neither directly nor indirectly) but inherit the #XfdashboardStylable
+		 * interface, to invalidate their style information and to get them
+		 * recalculated and applied.
 		 */
 		XfdashboardStylableSignals[SIGNAL_STYLE_REVALIDATED]=
 			g_signal_new("style-revalidated",
@@ -1470,9 +1471,9 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * This signal is emitted when the class @inClass, e.g. ".foo", was
 		 * added to @self.
 		 *
-		 * This signal is only emitted when the class @inClass added to @self was
-		 * not set before. If the class @inClass was already set, this signal will
-		 * not be emitted again.
+		 * This signal is only emitted when the class @inClass added to @self
+		 * was not set before. If the class @inClass was already set, this
+		 * signal will not be emitted again.
 		 */
 		XfdashboardStylableSignals[SIGNAL_CLASS_ADDED]=
 			g_signal_new("class-added",
@@ -2025,10 +2026,9 @@ gboolean xfdashboard_stylable_has_class(XfdashboardStylable *self, const gchar *
 
 	/* Get classes set at object and check if it has the expected one */
 	classes=xfdashboard_stylable_get_classes(self);
-	if(classes &&
-		_xfdashboard_stylable_list_contains(inClass, -1, classes, '.'))
+	if(classes)
 	{
-		result=TRUE;
+		result=_xfdashboard_stylable_list_contains(inClass, -1, classes, '.');
 	}
 
 	/* Return result */
@@ -2258,10 +2258,9 @@ gboolean xfdashboard_stylable_has_pseudo_class(XfdashboardStylable *self, const 
 
 	/* Get classes set at object and check if it has the expected one */
 	classes=xfdashboard_stylable_get_pseudo_classes(self);
-	if(classes &&
-		_xfdashboard_stylable_list_contains(inClass, -1, classes, ':'))
+	if(classes)
 	{
-		result=TRUE;
+		result=_xfdashboard_stylable_list_contains(inClass, -1, classes, ':');
 	}
 
 	/* Return result */

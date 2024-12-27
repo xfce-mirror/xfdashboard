@@ -45,6 +45,8 @@ libxfdashboard_la_headers = \
 	debug.h \
 	desktop-app-info.h \
 	desktop-app-info-action.h \
+	drag-action.h \
+	drop-action.h \
 	flow-layout.h \
 	gradient-color.h \
 	image-content.h \
@@ -95,6 +97,8 @@ libxfdashboard_la_SOURCES = \
 	debug.c \
 	desktop-app-info.c \
 	desktop-app-info-action.c \
+	drag-action.c \
+	drop-action.c \
 	flow-layout.c \
 	gradient-color.c \
 	image-content.c \

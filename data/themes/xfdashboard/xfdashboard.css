@@ -85,7 +85,7 @@ XfdashboardWindowContent
 */
 }
 
-#quicklaunch:drop-target
+#quicklaunch.drop-target
 {
 	background-color: #93c1ff80;
 	outline-width: 1.5;
@@ -124,7 +124,7 @@ XfdashboardQuicklaunch #trash-button
 	background-type: none;
 }
 
-XfdashboardQuicklaunch #trash-button:drop-target
+XfdashboardQuicklaunch #trash-button.drop-target
 {
 	background-type: fill;
 	background-color: red;
@@ -232,7 +232,7 @@ XfdashboardScrollbar .slider:hover
 	background-color: #5792e2a0;
 }
 
-XfdashboardScrollbar .slider:dragged
+XfdashboardScrollbar .slider.dragged
 {
 	background-color: #5792e2ff;
 }
