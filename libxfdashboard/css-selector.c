@@ -257,11 +257,19 @@ static gboolean _xfdashboard_css_selector_list_contains(const gchar *inNeedle,
 static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inRule,
 													XfdashboardStylable *inStylable)
 {
-	gint					score;
-	gint					a, b, c;
 	const gchar				*classes;
 	const gchar				*pseudoClasses;
 	const gchar				*id;
+	union
+	{
+		struct
+		{
+			guint			a:8;
+			guint			b:8;
+			guint			c:8;
+		};
+		gint				score;
+	} score;
 
 	g_return_val_if_fail(inRule, -1);
 	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(inStylable), -1);
@@ -295,7 +303,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	 *
 	 * NOTE: Keyword '!important' is not supported.
 	 */
-	a=b=c=0;
+	score.score=0;
 
 	/* Get properties for given stylable */
 	id=xfdashboard_stylable_get_name(XFDASHBOARD_STYLABLE(inStylable));
@@ -307,6 +315,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	{
 		GType						ruleTypeID;
 		GType						nodeTypeID;
+		gint						typeDiffDepth;
 
 		/* Get type of this rule */
 		ruleTypeID=g_type_from_name(inRule->type);
@@ -322,8 +331,8 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		/* Determine depth difference between both types which is the score of
 		 * this test with a maximum of 99
 		 */
-		c=g_type_depth(ruleTypeID)-g_type_depth(nodeTypeID);
-		c=MAX(ABS(c), 99);
+		typeDiffDepth=g_type_depth(ruleTypeID)-g_type_depth(nodeTypeID);
+		score.c=MAX(ABS(typeDiffDepth), 255);
 	}
 
 	/* Check and score ID */
@@ -333,7 +342,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		if(!id || strcmp(inRule->id, id)) return(-1);
 
 		/* Score ID */
-		a+=10;
+		score.a++;
 	}
 
 	/* Check and score classes */
@@ -372,7 +381,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching class */
-		b=b+(10*numberMatches);
+		score.b+=numberMatches;
 	}
 
 	/* Check and score pseudo classes */
@@ -411,7 +420,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching pseudo-class */
-		b=b+(10*numberMatches);
+		score.b+=numberMatches;
 	}
 
 	/* Check and score parent */
@@ -430,7 +439,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		if(parentScore<0) return(-1);
 
 		/* Score matching parents */
-		c+=parentScore;
+		score.score+=parentScore;
 	}
 
 	/* Check and score ancestor */
@@ -460,7 +469,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 			ancestorScore=_xfdashboard_css_selector_score_node(inRule->parentRule, ancestor);
 			if(ancestorScore>=0)
 			{
-				c+=ancestorScore;
+				score.score+=ancestorScore;
 				break;
 			}
 
@@ -478,8 +487,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	}
 
 	/* Calculate final score */
-	score=(a*10000)+(b*100)+c;
-	return(score);
+	return(score.score);
 }
 
 /* Parse selector */
