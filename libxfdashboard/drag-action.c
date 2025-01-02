@@ -303,17 +303,6 @@ static void _xfdashboard_drag_action_sort_targets(XfdashboardDragAction *self)
 	priv->targets=g_slist_sort(priv->targets, _xfdashboard_drag_action_sort_targets_callback);
 }
 
-/* Allocation of a drop target changed */
-// TODO: static void _xfdashboard_drag_on_drop_target_allocation_changed(XfdashboardDragAction *self,
-																// TODO: GdkRectangle *inAllocation,
-																// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
-
-	// TODO: /* Resort list as overlapping of widgets might have changed */
-	// TODO: _xfdashboard_drag_action_sort_targets(self);
-// TODO: }
-
 /* Find drop target at position */
 static XfdashboardDropAction* _xfdashboard_drag_action_find_drop_target_at_coord(XfdashboardDragAction *self,
 																					gint inStageX,
@@ -443,9 +432,6 @@ g_message("%s: HANDLING 'on-drag-end'", __FUNCTION__);
 		/* Unset styles */
 		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(widget), "drop-target");
 		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(widget), "active");
-
-		/* Remove signal handler */
-		// TODO: g_signal_handlers_disconnect_by_func(widget, G_CALLBACK(_xfdashboard_drag_on_drop_target_allocation_changed), self);
 	}
 
 	/* Find drop target at stage coordinate if dragged widget was not destroyed
@@ -750,9 +736,6 @@ g_message("%s: EMITTING 'drag-begin'", __FUNCTION__);
 
 		/* Set style */
 		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "drop-target");
-
-		/* Connect signal handlers */
-		// TODO: g_signal_connect_swapped(widget, "size-allocate", G_CALLBACK(_xfdashboard_drag_on_drop_target_allocation_changed), self);
 	}
 
 	/* Setup for dragging */
