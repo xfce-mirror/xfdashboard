@@ -169,6 +169,34 @@ static void _xfdashboard_actor_on_content_invalidated(XfdashboardActor *self, gp
 	xfdashboard_actor_queue_redraw(self);
 }
 
+/* Pointer entered actor */
+static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
+												gdouble inPointerX,
+												gdouble inPointerY,
+												gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_MOTION(inUserData));
+
+	/* Add pseudo-class ":hover" because pointer entered actor */
+	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
+
+	// TODO: Emit signal "enter"
+}
+
+/* Pointer left actor */
+static void _xfdashboard_actor_on_motion_leave(XfdashboardActor *self,
+												gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_MOTION(inUserData));
+
+	/* Remove pseudo-class ":hover" because pointer left actor */
+	xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
+
+	// TODO: Emit signal "leave"
+}
+
 /* Set background content features from background type */
 static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, XfdashboardActorBackgroundType inType)
 {
@@ -212,7 +240,7 @@ static void _xfdashboard_actor_prepare_removal_action(gpointer inData, gpointer 
 	boundWidget=xfdashboard_action_get_widget(action);
 	if(boundWidget!=GTK_WIDGET(self))
 	{
-		g_warning("The action of type '%s' shoule be removed from widget '%s' but is attached to widget '%s'",
+		g_warning("The action of type '%s' should be removed from widget '%s' but is attached to widget '%s'",
 					G_OBJECT_TYPE_NAME(self),
 					gtk_widget_get_name(GTK_WIDGET(self)) ? gtk_widget_get_name(GTK_WIDGET(self)) : G_OBJECT_TYPE_NAME(self),
 					gtk_widget_get_name(boundWidget) ? gtk_widget_get_name(boundWidget) : G_OBJECT_TYPE_NAME(boundWidget));
@@ -1270,6 +1298,7 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 void xfdashboard_actor_init(XfdashboardActor *self)
 {
 	XfdashboardActorPrivate		*priv;
+	GtkEventController			*controller;
 
 	priv=self->priv=xfdashboard_actor_get_instance_private(self);
 
@@ -1297,6 +1326,21 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 								G_CALLBACK(_xfdashboard_actor_on_content_invalidated),
 								self);
 	g_signal_emit_by_name(priv->outline, "attached", self);
+
+	/* We add a GtkEventController without a wrapping XfdashboardAction as it
+	 * is a core event of the actor that should not be modified or enabled or
+	 * disabled by code.
+	 */
+	controller=gtk_event_controller_motion_new();
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+	g_signal_connect_swapped(controller,
+								"enter",
+								G_CALLBACK(_xfdashboard_actor_on_motion_enter),
+								self);
+	g_signal_connect_swapped(controller,
+								"leave",
+								G_CALLBACK(_xfdashboard_actor_on_motion_leave),
+								self);
 }
 
 

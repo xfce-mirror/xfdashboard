@@ -179,11 +179,6 @@ static void _xfdashboard_applications_view_setup_widget_for_view_mode(Xfdashboar
 		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(inWidget), addClass);
 		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(inWidget), removeClass);
 	}
-		else
-		{
-			gtk_widget_add_css_class(GTK_WIDGET(inWidget), addClass);
-			gtk_widget_remove_css_class(GTK_WIDGET(inWidget), removeClass);
-		}
 }
 
 /* Drag of an menu item begins */

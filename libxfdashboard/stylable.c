@@ -47,6 +47,19 @@
 
 
 /* Define this interface in GObject system */
+typedef struct _XfdashboardStylablePrivate		XfdashboardStylablePrivate;
+struct _XfdashboardStylablePrivate
+{
+	gchar				*classes;
+	gchar				*pseudoClasses;
+
+	gboolean			invalid;
+	GHashTable			*lastThemeStyleSet;
+
+	guint				mapSignalID;
+	guint				parentChangedID;
+	guint				nameChangedID;
+};
 G_DEFINE_INTERFACE(XfdashboardStylable,
 					xfdashboard_stylable,
 					G_TYPE_OBJECT)
@@ -64,15 +77,19 @@ enum
 	SIGNAL_PSEUDO_CLASS_REMOVED,
 
 	/* Actions */
-	ACTION_ADD_CLASSES,
-	ACTION_REMOVE_CLASSES,
-	ACTION_TOGGLE_CLASSES,
-	ACTION_APPLY_CLASSES,
+	// TODO: ACTION_ADD_CLASSES,
+	// TODO: ACTION_REMOVE_CLASSES,
+	// TODO: ACTION_TOGGLE_CLASSES,
+	// TODO: ACTION_APPLY_CLASSES,
 
 	SIGNAL_LAST
 };
 
 static guint XfdashboardStylableSignals[SIGNAL_LAST]={ 0, };
+
+
+/* Forward declarations */
+static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(XfdashboardStylable *self);
 
 
 /* IMPLEMENTATION: Private variables and methods */
@@ -90,120 +107,6 @@ static guint XfdashboardStylableSignals[SIGNAL_LAST]={ 0, };
 
 static GParamSpecPool		*_xfdashboard_stylable_properties_pool=NULL;
 
-typedef struct _XfdashboardStylablePrivate		XfdashboardStylablePrivate;
-struct _XfdashboardStylablePrivate
-{
-	gchar				*classes;
-	gchar				*pseudoClasses;
-
-	gboolean			invalid;
-	GHashTable			*lastThemeStyleSet;
-
-	guint				stateFlagsChangedID;
-	guint				mapSignalID;
-	guint				parentChangedID;
-	guint				nameChangedID;
-};
-
-/* A mapping of Gtk+/xfdashboard CSS pseudo-class from/to widget's state flag.
- * Keep it in sync with gtk/gtkcssselector.c of Gtk+ but remove deprecated ones
- * and those having no state flag (means 0). This map must also have unique
- * names and flags - no duplicates.
- */
-typedef struct _XfdashboardStylablePseudoClassStateFlagMap			XfdashboardStylablePseudoClassStateFlagMap;
-struct _XfdashboardStylablePseudoClassStateFlagMap
-{
-	const gchar			*name;
-	GtkStateFlags		flag;
-};
-
-static XfdashboardStylablePseudoClassStateFlagMap		_xfdashboard_stylable_pseudo_class_state_flags_map[]=
-														{
-															/* GTK+ CSS pseudo-classes must come first */
-															{ "active", GTK_STATE_FLAG_ACTIVE },
-															{ "hover", GTK_STATE_FLAG_PRELIGHT },
-															{ "selected", GTK_STATE_FLAG_SELECTED },
-															{ "disabled", GTK_STATE_FLAG_INSENSITIVE },
-															{ "indeterminate", GTK_STATE_FLAG_INCONSISTENT },
-															{ "focus", GTK_STATE_FLAG_FOCUSED },
-															{ "backdrop", GTK_STATE_FLAG_BACKDROP },
-															{ "dir(ltr)", GTK_STATE_FLAG_DIR_LTR },
-															{ "dir(rtl)", GTK_STATE_FLAG_DIR_RTL },
-															{ "link", GTK_STATE_FLAG_LINK },
-															{ "visited", GTK_STATE_FLAG_VISITED },
-															{ "checked", GTK_STATE_FLAG_CHECKED },
-															{ "drop(active)", GTK_STATE_FLAG_DROP_ACTIVE },
-
-															{ NULL, 0 }
-														};
-
-/* Forward declarations */
-static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(XfdashboardStylable *self);
-
-
-/* Convert a pseudo-class of Gtk+ or xfdashboard to a widget state flag */
-static GtkStateFlags _xfdashboard_stylable_pseudo_class_to_state(const gchar *inPseudoClass)
-{
-	XfdashboardStylablePseudoClassStateFlagMap		*iter;
-
-	g_return_val_if_fail(inPseudoClass && *inPseudoClass, 0);
-
-	/* Iterate through map, lookup pseudo-class and return state flag */
-	iter=_xfdashboard_stylable_pseudo_class_state_flags_map;
-	while(iter->name)
-	{
-		/* Check if currently iterated pseudo-class in map matches the requested
-		 * pseudo-class. If it matches, return the current iterated state flag.
-		 */
-		if(g_strcmp0(inPseudoClass, iter->name)==0)
-		{
-			return(iter->flag);
-		}
-
-		/* Move iterator to next entry */
-		iter++;
-	}
-
-	/* If we get here, we did not find a matching pseudo-class in the map and
-	 * could not convert pseudo-class to a state flag of widget.
-	 */
-	return(0);
-}
-
-/* Convert widget state flags to pseudo-classes of Gtk+ and xfdashboard  */
-static gchar* _xfdashboard_stylable_state_to_pseudo_class(GtkStateFlags inFlags)
-{
-	XfdashboardStylablePseudoClassStateFlagMap		*iter;
-	GString											*pseudoClasses;
-	gchar											*result;
-
-	pseudoClasses=NULL;
-
-	/* Iterate through map, lookup state flag and add pseudo-class */
-	iter=_xfdashboard_stylable_pseudo_class_state_flags_map;
-	while(iter->name)
-	{
-		/* Check if currently iterated state flag matches requested ones.
-		 * If it matches, add pseudo-class to final string.
-		 */
-		if(inFlags & iter->flag)
-		{
-			if(!pseudoClasses) pseudoClasses=g_string_new(":");
-				else pseudoClasses=g_string_append(pseudoClasses, ":");
-
-			pseudoClasses=g_string_append(pseudoClasses, iter->name);
-		}
-
-		/* Move iterator to next entry */
-		iter++;
-	}
-
-	/* Extract and return string for pseudo-classes */
-	result=NULL;
-	if(pseudoClasses) result=g_string_free(pseudoClasses, FALSE);
-
-	return(result);
-}
 
 /* Quark declarations */
 static GQuark _xfdashboard_stylable_private_ref_quark(void)
@@ -234,127 +137,6 @@ static void _xfdashboard_stylable_invalidate_recursive(GObject *inObject)
 			/* Invalid currently iterated child */
 			_xfdashboard_stylable_invalidate_recursive(G_OBJECT(iter));
 		}
-	}
-}
-
-/* State flags of widget changed, so update pseudo-classes */
-static void _xfdashboard_stylable_on_widget_state_flags_changed(GtkWidget *inWidget,
-																GtkStateFlags inOldFlags,
-																gpointer inUserData)
-{
-	XfdashboardStylablePrivate		*priv;
-	GtkStateFlags					newFlags;
-	GtkStateFlags					addedFlags;
-	GtkStateFlags					removedFlags;
-	GString							*newPseudoClasses;
-	gboolean						didChange;
-
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget));
-
-	/* Get private data of stylable object */
-	priv=_xfdashboard_stylable_get_private(XFDASHBOARD_STYLABLE(inWidget));
-
-	/* Get current new state flags of widget */
-	newFlags=gtk_widget_get_state_flags(inWidget);
-
-	/* Get state flags added and removed */
-	addedFlags=newFlags & ~inOldFlags;
-	removedFlags=inOldFlags & ~newFlags;
-
-	/* Iterate through list of currently set pseudo-classes and remove any entry
-	 * in list matching either added or removed state flags. We also remove
-	 * those entries which match the added ones as they will be re-added later
-	 * in an easy way.
-	 */
-	didChange=FALSE;
-	newPseudoClasses=NULL;
-	if(priv->pseudoClasses)
-	{
-		gchar					**oldPseudoClasses, **iter;
-		GtkStateFlags			flag;
-
-		/* Create new temporary string with all current pseudo-classes
-		 * separated by colon not matching pseudo-class to remove.
-		 * Set this new string representing list of pseudo-classes.
-		 */
-		iter=oldPseudoClasses=g_strsplit(priv->pseudoClasses, ":", -1);
-		while(*iter)
-		{
-			/* Skip empty entries */
-			if(!*iter || !*iter[0])
-			{
-				/* Move iterator to next entry */
-				iter++;
-				continue;
-			}
-
-			/* Try to resolve currently iterated pseudo-class into state flag */
-			flag=_xfdashboard_stylable_pseudo_class_to_state(*iter);
-
-			/* Skip if flag matches any added or removed flag */
-			if((flag & addedFlags) ||
-				(flag & removedFlags))
-			{
-				/* Set flag that pseudo-class will change */
-				didChange=TRUE;
-
-				/* Move iterator to next entry */
-				iter++;
-				continue;
-			}
-
-			/* Keep currently iterated pseudo-class */
-			if(!newPseudoClasses) newPseudoClasses=g_string_new(":");
-				else newPseudoClasses=g_string_append(newPseudoClasses, ":");
-
-			newPseudoClasses=g_string_append(newPseudoClasses, *iter);
-
-			/* Move iterator to next entry */
-			iter++;
-		}
-
-		/* Release allocated resources */
-		g_strfreev(oldPseudoClasses);
-	}
-
-	/* Add pseudo-classes for added flags if any flag was added */
-	if(addedFlags)
-	{
-		gchar						*addedPseudoClasses;
-
-		/* Convert added flags to pseudo-classes */
-		addedPseudoClasses=_xfdashboard_stylable_state_to_pseudo_class(addedFlags);
-
-		/* Add converted pseudo-classes for added flags to new pseudo-classes */
-		if(!newPseudoClasses) newPseudoClasses=g_string_new(addedPseudoClasses);
-			else newPseudoClasses=g_string_append(newPseudoClasses, addedPseudoClasses);
-
-		/* Release allocated resources */
-		g_free(addedPseudoClasses);
-
-		/* Set flag that pseudo-class will change */
-		didChange=TRUE;
-	}
-
-	/* Set new pseudo-classes if any change happened */
-	if(didChange)
-	{
-		/* Release old pseudo-classes */
-		if(priv->pseudoClasses)
-		{
-			g_free(priv->pseudoClasses);
-			priv->pseudoClasses=NULL;
-		}
-
-		/* Convert widget stage flags to pseudo-classes */
-		if(newPseudoClasses)
-		{
-			priv->pseudoClasses=g_string_free(newPseudoClasses, FALSE);
-		}
-
-		/* Invalide styling to get it recomputed */
-		_xfdashboard_stylable_invalidate_recursive(G_OBJECT(inWidget));
 	}
 }
 
@@ -430,10 +212,6 @@ static void _xfdashboard_stylable_destroy_private(XfdashboardStylablePrivate *in
 static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(XfdashboardStylable *self)
 {
 	XfdashboardStylablePrivate		*priv;
-	gchar							**classes;
-	gchar							**iter;
-	GString							*convertedClasses;
-	GtkStateFlags					flags;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
 
@@ -451,30 +229,6 @@ static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(Xfdashboard
 		 */
 		if(GTK_IS_WIDGET(self))
 		{
-			/* Convert classes */
-			classes=gtk_widget_get_css_classes(GTK_WIDGET(self));
-			convertedClasses=NULL;
-			for(iter=classes; *iter; iter++)
-			{
-				if(!convertedClasses) convertedClasses=g_string_new("");
-					else convertedClasses=g_string_append(convertedClasses, ".");
-				convertedClasses=g_string_append(convertedClasses, *iter);
-			}
-			if(convertedClasses) priv->classes=g_string_free(convertedClasses, FALSE);
-			g_strfreev(classes);
-
-			/* Convert widget stage flags to pseudo-classes */
-			flags=gtk_widget_get_state_flags(GTK_WIDGET(self));
-			priv->pseudoClasses=_xfdashboard_stylable_state_to_pseudo_class(flags);
-
-			/* Connect to "state-flags-changed" of widget to handle state flag
-			 * changes resulting in updating pseudo-classes.
-			 */
-			priv->stateFlagsChangedID=g_signal_connect(self,
-														"state-flags-changed",
-														G_CALLBACK(_xfdashboard_stylable_on_widget_state_flags_changed),
-														NULL);
-
 			/* Connect to "map" signal of widget to handle style revalidations
 			 * when widget gets visible.
 			 */
@@ -1124,89 +878,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	g_signal_emit(self, XfdashboardStylableSignals[SIGNAL_STYLE_REVALIDATED], 0);
 }
 
-/* Default implementation of virtual signal handler "class-added" */
-static void _xfdashboard_stylable_on_class_added(XfdashboardStylable *self, const gchar *inClass)
-{
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
-	g_return_if_fail(inClass && *inClass);
-
-	/* Add class to widget if derived from GtkWidget */
-	if(GTK_IS_WIDGET(self))
-	{
-		gtk_widget_add_css_class(GTK_WIDGET(self), inClass);
-	}
-}
-
-/* Default implementation of virtual signal handler "class-removed" */
-static void _xfdashboard_stylable_on_class_removed(XfdashboardStylable *self, const gchar *inClass)
-{
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
-	g_return_if_fail(inClass && *inClass);
-
-	/* Add class to widget if derived from GtkWidget */
-	if(GTK_IS_WIDGET(self))
-	{
-		gtk_widget_remove_css_class(GTK_WIDGET(self), inClass);
-	}
-}
-
-/* Default implementation of virtual signal handler "pseudo-class-added" */
-static void _xfdashboard_stylable_on_pseudo_class_added(XfdashboardStylable *self, const gchar *inPseudoClass)
-{
-	XfdashboardStylablePrivate		*priv;
-	GtkStateFlags					currentState;
-	GtkStateFlags					pseudoState;
-
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
-	g_return_if_fail(inPseudoClass && *inPseudoClass);
-
-	/* Add class to widget if derived from GtkWidget */
-	if(GTK_IS_WIDGET(self))
-	{
-		/* Get current state of widget */
-		currentState=gtk_widget_get_state_flags(GTK_WIDGET(self));
-
-		/* Convert pseudo-class to a widget state */
-		pseudoState=_xfdashboard_stylable_pseudo_class_to_state(inPseudoClass);
-
-		/* Set new state of widget */
-		priv=_xfdashboard_stylable_get_private(self);
-
-		g_signal_handler_block(G_OBJECT(self), priv->stateFlagsChangedID);
-		gtk_widget_set_state_flags(GTK_WIDGET(self), currentState | pseudoState, TRUE);
-		g_signal_handler_unblock(G_OBJECT(self), priv->stateFlagsChangedID);
-	}
-}
-
-/* Default implementation of virtual signal handler "pseudo-class-removed" */
-static void _xfdashboard_stylable_on_pseudo_class_removed(XfdashboardStylable *self, const gchar *inPseudoClass)
-{
-	XfdashboardStylablePrivate		*priv;
-	GtkStateFlags					currentState;
-	GtkStateFlags					pseudoState;
-
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
-	g_return_if_fail(inPseudoClass && *inPseudoClass);
-
-	/* Add class to widget if derived from GtkWidget */
-	if(GTK_IS_WIDGET(self))
-	{
-		/* Get current state of widget */
-		currentState=gtk_widget_get_state_flags(GTK_WIDGET(self));
-
-		/* Convert pseudo-class to a widget state */
-		pseudoState=_xfdashboard_stylable_pseudo_class_to_state(inPseudoClass);
-
-		/* Set new state of widget */
-		// TODO: Neccessary to block signal handler?
-		priv=_xfdashboard_stylable_get_private(self);
-
-		g_signal_handler_block(G_OBJECT(self), priv->stateFlagsChangedID);
-		gtk_widget_set_state_flags(GTK_WIDGET(self), currentState & ~pseudoState, TRUE);
-		g_signal_handler_unblock(G_OBJECT(self), priv->stateFlagsChangedID);
-	}
-}
-
 // TODO: /* Default implementation of virtual action signal handler "add-classes" */
 // TODO: static gboolean _xfdashboard_stylable_real_add_classes(XfdashboardStylable *self,
 														// TODO: XfdashboardFocusable *inSource,
@@ -1391,11 +1062,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 	iface->get_pseudo_classes=_xfdashboard_stylable_real_get_pseudo_classes;
 	iface->set_pseudo_classes=_xfdashboard_stylable_real_set_pseudo_classes;
 	iface->invalidate=_xfdashboard_stylable_real_invalidate;
-
-	iface->class_added=_xfdashboard_stylable_on_class_added;
-	iface->class_removed=_xfdashboard_stylable_on_class_removed;
-	iface->pseudo_class_added=_xfdashboard_stylable_on_pseudo_class_added;
-	iface->pseudo_class_removed=_xfdashboard_stylable_on_pseudo_class_removed;
 
 	// TODO: iface->add_classes=_xfdashboard_stylable_real_add_classes;
 	// TODO: iface->remove_classes=_xfdashboard_stylable_real_remove_classes;
