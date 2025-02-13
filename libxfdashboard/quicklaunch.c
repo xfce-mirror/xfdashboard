@@ -65,7 +65,7 @@ static GtkWidget* _xfdashboard_quicklaunch_create_favourite_widget(XfdashboardQu
 
 
 /* Define this class in GObject system */
-// TODO: static void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface *iface);
 
 struct _XfdashboardQuicklaunchPrivate
 {
@@ -105,8 +105,8 @@ struct _XfdashboardQuicklaunchPrivate
 G_DEFINE_TYPE_WITH_CODE(XfdashboardQuicklaunch,
 						xfdashboard_quicklaunch,
 						XFDASHBOARD_TYPE_ACTOR,
-						G_ADD_PRIVATE(XfdashboardQuicklaunch))
-						// TODO: G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_quicklaunch_focusable_iface_init))
+						G_ADD_PRIVATE(XfdashboardQuicklaunch)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_quicklaunch_focusable_iface_init))
 
 
 /* Properties */
@@ -938,11 +938,6 @@ static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *s
 	}
 
 	/* If we get here we could handle the drop of dragged widget here */
-g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), preview-icon=%s@%p (%s)",
-			__FUNCTION__,
-		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
-		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
-		G_OBJECT_TYPE_NAME(priv->dragPreviewIcon), priv->dragPreviewIcon,  gtk_widget_get_visible(priv->dragPreviewIcon) ? "visible" : "hidden");
 	return(TRUE);
 }
 
@@ -996,11 +991,6 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 		 * updated in _xfdashboard_quicklaunch_update_property_from_icons().
 		 */
 		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragPreviewIcon), "favourite-app");
-g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), added-app-widget=%s@%p (%s)",
-			__FUNCTION__,
-		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
-		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
-		G_OBJECT_TYPE_NAME(widget), widget,  gtk_widget_get_visible(widget) ? "visible" : "hidden");
 	}
 
 	/* If drag mode is reorder move originally dragged application icon to its
@@ -1018,11 +1008,6 @@ g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), added-app-widget=%s@%p (%s)",
 			gtk_widget_unparent(priv->dragPreviewIcon);
 			priv->dragPreviewIcon=NULL;
 		}
-g_message("%s: drag-mode=%s -> dragged=%s@%p (%s), moved-app-widget=%s@%p (%s)",
-			__FUNCTION__,
-		priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "create",
-		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget, gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden",
-		G_OBJECT_TYPE_NAME(draggedWidget), draggedWidget,  gtk_widget_get_visible(draggedWidget) ? "visible" : "hidden");
 	}
 
 	/* Show (remaining) hidden application buttons for non-favourites again */
@@ -1866,7 +1851,6 @@ static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch 
 	if(outNaturalScale) *outNaturalScale=scaleNatural;
 }
 
-
 /* Get scale factor to fit all children into given height */
 static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch *self,
 															gint inForHeight,
@@ -2040,108 +2024,80 @@ static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch
 }
 
 /* Get previous selectable widget in quicklaunch */
-// TODO: static GtkWidget* _xfdashboard_quicklaunch_get_previous_selectable(XfdashboardQuicklaunch *self,
-																	// TODO: GtkWidget *inSelection)
-// TODO: {
-	// TODO: GtkWidget			*child;
+static GtkWidget* _xfdashboard_quicklaunch_get_previous_selectable(XfdashboardQuicklaunch *self,
+																	GtkWidget *inSelection)
+{
+	GtkWidget			*iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), NULL);
 
-	// TODO: child=NULL;
+	/* If no selected widget is provided, begin at last child */
+	if(!inSelection) inSelection=gtk_widget_get_last_child(GTK_WIDGET(self));
 
+	/* If selected widget is not a child of this widget, return NULL */
+	if(xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	{
+		GtkWidget						*parent;
 
-	// TODO: /* Find position of provided selected widget and begin with previous one or
-	 // TODO: * start at end of list of children if no selected widget was provided.
-	 // TODO: */
-	// TODO: if(inSelection)
-	// TODO: {
-		// TODO: iter=g_list_find(children, inSelection);
-		// TODO: iter=g_list_previous(iter);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: iter=g_list_last(children);
-		// TODO: }
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("%s is a child of %s and cannot be selected at %s",
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
+					G_OBJECT_TYPE_NAME(self));
 
-	// TODO: /* If a position to start lookup was found, iterate through remaining
-	 // TODO: * children and get the first previous selectable widget.
-	 // TODO: */
-	// TODO: if(iter)
-	// TODO: {
-		// TODO: /* Iterate through remaining children and lookup new selectable widget */
-		// TODO: do
-		// TODO: {
-			// TODO: /* If currently iterated child is visible, remember it as new
-			 // TODO: * selectable one.
-			 // TODO: */
-			// TODO: if(iter->data &&
-				// TODO: GTK_IS_WIDGET(iter->data) &&
-				// TODO: gtk_widget_is_visible(GTK_WIDGET(iter->data)))
-			// TODO: {
-				// TODO: child=GTK_WIDGET(iter->data);
-			// TODO: }
+		return(NULL);
+	}
 
-			// TODO: /* Continue with previous child */
-			// TODO: iter=g_list_previous(iter);
-		// TODO: }
-		// TODO: while(!child && iter);
-	// TODO: }
+	/* Iterate through children beginning at selected widget and return the
+	 * first selectable item before the selected widget.
+	 */
+	for(iter=inSelection; iter; iter=gtk_widget_get_prev_sibling(iter))
+	{
+		/* If currently iterated child is visible, return it as selectable one */
+		if(gtk_widget_get_visible(iter)) return(iter);
+	}
 
-	// TODO: /* Return found previous selectable widget */
-	// TODO: return(child);
-// TODO: }
+	/* If we get here there is no selectable item, so return NULL */
+	return(NULL);
+}
 
 /* Get next selectable widget in quicklaunch */
-// TODO: static GtkWidget* _xfdashboard_quicklaunch_get_next_selectable(XfdashboardQuicklaunch *self,
-																// TODO: GtkWidget *inSelection)
-// TODO: {
-	// TODO: GtkWidget			*child;
+static GtkWidget* _xfdashboard_quicklaunch_get_next_selectable(XfdashboardQuicklaunch *self,
+																GtkWidget *inSelection)
+{
+	GtkWidget			*iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), NULL);
-	// TODO: g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), NULL);
 
-	// TODO: child=NULL;
+	/* If no selected widget is provided, begin at first child */
+	if(!inSelection) inSelection=gtk_widget_get_first_child(GTK_WIDGET(self));
 
-	// TODO: /* Find position of provided selected widget and begin with next one or
-	 // TODO: * start at beginning of list of children if no selected widget was provided
-	 // TODO: */
-	// TODO: if(inSelection)
-	// TODO: {
-		// TODO: iter=g_list_find(children, inSelection);
-		// TODO: iter=g_list_next(iter);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: iter=children;
-		// TODO: }
+	/* If selected widget is not a child of this widget, return NULL */
+	if(xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	{
+		GtkWidget						*parent;
 
-	// TODO: /* If a position to start lookup was found, iterate through remaining
-	 // TODO: * children and get the first next selectable widget.
-	 // TODO: */
-	// TODO: if(iter)
-	// TODO: {
-		// TODO: /* Iterate through remaining children and lookup new selectable widget */
-		// TODO: do
-		// TODO: {
-			// TODO: /* If currently iterated child is visible, remember it as new
-			 // TODO: * selectable one.
-			 // TODO: */
-			// TODO: if(iter->data &&
-				// TODO: GTK_IS_WIDGET(iter->data) &&
-				// TODO: gtk_widget_is_visible(GTK_WIDGET(iter->data)))
-			// TODO: {
-				// TODO: child=GTK_WIDGET(iter->data);
-			// TODO: }
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("%s is a child of %s and cannot be selected at %s",
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
+					G_OBJECT_TYPE_NAME(self));
 
-			// TODO: /* Continue with next child */
-			// TODO: iter=g_list_next(iter);
-		// TODO: }
-		// TODO: while(!child && iter);
-	// TODO: }
+		return(NULL);
+	}
 
-	// TODO: /* Return found previous selectable widget */
-	// TODO: return(child);
-// TODO: }
+	/* Iterate through children beginning at selected widget and return the
+	 * first selectable item after the selected widget.
+	 */
+	for(iter=inSelection; iter; iter=gtk_widget_get_next_sibling(iter))
+	{
+		/* If currently iterated child is visible, return it as selectable one */
+		if(gtk_widget_get_visible(iter)) return(iter);
+	}
+
+	/* If we get here there is no selectable item, so return NULL */
+	return(NULL);
+}
 
 /* Action signal to add current selected item as favourite was emitted */
 // TODO: static gboolean _xfdashboard_quicklaunch_selection_add_favourite(XfdashboardQuicklaunch *self,
@@ -2829,243 +2785,238 @@ static void _xfdashboard_quicklaunch_size_allocate(GtkWidget *inWidget,
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
-// TODO: /* Determine if this widget supports selection */
-// TODO: static gboolean _xfdashboard_quicklaunch_focusable_supports_selection(XfdashboardFocusable *inFocusable)
-// TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
+/* Determine if this widget supports selection */
+static gboolean _xfdashboard_quicklaunch_focusable_supports_selection(XfdashboardFocusable *inFocusable)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
 
-	// TODO: /* This widget supports selection */
-	// TODO: return(TRUE);
-// TODO: }
+	/* This widget supports selection */
+	return(TRUE);
+}
 
-// TODO: /* Get current selection */
-// TODO: static GtkWidget* _xfdashboard_quicklaunch_focusable_get_selection(XfdashboardFocusable *inFocusable)
-// TODO: {
-	// TODO: XfdashboardQuicklaunch				*self;
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
+/* Get current selection */
+static GtkWidget* _xfdashboard_quicklaunch_focusable_get_selection(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardQuicklaunch				*self;
+	XfdashboardQuicklaunchPrivate		*priv;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), NULL);
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
-	// TODO: priv=self->priv;
+	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
+	priv=self->priv;
 
-	// TODO: /* Return current selection */
-	// TODO: return(priv->selectedItem);
-// TODO: }
+	/* Return current selection */
+	return(priv->selectedItem);
+}
 
-// TODO: /* Set new selection */
-// TODO: static gboolean _xfdashboard_quicklaunch_focusable_set_selection(XfdashboardFocusable *inFocusable,
-																	// TODO: GtkWidget *inSelection)
-// TODO: {
-	// TODO: XfdashboardQuicklaunch				*self;
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
+/* Set new selection */
+static gboolean _xfdashboard_quicklaunch_focusable_set_selection(XfdashboardFocusable *inFocusable,
+																	GtkWidget *inSelection)
+{
+	XfdashboardQuicklaunch				*self;
+	XfdashboardQuicklaunchPrivate		*priv;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
-	// TODO: priv=self->priv;
+	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
+	priv=self->priv;
 
-	// TODO: /* Check that selection is a child of this widget */
-	// TODO: if(inSelection &&
-		// TODO: !xfdashboard_container_contains(XFDASHBOARD_CONTAINER(self), inSelection))
-	// TODO: {
-		// TODO: GtkWidget						*parent;
+	/* Check that selection is a child of this widget */
+	if(inSelection &&
+		!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	{
+		GtkWidget						*parent;
 
-		// TODO: parent=gtk_widget_get_parent(inSelection);
-		// TODO: g_warning("%s is a child of %s and cannot be selected at %s",
-					// TODO: G_OBJECT_TYPE_NAME(inSelection),
-					// TODO: parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
-					// TODO: G_OBJECT_TYPE_NAME(self));
-	// TODO: }
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("%s is a child of %s and cannot be selected at %s",
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
+					G_OBJECT_TYPE_NAME(self));
+	}
 
-	// TODO: /* Set new selection */
-	// TODO: priv->selectedItem=inSelection;
+	/* Set new selection */
+	priv->selectedItem=inSelection;
 
-	// TODO: /* New selection was set successfully */
-	// TODO: return(TRUE);
-// TODO: }
+	/* New selection was set successfully */
+	return(TRUE);
+}
 
-// TODO: /* Find requested selection target depending of current selection */
-// TODO: static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardFocusable *inFocusable,
-																	// TODO: GtkWidget *inSelection,
-																	// TODO: XfdashboardSelectionTarget inDirection)
-// TODO: {
-	// TODO: XfdashboardQuicklaunch				*self;
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
-	// TODO: GtkWidget							*selection;
-	// TODO: GtkWidget							*newSelection;
-	// TODO: gchar								*valueName;
+/* Find requested selection target depending of current selection */
+static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardFocusable *inFocusable,
+																	GtkWidget *inSelection,
+																	XfdashboardSelectionTarget inDirection)
+{
+	XfdashboardQuicklaunch				*self;
+	XfdashboardQuicklaunchPrivate		*priv;
+	GtkWidget							*selection;
+	GtkWidget							*newSelection;
+	gchar								*valueName;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), NULL);
-	// TODO: g_return_val_if_fail(inDirection>=0 && inDirection<=XFDASHBOARD_SELECTION_TARGET_NEXT, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), NULL);
+	g_return_val_if_fail(inDirection>=0 && inDirection<=XFDASHBOARD_SELECTION_TARGET_NEXT, NULL);
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
-	// TODO: priv=self->priv;
-	// TODO: selection=inSelection;
-	// TODO: newSelection=NULL;
+	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
+	priv=self->priv;
+	selection=inSelection;
+	newSelection=NULL;
 
-	// TODO: /* If there is nothing selected, select first widget and return */
-	// TODO: if(!inSelection)
-	// TODO: {
-		// TODO: selection=xfdashboard_container_get_first_child(XFDASHBOARD_CONTAINER(self));
+	/* If there is nothing selected, select first widget and return */
+	if(!inSelection)
+	{
+		selection=gtk_widget_get_first_child(GTK_WIDGET(self));
 
-		// TODO: valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "No selection at %s, so select first child %s for direction %s",
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>",
-							// TODO: valueName);
-		// TODO: g_free(valueName);
+		valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"No selection at %s, so select first child %s for direction %s",
+							G_OBJECT_TYPE_NAME(self),
+							selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>",
+							valueName);
+		g_free(valueName);
 
-		// TODO: return(selection);
-	// TODO: }
+		return(selection);
+	}
 
-	// TODO: /* Check that selection is a child of this widget otherwise return NULL */
-	// TODO: if(!xfdashboard_container_contains(XFDASHBOARD_CONTAINER(self), inSelection))
-	// TODO: {
-		// TODO: GtkWidget						*parent;
+	/* Check that selection is a child of this widget otherwise return NULL */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	{
+		GtkWidget						*parent;
 
-		// TODO: parent=gtk_widget_get_parent(inSelection);
-		// TODO: g_warning("Cannot lookup selection target at %s because %s is a child of %s",
-					// TODO: G_OBJECT_TYPE_NAME(self),
-					// TODO: G_OBJECT_TYPE_NAME(inSelection),
-					// TODO: parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>");
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("Cannot lookup selection target at %s because %s is a child of %s",
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>");
 
-		// TODO: return(NULL);
-	// TODO: }
+		return(NULL);
+	}
 
-	// TODO: /* Find target selection */
-	// TODO: switch(inDirection)
-	// TODO: {
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_LEFT:
-			// TODO: if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
-			// TODO: }
-			// TODO: break;
+	/* Find target selection */
+	switch(inDirection)
+	{
+		case XFDASHBOARD_SELECTION_TARGET_LEFT:
+			if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+			{
+				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_RIGHT:
-			// TODO: if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
-			// TODO: }
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
+			if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+			{
+				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_UP:
-			// TODO: if(priv->orientation==GTK_ORIENTATION_VERTICAL)
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
-			// TODO: }
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_UP:
+			if(priv->orientation==GTK_ORIENTATION_VERTICAL)
+			{
+				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_DOWN:
-			// TODO: if(priv->orientation==GTK_ORIENTATION_VERTICAL)
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
-			// TODO: }
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_DOWN:
+			if(priv->orientation==GTK_ORIENTATION_VERTICAL)
+			{
+				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_FIRST:
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT:
-			// TODO: if(inDirection==XFDASHBOARD_SELECTION_TARGET_FIRST ||
-				// TODO: (inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
-				// TODO: (inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, NULL);
-			// TODO: }
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_FIRST:
+		case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
+		case XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT:
+			if(inDirection==XFDASHBOARD_SELECTION_TARGET_FIRST ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
+			{
+				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, NULL);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_LAST:
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN:
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT:
-			// TODO: if(inDirection==XFDASHBOARD_SELECTION_TARGET_LAST ||
-				// TODO: (inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
-				// TODO: (inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
-			// TODO: {
-				// TODO: newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
-			// TODO: }
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_LAST:
+		case XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN:
+		case XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT:
+			if(inDirection==XFDASHBOARD_SELECTION_TARGET_LAST ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
+			{
+				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
+			}
+			break;
 
-		// TODO: case XFDASHBOARD_SELECTION_TARGET_NEXT:
-			// TODO: newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
-			// TODO: if(!newSelection) newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
-			// TODO: break;
+		case XFDASHBOARD_SELECTION_TARGET_NEXT:
+			newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
+			if(!newSelection) newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
+			break;
 
-		// TODO: default:
-			// TODO: {
-				// TODO: valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
-				// TODO: g_critical("Focusable object %s does not handle selection direction of type %s.",
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: valueName);
-				// TODO: g_free(valueName);
-			// TODO: }
-			// TODO: break;
-	// TODO: }
+		default:
+			{
+				valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
+				g_critical("Focusable object %s does not handle selection direction of type %s.",
+							G_OBJECT_TYPE_NAME(self),
+							valueName);
+				g_free(valueName);
+			}
+			break;
+	}
 
-	// TODO: /* If new selection could be found override current selection with it */
-	// TODO: if(newSelection) selection=newSelection;
+	/* If new selection could be found override current selection with it */
+	if(newSelection) selection=newSelection;
 
-	// TODO: /* Return new selection found */
-	// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-						// TODO: "Selecting %s at %s for current selection %s in direction %u",
-						// TODO: selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>",
-						// TODO: G_OBJECT_TYPE_NAME(self),
-						// TODO: inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>",
-						// TODO: inDirection);
+	/* Return new selection found */
+	XFDASHBOARD_DEBUG(self, ACTOR,
+						"Selecting %s at %s for current selection %s in direction %u",
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>",
+						G_OBJECT_TYPE_NAME(self),
+						inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>",
+						inDirection);
 
-	// TODO: return(selection);
-// TODO: }
+	return(selection);
+}
 
-// TODO: /* Activate selection */
-// TODO: static gboolean _xfdashboard_quicklaunch_focusable_activate_selection(XfdashboardFocusable *inFocusable,
-																		// TODO: GtkWidget *inSelection)
-// TODO: {
-	// TODO: XfdashboardQuicklaunch			*self;
+/* Activate selection */
+static gboolean _xfdashboard_quicklaunch_focusable_activate_selection(XfdashboardFocusable *inFocusable,
+																		GtkWidget *inSelection)
+{
+	XfdashboardQuicklaunch			*self;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
+	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
 
-	// TODO: /* Check that selection is a child of this widget */
-	// TODO: if(!xfdashboard_container_contains(XFDASHBOARD_CONTAINER(self), inSelection))
-	// TODO: {
-		// TODO: GtkWidget					*parent;
+	/* Check that selection is a child of this widget */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	{
+		GtkWidget					*parent;
 
-		// TODO: parent=gtk_widget_get_parent(inSelection);
-		// TODO: g_warning("%s is a child of %s and cannot be activated at %s",
-					// TODO: G_OBJECT_TYPE_NAME(inSelection),
-					// TODO: parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
-					// TODO: G_OBJECT_TYPE_NAME(self));
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("%s is a child of %s and cannot be activated at %s",
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
+					G_OBJECT_TYPE_NAME(self));
 
-		// TODO: return(FALSE);
-	// TODO: }
+		return(FALSE);
+	}
 
-	// TODO: /* Activate selection */
-	// TODO: g_signal_emit_by_name(inSelection, "clicked");
+	/* Activate selection */
+	g_signal_emit_by_name(inSelection, "clicked");
 
-	// TODO: return(TRUE);
-// TODO: }
+	return(TRUE);
+}
 
-// TODO: /* Interface initialization
- // TODO: * Set up default functions
- // TODO: */
-// TODO: void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface *iface)
-// TODO: {
-	// TODO: iface->supports_selection=_xfdashboard_quicklaunch_focusable_supports_selection;
-	// TODO: iface->get_selection=_xfdashboard_quicklaunch_focusable_get_selection;
-	// TODO: iface->set_selection=_xfdashboard_quicklaunch_focusable_set_selection;
-	// TODO: iface->find_selection=_xfdashboard_quicklaunch_focusable_find_selection;
-	// TODO: iface->activate_selection=_xfdashboard_quicklaunch_focusable_activate_selection;
-// TODO: }
+/* Interface initialization
+ * Set up default functions
+ */
+void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface *iface)
+{
+	iface->supports_selection=_xfdashboard_quicklaunch_focusable_supports_selection;
+	iface->get_selection=_xfdashboard_quicklaunch_focusable_get_selection;
+	iface->set_selection=_xfdashboard_quicklaunch_focusable_set_selection;
+	iface->find_selection=_xfdashboard_quicklaunch_focusable_find_selection;
+	iface->activate_selection=_xfdashboard_quicklaunch_focusable_activate_selection;
+}
 
 
 /* IMPLEMENTATION: GObject */

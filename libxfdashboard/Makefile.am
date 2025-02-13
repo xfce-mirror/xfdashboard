@@ -35,6 +35,8 @@ libxfdashboard_la_headers = \
 	application-tracker.h \
 	applications-menu-model.h \
 	applications-view.h \
+	binding.h \
+	bindings-pool.h \
 	button.h \
 	canvas-content.h \
 	click-action.h \
@@ -47,6 +49,8 @@ libxfdashboard_la_headers = \
 	desktop-app-info-action.h \
 	drag-action.h \
 	drop-action.h \
+	focusable.h \
+	focus-manager.h \
 	flow-layout.h \
 	gradient-color.h \
 	image-content.h \
@@ -87,6 +91,8 @@ libxfdashboard_la_SOURCES = \
 	application-tracker.c \
 	applications-menu-model.c \
 	applications-view.c \
+	binding.c \
+	bindings-pool.c \
 	button.c \
 	canvas-content.c \
 	click-action.c \
@@ -99,6 +105,8 @@ libxfdashboard_la_SOURCES = \
 	desktop-app-info-action.c \
 	drag-action.c \
 	drop-action.c \
+	focusable.c \
+	focus-manager.c \
 	flow-layout.c \
 	gradient-color.c \
 	image-content.c \

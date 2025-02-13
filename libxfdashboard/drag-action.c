@@ -384,8 +384,6 @@ static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 
-g_message("%s: HANDLING 'on-drag-end'", __FUNCTION__);
-
 	priv=self->priv;
 	canDrop=FALSE;
 	dropTarget=NULL;
@@ -595,8 +593,6 @@ static void _xfdashboard_drag_action_emit_begin(XfdashboardDragAction *self)
 	GtkWidget						*dragHandle;
 	GtkWidget						*dragIcon;
 	GSList							*iter;
-
-g_message("%s: EMITTING 'drag-begin'", __FUNCTION__);
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 	g_return_if_fail(self->priv->dragBeginEmitted==FALSE);

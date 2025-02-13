@@ -33,9 +33,9 @@
 
 #include <libxfdashboard/application-database.h>
 #include <libxfdashboard/application-tracker.h>
-// TODO: #include <libxfdashboard/bindings-pool.h>
+#include <libxfdashboard/bindings-pool.h>
 // TODO: #include <libxfdashboard/focusable.h>
-// TODO: #include <libxfdashboard/focus-manager.h>
+#include <libxfdashboard/focus-manager.h>
 // TODO: #include <libxfdashboard/plugins-manager.h>
 // TODO: #include <libxfdashboard/search-manager.h>
 #include <libxfdashboard/stage.h>
@@ -114,8 +114,7 @@ struct _XfdashboardCoreClass
 	/* Binding actions */
 	// TODO: gboolean (*exit)(XfdashboardCore *self,
 						// TODO: XfdashboardFocusable *inSource,
-						// TODO: const gchar *inAction,
-						// TODO: ClutterEvent *inEvent);
+						// TODO: const gchar *inAction);
 };
 
 
@@ -167,8 +166,8 @@ XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
 XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
 XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
 XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
-// TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
-// TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
 // TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
 XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);

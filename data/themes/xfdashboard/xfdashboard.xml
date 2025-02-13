@@ -62,6 +62,11 @@
 									</object>
 								</child>
 -->
+								<child>
+									<object class="GtkEntry" id="searchbox">
+									</object>
+								</child>
+
 							</object>
 						</child>
 
@@ -114,12 +119,12 @@
 -->
 	</object>
 
-<!--
 	<focusables>
+<!--
 		<focus ref="searchbox" />
 		<focus ref="viewpad" />
 		<focus ref="workspace-selector" />
+-->
 		<focus ref="quicklaunch" />
 	</focusables>
--->
 </interface>

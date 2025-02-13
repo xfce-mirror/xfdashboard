@@ -84,12 +84,12 @@ struct _XfdashboardCorePrivate
 	XfdashboardStage					*stage;
 	XfdashboardViewManager				*viewManager;
 	// TODO: XfdashboardSearchManager			*searchManager;
-	// TODO: XfdashboardFocusManager				*focusManager;
+	XfdashboardFocusManager				*focusManager;
 
 	XfdashboardTheme					*theme;
 	GBinding							*themeChangedBinding;
 
-	// TODO: XfdashboardBindingsPool				*bindings;
+	XfdashboardBindingsPool				*bindings;
 
 	XfdashboardApplicationDatabase		*appDatabase;
 	XfdashboardApplicationTracker		*appTracker;
@@ -520,20 +520,20 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		// TODO: priv->searchManager=NULL;
 	// TODO: }
 
-	// TODO: if(priv->focusManager)
-	// TODO: {
-		// TODO: /* Unregisters all remaining registered focusable actors.
-		 // TODO: * There is no need to unregister them here.
-		 // TODO: */
-		// TODO: g_object_unref(priv->focusManager);
-		// TODO: priv->focusManager=NULL;
-	// TODO: }
+	if(priv->focusManager)
+	{
+		/* Unregisters all remaining registered focusable actors.
+		 * There is no need to unregister them here.
+		 */
+		g_object_unref(priv->focusManager);
+		priv->focusManager=NULL;
+	}
 
-	// TODO: if(priv->bindings)
-	// TODO: {
-		// TODO: g_object_unref(priv->bindings);
-		// TODO: priv->bindings=NULL;
-	// TODO: }
+	if(priv->bindings)
+	{
+		g_object_unref(priv->bindings);
+		priv->bindings=NULL;
+	}
 
 	if(priv->appDatabase)
 	{
@@ -962,7 +962,7 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	priv->stage=NULL;
 	priv->viewManager=NULL;
 	// TODO: priv->searchManager=NULL;
-	// TODO: priv->focusManager=NULL;
+	priv->focusManager=NULL;
 	priv->theme=NULL;
 	priv->themeChangedBinding=NULL;
 	priv->isQuitting=FALSE;
@@ -1136,27 +1136,27 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	}
 
 	/* Set up keyboard and pointer bindings */
-	// TODO: priv->bindings=XFDASHBOARD_BINDINGS_POOL(g_object_new(XFDASHBOARD_TYPE_BINDINGS_POOL, NULL));
-	// TODO: if(!priv->bindings)
-	// TODO: {
-		// TODO: /* Set error */
-		// TODO: g_set_error(outError,
-					// TODO: XFDASHBOARD_CORE_ERROR,
-					// TODO: XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
-					// TODO: "Could not initialize bindings");
+	priv->bindings=XFDASHBOARD_BINDINGS_POOL(g_object_new(XFDASHBOARD_TYPE_BINDINGS_POOL, NULL));
+	if(!priv->bindings)
+	{
+		/* Set error */
+		g_set_error(outError,
+					XFDASHBOARD_CORE_ERROR,
+					XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
+					"Could not initialize bindings");
 
-		// TODO: /* Return failed state */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return failed state */
+		return(FALSE);
+	}
 
-	// TODO: if(!xfdashboard_bindings_pool_load(priv->bindings, &error))
-	// TODO: {
-		// TODO: /* Set error */
-		// TODO: g_propagate_error(outError, error);
+	if(!xfdashboard_bindings_pool_load(priv->bindings, &error))
+	{
+		/* Set error */
+		g_propagate_error(outError, error);
 
-		// TODO: /* Return failed state */
-		// TODO: return(FALSE);
-	// TODO: }
+		/* Return failed state */
+		return(FALSE);
+	}
 
 	/* Create single-instance of window tracker backend to keep it alive while
 	 * application is running and to avoid multiple reinitializations. It must
@@ -1227,7 +1227,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	/* Create single-instance of focus manager to keep it alive while
 	 * application is running.
 	 */
-	// TODO: priv->focusManager=XFDASHBOARD_FOCUS_MANAGER(g_object_new(XFDASHBOARD_TYPE_FOCUS_MANAGER, NULL));
+	priv->focusManager=XFDASHBOARD_FOCUS_MANAGER(g_object_new(XFDASHBOARD_TYPE_FOCUS_MANAGER, NULL));
 
 	/* Create single-instance of plugin manager to keep it alive while
 	 * application is running.
@@ -1634,63 +1634,63 @@ XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(Xfdashbo
 	return(applicationTracker);
 }
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_bindings_pool:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardBindingsPool from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardBindingsPool.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardBindingsPool				*bindingsPool;
+/**
+ * xfdashboard_core_get_bindings_pool:
+ *
+ * Retrieves the singleton instance of #XfdashboardBindingsPool from
+ * core instance at @self.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardBindingsPool.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self)
+{
+	XfdashboardBindingsPool				*bindingsPool;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: bindingsPool=NULL;
+	bindingsPool=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get bindings pool */
-	// TODO: if(G_LIKELY(self)) bindingsPool=self->priv->bindings;
+	/* Get bindings pool */
+	if(G_LIKELY(self)) bindingsPool=self->priv->bindings;
 
-	// TODO: /* Take extra reference on object */
-	// TODO: if(bindingsPool) g_object_ref(bindingsPool);
+	/* Take extra reference on object */
+	if(bindingsPool) g_object_ref(bindingsPool);
 
-	// TODO: return(bindingsPool);
-// TODO: }
+	return(bindingsPool);
+}
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_focus_manager:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardFocusManager from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardFocusManager.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardFocusManager				*focusManager;
+/**
+ * xfdashboard_core_get_focus_manager:
+ *
+ * Retrieves the singleton instance of #XfdashboardFocusManager from
+ * core instance at @self.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardFocusManager.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self)
+{
+	XfdashboardFocusManager				*focusManager;
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
 
-	// TODO: focusManager=NULL;
+	focusManager=NULL;
 
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
+	/* Get default single instance if NULL is requested */
+	if(!self) self=_xfdashboard_core;
 
-	// TODO: /* Get focus manager */
-	// TODO: if(G_LIKELY(self)) focusManager=self->priv->focusManager;
+	/* Get focus manager */
+	if(G_LIKELY(self)) focusManager=self->priv->focusManager;
 
-	// TODO: /* Take extra reference on object */
-	// TODO: if(focusManager) g_object_ref(focusManager);
+	/* Take extra reference on object */
+	if(focusManager) g_object_ref(focusManager);
 
-	// TODO: return(focusManager);
-// TODO: }
+	return(focusManager);
+}
 
 // TODO: /**
  // TODO: * xfdashboard_core_get_plugins_manager:

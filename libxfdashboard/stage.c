@@ -51,7 +51,6 @@
 // TODO: #include <libxfdashboard/tooltip-action.h>
 // TODO: #include <libxfdashboard/stylable.h>
 // TODO: #include <libxfdashboard/utils.h>
-// TODO: #include <libxfdashboard/focus-manager.h>
 // TODO: #include <libxfdashboard/enums.h>
 // TODO: #include <libxfdashboard/window-content.h>
 
@@ -64,7 +63,7 @@ struct _XfdashboardStagePrivate
 
 	// TODO: ClutterColor							*backgroundColor;
 
-	/* Actors */
+	/* Widgets */
 	// TODO: ClutterActor							*backgroundImageLayer;
 	// TODO: ClutterActor							*backgroundColorLayer;
 
@@ -85,11 +84,11 @@ struct _XfdashboardStagePrivate
 	// TODO: gint									lastSearchTextLength;
 	// TODO: XfdashboardView							*viewBeforeSearch;
 	// TODO: gchar									*switchToView;
-	// TODO: gpointer								focusActorOnShow;
+	gpointer								focusActorOnShow;
 
 	// TODO: guint									notificationTimeoutID;
 
-	// TODO: XfdashboardFocusManager					*focusManager;
+	XfdashboardFocusManager					*focusManager;
 
 	XfdashboardSettings						*settings;
 };
@@ -116,14 +115,11 @@ static GParamSpec* XfdashboardStageProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
-	SIGNAL_ACTOR_CREATED,
+	SIGNAL_WIDGET_CREATED,
 
 	SIGNAL_SEARCH_STARTED,
 	SIGNAL_SEARCH_CHANGED,
 	SIGNAL_SEARCH_ENDED,
-
-	SIGNAL_SHOW_TOOLTIP,
-	SIGNAL_HIDE_TOOLTIP,
 
 	SIGNAL_LAST
 };
@@ -145,7 +141,7 @@ static guint XfdashboardStageSignals[SIGNAL_LAST]={ 0, };
 typedef struct _XfdashboardStageThemeInterfaceData		XfdashboardStageThemeInterfaceData;
 struct _XfdashboardStageThemeInterfaceData
 {
-	GtkWidget			*actor;
+	GtkWidget			*widget;
 	GPtrArray			*focusables;
 	GtkWidget			*focus;
 };
@@ -155,9 +151,9 @@ static void _xfdashboard_stage_theme_interface_data_free(XfdashboardStageThemeIn
 {
 	g_return_if_fail(inData);
 
-	/* Release each data in data structure but do not unref the interface actor
+	/* Release each data in data structure but do not unref the interface widget
 	 * as it might be used at stage. The stage is responsible to destroy the
-	 * interface actor in *any* case.
+	 * interface widget in *any* case.
 	 */
 	if(inData->focusables) g_ptr_array_unref(inData->focusables);
 	if(inData->focus) g_object_unref(inData->focus);
@@ -178,6 +174,131 @@ static XfdashboardStageThemeInterfaceData* _xfdashboard_stage_theme_interface_da
 	return(data);
 }
 
+/* Set focus in stage */
+static void _xfdashboard_stage_set_focus(XfdashboardStage *self)
+{
+	XfdashboardStagePrivate         *priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+
+	priv=self->priv;
+
+	/* Set focus if no focus is set */
+	if(!xfdashboard_focus_manager_get_focus(priv->focusManager))
+	{
+		XfdashboardFocusable    *focusable;
+
+		// TODO: /* First try to set focus to searchbox ... */
+		// TODO: if(XFDASHBOARD_IS_FOCUSABLE(priv->searchbox) &&
+				// TODO: xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(priv->searchbox)))
+		// TODO: {
+			// TODO: xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->searchbox));
+		// TODO: }
+			// TODO: /* ... then lookup first focusable actor */
+			// TODO: else
+			{
+				focusable=xfdashboard_focus_manager_get_next_focusable(priv->focusManager, NULL);
+				if(focusable) xfdashboard_focus_manager_set_focus(priv->focusManager, focusable);
+g_message("%s: Moved focus to widget %s", __FUNCTION__, focusable ? G_OBJECT_TYPE_NAME(focusable) : "<none>");
+			}
+	}
+}
+
+/* A key was pressed or released */
+static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
+												guint inKeyval,
+												guint inKeycode,
+												GdkModifierType inModifierState,
+												gpointer inUserData)
+{
+	XfdashboardStagePrivate		*priv;
+	GtkEventControllerKey		*controller;
+	GdkEvent					*event;
+	GdkEventType				eventType;
+	gboolean					handled;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inUserData), GDK_EVENT_PROPAGATE);
+
+	priv=self->priv;
+	controller=GTK_EVENT_CONTROLLER_KEY(inUserData);
+
+	/* Get current event handled by event controller and check for key press or
+	 * release event as only these should happen and can be handled.
+	 */
+	event=gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
+	if(!event)
+	{
+		g_critical("Key event handler called at %s without an event",
+					G_OBJECT_TYPE_NAME(self));
+
+		/* We cannot handle this event */
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	eventType=gdk_event_get_event_type(event);
+	if(eventType!=GDK_KEY_PRESS &&
+		eventType!=GDK_KEY_RELEASE)
+	{
+		g_critical("Key event handler called at %s but event is not a key press or release event",
+					G_OBJECT_TYPE_NAME(self));
+
+		/* We cannot handle this event */
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	g_message("%s [%s]: widget=%s@%p => keyval=%u, keycode=%u, mods=%d",
+				__FUNCTION__,
+				eventType==GDK_KEY_PRESS ? "pressed" : "released",
+				G_OBJECT_TYPE_NAME(self), self,
+				inKeyval,
+				inKeycode,
+				inModifierState);
+
+	/* Check for releases escape key to reset search or suspend core */
+	if(eventType==GDK_KEY_RELEASE &&
+		inKeyval==GDK_KEY_Escape)
+	{
+		g_warning("%s: NOT IMPLEMENTED YET -> xfdashboard_search_manager_is_active() ==> xfdashboard_search_manager_reset() / xfdashboard_core_suspend()",
+					__FUNCTION__);
+
+		/* We have handled this event */
+		return(GDK_EVENT_STOP);
+	}
+
+	/* Ask focus manager to handle this event if available */
+	if(priv->focusManager)
+	{
+		handled=xfdashboard_focus_manager_handle_key_event(priv->focusManager, NULL, controller);
+		g_message("%s: widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+					__FUNCTION__,
+					G_OBJECT_TYPE_NAME(self), self,
+					inKeyval,
+					inKeycode,
+					inModifierState,
+					handled==GDK_EVENT_STOP ? "stop" : "propagate");
+		if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+	}
+
+	/* If we get here, ask search manager to handle this event if available */
+	// TODO: if(priv->searchManager)
+	// TODO: {
+		// TODO: handled=xfdashboard_search_manager_handle_key_event(priv->searchManager, controller);
+		// TODO: g_message("%s: widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+					// TODO: __FUNCTION__,
+					// TODO: G_OBJECT_TYPE_NAME(self), self,
+					// TODO: inKeyval,
+					// TODO: inKeycode,
+					// TODO: inModifierState,
+					// TODO: handled==GDK_EVENT_STOP ? "stop" : "propagate");
+		// TODO: if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+	// TODO: }
+
+	/* If we get here, no one has handled this event so let GTK do it */
+	return(GDK_EVENT_PROPAGATE);
+}
+
+/* The application's theme was changed */
 static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *self,
 															XfdashboardTheme *inTheme,
 															gpointer inUserData)
@@ -218,12 +339,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 			{
 				/* Get interface for primary monitor */
 				interface=_xfdashboard_stage_theme_interface_data_new();
-				interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+				interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																			XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 																			XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																			XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																			-1);
-				if(!interface->actor)
+				if(!interface->widget)
 				{
 					g_critical("Could not build interface '%s' from theme '%s'",
 								XFDASHBOARD_THEME_LAYOUT_PRIMARY,
@@ -236,9 +357,9 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					return;
 				}
 
-				if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+				if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
 				{
-					g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+					g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 								XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 								xfdashboard_theme_get_theme_name(inTheme),
 								g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
@@ -256,19 +377,19 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					 * is defined in theme then create an empty interface.
 					 */
 					interface=_xfdashboard_stage_theme_interface_data_new();
-					interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+					interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																				XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 																				XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																				XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																				-1);
-					if(!interface->actor)
+					if(!interface->widget)
 					{
-						interface->actor=xfdashboard_stage_interface_new();
+						interface->widget=xfdashboard_stage_interface_new();
 					}
 
-					if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+					if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
 					{
-						g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+						g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 									XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 									xfdashboard_theme_get_theme_name(inTheme),
 									g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
@@ -282,7 +403,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				}
 
 			/* Set monitor at interface */
-			xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->actor), monitor);
+			xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->widget), monitor);
 
 			/* Add interface to list of interfaces */
 			interfaces=g_list_prepend(interfaces, interface);
@@ -295,12 +416,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		{
 			/* Get interface for primary monitor */
 			interface=_xfdashboard_stage_theme_interface_data_new();
-			interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+			interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																		XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 																		XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																		XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																		-1);
-			if(!interface->actor)
+			if(!interface->widget)
 			{
 				g_critical("Could not build interface '%s' from theme '%s'",
 							XFDASHBOARD_THEME_LAYOUT_PRIMARY,
@@ -313,9 +434,9 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				return;
 			}
 
-			if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+			if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
 			{
-				g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+				g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 							XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 							xfdashboard_theme_get_theme_name(inTheme),
 							g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
@@ -336,7 +457,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 	/* Destroy all interfaces from stage.
 	 * There is no need to reset pointer variables to quicklaunch, searchbox etc.
 	 * because they should be set NULL to by calling _xfdashboard_stage_reset_reference_on_destroy
-	 * when stage actor was destroyed.
+	 * when stage widget was destroyed.
 	 */
 	child=gtk_widget_get_first_child(GTK_WIDGET(self));
 	while(child)
@@ -366,23 +487,23 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		interface=(XfdashboardStageThemeInterfaceData*)(iter->data);
 		if(!interface) continue;
 
-		/* Check for interface actor to add to stage */
-		if(!interface->actor) continue;
+		/* Check for interface widget to add to stage */
+		if(!interface->widget) continue;
 
 		/* Add interface to stage */
-		gtk_widget_insert_before(interface->actor, GTK_WIDGET(self), NULL);
-		// TODO: Should be replaced with: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), interface->actor);
+		gtk_widget_insert_before(interface->widget, GTK_WIDGET(self), NULL);
+		// TODO: Should be replaced with: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), interface->widget);
 
 		/* Only check children, set up pointer variables to quicklaunch,
 		 * searchbox etc. and connect signals for primary monitor.
 		 */
-		monitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->actor));
+		monitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->widget));
 		if(!monitor || xfdashboard_window_tracker_monitor_is_primary(monitor))
 		{
 			/* Remember primary interface */
 			if(!priv->primaryInterface)
 			{
-				priv->primaryInterface=interface->actor;
+				priv->primaryInterface=interface->widget;
 				g_object_add_weak_pointer(G_OBJECT(priv->primaryInterface), &priv->primaryInterface);
 			}
 				else g_critical("Invalid multiple stage interfaces for primary monitor");
@@ -519,121 +640,109 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				// TODO: clutter_actor_hide(priv->notification);
 				// TODO: clutter_actor_set_reactive(priv->notification, FALSE);
 			// TODO: }
-
-			// TODO: priv->tooltip=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "tooltip");
-			// TODO: if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			// TODO: {
-				// TODO: priv->tooltip=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->tooltip), &priv->tooltip);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->tooltip))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->tooltip));
-				// TODO: }
-
-				// TODO: /* Hide tooltip by default */
-				// TODO: clutter_actor_hide(priv->tooltip);
-				// TODO: clutter_actor_set_reactive(priv->tooltip, FALSE);
-			// TODO: }
 		}
 
-		// TODO: /* Register focusable actors at focus manager */
-		// TODO: if(interface->focusables)
-		// TODO: {
-			// TODO: for(i=0; i<interface->focusables->len; i++)
-			// TODO: {
-				// TODO: /* Get actor to register at focus manager */
-				// TODO: focusObject=G_OBJECT(g_ptr_array_index(interface->focusables, i));
-				// TODO: if(!focusObject) continue;
+		/* Register focusable widgets at focus manager */
+g_message("%s: Got %u focusables to register", __FUNCTION__, interface->focusables ? interface->focusables->len : 0);
+		if(interface->focusables)
+		{
+			for(i=0; i<interface->focusables->len; i++)
+			{
+				/* Get widget to register at focus manager */
+				focusObject=G_OBJECT(g_ptr_array_index(interface->focusables, i));
+				if(!focusObject) continue;
 
-				// TODO: /* Check that actor is focusable */
-				// TODO: if(!XFDASHBOARD_IS_FOCUSABLE(focusObject))
-				// TODO: {
-					// TODO: g_warning("Object %s is not focusable and cannot be registered.",
-								// TODO: G_OBJECT_TYPE_NAME(focusObject));
-					// TODO: continue;
-				// TODO: }
+				/* Check that widget is focusable */
+				if(!XFDASHBOARD_IS_FOCUSABLE(focusObject))
+				{
+					g_warning("Object %s is not focusable and cannot be registered.",
+								G_OBJECT_TYPE_NAME(focusObject));
+					continue;
+				}
 
-				// TODO: /* Register actor at focus manager */
-				// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-													// TODO: XFDASHBOARD_FOCUSABLE(focusObject));
-				// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-									// TODO: "Registering actor %s of interface with ID '%s' at focus manager",
-									// TODO: G_OBJECT_TYPE_NAME(focusObject),
-									// TODO: clutter_actor_get_name(interface->actor));
-			// TODO: }
-		// TODO: }
+				/* Register widget at focus manager */
+				xfdashboard_focus_manager_register(priv->focusManager,
+													XFDASHBOARD_FOCUSABLE(focusObject));
+				XFDASHBOARD_DEBUG(self, ACTOR,
+									"Registered widget %s of interface with ID '%s' at focus manager",
+									G_OBJECT_TYPE_NAME(focusObject),
+									gtk_widget_get_name(interface->widget));
+g_message("%s: Registered widget %s of interface with ID '%s' at focus manager", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+			}
+		}
 
-		// TODO: /* Move focus to selected actor or remember actor focus to set it later
-		 // TODO: * but only if selected actor is a focusable actor and is registered
-		 // TODO: * to focus manager.
-		 // TODO: */
-		// TODO: if(interface->focus &&
-			// TODO: XFDASHBOARD_IS_FOCUSABLE(interface->focus) &&
-			// TODO: xfdashboard_focus_manager_is_registered(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus)))
-		// TODO: {
-			// TODO: /* If actor can be focused then move focus to actor ... */
-			// TODO: if(xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(interface->focus)))
-			// TODO: {
-				// TODO: xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus));
-				// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-									// TODO: "Moved focus to actor %s of interface with ID '%s'",
-									// TODO: G_OBJECT_TYPE_NAME(interface->focus),
-									// TODO: clutter_actor_get_name(interface->actor));
+		/* Move focus to selected widget or remember widget focus to set it 
+		 * later but only if selected widget is a focusable widget and is
+		 * registered to focus manager.
+		 */
+		if(interface->focus &&
+			XFDASHBOARD_IS_FOCUSABLE(interface->focus) &&
+			xfdashboard_focus_manager_is_registered(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus)))
+		{
+			/* If widget can be focused then move focus to widget ... */
+			if(xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(interface->focus)))
+			{
+				xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus));
+				XFDASHBOARD_DEBUG(self, ACTOR,
+									"Moved focus to widget %s of interface with ID '%s'",
+									G_OBJECT_TYPE_NAME(interface->focus),
+									gtk_widget_get_name(interface->widget));
+g_message("%s: Moved focus to widget %s of interface with ID '%s'", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 
-				// TODO: /* Determine if user (also) requests to reselect focus on resume
-				 // TODO: * because then remember the actor to focus, to move the focus
-				 // TODO: * each time the stage window gets shown after it was hidden.
-				 // TODO: */
-				// TODO: reselectFocusOnResume=xfdashboard_settings_get_reselect_theme_focus_on_resume(priv->settings);
-				// TODO: if(reselectFocusOnResume)
-				// TODO: {
-					// TODO: priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
-					// TODO: g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
+				/* Determine if user (also) requests to reselect focus on resume
+				 * because then remember the actor to focus, to move the focus
+				 * each time the stage window gets shown after it was hidden.
+				 */
+				reselectFocusOnResume=xfdashboard_settings_get_reselect_theme_focus_on_resume(priv->settings);
+				if(reselectFocusOnResume)
+				{
+					priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
+					g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
 
-					// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-										// TODO: "Will move focus to actor %s of interface with ID '%s' any time the stage gets visible",
-										// TODO: G_OBJECT_TYPE_NAME(interface->focus),
-										// TODO: clutter_actor_get_name(interface->actor));
-				// TODO: }
-			// TODO: }
-				// TODO: /* ... otherwise if stage is not visible, remember the actor
-				 // TODO: * to focus to move the focus to it as soon as stage is
-				 // TODO: * visible ...
-				 // TODO: */
-				// TODO: else if(!clutter_actor_is_visible(CLUTTER_ACTOR(self)))
-				// TODO: {
-					// TODO: priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
-					// TODO: g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Will move focus to widget %s of interface with ID '%s' any time the stage gets visible",
+										G_OBJECT_TYPE_NAME(interface->focus),
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Will move focus to widget %s of interface with ID '%s' any time the stage gets visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+				}
+			}
+				/* ... otherwise if stage is not visible, remember the widget
+				 * to focus to move the focus to it as soon as stage is
+				 * visible ...
+				 */
+				else if(!gtk_widget_is_visible(GTK_WIDGET(self)))
+				{
+					priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
+					g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
 
-					// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-										// TODO: "Cannot move focus to actor %s of interface with ID '%s' but will try again when stage is visible",
-										// TODO: G_OBJECT_TYPE_NAME(interface->focus),
-										// TODO: clutter_actor_get_name(interface->actor));
-				// TODO: }
-				// TODO: /* ... otherwise just show a debug message */
-				// TODO: else
-				// TODO: {
-					// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-										// TODO: "Cannot move focus to actor %s of interface with ID '%s' because actor cannot be focused",
-										// TODO: G_OBJECT_TYPE_NAME(interface->focus),
-										// TODO: clutter_actor_get_name(interface->actor));
-				// TODO: }
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: XFDASHBOARD_DEBUG(self, ACTOR, "Cannot move focus to any actor because no one was selected in theme");
-			// TODO: }
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible",
+										G_OBJECT_TYPE_NAME(interface->focus),
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+				}
+				/* ... otherwise just show a debug message */
+				else
+				{
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused",
+										G_OBJECT_TYPE_NAME(interface->focus),
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+				}
+		}
+			else
+			{
+				XFDASHBOARD_DEBUG(self, ACTOR, "Cannot move focus to any widget because no one was selected in theme");
+g_message("%s: Cannot move focus to any widget because no one was selected in theme", __FUNCTION__);
+			}
 	}
 
 	/* Release allocated resources */
 	g_list_free_full(interfaces, (GDestroyNotify)_xfdashboard_stage_theme_interface_data_free);
 
 	/* Set focus */
-	// TODO: _xfdashboard_stage_set_focus(self);
+	_xfdashboard_stage_set_focus(self);
 }
 
 /* Primary monitor changed */
@@ -751,6 +860,18 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 
 /* IMPLEMENTATION: GtkWidget */
 
+/* The widget will be mapped */
+static void _xfdashboard_stage_map(GtkWidget *inWidget)
+{
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(inWidget));
+
+	/* Chain up to call default map function first */
+	GTK_WIDGET_CLASS(xfdashboard_stage_parent_class)->map(inWidget);
+
+	/* Set focus */
+	_xfdashboard_stage_set_focus(XFDASHBOARD_STAGE(inWidget));
+}
+
 /* Allocate position and size of children */
 static void _xfdashboard_stage_size_allocate(GtkWidget *inWidget,
 												gint inWidth,
@@ -820,11 +941,11 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		// TODO: priv->stageWindow=NULL;
 	// TODO: }
 
-	// TODO: if(priv->focusManager)
-	// TODO: {
-		// TODO: g_object_unref(priv->focusManager);
-		// TODO: priv->focusManager=NULL;
-	// TODO: }
+	if(priv->focusManager)
+	{
+		g_object_unref(priv->focusManager);
+		priv->focusManager=NULL;
+	}
 
 	// TODO: if(priv->notificationTimeoutID)
 	// TODO: {
@@ -1000,11 +1121,8 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	// TODO: klass->show_tooltip=_xfdashboard_stage_show_tooltip;
-	// TODO: klass->hide_tooltip=_xfdashboard_stage_hide_tooltip;
-
 	// TODO: actorClass->show=_xfdashboard_stage_show;
-	// TODO: actorClass->event=_xfdashboard_stage_event;
+	widgetClass->map=_xfdashboard_stage_map;
 	widgetClass->size_allocate=_xfdashboard_stage_size_allocate;
 
 	gobjectClass->dispose=_xfdashboard_stage_dispose;
@@ -1082,30 +1200,6 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 						// TODO: g_cclosure_marshal_VOID__VOID,
 						// TODO: G_TYPE_NONE,
 						// TODO: 0);
-
-	// TODO: XfdashboardStageSignals[SIGNAL_SHOW_TOOLTIP]=
-		// TODO: g_signal_new("show-tooltip",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, show_tooltip),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: CLUTTER_TYPE_ACTION);
-
-	// TODO: XfdashboardStageSignals[SIGNAL_HIDE_TOOLTIP]=
-		// TODO: g_signal_new("hide-tooltip",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, hide_tooltip),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: CLUTTER_TYPE_ACTION);
 }
 
 /* Object initialization
@@ -1120,11 +1214,12 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	// TODO: ClutterConstraint			*widthConstraint;
 	// TODO: ClutterConstraint			*heightConstraint;
 	// TODO: ClutterColor				transparent;
+	GtkEventController					*controller;
 
 	priv=self->priv=xfdashboard_stage_get_instance_private(self);
 
 	/* Set default values */
-	// TODO: priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
+	priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
 	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
 	// TODO: priv->stageWindow=NULL;
 	priv->primaryInterface=NULL;
@@ -1207,6 +1302,19 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	gtk_window_set_default_size(GTK_WINDOW(self), 1000, 900);
 	gtk_window_set_hide_on_close(GTK_WINDOW(self), TRUE);
 	gtk_window_maximize(GTK_WINDOW(self));
+
+	/* Capture key events */
+	controller=gtk_event_controller_key_new();
+	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+	g_signal_connect_swapped(controller,
+								"key-pressed",
+								G_CALLBACK(_xfdashboard_stage_on_key_event),
+								self);
+	g_signal_connect_swapped(controller,
+								"key-released",
+								G_CALLBACK(_xfdashboard_stage_on_key_event),
+								self);
 }
 
 

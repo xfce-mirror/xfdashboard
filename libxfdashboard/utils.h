@@ -44,6 +44,7 @@ gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor);
 gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);
 gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname);
 
+gchar** xfdashboard_split_string(const gchar *inString, const gchar *inDelimiters);
 gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
 
 GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace);
@@ -55,6 +56,25 @@ gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWi
 gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidget,
 															gint inStageX, gint inStageY,
 															gint *outWidgetX, gint *outWidgetY);
+
+#if !GLIB_CHECK_VERSION(2, 80, 0)
+/**
+ * GTYPE_TO_POINTER:
+ * @gtype: A #GType to stuff into the pointer
+ *
+ * Stuffs the #GType specified at @gtype into a pointer type.
+ */
+#define GTYPE_TO_POINTER(gtype) ((gpointer)(guintptr)(gtype))
+
+/**
+ * GPOINTER_TO_TYPE:
+ * @pointer: A pointer to extract a #GType from
+ *
+ * Extracts a #GType from a pointer. The #GType must have been stored in the
+ * pointer with GTYPE_TO_POINTER().
+ */
+#define GPOINTER_TO_TYPE(pointer) ((GType)(guintptr)(pointer))
+#endif
 
 G_END_DECLS
 
