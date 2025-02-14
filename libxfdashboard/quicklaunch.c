@@ -49,7 +49,6 @@
 // TODO: #include <libxfdashboard/application-tracker.h>
 // TODO: #include <libxfdashboard/applications-view.h>
 // TODO: #include <libxfdashboard/click-action.h>
-// TODO: #include <libxfdashboard/focusable.h>
 // TODO: #include <libxfdashboard/desktop-app-info-action.h>
 // TODO: #include <libxfdashboard/popup-menu.h>
 // TODO: #include <libxfdashboard/popup-menu-item-button.h>
@@ -130,12 +129,10 @@ enum
 	SIGNAL_FAVOURITE_ADDED,
 	SIGNAL_FAVOURITE_REMOVED,
 
-	// TODO: ACTION_SELECTION_ADD_FAVOURITE,
-	// TODO: ACTION_SELECTION_REMOVE_FAVOURITE,
-	// TODO: ACTION_FAVOURITE_REORDER_LEFT,
-	// TODO: ACTION_FAVOURITE_REORDER_RIGHT,
-	// TODO: ACTION_FAVOURITE_REORDER_UP,
-	// TODO: ACTION_FAVOURITE_REORDER_DOWN,
+	ACTION_SELECTION_ADD_FAVOURITE,
+	ACTION_SELECTION_REMOVE_FAVOURITE,
+	ACTION_FAVOURITE_REORDER_PREVIOUS,
+	ACTION_FAVOURITE_REORDER_NEXT,
 
 	SIGNAL_LAST
 };
@@ -2100,342 +2097,320 @@ static GtkWidget* _xfdashboard_quicklaunch_get_next_selectable(XfdashboardQuickl
 }
 
 /* Action signal to add current selected item as favourite was emitted */
-// TODO: static gboolean _xfdashboard_quicklaunch_selection_add_favourite(XfdashboardQuicklaunch *self,
-																	// TODO: XfdashboardFocusable *inSource,
-																	// TODO: const gchar *inAction,
-																	// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*currentSelection;
-	// TODO: GAppInfo						*appInfo;
+static gboolean _xfdashboard_quicklaunch_selection_add_favourite(XfdashboardQuicklaunch *self,
+																	XfdashboardFocusable *inSource,
+																	const gchar *inAction)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*currentSelection;
+	GAppInfo						*appInfo;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inSource), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inEvent, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inSource), GDK_EVENT_PROPAGATE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get current selection of focusable widget and check if it is an widget
-	 // TODO: * derived from XfdashboardApplicationButton.
-	 // TODO: */
-	// TODO: currentSelection=xfdashboard_focusable_get_selection(inSource);
-	// TODO: if(!currentSelection)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Source widget %s has no selection and no favourite can be added.",
-							// TODO: G_OBJECT_TYPE_NAME(inSource));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	/* Get current selection of focusable widget and check if it is an widget
+	 * derived from XfdashboardApplicationButton.
+	 */
+	currentSelection=xfdashboard_focusable_get_selection(inSource);
+	if(!currentSelection)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Source widget %s has no selection and no favourite can be added.",
+							G_OBJECT_TYPE_NAME(inSource));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s has type %s but only selections of type %s can be added.",
-							// TODO: G_OBJECT_TYPE_NAME(inSource),
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection),
-							// TODO: g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s has type %s but only selections of type %s can be added.",
+							G_OBJECT_TYPE_NAME(inSource),
+							G_OBJECT_TYPE_NAME(currentSelection),
+							g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Check if application button provides all information needed to add
-	 // TODO: * favourite and also check for duplicates.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(currentSelection));
-	// TODO: if(appInfo &&
-		// TODO: !_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
-	// TODO: {
-		// TODO: GtkWidget					*favouriteWidget;
+	/* Check if application button provides all information needed to add
+	 * favourite and also check for duplicates.
+	 */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(currentSelection));
+	if(appInfo &&
+		!_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
+	{
+		GtkWidget					*favouriteWidget;
 
-		// TODO: /* If an widget for current selection to add to favourites already
-		 // TODO: * exists, destroy and remove it regardless if it is a widget or a
-		 // TODO: * favourite app or dynamic non-favourite app. It will be re-added.
-		 // TODO: */
-		// TODO: favouriteWidget=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
-		// TODO: if(favouriteWidget)
-		// TODO: {
-			// TODO: /* Remove existing widget from this quicklaunch */
-			// TODO: gtk_widget_unparent(favouriteWidget);
-		// TODO: }
+		/* If an widget for current selection to add to favourites already
+		 * exists, destroy and remove it regardless if it is a widget or a
+		 * favourite app or dynamic non-favourite app. It will be re-added.
+		 */
+		favouriteWidget=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
+		if(favouriteWidget)
+		{
+			/* Remove existing widget from this quicklaunch */
+			gtk_widget_unparent(favouriteWidget);
+		}
 
-		// TODO: /* Now (re-)add current selection to favourites but hidden as it will
-		 // TODO: * become visible and properly set up when function
-		 // TODO: * _xfdashboard_quicklaunch_update_property_from_icons is called.
-		 // TODO: */
-		// TODO: favouriteWidget=xfdashboard_application_button_new_from_app_info(appInfo);
-		// TODO: gtk_widget_hide(favouriteWidget);
-		// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(favouriteWidget), "favourite-app");
-		// TODO: xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), favouriteWidget, priv->separatorFavouritesToDynamic);
+		/* Now (re-)add current selection to favourites but hidden as it will
+		 * become visible and properly set up when function
+		 * _xfdashboard_quicklaunch_update_property_from_icons is called.
+		 */
+		favouriteWidget=xfdashboard_application_button_new_from_app_info(appInfo);
+		gtk_widget_set_visible(favouriteWidget, FALSE);
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(favouriteWidget), "favourite-app");
+		xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), favouriteWidget, priv->separatorFavouritesToDynamic);
 
-		// TODO: /* Update favourites from icon order */
-		// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+		/* Update favourites from icon order */
+		_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-		// TODO: /* Notify about new favourite */
+		/* Notify about new favourite */
 		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
 							// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteWidget)),
 							// TODO: _("Favourite '%s' added"),
 							// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteWidget)));
 
-		// TODO: g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
-	// TODO: }
+		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
+	}
 
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	return(GDK_EVENT_STOP);
+}
 
 /* Action signal to remove current selected item as favourite was emitted */
-// TODO: static gboolean _xfdashboard_quicklaunch_selection_remove_favourite(XfdashboardQuicklaunch *self,
-																	// TODO: XfdashboardFocusable *inSource,
-																	// TODO: const gchar *inAction,
-																	// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*currentSelection;
-	// TODO: GtkWidget						*newSelection;
-	// TODO: GAppInfo						*appInfo;
+static gboolean _xfdashboard_quicklaunch_selection_remove_favourite(XfdashboardQuicklaunch *self,
+																	XfdashboardFocusable *inSource,
+																	const gchar *inAction)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*currentSelection;
+	GtkWidget						*newSelection;
+	GAppInfo						*appInfo;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inSource), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inEvent, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inSource), GDK_EVENT_PROPAGATE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* If this binding action was not emitted on this quicklaunch then propagate
-	 // TODO: * event because there might be another quicklaunch which will handle it.
-	 // TODO: */
-	// TODO: if(XFDASHBOARD_QUICKLAUNCH(inSource)!=self) return(GDK_EVENT_PROPAGATE);
+	/* If this binding action was not emitted on this quicklaunch then propagate
+	 * event because there might be another quicklaunch which will handle it.
+	 */
+	if(XFDASHBOARD_QUICKLAUNCH(inSource)!=self) return(GDK_EVENT_PROPAGATE);
 
-	// TODO: /* Check if current selection in this quicklaunch is a favourite */
-	// TODO: currentSelection=xfdashboard_focusable_get_selection(inSource);
-	// TODO: if(!currentSelection)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Source widget %s has no selection so no favourite can be removed.",
-							// TODO: G_OBJECT_TYPE_NAME(inSource));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	/* Check if current selection in this quicklaunch is a favourite */
+	currentSelection=xfdashboard_focusable_get_selection(inSource);
+	if(!currentSelection)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Source widget %s has no selection so no favourite can be removed.",
+							G_OBJECT_TYPE_NAME(inSource));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s has type %s but only selections of type %s can be removed.",
-							// TODO: G_OBJECT_TYPE_NAME(inSource),
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection),
-							// TODO: g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s has type %s but only selections of type %s can be removed.",
+							G_OBJECT_TYPE_NAME(inSource),
+							G_OBJECT_TYPE_NAME(currentSelection),
+							g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(priv->dragPreviewIcon && currentSelection==priv->dragPreviewIcon)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s is %s which is the drag preview icon which cannot be removed.",
-							// TODO: G_OBJECT_TYPE_NAME(inSource),
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(priv->dragPreviewIcon && currentSelection==priv->dragPreviewIcon)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s is %s which is the drag preview icon which cannot be removed.",
+							G_OBJECT_TYPE_NAME(inSource),
+							G_OBJECT_TYPE_NAME(currentSelection));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Get application information */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(currentSelection));
+	/* Get application information */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(currentSelection));
 
-	// TODO: /* Notify about removed favourite */
+	/* Notify about removed favourite */
 	// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
 						// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(currentSelection)),
 						// TODO: _("Favourite '%s' removed"),
 						// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(currentSelection)));
 
-	// TODO: if(appInfo) g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
+	if(appInfo) g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
 
-	// TODO: /* Select previous or next widget in quicklaunch if the favourite
-	 // TODO: * going to be removed is the currently selected one.
-	 // TODO: */
-	// TODO: newSelection=xfdashboard_container_get_next_child(XFDASHBOARD_CONTAINER(self), currentSelection);
-	// TODO: if(!newSelection) newSelection=xfdashboard_container_get_previous_child(XFDASHBOARD_CONTAINER(self), currentSelection);
-	// TODO: if(!newSelection) newSelection=xfdashboard_container_get_last_child(XFDASHBOARD_CONTAINER(self));
+	/* Select previous or next widget in quicklaunch if the favourite going to
+	 * be removed is the currently selected one.
+	 */
+	newSelection=gtk_widget_get_next_sibling(currentSelection);
+	if(!newSelection) newSelection=gtk_widget_get_prev_sibling(currentSelection);
+	if(!newSelection) newSelection=gtk_widget_get_last_child(GTK_WIDGET(self));
 
-	// TODO: if(newSelection)
-	// TODO: {
-		// TODO: xfdashboard_focusable_set_selection(XFDASHBOARD_FOCUSABLE(self), newSelection);
-	// TODO: }
+	if(newSelection)
+	{
+		xfdashboard_focusable_set_selection(XFDASHBOARD_FOCUSABLE(self), newSelection);
+	}
 
-	// TODO: /* Remove widget from this quicklaunch */
-	// TODO: gtk_widget_unparent(currentSelection);
+	/* Remove widget from this quicklaunch */
+	gtk_widget_unparent(currentSelection);
 
-	// TODO: /* Re-add removed favourite as dynamically added application button
-	 // TODO: * for non-favourites apps when it is still running.
-	 // TODO: */
-	// TODO: if(appInfo &&
-		// TODO: xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
-	// TODO: {
-		// TODO: GtkWidget					*widget;
+	/* Re-add removed favourite as dynamically added application button
+	 * for non-favourites apps when it is still running.
+	 */
+	if(appInfo &&
+		xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
+	{
+		GtkWidget					*widget;
 
-		// TODO: widget=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
-		// TODO: gtk_widget_show(widget);
-		// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(self), widget);
-	// TODO: }
+		widget=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
+		gtk_widget_set_visible(widget, TRUE);
+		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), widget);
+	}
 
-	// TODO: /* Update favourites from icon order */
-	// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+	/* Update favourites from icon order */
+	_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-	// TODO: /* Action handled */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Action handled */
+	return(GDK_EVENT_STOP);
+}
 
 /* Action signal to move current selected item to reorder items was emitted */
-// TODO: static gboolean _xfdashboard_quicklaunch_favourite_reorder_selection(XfdashboardQuicklaunch *self,
-																		// TODO: GtkPositionType inDirection)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate	*priv;
-	// TODO: GtkWidget						*currentSelection;
-	// TODO: GtkWidget						*newSelection;
-	// TODO: GtkOrientation					orientation;
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_selection(XfdashboardQuicklaunch *self,
+																		GtkPositionType inDirection)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*currentSelection;
+	GtkWidget						*newSelection;
+	GtkOrientation					orientation;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inDirection<=GTK_POS_BOTTOM, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDirection<=GTK_POS_BOTTOM, GDK_EVENT_PROPAGATE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Determine expected orientation of quicklaunch */
-	// TODO: if(inDirection==GTK_POS_LEFT ||
-		// TODO: inDirection==GTK_POS_RIGHT)
-	// TODO: {
-		// TODO: orientation=GTK_ORIENTATION_HORIZONTAL;
-	// TODO: }
-		// TODO: else orientation=GTK_ORIENTATION_VERTICAL;
+	/* Determine expected orientation of quicklaunch */
+	if(inDirection==GTK_POS_LEFT ||
+		inDirection==GTK_POS_RIGHT)
+	{
+		orientation=GTK_ORIENTATION_HORIZONTAL;
+	}
+		else orientation=GTK_ORIENTATION_VERTICAL;
 
-	// TODO: /* Orientation of quicklaunch must match orientation of direction to which
-	 // TODO: * we should reorder item.
-	 // TODO: */
-	// TODO: if(priv->orientation!=orientation)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Source widget %s does not have expected orientation.",
-							// TODO: G_OBJECT_TYPE_NAME(self));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	/* Orientation of quicklaunch must match orientation of direction to which
+	 * we should reorder item.
+	 */
+	if(priv->orientation!=orientation)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Source widget %s does not have expected orientation.",
+							G_OBJECT_TYPE_NAME(self));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Check if current selection in this quicklaunch is a favourite */
-	// TODO: currentSelection=xfdashboard_focusable_get_selection(XFDASHBOARD_FOCUSABLE(self));
-	// TODO: if(!currentSelection)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Source widget %s has no selection so no favourite can be reordered.",
-							// TODO: G_OBJECT_TYPE_NAME(self));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	/* Check if current selection in this quicklaunch is a favourite */
+	currentSelection=xfdashboard_focusable_get_selection(XFDASHBOARD_FOCUSABLE(self));
+	if(!currentSelection)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Source widget %s has no selection so no favourite can be reordered.",
+							G_OBJECT_TYPE_NAME(self));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s has type %s but only selections of type %s can be reordered.",
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection),
-							// TODO: g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(currentSelection))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s has type %s but only selections of type %s can be reordered.",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(currentSelection),
+							g_type_name(XFDASHBOARD_TYPE_APPLICATION_BUTTON));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(!xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(currentSelection), "favourite-app"))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s is not a favourite and cannot be reordered.",
-							// TODO: G_OBJECT_TYPE_NAME(self));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(currentSelection), "favourite-app"))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s is not a favourite and cannot be reordered.",
+							G_OBJECT_TYPE_NAME(self));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(priv->dragPreviewIcon && currentSelection==priv->dragPreviewIcon)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection at source widget %s is %s which is the drag preview icon which cannot be reordered.",
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(priv->dragPreviewIcon && currentSelection==priv->dragPreviewIcon)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection at source widget %s is %s which is the drag preview icon which cannot be reordered.",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(currentSelection));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Find new position and check if current selection can be moved to this new
-	 // TODO: * position. The current selection cannot be moved if it is already at the
-	 // TODO: * beginning or the end and it cannot bypass a widget of type
-	 // TODO: * XfdashboardButton which is used by any non favourite widget like "switch"
-	 // TODO: * button, trash button etc. or GtkWidget used by separators. Favourites or
-	 // TODO: * dynamic non-favourites use widgets of type XfdashboardApplicationButton.
-	 // TODO: * So each non-favourite button cannot get into favourites area and vice
-	 // TODO: * versa.
-	 // TODO: */
-	// TODO: if(inDirection==GTK_POS_LEFT ||
-		// TODO: inDirection==GTK_POS_TOP)
-	// TODO: {
-		// TODO: newSelection=xfdashboard_container_get_previous_child(XFDASHBOARD_CONTAINER(self), currentSelection);
-	// TODO: }
-		// TODO: else newSelection=xfdashboard_container_get_next_child(XFDASHBOARD_CONTAINER(self), currentSelection);
+	/* Find new position and check if current selection can be moved to this new
+	 * position. The current selection cannot be moved if it is already at the
+	 * beginning or the end and it cannot bypass a widget of type
+	 * XfdashboardButton which is used by any non favourite widget like "switch"
+	 * button, trash button etc. or GtkWidget used by separators. Favourites or
+	 * dynamic non-favourites use widgets of type XfdashboardApplicationButton.
+	 * So each non-favourite button cannot get into favourites area and vice
+	 * versa.
+	 */
+	if(inDirection==GTK_POS_LEFT ||
+		inDirection==GTK_POS_TOP)
+	{
+		newSelection=gtk_widget_get_prev_sibling(currentSelection);
+	}
+		else newSelection=gtk_widget_get_next_sibling(currentSelection);
 
-	// TODO: if(!newSelection)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection %s at source widget %s is already at end of list",
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection),
-							// TODO: G_OBJECT_TYPE_NAME(self));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!newSelection)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection %s at source widget %s is already at end of list",
+							G_OBJECT_TYPE_NAME(currentSelection),
+							G_OBJECT_TYPE_NAME(self));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: if(!XFDASHBOARD_IS_APPLICATION_BUTTON(newSelection))
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Current selection %s at source widget %s cannot be moved because it is blocked by %s.",
-							// TODO: G_OBJECT_TYPE_NAME(currentSelection),
-							// TODO: G_OBJECT_TYPE_NAME(self),
-							// TODO: G_OBJECT_TYPE_NAME(newSelection));
-		// TODO: return(GDK_EVENT_STOP);
-	// TODO: }
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(newSelection))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current selection %s at source widget %s cannot be moved because it is blocked by %s.",
+							G_OBJECT_TYPE_NAME(currentSelection),
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(newSelection));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Move current selection to new position */
-	// TODO: if(inDirection==GTK_POS_LEFT ||
-		// TODO: inDirection==GTK_POS_TOP)
-	// TODO: {
-		// TODO: xfdashboard_container_set_child_below(XFDASHBOARD_CONTAINER(self),
-												// TODO: currentSelection,
-												// TODO: newSelection);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: xfdashboard_container_set_child_above(XFDASHBOARD_CONTAINER(self),
-													// TODO: currentSelection,
-													// TODO: newSelection);
-		// TODO: }
+	/* Move current selection to new position */
+	if(inDirection==GTK_POS_LEFT ||
+		inDirection==GTK_POS_TOP)
+	{
+		xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self),
+												currentSelection,
+												newSelection);
+	}
+		else
+		{
+			xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self),
+													currentSelection,
+													newSelection);
+		}
 
-	// TODO: /* Update favourites from icon order */
-	// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+	/* Update favourites from icon order */
+	_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-	// TODO: /* Action handled */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Action handled */
+	return(GDK_EVENT_STOP);
+}
 
-// TODO: static gboolean _xfdashboard_quicklaunch_favourite_reorder_left(XfdashboardQuicklaunch *self,
-																// TODO: XfdashboardFocusable *inSource,
-																// TODO: const gchar *inAction,
-																// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_LEFT));
-// TODO: }
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_previous(XfdashboardQuicklaunch *self,
+																	XfdashboardFocusable *inSource,
+																	const gchar *inAction)
+{
+	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_LEFT));
+}
 
-// TODO: static gboolean _xfdashboard_quicklaunch_favourite_reorder_right(XfdashboardQuicklaunch *self,
-																	// TODO: XfdashboardFocusable *inSource,
-																	// TODO: const gchar *inAction,
-																	// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_RIGHT));
-// TODO: }
-
-// TODO: static gboolean _xfdashboard_quicklaunch_favourite_reorder_up(XfdashboardQuicklaunch *self,
-																// TODO: XfdashboardFocusable *inSource,
-																// TODO: const gchar *inAction,
-																// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_TOP));
-// TODO: }
-
-// TODO: static gboolean _xfdashboard_quicklaunch_favourite_reorder_down(XfdashboardQuicklaunch *self,
-																// TODO: XfdashboardFocusable *inSource,
-																// TODO: const gchar *inAction,
-																// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_BOTTOM));
-// TODO: }
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_next(XfdashboardQuicklaunch *self,
+																	XfdashboardFocusable *inSource,
+																	const gchar *inAction)
+{
+	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_RIGHT));
+}
 
 /* An application was started or quitted */
 static void _xfdashboard_quicklaunch_on_app_tracker_state_changed(XfdashboardQuicklaunch *self,
@@ -3143,12 +3118,10 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	// TODO: klass->selection_add_favourite=_xfdashboard_quicklaunch_selection_add_favourite;
-	// TODO: klass->selection_remove_favourite=_xfdashboard_quicklaunch_selection_remove_favourite;
-	// TODO: klass->favourite_reorder_left=_xfdashboard_quicklaunch_favourite_reorder_left;
-	// TODO: klass->favourite_reorder_right=_xfdashboard_quicklaunch_favourite_reorder_right;
-	// TODO: klass->favourite_reorder_up=_xfdashboard_quicklaunch_favourite_reorder_up;
-	// TODO: klass->favourite_reorder_down=_xfdashboard_quicklaunch_favourite_reorder_down;
+	klass->selection_add_favourite=_xfdashboard_quicklaunch_selection_add_favourite;
+	klass->selection_remove_favourite=_xfdashboard_quicklaunch_selection_remove_favourite;
+	klass->favourite_reorder_previous=_xfdashboard_quicklaunch_favourite_reorder_previous;
+	klass->favourite_reorder_next=_xfdashboard_quicklaunch_favourite_reorder_next;
 
 	actorClass->get_preferred_width=_xfdashboard_quicklaunch_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_quicklaunch_get_preferred_height;
@@ -3264,89 +3237,110 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 						1,
 						G_TYPE_APP_INFO);
 
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_SELECTION_ADD_FAVOURITE]=
-		// TODO: g_signal_new("selection-add-favourite",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, selection_add_favourite),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
+	/* Define actions */
+	/**
+	 * XfdashboardQuicklaunch::selection-add-favourite:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::selection-add-favourite signal is an action and when emitted it
+	 * causes the current selection at @self to be added as a new favourite
+	 * application if the current selection is not already a stored
+	 * favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_SELECTION_ADD_FAVOURITE]=
+		g_signal_new("selection-add-favourite",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, selection_add_favourite),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
 
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_SELECTION_REMOVE_FAVOURITE]=
-		// TODO: g_signal_new("selection-remove-favourite",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, selection_remove_favourite),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
+	/**
+	 * XfdashboardQuicklaunch::selection-remove-favourite:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::selection-remove-favourite signal is an action and when emitted it
+	 * causes the current selection at @self to be removed from list of
+	 * favourite applications if the current selection is an already stored
+	 * favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_SELECTION_REMOVE_FAVOURITE]=
+		g_signal_new("selection-remove-favourite",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, selection_remove_favourite),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
 
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_LEFT]=
-		// TODO: g_signal_new("favourite-reorder-left",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_left),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
+	/**
+	 * XfdashboardQuicklaunch::favourite-reorder-previous:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::favourite-reorder-previous signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the
+	 * beginning of the list of favourite applications if the current selection
+	 * is an already stored favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_PREVIOUS]=
+		g_signal_new("favourite-reorder-previous",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_previous),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
 
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_RIGHT]=
-		// TODO: g_signal_new("favourite-reorder-right",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_right),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
-
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_UP]=
-		// TODO: g_signal_new("favourite-reorder-up",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_up),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
-
-	// TODO: XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_DOWN]=
-		// TODO: g_signal_new("favourite-reorder-down",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_down),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
+	/**
+	 * XfdashboardQuicklaunch::favourite-reorder-next:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::favourite-reorder-next signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the
+	 * end of the list of favourite applications if the current selection
+	 * is an already stored favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_NEXT]=
+		g_signal_new("favourite-reorder-next",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_next),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
 }
 
 /* Object initialization

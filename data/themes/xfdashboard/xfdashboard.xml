@@ -63,7 +63,7 @@
 								</child>
 -->
 								<child>
-									<object class="GtkEntry" id="searchbox">
+									<object class="GtkText" id="searchbox">
 									</object>
 								</child>
 

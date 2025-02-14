@@ -29,7 +29,7 @@
 #endif
 
 #include <libxfdashboard/actor.h>
-// TODO: #include <libxfdashboard/focusable.h>
+#include <libxfdashboard/focusable.h>
 #include <libxfdashboard/toggle-button.h>
 
 #include <gtk/gtk.h>
@@ -81,31 +81,19 @@ struct _XfdashboardQuicklaunchClass
 	void (*favourite_removed)(XfdashboardQuicklaunch *self, GAppInfo *inAppInfo);
 
 	/* Binding actions */
-	// TODO: gboolean (*selection_add_favourite)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*selection_remove_favourite)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
+	gboolean (*selection_add_favourite)(XfdashboardQuicklaunch *self,
+											XfdashboardFocusable *inSource,
+											const gchar *inAction);
+	gboolean (*selection_remove_favourite)(XfdashboardQuicklaunch *self,
+											XfdashboardFocusable *inSource,
+											const gchar *inAction);
 
-	// TODO: gboolean (*favourite_reorder_left)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*favourite_reorder_right)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*favourite_reorder_up)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*favourite_reorder_down)(XfdashboardQuicklaunch *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent);
+	gboolean (*favourite_reorder_previous)(XfdashboardQuicklaunch *self,
+											XfdashboardFocusable *inSource,
+											const gchar *inAction);
+	gboolean (*favourite_reorder_next)(XfdashboardQuicklaunch *self,
+											XfdashboardFocusable *inSource,
+											const gchar *inAction);
 };
 
 
