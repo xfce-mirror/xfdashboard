@@ -131,8 +131,11 @@ enum
 
 	ACTION_SELECTION_ADD_FAVOURITE,
 	ACTION_SELECTION_REMOVE_FAVOURITE,
-	ACTION_FAVOURITE_REORDER_PREVIOUS,
-	ACTION_FAVOURITE_REORDER_NEXT,
+	ACTION_FAVOURITE_REORDER_LEFT,
+	ACTION_FAVOURITE_REORDER_RIGHT,
+	ACTION_FAVOURITE_REORDER_UP,
+	ACTION_FAVOURITE_REORDER_DOWN,
+
 
 	SIGNAL_LAST
 };
@@ -2032,7 +2035,7 @@ static GtkWidget* _xfdashboard_quicklaunch_get_previous_selectable(XfdashboardQu
 	if(!inSelection) inSelection=gtk_widget_get_last_child(GTK_WIDGET(self));
 
 	/* If selected widget is not a child of this widget, return NULL */
-	if(xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
 		GtkWidget						*parent;
 
@@ -2051,7 +2054,7 @@ static GtkWidget* _xfdashboard_quicklaunch_get_previous_selectable(XfdashboardQu
 	for(iter=inSelection; iter; iter=gtk_widget_get_prev_sibling(iter))
 	{
 		/* If currently iterated child is visible, return it as selectable one */
-		if(gtk_widget_get_visible(iter)) return(iter);
+		if(iter!=inSelection && gtk_widget_get_visible(iter)) return(iter);
 	}
 
 	/* If we get here there is no selectable item, so return NULL */
@@ -2070,7 +2073,7 @@ static GtkWidget* _xfdashboard_quicklaunch_get_next_selectable(XfdashboardQuickl
 	if(!inSelection) inSelection=gtk_widget_get_first_child(GTK_WIDGET(self));
 
 	/* If selected widget is not a child of this widget, return NULL */
-	if(xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
 		GtkWidget						*parent;
 
@@ -2089,7 +2092,7 @@ static GtkWidget* _xfdashboard_quicklaunch_get_next_selectable(XfdashboardQuickl
 	for(iter=inSelection; iter; iter=gtk_widget_get_next_sibling(iter))
 	{
 		/* If currently iterated child is visible, return it as selectable one */
-		if(gtk_widget_get_visible(iter)) return(iter);
+		if(iter!=inSelection && gtk_widget_get_visible(iter)) return(iter);
 	}
 
 	/* If we get here there is no selectable item, so return NULL */
@@ -2398,18 +2401,32 @@ static gboolean _xfdashboard_quicklaunch_favourite_reorder_selection(Xfdashboard
 	return(GDK_EVENT_STOP);
 }
 
-static gboolean _xfdashboard_quicklaunch_favourite_reorder_previous(XfdashboardQuicklaunch *self,
-																	XfdashboardFocusable *inSource,
-																	const gchar *inAction)
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_left(XfdashboardQuicklaunch *self,
+																XfdashboardFocusable *inSource,
+																const gchar *inAction)
 {
 	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_LEFT));
 }
 
-static gboolean _xfdashboard_quicklaunch_favourite_reorder_next(XfdashboardQuicklaunch *self,
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_right(XfdashboardQuicklaunch *self,
 																	XfdashboardFocusable *inSource,
 																	const gchar *inAction)
 {
 	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_RIGHT));
+}
+
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_up(XfdashboardQuicklaunch *self,
+																XfdashboardFocusable *inSource,
+																const gchar *inAction)
+{
+	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_TOP));
+}
+
+static gboolean _xfdashboard_quicklaunch_favourite_reorder_down(XfdashboardQuicklaunch *self,
+																XfdashboardFocusable *inSource,
+																const gchar *inAction)
+{
+	return(_xfdashboard_quicklaunch_favourite_reorder_selection(self, GTK_POS_BOTTOM));
 }
 
 /* An application was started or quitted */
@@ -2868,6 +2885,13 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 	}
 
 	/* Find target selection */
+	g_message("%s[???]: direction=%u, orientation=%u (h=%u, v=%u)",
+				__FUNCTION__,
+				inDirection,
+				priv->orientation,
+				GTK_ORIENTATION_HORIZONTAL,
+				GTK_ORIENTATION_VERTICAL);
+
 	switch(inDirection)
 	{
 		case XFDASHBOARD_SELECTION_TARGET_LEFT:
@@ -2875,6 +2899,10 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
 			}
+			g_message("%s[left]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
@@ -2882,6 +2910,10 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			}
+			g_message("%s[right]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_UP:
@@ -2889,6 +2921,10 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
 			}
+			g_message("%s[up]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
@@ -2896,6 +2932,10 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			}
+			g_message("%s[down]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_FIRST:
@@ -2907,6 +2947,10 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, NULL);
 			}
+			g_message("%s[first|page-up|page-left]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_LAST:
@@ -2918,12 +2962,19 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
 			}
+			g_message("%s[last|page-down|page-right]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_NEXT:
 			newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			if(!newSelection) newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
-			break;
+			g_message("%s[next]: Will select new %s@%p for old selection %s@%p",
+						__FUNCTION__,
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 
 		default:
 			{
@@ -2937,7 +2988,15 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 	}
 
 	/* If new selection could be found override current selection with it */
-	if(newSelection) selection=newSelection;
+	if(newSelection)
+	{
+		g_message("%s: Will select new %s@%p for old selection %s@%p",
+					__FUNCTION__,
+					newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
+					selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);
+
+		selection=newSelection;
+	}
 
 	/* Return new selection found */
 	XFDASHBOARD_DEBUG(self, ACTOR,
@@ -3120,8 +3179,10 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 	/* Override functions */
 	klass->selection_add_favourite=_xfdashboard_quicklaunch_selection_add_favourite;
 	klass->selection_remove_favourite=_xfdashboard_quicklaunch_selection_remove_favourite;
-	klass->favourite_reorder_previous=_xfdashboard_quicklaunch_favourite_reorder_previous;
-	klass->favourite_reorder_next=_xfdashboard_quicklaunch_favourite_reorder_next;
+	klass->favourite_reorder_left=_xfdashboard_quicklaunch_favourite_reorder_left;
+	klass->favourite_reorder_right=_xfdashboard_quicklaunch_favourite_reorder_right;
+	klass->favourite_reorder_up=_xfdashboard_quicklaunch_favourite_reorder_up;
+	klass->favourite_reorder_down=_xfdashboard_quicklaunch_favourite_reorder_down;
 
 	actorClass->get_preferred_width=_xfdashboard_quicklaunch_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_quicklaunch_get_preferred_height;
@@ -3291,23 +3352,23 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 						G_TYPE_STRING);
 
 	/**
-	 * XfdashboardQuicklaunch::favourite-reorder-previous:
+	 * XfdashboardQuicklaunch::favourite-reorder-left:
 	 * @self: A #XfdashboardFocusable
 	 * @inFocusable: The source #XfdashboardFocusable which send this signal
 	 * @inAction: A string containing the action (that is this signal name)
 	 *
-	 * The ::favourite-reorder-previous signal is an action and when emitted it
-	 * causes the current selection at @self to be moved one entry to the
-	 * beginning of the list of favourite applications if the current selection
-	 * is an already stored favourite application.
+	 * The ::favourite-reorder-left signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the left
+	 * of the list of favourite applications if the current selection is an
+	 * already stored favourite application.
 	 *
 	 * Note: This action can be used at key bindings.
 	 */
-	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_PREVIOUS]=
-		g_signal_new("favourite-reorder-previous",
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_LEFT]=
+		g_signal_new("favourite-reorder-left",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_previous),
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_left),
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
@@ -3317,23 +3378,75 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 						G_TYPE_STRING);
 
 	/**
-	 * XfdashboardQuicklaunch::favourite-reorder-next:
+	 * XfdashboardQuicklaunch::favourite-reorder-right:
 	 * @self: A #XfdashboardFocusable
 	 * @inFocusable: The source #XfdashboardFocusable which send this signal
 	 * @inAction: A string containing the action (that is this signal name)
 	 *
-	 * The ::favourite-reorder-next signal is an action and when emitted it
-	 * causes the current selection at @self to be moved one entry to the
-	 * end of the list of favourite applications if the current selection
-	 * is an already stored favourite application.
+	 * The ::favourite-reorder-right signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the right
+	 * of the list of favourite applications if the current selection is an
+	 * already stored favourite application.
 	 *
 	 * Note: This action can be used at key bindings.
 	 */
-	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_NEXT]=
-		g_signal_new("favourite-reorder-next",
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_RIGHT]=
+		g_signal_new("favourite-reorder-right",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_next),
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_right),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
+
+	/**
+	 * XfdashboardQuicklaunch::favourite-reorder-up:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::favourite-reorder-up signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the up
+	 * of the list of favourite applications if the current selection is an
+	 * already stored favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_UP]=
+		g_signal_new("favourite-reorder-up",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_up),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
+
+	/**
+	 * XfdashboardQuicklaunch::favourite-reorder-down:
+	 * @self: A #XfdashboardFocusable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::favourite-reorder-down signal is an action and when emitted it
+	 * causes the current selection at @self to be moved one entry to the down
+	 * of the list of favourite applications if the current selection is an
+	 * already stored favourite application.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardQuicklaunchSignals[ACTION_FAVOURITE_REORDER_DOWN]=
+		g_signal_new("favourite-reorder-down",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardQuicklaunchClass, favourite_reorder_down),
 						g_signal_accumulator_true_handled,
 						NULL,
 						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,

@@ -88,12 +88,18 @@ struct _XfdashboardQuicklaunchClass
 											XfdashboardFocusable *inSource,
 											const gchar *inAction);
 
-	gboolean (*favourite_reorder_previous)(XfdashboardQuicklaunch *self,
-											XfdashboardFocusable *inSource,
-											const gchar *inAction);
-	gboolean (*favourite_reorder_next)(XfdashboardQuicklaunch *self,
-											XfdashboardFocusable *inSource,
-											const gchar *inAction);
+	gboolean (*favourite_reorder_left)(XfdashboardQuicklaunch *self,
+										XfdashboardFocusable *inSource,
+										const gchar *inAction);
+	gboolean (*favourite_reorder_right)(XfdashboardQuicklaunch *self,
+										XfdashboardFocusable *inSource,
+										const gchar *inAction);
+	gboolean (*favourite_reorder_up)(XfdashboardQuicklaunch *self,
+										XfdashboardFocusable *inSource,
+										const gchar *inAction);
+	gboolean (*favourite_reorder_down)(XfdashboardQuicklaunch *self,
+										XfdashboardFocusable *inSource,
+										const gchar *inAction);
 };
 
 
