@@ -63,6 +63,8 @@ struct _XfdashboardActorPrivate
 
 	XfdashboardContent					*content;
 
+	gint								padding[4];
+
 	graphene_rect_t						clip;
 
 	/* Instance related */
@@ -99,6 +101,12 @@ enum
 
 	PROP_X_EXPAND,
 	PROP_Y_EXPAND,
+
+	PROP_PADDING,
+	PROP_PADDING_LEFT,
+	PROP_PADDING_RIGHT,
+	PROP_PADDING_TOP,
+	PROP_PADDING_BOTTOM,
 
 	PROP_CLIP,
 
@@ -451,17 +459,20 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 										gint *outNaturalBaseline)
 {
 	XfdashboardActor			*self;
+	XfdashboardActorPrivate		*priv;
 	XfdashboardActorClass		*klass;
 	GtkWidgetClass				*widgetClass;
 	gint						minimum;
 	gint						natural;
 	gint						minimumBaseline;
 	gint						naturalBaseline;
+	gint						padding;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inForSize>=-1);
 
 	self=XFDASHBOARD_ACTOR(inWidget);
+	priv=self->priv;
 	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
 	minimum=0;
 	natural=0;
@@ -497,6 +508,19 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 									&minimumBaseline,
 									&naturalBaseline);
 		}
+
+	/* Add padding to sizes */
+	if(inOrientation==GTK_ORIENTATION_VERTICAL)
+	{
+		padding=priv->padding[PROP_PADDING_TOP]+priv->padding[PROP_PADDING_BOTTOM];
+	}
+		else
+		{
+			padding=priv->padding[PROP_PADDING_LEFT]+priv->padding[PROP_PADDING_RIGHT];
+		}
+
+	minimum+=padding;
+	natural+=padding;
 
 	/* Set minimum and natural sizes */
 	if(outMinimumSize) *outMinimumSize=minimum;
@@ -1079,6 +1103,71 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 								g_object_class_find_property(gobjectClass, "vexpand"));
 
 	/**
+	 * XfdashboardActor:padding:
+	 *
+	 * Shorthand padding in pixels for left, right, top and bottom.
+	 */
+	XfdashboardActorProperties[PROP_PADDING]=
+		g_param_spec_int("padding",
+							"Padding",
+							"Shorthand padding in pixels for left, right, top and bottom",
+							0, G_MAXINT,
+							0,
+							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:padding-left:
+	 *
+	 * The left padding in pixels.
+	 */
+	XfdashboardActorProperties[PROP_PADDING_LEFT]=
+		g_param_spec_int("padding-left",
+							"Padding left",
+							"Left padding in pixels",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:padding-right:
+	 *
+	 * The right padding in pixels.
+	 */
+	XfdashboardActorProperties[PROP_PADDING_RIGHT]=
+		g_param_spec_int("padding-right",
+							"Padding right",
+							"Right padding in pixels",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:padding-top:
+	 *
+	 * The top padding in pixels.
+	 */
+	XfdashboardActorProperties[PROP_PADDING_TOP]=
+		g_param_spec_int("padding-top",
+							"Padding top",
+							"Top padding in pixels",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:padding-bottom:
+	 *
+	 * The bottom padding in pixels.
+	 */
+	XfdashboardActorProperties[PROP_PADDING_BOTTOM]=
+		g_param_spec_int("padding-bottom",
+							"Padding bottom",
+							"Bottom padding in pixels",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
 	 * XfdashboardActor:clip:
 	 *
 	 * The visible region of the actor, in relative coordinates to upper-left
@@ -1299,6 +1388,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 {
 	XfdashboardActorPrivate		*priv;
 	GtkEventController			*controller;
+	guint						i;
 
 	priv=self->priv=xfdashboard_actor_get_instance_private(self);
 
@@ -1310,6 +1400,8 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->queuedRedrawID=0L;
 	priv->actions=NULL;
 	priv->hasClip=FALSE;
+
+	for(i=0; i<4; i++) priv->padding[i]=0;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -1446,6 +1538,9 @@ void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMo
 
 		/* Force relayout of this actor */
 		gtk_widget_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_REQUEST_MODE]);
 	}
 }
 
@@ -1694,6 +1789,284 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 	/* Set minimum and natural sizes */
 	if(outMinHeight) *outMinHeight=minimum;
 	if(outNaturalHeight) *outNaturalHeight=natural;
+}
+
+/**
+ * xfdashboard_actor_set_padding:
+ * @self: A #XfdashboardActor
+ * @inPadding: The padding to set in pixels
+ *
+ * Sets the padding for all sides of actor at @self to @inPadding in pixels at
+ * once.
+ */
+void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding)
+{
+	XfdashboardActorPrivate		*priv;
+	gboolean					changed;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inPadding>=0);
+
+	priv=self->priv;
+	changed=FALSE;
+
+	/* Freeze notification */
+	g_object_freeze_notify(G_OBJECT(self));
+
+	/* Set value if changed */
+	if(priv->padding[GTK_POS_LEFT]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_LEFT]=inPadding;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_LEFT]);
+	}
+
+	if(priv->padding[GTK_POS_RIGHT]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_RIGHT]=inPadding;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_RIGHT]);
+	}
+
+	if(priv->padding[GTK_POS_TOP]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_TOP]=inPadding;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_TOP]);
+	}
+
+	if(priv->padding[GTK_POS_BOTTOM]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_BOTTOM]=inPadding;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_BOTTOM]);
+	}
+
+	/* If any value was changed, force a relayout of this actor */
+	if(changed) gtk_widget_queue_resize(GTK_WIDGET(self));
+
+	/* Thaw notification */
+	g_object_thaw_notify(G_OBJECT(self));
+}
+
+/**
+ * xfdashboard_actor_get_padding_left:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the padding for left side of actor at @self in pixels.
+ *
+ * Return value: Left padding in pixels
+ */
+gint xfdashboard_actor_get_padding_left(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return padding of requested side */
+	return(priv->padding[GTK_POS_LEFT]);
+}
+
+/**
+ * xfdashboard_actor_set_padding_left:
+ * @self: A #XfdashboardActor
+ * @inPadding: The padding to set in pixels
+ *
+ * Sets the padding for left side of actor at @self to @inPadding in pixels.
+ */
+void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inPadding>=0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->padding[GTK_POS_LEFT]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_LEFT]=inPadding;
+
+		/* Force relayout of this actor */
+		gtk_widget_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_LEFT]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_padding_right:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the padding for right side of actor at @self in pixels.
+ *
+ * Return value: Right padding in pixels
+ */
+gint xfdashboard_actor_get_padding_right(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return padding of requested side */
+	return(priv->padding[GTK_POS_RIGHT]);
+}
+
+/**
+ * xfdashboard_actor_set_padding_right:
+ * @self: A #XfdashboardActor
+ * @inPadding: The padding to set in pixels
+ *
+ * Sets the padding for right side of actor at @self to @inPadding in pixels.
+ */
+void xfdashboard_actor_set_padding_right(XfdashboardActor *self, gint inPadding)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inPadding>=0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->padding[GTK_POS_RIGHT]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_RIGHT]=inPadding;
+
+		/* Force relayout of this actor */
+		gtk_widget_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_RIGHT]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_padding_top:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the padding for top side of actor at @self in pixels.
+ *
+ * Return value: Top padding in pixels
+ */
+gint xfdashboard_actor_get_padding_top(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return padding of requested side */
+	return(priv->padding[GTK_POS_TOP]);
+}
+
+/**
+ * xfdashboard_actor_set_padding_top:
+ * @self: A #XfdashboardActor
+ * @inPadding: The padding to set in pixels
+ *
+ * Sets the padding for top side of actor at @self to @inPadding in pixels.
+ */
+void xfdashboard_actor_set_padding_top(XfdashboardActor *self, gint inPadding)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inPadding>=0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->padding[GTK_POS_TOP]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_TOP]=inPadding;
+
+		/* Force relayout of this actor */
+		gtk_widget_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_TOP]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_padding_bottom:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the padding for bottom side of actor at @self in pixels.
+ *
+ * Return value: Bottom padding in pixels
+ */
+gint xfdashboard_actor_get_padding_bottom(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return padding of requested side */
+	return(priv->padding[GTK_POS_BOTTOM]);
+}
+
+/**
+ * xfdashboard_actor_set_padding_bottom:
+ * @self: A #XfdashboardActor
+ * @inPadding: The padding to set in pixels
+ *
+ * Sets the padding for bottom side of actor at @self to @inPadding in pixels.
+ */
+void xfdashboard_actor_set_padding_bottom(XfdashboardActor *self, gint inPadding)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inPadding>=0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->padding[GTK_POS_BOTTOM]!=inPadding)
+	{
+		/* Set new value */
+		priv->padding[GTK_POS_BOTTOM]=inPadding;
+
+		/* Force relayout of this actor */
+		gtk_widget_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_BOTTOM]);
+	}
 }
 
 /**

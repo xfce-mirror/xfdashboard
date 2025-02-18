@@ -146,6 +146,16 @@ void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
 											gint *outMinHeight,
 											gint *outNaturalHeight);
 
+void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding);
+gint xfdashboard_actor_get_padding_left(XfdashboardActor *self);
+void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding);
+gint xfdashboard_actor_get_padding_right(XfdashboardActor *self);
+void xfdashboard_actor_set_padding_right(XfdashboardActor *self, gint inPadding);
+gint xfdashboard_actor_get_padding_top(XfdashboardActor *self);
+void xfdashboard_actor_set_padding_top(XfdashboardActor *self, gint inPadding);
+gint xfdashboard_actor_get_padding_bottom(XfdashboardActor *self);
+void xfdashboard_actor_set_padding_bottom(XfdashboardActor *self, gint inPadding);
+
 gboolean xfdashboard_actor_has_clip(XfdashboardActor *self);
 gboolean xfdashboard_actor_get_clip(XfdashboardActor *self,
 									GdkRectangle *outClip);
