@@ -57,10 +57,6 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 															gint inStageX, gint inStageY,
 															gint *outWidgetX, gint *outWidgetY);
 
-void xfdashboard_widget_allocate(GtkWidget *inWidget,
-									const GtkAllocation *inAllocation,
-									gint inBaseline);
-
 #if !GLIB_CHECK_VERSION(2, 80, 0)
 /**
  * GTYPE_TO_POINTER:

@@ -2505,6 +2505,62 @@ static void _xfdashboard_quicklaunch_on_app_tracker_state_changed(XfdashboardQui
 
 /* IMPLEMENTATION: XfdashboardActor */
 
+/* Allocate position and size of widget and its children */
+static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
+												const GtkAllocation *inAllocation,
+												gint inBaseline)
+{
+	XfdashboardQuicklaunch			*self;
+	XfdashboardQuicklaunchPrivate	*priv;
+	GtkRequisition					childSize;
+	GtkWidget						*child;
+	gint							iconSize;
+	GtkAllocation					childAllocation={ 0, };
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
+	g_return_if_fail(inAllocation!=NULL);
+
+	self=XFDASHBOARD_QUICKLAUNCH(inActor);
+	priv=self->priv;
+
+	/* Find scaling to get all children fit the allocation */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		_xfdashboard_quicklaunch_get_scale_for_width(self, inAllocation->width, &priv->scaleCurrent, NULL);
+	}
+		else
+		{
+			_xfdashboard_quicklaunch_get_scale_for_height(self, inAllocation->height, &priv->scaleCurrent, NULL);
+		}
+
+	/* Calculate new position and size of visible children */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only handle visible children */
+		if(!gtk_widget_is_visible(child)) continue;
+
+		/* Skip children being dragged */
+		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+		/* Calculate new position and size of child and apply scale factor */
+		gtk_widget_get_preferred_size(child, NULL, &childSize);
+
+		childAllocation.width=childSize.width*priv->scaleCurrent;
+		childAllocation.height=childSize.height*priv->scaleCurrent;
+
+		/* Set icon size depending on allocation */
+		iconSize=floor((gfloat)priv->unscaledIconSize*priv->scaleCurrent);
+		xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(child), iconSize);
+
+		/* Allocate child */
+		gtk_widget_size_allocate(child, &childAllocation, inBaseline);
+
+		/* Set up for next child */
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) childAllocation.x+=childAllocation.width+priv->spacing;
+			else childAllocation.y+=childAllocation.height+priv->spacing;
+	}
+}
+
 /* Get preferred height of widget */
 static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inActor,
 															gint inForWidth,
@@ -2718,62 +2774,6 @@ static GtkSizeRequestMode _xfdashboard_quicklaunch_get_request_mode(GtkWidget *i
 	return(requestMode);
 }
 
-/* Allocate position and size of widget and its children */
-static void _xfdashboard_quicklaunch_size_allocate(GtkWidget *inWidget,
-													gint inWidth,
-													gint inHeight,
-													gint inBaseline)
-{
-	XfdashboardQuicklaunch			*self;
-	XfdashboardQuicklaunchPrivate	*priv;
-	GtkRequisition					childSize;
-	GtkWidget						*child;
-	gint							iconSize;
-	GtkAllocation					childAllocation={ 0, };
-
-	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inWidget));
-
-	self=XFDASHBOARD_QUICKLAUNCH(inWidget);
-	priv=self->priv;
-
-	/* Find scaling to get all children fit the allocation */
-	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-	{
-		_xfdashboard_quicklaunch_get_scale_for_width(self, inWidth, &priv->scaleCurrent, NULL);
-	}
-		else
-		{
-			_xfdashboard_quicklaunch_get_scale_for_height(self, inHeight, &priv->scaleCurrent, NULL);
-		}
-
-	/* Calculate new position and size of visible children */
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-	{
-		/* Only handle visible children */
-		if(!gtk_widget_is_visible(child)) continue;
-
-		/* Skip children being dragged */
-		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-		/* Calculate new position and size of child and apply scale factor */
-		gtk_widget_get_preferred_size(child, NULL, &childSize);
-
-		childAllocation.width=childSize.width*priv->scaleCurrent;
-		childAllocation.height=childSize.height*priv->scaleCurrent;
-
-		/* Set icon size depending on allocation */
-		iconSize=floor((gfloat)priv->unscaledIconSize*priv->scaleCurrent);
-		xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(child), iconSize);
-
-		/* Allocate child */
-		gtk_widget_size_allocate(child, &childAllocation, inBaseline);
-
-		/* Set up for next child */
-		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) childAllocation.x+=childAllocation.width+priv->spacing;
-			else childAllocation.y+=childAllocation.height+priv->spacing;
-	}
-}
-
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
@@ -2885,13 +2885,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 	}
 
 	/* Find target selection */
-	g_message("%s[???]: direction=%u, orientation=%u (h=%u, v=%u)",
-				__FUNCTION__,
-				inDirection,
-				priv->orientation,
-				GTK_ORIENTATION_HORIZONTAL,
-				GTK_ORIENTATION_VERTICAL);
-
 	switch(inDirection)
 	{
 		case XFDASHBOARD_SELECTION_TARGET_LEFT:
@@ -2899,10 +2892,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
 			}
-			g_message("%s[left]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
@@ -2910,10 +2899,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			}
-			g_message("%s[right]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_UP:
@@ -2921,10 +2906,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, inSelection);
 			}
-			g_message("%s[up]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
@@ -2932,10 +2913,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			}
-			g_message("%s[down]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_FIRST:
@@ -2947,10 +2924,6 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, NULL);
 			}
-			g_message("%s[first|page-up|page-left]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_LAST:
@@ -2962,19 +2935,12 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 			{
 				newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
 			}
-			g_message("%s[last|page-down|page-right]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_NEXT:
 			newSelection=_xfdashboard_quicklaunch_get_next_selectable(self, inSelection);
 			if(!newSelection) newSelection=_xfdashboard_quicklaunch_get_previous_selectable(self, NULL);
-			g_message("%s[next]: Will select new %s@%p for old selection %s@%p",
-						__FUNCTION__,
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);			break;
+			break;
 
 		default:
 			{
@@ -2988,15 +2954,7 @@ static GtkWidget* _xfdashboard_quicklaunch_focusable_find_selection(XfdashboardF
 	}
 
 	/* If new selection could be found override current selection with it */
-	if(newSelection)
-	{
-		g_message("%s: Will select new %s@%p for old selection %s@%p",
-					__FUNCTION__,
-					newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>", newSelection,
-					selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);
-
-		selection=newSelection;
-	}
+	if(newSelection) selection=newSelection;
 
 	/* Return new selection found */
 	XFDASHBOARD_DEBUG(self, ACTOR,
@@ -3184,11 +3142,11 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 	klass->favourite_reorder_up=_xfdashboard_quicklaunch_favourite_reorder_up;
 	klass->favourite_reorder_down=_xfdashboard_quicklaunch_favourite_reorder_down;
 
+	actorClass->allocate=_xfdashboard_quicklaunch_allocate;
 	actorClass->get_preferred_width=_xfdashboard_quicklaunch_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_quicklaunch_get_preferred_height;
 
 	widgetClass->get_request_mode=_xfdashboard_quicklaunch_get_request_mode;
-	widgetClass->size_allocate=_xfdashboard_quicklaunch_size_allocate;
 
 	gobjectClass->dispose=_xfdashboard_quicklaunch_dispose;
 	gobjectClass->set_property=_xfdashboard_quicklaunch_set_property;

@@ -111,6 +111,10 @@ struct _XfdashboardActorClass
 									gint *outMinHeight,
 									gint *outNaturalHeight);
 
+	void (*allocate)(XfdashboardActor *self,
+						const GtkAllocation *inAllocation,
+						gint inBaseline);
+
 	void (*snapshot_children)(XfdashboardActor *self,
 								GtkSnapshot *inSnapshot);
 };

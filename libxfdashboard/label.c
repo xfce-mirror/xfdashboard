@@ -425,6 +425,291 @@ static void _xfdashboard_label_compute_size(XfdashboardLabel *self,
 
 /* IMPLEMENTATION: XfdashboardActor */
 
+/* Allocate position and size of actor and its children */
+static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
+										const GtkAllocation *inAllocation,
+										gint inBaseline)
+{
+	XfdashboardLabel			*self;
+	XfdashboardLabelPrivate		*priv;
+	GtkTextDirection			direction;
+	GtkPositionType				iconPosition;
+	gint						spacing;
+	gint						forSize;
+	GtkOrientation				labelIconOrientation;
+	GtkRequisition				minLabel, naturalLabel;
+	GtkRequisition				minIcon, naturalIcon;
+	GtkAllocation				labelAllocation;
+	GtkAllocation				iconAllocation;
+	XfdashboardLabelRect		boundingBox;
+	XfdashboardLabelRect		centerBox;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(inActor));
+	g_return_if_fail(inAllocation!=NULL);
+	g_return_if_fail(inBaseline>=-1);
+
+	self=XFDASHBOARD_LABEL(inActor);
+	priv=self->priv;
+
+	/* Determine if we need to add spacing between label and icon. If either
+	 * icon or label is not visible reset spacing to zero.
+	 */
+	spacing=priv->spacing;
+	if(!gtk_widget_is_visible(priv->widgetIcon) ||
+		!gtk_widget_is_visible(priv->widgetLabel))
+	{
+		spacing=0;
+	}
+
+	/* Determine orientation of label and icon */
+	labelIconOrientation=_xfdashboard_label_get_orientation_from_position(self, priv->iconPosition);
+
+	/* Adjust icon position temporary depending on text direction */
+	direction=gtk_widget_get_direction(GTK_WIDGET(self));
+	if(direction==GTK_TEXT_DIR_NONE) direction=gtk_widget_get_default_direction();
+
+	iconPosition=priv->iconPosition;
+	if(direction==GTK_TEXT_DIR_RTL)
+	{
+		switch(iconPosition)
+		{
+			case GTK_POS_LEFT:
+				iconPosition=GTK_POS_RIGHT;
+				break;
+
+			case GTK_POS_RIGHT:
+				iconPosition=GTK_POS_LEFT;
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	/* Get preferred size of text and icon in orientation of request mode of
+	 * this widget.
+	 */
+	switch(gtk_widget_get_request_mode(GTK_WIDGET(self)))
+	{
+		/* Handle request mode height-for-width (handle constant size as
+		 * heigh-for-width as well).
+		 */
+		case GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH:
+		case GTK_SIZE_REQUEST_CONSTANT_SIZE:
+			/* Reduce allocation width by spacing if icon position is horizontal
+			 * orientation.
+			 */
+			forSize=inAllocation->width;
+			if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL) forSize-=spacing;
+
+			/* Get height for (reduced) allocation width of label and icon */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minLabel.height, &naturalLabel.height, &minIcon.height, &naturalIcon.height);
+
+			/* Get real width for determined heights of each one, the label and
+			 * the icon.
+			 */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.height, &minLabel.width, &naturalLabel.width, NULL, NULL);
+
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_VERTICAL)
+			{
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minIcon.height, &minIcon.width, NULL);
+				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minIcon.width, &minIcon.height);
+
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalIcon.height, &naturalIcon.width, NULL);
+				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &naturalIcon.width, &naturalIcon.height);
+			}
+				else
+				{
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minLabel.height, &minIcon.width, &minIcon.height);
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.height, &naturalIcon.width, &naturalIcon.height);
+				}
+			break;
+
+		/* Handle request mode width-for-height */
+		case GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT:
+			/* Reduce allocation height by spacing if icon position is vertical
+			 * orientation.
+			 */
+			forSize=inAllocation->height;
+			if(labelIconOrientation==GTK_ORIENTATION_VERTICAL) forSize-=spacing;
+
+			/* Get width for (reduced) allocation height of label and icon */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minLabel.width, &naturalLabel.width, &minIcon.width, &naturalIcon.width);
+
+			/* Get real height for determined widths of each one, the label and
+			 * the icon.
+			 */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.width, &minLabel.height, &naturalLabel.height, NULL, NULL);
+
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+			{
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minIcon.width, NULL, &minIcon.height);
+				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minIcon.width, &minIcon.height);
+
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalIcon.width, NULL, &naturalIcon.height);
+				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &naturalIcon.width, &naturalIcon.height);
+			}
+				else
+				{
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minLabel.width, &minIcon.width, &minIcon.height);
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.width, &naturalIcon.width, &naturalIcon.height);
+				}
+			break;
+	}
+
+	/* If label is not visible, reset its minimum and natural to zero for
+	 * further calculations.
+	 */
+	if(!gtk_widget_get_visible(priv->widgetLabel))
+	{
+		minLabel.width=minLabel.height=0;
+		naturalLabel.width=naturalLabel.height=0;
+	}
+	
+	/* If icon is not visible, reset its minimum and natural to zero for further
+	 * calculations.
+	 */
+	if(!gtk_widget_get_visible(priv->widgetIcon))
+	{
+		minIcon.width=minIcon.height=0;
+		naturalIcon.width=naturalIcon.height=0;
+	}
+
+	/* Calculate allocation of label if visible but we prefer that the icon is
+	 * fully visible over the label.
+	 */
+	labelAllocation.x=labelAllocation.y=0;
+	labelAllocation.width=labelAllocation.height=0;
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			labelAllocation.width=inAllocation->width-naturalIcon.width;
+			labelAllocation.width-=spacing;
+			labelAllocation.width=MAX(0, labelAllocation.width);
+			labelAllocation.width=MIN(naturalLabel.width, labelAllocation.width);
+
+			labelAllocation.height=MAX(0, naturalLabel.height);
+			labelAllocation.height=MIN(naturalLabel.height, inAllocation->height);
+		}
+			else
+			{
+				labelAllocation.width=MAX(0, naturalLabel.width);
+				labelAllocation.width=MIN(naturalLabel.width, inAllocation->width);
+
+				labelAllocation.height=inAllocation->height-naturalIcon.height;
+				labelAllocation.height-=spacing;
+				labelAllocation.height=MAX(0, labelAllocation.height);
+				labelAllocation.height=MIN(naturalLabel.height, labelAllocation.height);
+			}
+	}
+
+	/* Calculate allocation of icon if visible */
+	iconAllocation.x=iconAllocation.y=0;
+	iconAllocation.width=iconAllocation.height=0;
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		iconAllocation.width=naturalIcon.width;
+		iconAllocation.height=naturalIcon.height;
+	}
+
+	/* Move allocation of label and icon depending on icon position if both are
+	 * visible. If any is not visible then use the allocation calculated so far
+	 * as they are at origin (0,0) coordiante.
+	 */
+	if(gtk_widget_get_visible(priv->widgetLabel) &&
+		gtk_widget_get_visible(priv->widgetIcon))
+	{
+		switch(iconPosition)
+		{
+			case GTK_POS_LEFT:
+				iconAllocation.x=labelAllocation.x-spacing-iconAllocation.width;
+				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
+				break;
+
+			case GTK_POS_RIGHT:
+				iconAllocation.x=labelAllocation.x+labelAllocation.width+spacing;
+				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
+				break;
+
+			case GTK_POS_TOP:
+				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
+				iconAllocation.y=labelAllocation.y-spacing-iconAllocation.height;
+				break;
+
+			case GTK_POS_BOTTOM:
+				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
+				iconAllocation.y=labelAllocation.y+labelAllocation.height+spacing;
+				break;
+		}
+	}
+
+	/* Calculate bounding box of visible widgets */
+	boundingBox.x1=boundingBox.y1=G_MAXINT;
+	boundingBox.x2=boundingBox.y2=-G_MAXINT;
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		boundingBox.x1=MIN(boundingBox.x1, labelAllocation.x);
+		boundingBox.y1=MIN(boundingBox.y1, labelAllocation.y);
+		boundingBox.x2=MAX(boundingBox.x2, (labelAllocation.x+labelAllocation.width));
+		boundingBox.y2=MAX(boundingBox.y2, (labelAllocation.y+labelAllocation.height));
+	}
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		boundingBox.x1=MIN(boundingBox.x1, iconAllocation.x);
+		boundingBox.y1=MIN(boundingBox.y1, iconAllocation.y);
+		boundingBox.x2=MAX(boundingBox.x2, (iconAllocation.x+iconAllocation.width));
+		boundingBox.y2=MAX(boundingBox.y2, (iconAllocation.y+iconAllocation.height));
+	}
+
+	/* Center the visible widgets in available space and oritenation if not
+	 * expanded and set allocation of visible widgets.
+	 */
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_HORIZONTAL))
+	{
+		centerBox.x1=0;
+		centerBox.x2=inAllocation->width;
+	}
+		else
+		{
+			centerBox.x1=(inAllocation->width-(boundingBox.x2-boundingBox.x1))/2;
+			centerBox.x2=centerBox.x1+(boundingBox.x2-boundingBox.x1);
+		}
+
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_VERTICAL))
+	{
+		centerBox.y1=0;
+		centerBox.y2=inAllocation->height;
+	}
+		else
+		{
+			centerBox.y1=(inAllocation->height-(boundingBox.y2-boundingBox.y1))/2;
+			centerBox.y2=centerBox.y1+(boundingBox.y2-boundingBox.y1);
+		}
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
+		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1);
+
+		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
+	}
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
+		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1);
+
+		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
+	}
+}
+
 /* Get preferred height of widget */
 static void _xfdashboard_label_get_preferred_height(XfdashboardActor *inActor,
 													gint inForWidth,
@@ -549,293 +834,6 @@ static void _xfdashboard_label_get_preferred_width(XfdashboardActor *inActor,
 
 
 /* IMPLEMENTATION: GtkWidget */
-
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_label_size_allocate(GtkWidget *inWidget,
-												gint inWidth,
-												gint inHeight,
-												gint inBaseline)
-{
-	XfdashboardLabel			*self;
-	XfdashboardLabelPrivate		*priv;
-	GtkTextDirection			direction;
-	GtkPositionType				iconPosition;
-	gint						spacing;
-	gint						forSize;
-	GtkOrientation				labelIconOrientation;
-	GtkRequisition				minLabel, naturalLabel;
-	GtkRequisition				minIcon, naturalIcon;
-	GtkAllocation				labelAllocation;
-	GtkAllocation				iconAllocation;
-	XfdashboardLabelRect		boundingBox;
-	XfdashboardLabelRect		centerBox;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(inWidget));
-	g_return_if_fail(inWidth>=0);
-	g_return_if_fail(inHeight>=0);
-	g_return_if_fail(inBaseline>=-1);
-
-	self=XFDASHBOARD_LABEL(inWidget);
-	priv=self->priv;
-
-	/* Determine if we need to add spacing between label and icon. If either
-	 * icon or label is not visible reset spacing to zero.
-	 */
-	spacing=priv->spacing;
-	if(!gtk_widget_is_visible(priv->widgetIcon) ||
-		!gtk_widget_is_visible(priv->widgetLabel))
-	{
-		spacing=0;
-	}
-
-	/* Determine orientation of label and icon */
-	labelIconOrientation=_xfdashboard_label_get_orientation_from_position(self, priv->iconPosition);
-
-	/* Adjust icon position temporary depending on text direction */
-	direction=gtk_widget_get_direction(GTK_WIDGET(self));
-	if(direction==GTK_TEXT_DIR_NONE) direction=gtk_widget_get_default_direction();
-
-	iconPosition=priv->iconPosition;
-	if(direction==GTK_TEXT_DIR_RTL)
-	{
-		switch(iconPosition)
-		{
-			case GTK_POS_LEFT:
-				iconPosition=GTK_POS_RIGHT;
-				break;
-
-			case GTK_POS_RIGHT:
-				iconPosition=GTK_POS_LEFT;
-				break;
-
-			default:
-				break;
-		}
-	}
-
-	/* Get preferred size of text and icon in orientation of request mode of
-	 * this widget.
-	 */
-	switch(gtk_widget_get_request_mode(GTK_WIDGET(self)))
-	{
-		/* Handle request mode height-for-width (handle constant size as
-		 * heigh-for-width as well).
-		 */
-		case GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH:
-		case GTK_SIZE_REQUEST_CONSTANT_SIZE:
-			/* Reduce allocation width by spacing if icon position is horizontal
-			 * orientation.
-			 */
-			forSize=inWidth;
-			if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL) forSize-=spacing;
-
-			/* Get height for (reduced) allocation width of label and icon */
-			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minLabel.height, &naturalLabel.height, &minIcon.height, &naturalIcon.height);
-
-			/* Get real width for determined heights of each one, the label and
-			 * the icon.
-			 */
-			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.height, &minLabel.width, &naturalLabel.width, NULL, NULL);
-
-			if(!_xfdashboard_label_should_sync_icon_size(self) ||
-				labelIconOrientation==GTK_ORIENTATION_VERTICAL)
-			{
-				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minIcon.height, &minIcon.width, NULL);
-				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minIcon.width, &minIcon.height);
-
-				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalIcon.height, &naturalIcon.width, NULL);
-				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &naturalIcon.width, &naturalIcon.height);
-			}
-				else
-				{
-					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minLabel.height, &minIcon.width, &minIcon.height);
-					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.height, &naturalIcon.width, &naturalIcon.height);
-				}
-			break;
-
-		/* Handle request mode width-for-height */
-		case GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT:
-			/* Reduce allocation height by spacing if icon position is vertical
-			 * orientation.
-			 */
-			forSize=inHeight;
-			if(labelIconOrientation==GTK_ORIENTATION_VERTICAL) forSize-=spacing;
-
-			/* Get width for (reduced) allocation height of label and icon */
-			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minLabel.width, &naturalLabel.width, &minIcon.width, &naturalIcon.width);
-
-			/* Get real height for determined widths of each one, the label and
-			 * the icon.
-			 */
-			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.width, &minLabel.height, &naturalLabel.height, NULL, NULL);
-
-			if(!_xfdashboard_label_should_sync_icon_size(self) ||
-				labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
-			{
-				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minIcon.width, NULL, &minIcon.height);
-				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minIcon.width, &minIcon.height);
-
-				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalIcon.width, NULL, &naturalIcon.height);
-				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &naturalIcon.width, &naturalIcon.height);
-			}
-				else
-				{
-					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minLabel.width, &minIcon.width, &minIcon.height);
-					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.width, &naturalIcon.width, &naturalIcon.height);
-				}
-			break;
-	}
-
-	/* If label is not visible, reset its minimum and natural to zero for
-	 * further calculations.
-	 */
-	if(!gtk_widget_get_visible(priv->widgetLabel))
-	{
-		minLabel.width=minLabel.height=0;
-		naturalLabel.width=naturalLabel.height=0;
-	}
-	
-	/* If icon is not visible, reset its minimum and natural to zero for further
-	 * calculations.
-	 */
-	if(!gtk_widget_get_visible(priv->widgetIcon))
-	{
-		minIcon.width=minIcon.height=0;
-		naturalIcon.width=naturalIcon.height=0;
-	}
-
-	/* Calculate allocation of label if visible but we prefer that the icon is
-	 * fully visible over the label.
-	 */
-	labelAllocation.x=labelAllocation.y=0;
-	labelAllocation.width=labelAllocation.height=0;
-
-	if(gtk_widget_get_visible(priv->widgetLabel))
-	{
-		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
-		{
-			labelAllocation.width=inWidth-naturalIcon.width;
-			labelAllocation.width-=spacing;
-			labelAllocation.width=MAX(0, labelAllocation.width);
-			labelAllocation.width=MIN(naturalLabel.width, labelAllocation.width);
-
-			labelAllocation.height=MAX(0, naturalLabel.height);
-			labelAllocation.height=MIN(naturalLabel.height, inHeight);
-		}
-			else
-			{
-				labelAllocation.width=MAX(0, naturalLabel.width);
-				labelAllocation.width=MIN(naturalLabel.width, inWidth);
-
-				labelAllocation.height=inHeight-naturalIcon.height;
-				labelAllocation.height-=spacing;
-				labelAllocation.height=MAX(0, labelAllocation.height);
-				labelAllocation.height=MIN(naturalLabel.height, labelAllocation.height);
-			}
-	}
-
-	/* Calculate allocation of icon if visible */
-	iconAllocation.x=iconAllocation.y=0;
-	iconAllocation.width=iconAllocation.height=0;
-
-	if(gtk_widget_get_visible(priv->widgetIcon))
-	{
-		iconAllocation.width=naturalIcon.width;
-		iconAllocation.height=naturalIcon.height;
-	}
-
-	/* Move allocation of label and icon depending on icon position if both are
-	 * visible. If any is not visible then use the allocation calculated so far
-	 * as they are at origin (0,0) coordiante.
-	 */
-	if(gtk_widget_get_visible(priv->widgetLabel) &&
-		gtk_widget_get_visible(priv->widgetIcon))
-	{
-		switch(iconPosition)
-		{
-			case GTK_POS_LEFT:
-				iconAllocation.x=labelAllocation.x-spacing-iconAllocation.width;
-				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
-				break;
-
-			case GTK_POS_RIGHT:
-				iconAllocation.x=labelAllocation.x+labelAllocation.width+spacing;
-				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
-				break;
-
-			case GTK_POS_TOP:
-				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
-				iconAllocation.y=labelAllocation.y-spacing-iconAllocation.height;
-				break;
-
-			case GTK_POS_BOTTOM:
-				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
-				iconAllocation.y=labelAllocation.y+labelAllocation.height+spacing;
-				break;
-		}
-	}
-
-	/* Calculate bounding box of visible widgets */
-	boundingBox.x1=boundingBox.y1=G_MAXINT;
-	boundingBox.x2=boundingBox.y2=-G_MAXINT;
-
-	if(gtk_widget_get_visible(priv->widgetLabel))
-	{
-		boundingBox.x1=MIN(boundingBox.x1, labelAllocation.x);
-		boundingBox.y1=MIN(boundingBox.y1, labelAllocation.y);
-		boundingBox.x2=MAX(boundingBox.x2, (labelAllocation.x+labelAllocation.width));
-		boundingBox.y2=MAX(boundingBox.y2, (labelAllocation.y+labelAllocation.height));
-	}
-
-	if(gtk_widget_get_visible(priv->widgetIcon))
-	{
-		boundingBox.x1=MIN(boundingBox.x1, iconAllocation.x);
-		boundingBox.y1=MIN(boundingBox.y1, iconAllocation.y);
-		boundingBox.x2=MAX(boundingBox.x2, (iconAllocation.x+iconAllocation.width));
-		boundingBox.y2=MAX(boundingBox.y2, (iconAllocation.y+iconAllocation.height));
-	}
-
-	/* Center the visible widgets in available space and oritenation if not
-	 * expanded and set allocation of visible widgets.
-	 */
-	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_HORIZONTAL))
-	{
-		centerBox.x1=0;
-		centerBox.x2=inWidth;
-	}
-		else
-		{
-			centerBox.x1=(inWidth-(boundingBox.x2-boundingBox.x1))/2;
-			centerBox.x2=centerBox.x1+(boundingBox.x2-boundingBox.x1);
-		}
-
-	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_VERTICAL))
-	{
-		centerBox.y1=0;
-		centerBox.y2=inHeight;
-	}
-		else
-		{
-			centerBox.y1=(inHeight-(boundingBox.y2-boundingBox.y1))/2;
-			centerBox.y2=centerBox.y1+(boundingBox.y2-boundingBox.y1);
-		}
-
-	if(gtk_widget_get_visible(priv->widgetLabel))
-	{
-		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
-		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1);
-
-		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
-	}
-
-	if(gtk_widget_get_visible(priv->widgetIcon))
-	{
-		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
-		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1);
-
-		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
-	}
-}
 
 /* Show all children of this widget */
 static void _xfdashboard_label_show(GtkWidget *inWidget)
@@ -1040,10 +1038,10 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
+	actorClass->allocate=_xfdashboard_label_allocate;
 	actorClass->get_preferred_width=_xfdashboard_label_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_label_get_preferred_height;
 
-	widgetClass->size_allocate=_xfdashboard_label_size_allocate;
 	widgetClass->show=_xfdashboard_label_show;
 
 	gobjectClass->dispose=_xfdashboard_label_dispose;

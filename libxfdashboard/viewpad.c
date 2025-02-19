@@ -745,104 +745,13 @@ static void _xfdashboard_viewpad_on_scroll_end(XfdashboardViewpad *self,
 
 /* IMPLEMENTATION: XfdashboardActor */
 
-// TODO: /* Show this actor and the current active view */
-// TODO: static void _xfdashboard_viewpad_show(ClutterActor *self)
-// TODO: {
-	// TODO: XfdashboardViewpadPrivate	*priv=XFDASHBOARD_VIEWPAD(self)->priv;
-	// TODO: ClutterActorClass			*actorClass=CLUTTER_ACTOR_CLASS(xfdashboard_viewpad_parent_class);
-
-	// TODO: /* Only show active view again */
-	// TODO: if(priv->activeView) clutter_actor_show(CLUTTER_ACTOR(priv->activeView));
-
-	// TODO: /* Call parent's class show method */
-	// TODO: if(actorClass->show) actorClass->show(self);
-// TODO: }
-
-/* Get preferred width */
-static void _xfdashboard_viewpad_get_preferred_width(XfdashboardActor *inActor,
-														gint inForHeight,
-														gint *outMinWidth,
-														gint *outNaturalWidth)
-{
-	gfloat							minWidth, naturalWidth;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
-	g_return_if_fail(inForHeight>=-1);
-
-	/* Do not set any minimum or natural sizes. The parent actor is responsible
-	 * to set this actor's sizes as viewport.
-	 */
-	minWidth=naturalWidth=0.0f;
-
-	/* Store sizes computed */
-	if(outMinWidth) *outMinWidth=minWidth;
-	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
-}
-
-/* Get preferred height */
-static void _xfdashboard_viewpad_get_preferred_height(XfdashboardActor *inActor,
-														gint inForWidth,
-														gint *outMinHeight,
-														gint *outNaturalHeight)
-{
-	gfloat							minHeight, naturalHeight;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
-	g_return_if_fail(inForWidth>=-1);
-
-	/* Do not set any minimum or natural sizes. The parent actor is responsible
-	 * to set this actor's sizes as viewport.
-	 */
-	minHeight=naturalHeight=0.0f;
-
-	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
-	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
-}
-
-/* Snapshot the children of this widget */
-static void _xfdashboard_viewpad_snapshot_children(XfdashboardActor *inActor,
-													GtkSnapshot *inSnapshot)
-{
-	XfdashboardViewpad			*self;
-	XfdashboardViewpadPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inActor));
-	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
-
-	self=XFDASHBOARD_VIEWPAD(inActor);
-	priv=self->priv;
-
-	/* Snapshot active view */
-	if(priv->activeView)
-	{
-		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->activeView), inSnapshot);
-	}
-
-	/* Snapshot visible scrollbars */
-	if(priv->hScrollbarVisible)
-	{
-		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->hScrollbar), inSnapshot);
-	}
-
-	if(priv->vScrollbarVisible)
-	{
-		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->vScrollbar), inSnapshot);
-	}
-}
-
-
-/* IMPLEMENTATION: GtkWidget */
-
 /* Allocate position and size of actor and its children */
-static void _xfdashboard_viewpad_size_allocate(GtkWidget *inWidget,
-												gint inWidth,
-												gint inHeight,
-												gint inBaseline)
+static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
+											const GtkAllocation *inAlloction,
+											gint inBaseline)
 {
 	XfdashboardViewpad			*self;
 	XfdashboardViewpadPrivate	*priv;
-	GtkWidgetClass				*widgetClass;
 	XfdashboardViewFitMode		viewFitMode;
 	gint						viewWidth, viewHeight;
 	gint						vScrollbarWidth, vScrollbarHeight;
@@ -852,23 +761,12 @@ static void _xfdashboard_viewpad_size_allocate(GtkWidget *inWidget,
 	GdkRectangle				clip;
 	GtkRequisition				viewNaturalSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inWidget));
-	g_return_if_fail(inWidth>=0);
-	g_return_if_fail(inHeight>=0);
+	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inActor));
+	g_return_if_fail(inAlloction!=NULL);
 	g_return_if_fail(inBaseline>=-1);
 
-	self=XFDASHBOARD_VIEWPAD(inWidget);
+	self=XFDASHBOARD_VIEWPAD(inActor);
 	priv=self->priv;
-	widgetClass=GTK_WIDGET_CLASS(xfdashboard_viewpad_parent_class);
-
-	/* Chain up to store the allocation of the actor */
-	if(widgetClass->size_allocate)
-	{
-		widgetClass->size_allocate(inWidget,
-									inWidth,
-									inHeight,
-									inBaseline);
-	}
 
 	/* If viewpad has no active view, hide scrollbars and do not update any
 	 * values or allocate any widgets.
@@ -905,8 +803,8 @@ static void _xfdashboard_viewpad_size_allocate(GtkWidget *inWidget,
 	/* Initialize largest possible allocation for view in viewpad, i.e. the
 	 * passed width and height when no scrollbars are visible.
 	 */
-	viewWidth=inWidth;
-	viewHeight=inHeight;
+	viewWidth=inAlloction->width;
+	viewHeight=inAlloction->height;
 
 	/* Get real size of active view to show. The real size is used to determine
 	 * scroll bar visibility if policy is automatic.
@@ -1055,6 +953,96 @@ static void _xfdashboard_viewpad_size_allocate(GtkWidget *inWidget,
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_VSCROLLBAR_VISIBLE]);
 	}
 }
+
+
+/* Get preferred width */
+static void _xfdashboard_viewpad_get_preferred_width(XfdashboardActor *inActor,
+														gint inForHeight,
+														gint *outMinWidth,
+														gint *outNaturalWidth)
+{
+	gfloat							minWidth, naturalWidth;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
+	g_return_if_fail(inForHeight>=-1);
+
+	/* Do not set any minimum or natural sizes. The parent actor is responsible
+	 * to set this actor's sizes as viewport.
+	 */
+	minWidth=naturalWidth=0.0f;
+
+	/* Store sizes computed */
+	if(outMinWidth) *outMinWidth=minWidth;
+	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
+}
+
+/* Get preferred height */
+static void _xfdashboard_viewpad_get_preferred_height(XfdashboardActor *inActor,
+														gint inForWidth,
+														gint *outMinHeight,
+														gint *outNaturalHeight)
+{
+	gfloat							minHeight, naturalHeight;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
+	g_return_if_fail(inForWidth>=-1);
+
+	/* Do not set any minimum or natural sizes. The parent actor is responsible
+	 * to set this actor's sizes as viewport.
+	 */
+	minHeight=naturalHeight=0.0f;
+
+	/* Store sizes computed */
+	if(outMinHeight) *outMinHeight=minHeight;
+	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
+}
+
+/* Snapshot the children of this widget */
+static void _xfdashboard_viewpad_snapshot_children(XfdashboardActor *inActor,
+													GtkSnapshot *inSnapshot)
+{
+	XfdashboardViewpad			*self;
+	XfdashboardViewpadPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inActor));
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
+
+	self=XFDASHBOARD_VIEWPAD(inActor);
+	priv=self->priv;
+
+	/* Snapshot active view */
+	if(priv->activeView)
+	{
+		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->activeView), inSnapshot);
+	}
+
+	/* Snapshot visible scrollbars */
+	if(priv->hScrollbarVisible)
+	{
+		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->hScrollbar), inSnapshot);
+	}
+
+	if(priv->vScrollbarVisible)
+	{
+		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->vScrollbar), inSnapshot);
+	}
+}
+
+
+/* IMPLEMENTATION: GtkWidget */
+
+// TODO: /* Show this actor and the current active view */
+// TODO: static void _xfdashboard_viewpad_show(ClutterActor *self)
+// TODO: {
+	// TODO: XfdashboardViewpadPrivate	*priv=XFDASHBOARD_VIEWPAD(self)->priv;
+	// TODO: ClutterActorClass			*actorClass=CLUTTER_ACTOR_CLASS(xfdashboard_viewpad_parent_class);
+
+	// TODO: /* Only show active view again */
+	// TODO: if(priv->activeView) clutter_actor_show(CLUTTER_ACTOR(priv->activeView));
+
+	// TODO: /* Call parent's class show method */
+	// TODO: if(actorClass->show) actorClass->show(self);
+// TODO: }
 
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
@@ -1228,7 +1216,7 @@ static void _xfdashboard_viewpad_get_property(GObject *inObject,
 static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 {
 	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	GtkWidgetClass			*widgetClass=GTK_WIDGET_CLASS(klass);
+	// TODO: GtkWidgetClass			*widgetClass=GTK_WIDGET_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -1236,9 +1224,9 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 	gobjectClass->get_property=_xfdashboard_viewpad_get_property;
 	gobjectClass->dispose=_xfdashboard_viewpad_dispose;
 
-	widgetClass->size_allocate=_xfdashboard_viewpad_size_allocate;
-	// TODO: clutterActorClass->show=_xfdashboard_viewpad_show;
+	// TODO: widgetClass->show=_xfdashboard_viewpad_show;
 
+	actorClass->allocate=_xfdashboard_viewpad_allocate;
 	actorClass->get_preferred_width=_xfdashboard_viewpad_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_viewpad_get_preferred_height;
 	actorClass->snapshot_children=_xfdashboard_viewpad_snapshot_children;

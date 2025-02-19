@@ -586,47 +586,6 @@ if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	}
 #endif
 
-/* Return success state */
-return(success);
-}
-
-/**
- * xfdashboard_widget_allocate:
- * @inWidget: A #GtkWidget
- * @inAllocation: Position and size to be allocated to @inWidget
- * @inBaseline: The baseline of the child, or -1
- *
- * Allocates widget with a transformation that translates
- * the origin to the position in @allocation.
- *
- * This is a simple form of [method@Gtk.Widget.allocate].
- */
-void xfdashboard_widget_allocate(GtkWidget *inWidget,
-									const GtkAllocation *inAllocation,
-									gint inBaseline)
-{
-	GtkWidget				*parent;
-
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
-	g_return_if_fail(inAllocation);
-	g_return_if_fail(inBaseline>=-1);
-
-	/* Check if parent of widget is a XfdashboardActor as widgets derived from
-	 * it support padding, otherwise just call the size allocate function.
-	 */
-	parent=gtk_widget_get_parent(inWidget);
-	if(parent && XFDASHBOARD_IS_ACTOR(parent))
-	{
-		/* TODO: Remove padding and allocate - will not work as padding must be remove from size of parent widget before children gets their allocation */
-	}
-		else
-		{
-			/* Call the usual size allocate function */
-			g_message("%s: gtk_widget_size_allocate(%s, [%d,%d/%dx%d], %d)",
-						__FUNCTION__,
-						G_OBJECT_TYPE_NAME(inWidget),
-						inAllocation->x, inAllocation->y, inAllocation->width, inAllocation->height,
-						inBaseline);
-			gtk_widget_size_allocate(inWidget, inAllocation, inBaseline);
-		}
+	/* Return success state */
+	return(success);
 }

@@ -336,6 +336,70 @@ static gboolean _xfdashboard_scrollbar_on_scroll_event(XfdashboardScrollbar *sel
 
 /* IMPLEMENTATION: XfdashboardActor */
 
+/* Allocate position and size of actor and its children */
+static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
+											const GtkAllocation *inAllocation,
+											gint inBaseline)
+{
+	XfdashboardScrollbar			*self;
+	XfdashboardScrollbarPrivate		*priv;
+	gfloat							valueRange;
+	gint							barSize;
+	GtkAllocation					barAllocation;
+	gint							sliderAllocationWidth, sliderAllocationHeight;
+
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor));
+	g_return_if_fail(inAllocation!=NULL);
+	g_return_if_fail(inBaseline>=-1);
+
+	self=XFDASHBOARD_SCROLLBAR(inActor);
+	priv=self->priv;
+	valueRange=0;
+
+	/* Calculate position and size of slider depending on value, range and
+	 * allocation of this widget (which will be reduced by spacing).
+	 */
+	sliderAllocationWidth=MAX(0, inAllocation->width-(2*priv->spacing));
+	sliderAllocationHeight=MAX(0, inAllocation->height-(2*priv->spacing));
+
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		valueRange=(gfloat)sliderAllocationWidth;
+
+		barSize=(valueRange/priv->range)*sliderAllocationWidth;
+		barSize=MAX(barSize, priv->sliderWidth);
+
+		barAllocation.x=((priv->value/priv->range)*sliderAllocationWidth)+priv->spacing;
+		barAllocation.y=priv->spacing;
+		barAllocation.width=barSize;
+		barAllocation.height=sliderAllocationHeight;
+	}
+		else
+		{
+			valueRange=(gfloat)sliderAllocationHeight;
+
+			barSize=(valueRange/priv->range)*sliderAllocationHeight;
+			barSize=MAX(barSize, priv->sliderWidth);
+
+			barAllocation.x=priv->spacing;
+			barAllocation.y=((priv->value/priv->range)*sliderAllocationHeight)+priv->spacing;
+			barAllocation.width=sliderAllocationWidth;
+			barAllocation.height=barSize;
+		}
+
+	gtk_widget_size_allocate(priv->slider, &barAllocation, inBaseline);
+
+	/* Only set value range only if changed */
+	if(valueRange!=priv->valueRange)
+	{
+		/* Set new value */
+		priv->valueRange=valueRange;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE_RANGE]);
+	}
+}
+
 /* Get preferred width */
 static void _xfdashboard_scrollbar_get_preferred_width(XfdashboardActor *inActor,
 														gint inForHeight,
@@ -416,85 +480,6 @@ static void _xfdashboard_scrollbar_get_preferred_height(XfdashboardActor *inActo
 	/* Store sizes computed */
 	if(outMinHeight) *outMinHeight=minHeight;
 	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
-}
-
-
-/* IMPLEMENTATION: GtkWidget */
-
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_scrollbar_size_allocate(GtkWidget *inWidget,
-													gint inWidth,
-													gint inHeight,
-													gint inBaseline)
-{
-	XfdashboardScrollbar			*self;
-	XfdashboardScrollbarPrivate		*priv;
-	GtkWidgetClass					*widgetClass;
-	gfloat							valueRange;
-	gint							barSize;
-	GtkAllocation					barAllocation;
-
-	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(inWidget));
-	g_return_if_fail(inWidth>=0);
-	g_return_if_fail(inHeight>=0);
-	g_return_if_fail(inBaseline>=-1);
-
-	self=XFDASHBOARD_SCROLLBAR(inWidget);
-	priv=self->priv;
-	widgetClass=GTK_WIDGET_CLASS(xfdashboard_scrollbar_parent_class);
-	valueRange=0;
-
-	/* Chain up to store the allocation of the actor */
-	if(widgetClass->size_allocate)
-	{
-		widgetClass->size_allocate(inWidget,
-									inWidth,
-									inHeight,
-									inBaseline);
-	}
-
-	/* Calculate position and size of slider depending on value, range and
-	 * allocation of this widget (which will be reduced by spacing).
-	 */
-	inWidth=MAX(0, inWidth-(2*priv->spacing));
-	inHeight=MAX(0, inHeight-(2*priv->spacing));
-
-	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-	{
-		valueRange=(gfloat)inWidth;
-
-		barSize=(valueRange/priv->range)*inWidth;
-		barSize=MAX(barSize, priv->sliderWidth);
-
-		barAllocation.x=((priv->value/priv->range)*inWidth)+priv->spacing;
-		barAllocation.y=priv->spacing;
-		barAllocation.width=barSize;
-		barAllocation.height=inHeight;
-	}
-		else
-		{
-			valueRange=(gfloat)inHeight;
-
-			barSize=(valueRange/priv->range)*inHeight;
-			barSize=MAX(barSize, priv->sliderWidth);
-
-			barAllocation.x=priv->spacing;
-			barAllocation.y=((priv->value/priv->range)*inHeight)+priv->spacing;
-			barAllocation.width=inWidth;
-			barAllocation.height=barSize;
-		}
-
-	gtk_widget_size_allocate(priv->slider, &barAllocation, inBaseline);
-
-	/* Only set value range only if changed */
-	if(valueRange!=priv->valueRange)
-	{
-		/* Set new value */
-		priv->valueRange=valueRange;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE_RANGE]);
-	}
 }
 
 
@@ -608,7 +593,6 @@ static void _xfdashboard_scrollbar_get_property(GObject *inObject,
 static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 {
 	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	GtkWidgetClass			*widgetClass=GTK_WIDGET_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -616,8 +600,7 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 	gobjectClass->get_property=_xfdashboard_scrollbar_get_property;
 	gobjectClass->dispose=_xfdashboard_scrollbar_dispose;
 
-	widgetClass->size_allocate=_xfdashboard_scrollbar_size_allocate;
-
+	actorClass->allocate=_xfdashboard_scrollbar_allocate;
 	actorClass->get_preferred_width=_xfdashboard_scrollbar_get_preferred_width;
 	actorClass->get_preferred_height=_xfdashboard_scrollbar_get_preferred_height;
 
