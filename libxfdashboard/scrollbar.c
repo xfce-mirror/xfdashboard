@@ -387,6 +387,9 @@ static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
 			barAllocation.height=barSize;
 		}
 
+	barAllocation.x+=inAllocation->x;
+	barAllocation.y+=inAllocation->y;
+
 	gtk_widget_size_allocate(priv->slider, &barAllocation, inBaseline);
 
 	/* Only set value range only if changed */

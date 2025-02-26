@@ -747,7 +747,7 @@ static void _xfdashboard_viewpad_on_scroll_end(XfdashboardViewpad *self,
 
 /* Allocate position and size of actor and its children */
 static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
-											const GtkAllocation *inAlloction,
+											const GtkAllocation *inAllocation,
 											gint inBaseline)
 {
 	XfdashboardViewpad			*self;
@@ -762,7 +762,7 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	GtkRequisition				viewNaturalSize;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inActor));
-	g_return_if_fail(inAlloction!=NULL);
+	g_return_if_fail(inAllocation!=NULL);
 	g_return_if_fail(inBaseline>=-1);
 
 	self=XFDASHBOARD_VIEWPAD(inActor);
@@ -803,8 +803,8 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	/* Initialize largest possible allocation for view in viewpad, i.e. the
 	 * passed width and height when no scrollbars are visible.
 	 */
-	viewWidth=inAlloction->width;
-	viewHeight=inAlloction->height;
+	viewWidth=inAllocation->width;
+	viewHeight=inAllocation->height;
 
 	/* Get real size of active view to show. The real size is used to determine
 	 * scroll bar visibility if policy is automatic.
@@ -819,12 +819,20 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 
 		case XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL:
 			viewNaturalSize.width=viewWidth;
-			xfdashboard_actor_get_preferred_height(XFDASHBOARD_ACTOR(priv->activeView), viewNaturalSize.width, NULL, &viewNaturalSize.height);
+			gtk_widget_measure(GTK_WIDGET(priv->activeView),
+								GTK_ORIENTATION_VERTICAL,
+								viewNaturalSize.width,
+								NULL, &viewNaturalSize.height,
+								NULL, NULL);
 			break;
 
 		case XFDASHBOARD_VIEW_FIT_MODE_VERTICAL:
 			viewNaturalSize.height=viewHeight;
-			xfdashboard_actor_get_preferred_width(XFDASHBOARD_ACTOR(priv->activeView), viewNaturalSize.height, NULL, &viewNaturalSize.width);
+			gtk_widget_measure(GTK_WIDGET(priv->activeView),
+								GTK_ORIENTATION_HORIZONTAL,
+								viewNaturalSize.height,
+								NULL, &viewNaturalSize.width,
+								NULL, NULL);
 			break;
 
 		default:
@@ -862,11 +870,19 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	 */
 	vScrollbarWidth=0;
 	vScrollbarHeight=viewHeight;
-	xfdashboard_actor_get_preferred_width(XFDASHBOARD_ACTOR(priv->vScrollbar), -1, NULL, &vScrollbarWidth);
+	gtk_widget_measure(GTK_WIDGET(priv->vScrollbar),
+						GTK_ORIENTATION_HORIZONTAL,
+						-1,
+						NULL, &vScrollbarWidth,
+						NULL, NULL);
 
 	hScrollbarWidth=viewWidth;
 	hScrollbarHeight=0;
-	xfdashboard_actor_get_preferred_height(XFDASHBOARD_ACTOR(priv->hScrollbar), -1, NULL, &hScrollbarHeight);
+	gtk_widget_measure(GTK_WIDGET(priv->hScrollbar),
+						GTK_ORIENTATION_VERTICAL,
+						-1,
+						NULL, &hScrollbarHeight,
+						NULL, NULL);
 
 	if(hScrollbarVisible && vScrollbarVisible)
 	{
@@ -876,8 +892,8 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 
 	if(vScrollbarVisible)
 	{
-		allocation.x=viewWidth-vScrollbarWidth;
-		allocation.y=0;
+		allocation.x=inAllocation->x+(viewWidth-vScrollbarWidth);
+		allocation.y=inAllocation->y;
 		allocation.width=vScrollbarWidth;
 		allocation.height=vScrollbarHeight;
 
@@ -892,8 +908,8 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 
 	if(hScrollbarVisible)
 	{
-		allocation.x=0;
-		allocation.y=viewHeight-hScrollbarHeight;
+		allocation.x=inAllocation->x;
+		allocation.y=inAllocation->y+(viewHeight-hScrollbarHeight);
 		allocation.width=hScrollbarWidth;
 		allocation.height=hScrollbarHeight;
 
@@ -931,7 +947,12 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	clip.height=viewHeight;
 	allocation.height=viewNaturalSize.height;
 
+	clip.x+=inAllocation->x;
+	clip.y+=inAllocation->y;
 	xfdashboard_actor_set_clip(XFDASHBOARD_ACTOR(priv->activeView), &clip);
+
+	allocation.x+=inAllocation->x;
+	allocation.y+=inAllocation->y;
 	gtk_widget_size_allocate(GTK_WIDGET(priv->activeView), &allocation, inBaseline);
 
 	/* Only set scrollbar visibility if it changes */

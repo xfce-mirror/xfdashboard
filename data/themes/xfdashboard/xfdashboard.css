@@ -12,6 +12,11 @@
 	clear-icon: @try_icons("edit-clear-symbolic", "edit-clear", "gtk-clear", @missing-icon);
 }
 
+*
+{
+	padding: 20;
+}
+
 /* Stage */
 XfdashboardStageInterface
 {

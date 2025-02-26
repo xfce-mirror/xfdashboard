@@ -45,17 +45,6 @@
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
-// TODO: #include <libxfdashboard/application-database.h>
-// TODO: #include <libxfdashboard/application-tracker.h>
-// TODO: #include <libxfdashboard/applications-view.h>
-// TODO: #include <libxfdashboard/click-action.h>
-// TODO: #include <libxfdashboard/desktop-app-info-action.h>
-// TODO: #include <libxfdashboard/popup-menu.h>
-// TODO: #include <libxfdashboard/popup-menu-item-button.h>
-// TODO: #include <libxfdashboard/popup-menu-item-separator.h>
-// TODO: #include <libxfdashboard/window-tracker.h>
-// TODO: #include <libxfdashboard/window-tracker-window.h>
-
 
 /* Forward declarations */
 static void _xfdashboard_quicklaunch_update_property_from_icons(XfdashboardQuicklaunch *self);
@@ -72,18 +61,11 @@ struct _XfdashboardQuicklaunchPrivate
 	gchar							**favourites;
 
 	gint							unscaledIconSize;
-	gfloat							scaleMin;
-	gfloat							scaleMax;
-	gfloat							scaleStep;
-
 	gint							spacing;
-
 	GtkOrientation					orientation;
 
 	/* Instance related */
 	GBinding						*settingsFavouritesBinding;
-
-	gfloat							scaleCurrent;
 
 	GtkWidget						*appsButton;
 	GtkWidget						*trashButton;
@@ -1680,349 +1662,6 @@ static void _xfdashboard_quicklaunch_set_favourites(XfdashboardQuicklaunch *self
 	_xfdashboard_quicklaunch_update_icons_from_property(self);
 }
 
-/* Get scale factor to fit all children into given width */
-static void _xfdashboard_quicklaunch_get_scale_for_width(XfdashboardQuicklaunch *self,
-															gint inForWidth,
-															gfloat *outMinimumScale,
-															gfloat *outNaturalScale)
-{
-	XfdashboardQuicklaunchPrivate	*priv;
-	GtkWidget						*child;
-	gint							numberChildren;
-	gint							totalMinimum, totalNatural;
-	gint							scalableMinimum, scalableNatural;
-	gint							childSize;
-	gint							childMinimum, childNatural;
-	gfloat							scaleMinimum, scaleNatural;
-	gboolean						recheck;
-
-	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	g_return_if_fail(inForWidth>=0);
-
-	priv=self->priv;
-
-	/* Count visible children and determine their total height */
-	numberChildren=0;
-	totalMinimum=totalNatural=0;
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-	{
-		/* Only check visible children */
-		if(!gtk_widget_is_visible(child)) continue;
-
-		/* Skip children being dragged */
-		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-		/* Get height of child */
-		gtk_widget_measure(child,
-							GTK_ORIENTATION_HORIZONTAL,
-							-1,
-							&childMinimum, &childNatural,
-							NULL, NULL);
-
-		/* Determine total size so far */
-		totalMinimum+=ceil(childMinimum);
-		totalNatural+=ceil(childNatural);
-
-		/* Count visible children */
-		numberChildren++;
-	}
-
-	/* If no visible child was detected, return maximum scale for minimum and
-	 * natural scale.
-	 */
-	if(numberChildren==0)
-	{
-		/* Store maximum scale factor */
-		if(outMinimumScale) *outMinimumScale=priv->scaleMax;
-		if(outNaturalScale) *outNaturalScale=priv->scaleMax;
-
-		return;
-	}
-
-	/* Determine scalable height. That is the height without spacing
-	 * between children and the spacing used as padding.
-	 */
-	scalableMinimum=scalableNatural=inForWidth-((numberChildren-1)*priv->spacing);
-
-	/* Get scale factors */
-	scaleMinimum=priv->scaleMax;
-	if(totalMinimum>0)
-	{
-		scaleMinimum=floor((scalableMinimum/totalMinimum)/priv->scaleStep)*priv->scaleStep;
-		scaleMinimum=MIN(scaleMinimum, priv->scaleMax);
-		scaleMinimum=MAX(scaleMinimum, priv->scaleMin);
-	}
-
-	scaleNatural=priv->scaleMax;
-	if(totalMinimum>0)
-	{
-		scaleNatural=floor((scalableNatural/totalNatural)/priv->scaleStep)*priv->scaleStep;
-		scaleNatural=MIN(scaleNatural, priv->scaleMax);
-		scaleNatural=MAX(scaleNatural, priv->scaleMin);
-	}
-
-	/* Check if all visible children would really fit into height
-	 * otherwise we need to decrease scale factor one step down
-	 */
-	if(scaleMinimum>priv->scaleMin)
-	{
-		do
-		{
-			recheck=FALSE;
-			totalMinimum=0;
-
-			/* Iterate through visible children and sum their scaled widths */
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Add scaled size of child to total height */
-				gtk_widget_measure(child,
-									GTK_ORIENTATION_HORIZONTAL,
-									-1,
-									&childSize, NULL,
-									NULL, NULL);
-
-				totalMinimum+=ceil(childSize*scaleMinimum)+priv->spacing;
-			}
-
-			/* Add spacing between children */
-			if(numberChildren>0) totalMinimum+=(numberChildren-1)*priv->spacing;
-
-			/* If total width is greater than given width, decrease scale factor
-			 * by one step and recheck
-			 */
-			if(totalMinimum>inForWidth && scaleMinimum>priv->scaleMin)
-			{
-				scaleMinimum-=priv->scaleStep;
-				recheck=TRUE;
-			}
-		}
-		while(recheck==TRUE);
-	}
-
-	if(scaleNatural>priv->scaleMin)
-	{
-		do
-		{
-			recheck=FALSE;
-			totalNatural=0;
-
-			/* Iterate through visible children and sum their scaled widths */
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Add scaled size of child to total width */
-				gtk_widget_measure(child,
-									GTK_ORIENTATION_HORIZONTAL,
-									-1,
-									NULL, &childSize,
-									NULL, NULL);
-
-				totalNatural+=ceil(childSize*scaleNatural);
-			}
-
-			/* Add spacing between children */
-			if(numberChildren>0) totalNatural+=(numberChildren-1)*priv->spacing;
-
-			/* If total width is greater than given width, decrease scale factor
-			 * by one step and recheck.
-			 */
-			if(totalNatural>inForWidth && scaleNatural>priv->scaleMin)
-			{
-				scaleNatural-=priv->scaleStep;
-				recheck=TRUE;
-			}
-		}
-		while(recheck==TRUE);
-	}
-
-	/* Store found scale factors */
-	if(outMinimumScale) *outMinimumScale=scaleMinimum;
-	if(outNaturalScale) *outNaturalScale=scaleNatural;
-}
-
-/* Get scale factor to fit all children into given height */
-static void _xfdashboard_quicklaunch_get_scale_for_height(XfdashboardQuicklaunch *self,
-															gint inForHeight,
-															gfloat *outMinimumScale,
-															gfloat *outNaturalScale)
-{
-	XfdashboardQuicklaunchPrivate	*priv;
-	GtkWidget						*child;
-	gint							numberChildren;
-	gint							totalMinimum, totalNatural;
-	gint							scalableMinimum, scalableNatural;
-	gint							childSize;
-	gint							childMinimum, childNatural;
-	gfloat							scaleMinimum, scaleNatural;
-	gboolean						recheck;
-
-	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	g_return_if_fail(inForHeight>=0);
-
-	priv=self->priv;
-
-
-	/* Count visible children and determine their total height */
-	numberChildren=0;
-	totalMinimum=totalNatural=0;
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-	{
-		/* Only check visible children */
-		if(!gtk_widget_is_visible(child)) continue;
-
-		/* Skip children being dragged */
-		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-		/* Get height of child */
-		gtk_widget_measure(child,
-							GTK_ORIENTATION_VERTICAL,
-							-1,
-							&childMinimum, &childNatural,
-							NULL, NULL);
-
-		/* Determine total size so far */
-		totalMinimum+=ceil(childMinimum);
-		totalNatural+=ceil(childNatural);
-
-		/* Count visible children */
-		numberChildren++;
-	}
-
-	/* If no visible child was detected, return maximum scale for minimum and
-	 * natural scale.
-	 */
-	if(numberChildren==0)
-	{
-		/* Store maximum scale factor */
-		if(outMinimumScale) *outMinimumScale=priv->scaleMax;
-		if(outNaturalScale) *outNaturalScale=priv->scaleMax;
-
-		return;
-	}
-
-	/* Determine scalable height. That is the height without spacing
-	 * between children and the spacing used as padding.
-	 */
-	scalableMinimum=scalableNatural=inForHeight-((numberChildren-1)*priv->spacing);
-
-	/* Get scale factors */
-	scaleMinimum=priv->scaleMax;
-	if(totalMinimum>0)
-	{
-		scaleMinimum=floor(((gfloat)scalableMinimum/totalMinimum)/priv->scaleStep)*priv->scaleStep;
-		scaleMinimum=MIN(scaleMinimum, priv->scaleMax);
-		scaleMinimum=MAX(scaleMinimum, priv->scaleMin);
-	}
-
-	scaleNatural=priv->scaleMax;
-	if(totalMinimum>0)
-	{
-		scaleNatural=floor(((gfloat)scalableNatural/totalNatural)/priv->scaleStep)*priv->scaleStep;
-		scaleNatural=MIN(scaleNatural, priv->scaleMax);
-		scaleNatural=MAX(scaleNatural, priv->scaleMin);
-	}
-
-	/* Check if all visible children would really fit into height
-	 * otherwise we need to decrease scale factor one step down
-	 */
-	if(scaleMinimum>priv->scaleMin)
-	{
-		do
-		{
-			recheck=FALSE;
-			totalMinimum=0;
-
-			/* Iterate through visible children and sum their scaled heights */
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Add scaled size of child to total height */
-				gtk_widget_measure(child,
-									GTK_ORIENTATION_VERTICAL,
-									-1,
-									&childSize, NULL,
-									NULL, NULL);
-
-				totalMinimum+=ceil(childSize*scaleMinimum);
-			}
-
-			/* Add spacing between children */
-			if(numberChildren>0) totalMinimum+=(numberChildren-1)*priv->spacing;
-
-			/* If total height is greater than given height, decrease scale
-			 * factor by one step and recheck.
-			 */
-			if(totalMinimum>inForHeight && scaleMinimum>priv->scaleMin)
-			{
-				scaleMinimum-=priv->scaleStep;
-				recheck=TRUE;
-			}
-		}
-		while(recheck==TRUE);
-	}
-
-	if(scaleNatural>priv->scaleMin)
-	{
-		do
-		{
-			recheck=FALSE;
-			totalNatural=0;
-
-			/* Iterate through visible children and sum their scaled heights */
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Add scaled size of child to total height */
-				gtk_widget_measure(child,
-									GTK_ORIENTATION_VERTICAL,
-									-1,
-									NULL, &childSize,
-									NULL, NULL);
-
-				totalNatural+=ceil(childSize*scaleNatural);
-			}
-
-			/* Add spacing between children */
-			if(numberChildren>0) totalNatural+=(numberChildren-1)*priv->spacing;
-
-			/* If total height is greater than given height, decrease scale
-			 * factor by one step and recheck.
-			 */
-			if(totalNatural>inForHeight && scaleNatural>priv->scaleMin)
-			{
-				scaleNatural-=priv->scaleStep;
-				recheck=TRUE;
-			}
-		}
-		while(recheck==TRUE);
-	}
-
-	/* Store found scale factors */
-	if(outMinimumScale) *outMinimumScale=scaleMinimum;
-	if(outNaturalScale) *outNaturalScale=scaleNatural;
-}
-
 /* Get previous selectable widget in quicklaunch */
 static GtkWidget* _xfdashboard_quicklaunch_get_previous_selectable(XfdashboardQuicklaunch *self,
 																	GtkWidget *inSelection)
@@ -2502,6 +2141,214 @@ static void _xfdashboard_quicklaunch_on_app_tracker_state_changed(XfdashboardQui
 	}
 }
 
+/* Get preferred size in same orientation as quicklaunch */
+static void _xfdashboard_quicklaunch_get_preferred_same_orientation(XfdashboardQuicklaunch *self,
+																	GtkOrientation inOrientation,
+																	gint inForOppositeSize,
+																	gint *outMinimumSize,
+																	gint *outNaturalSize,
+																	gfloat *outMininumScale,
+																	gfloat *outNaturalScale)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	gint							minSize, naturalSize;
+	GtkOrientation					oppositeOrientation;
+	gint							numberChildren;
+	gfloat							scaleMin, scaleNatural;
+	gint							maxUnscaledMinSize, maxUnscaledNaturalSize;
+	GtkWidget						*child;
+	gint							childMinSize, childNaturalSize;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL || inOrientation==GTK_ORIENTATION_VERTICAL);
+	g_return_if_fail(inForOppositeSize>=-1);
+
+	priv=self->priv;
+
+	/* Initialize scaling for minimum and natural size */
+	scaleMin=scaleNatural=1.0f;
+
+	/* Determine opposite orientation of given orientation */
+	oppositeOrientation=(inOrientation==GTK_ORIENTATION_HORIZONTAL ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+
+	/* If a size was requested, iterate through all children and count all
+	 * visible children and determine the maximum of their unscaled minimum and
+	 * natural size to calculate scaling.
+	 */
+	if(inForOppositeSize>=0)
+	{
+		/* Iterate through all children and count all visible ones and determine
+		 * the maximum of minimum and natural size.
+		 */
+		numberChildren=0;
+		maxUnscaledMinSize=maxUnscaledNaturalSize=0;
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Only check visible children */
+			if(!gtk_widget_is_visible(child)) continue;
+
+			/* Skip children being dragged */
+			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+			/* Get sizes of child */
+			gtk_widget_measure(child, oppositeOrientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
+
+			/* Determine current unscaled minimum and natural size */
+			maxUnscaledMinSize=MAX(maxUnscaledMinSize, childMinSize);
+			maxUnscaledNaturalSize=MAX(maxUnscaledNaturalSize, childNaturalSize);
+
+			/* Count visible children */
+			numberChildren++;
+		}
+
+		/* Calculate scaling for minimum and natural size */
+		scaleMin=MIN((gfloat)maxUnscaledMinSize/(gfloat)inForOppositeSize, 1.0f);
+		scaleNatural=MIN((gfloat)maxUnscaledNaturalSize/(gfloat)inForOppositeSize, 1.0f);
+	}
+
+	/* Iterate through visible children and determine minimum and natural size
+	 * but respect scaling.
+	 */
+	numberChildren=0;
+	minSize=naturalSize=0;
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check visible children */
+		if(!gtk_widget_is_visible(child)) continue;
+
+		/* Skip children being dragged */
+		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+		/* Get sizes of child */
+		gtk_widget_measure(child, inOrientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
+
+		/* Determine heights */
+		minSize+=(childMinSize*scaleMin);
+		naturalSize+=(childNaturalSize*scaleNatural);
+
+		/* Count visible children */
+		numberChildren++;
+	}
+
+	/* Add spacing between children */
+	if(numberChildren>0)
+	{
+		minSize+=(numberChildren-1)*priv->spacing;
+		naturalSize+=(numberChildren-1)*priv->spacing;
+	}
+
+	/* Store sizes and scales computed */
+	if(outMinimumSize) *outMinimumSize=minSize;
+	if(outNaturalSize) *outNaturalSize=naturalSize;
+	if(outMininumScale) *outMininumScale=scaleMin;
+	if(outNaturalScale) *outNaturalScale=scaleNatural;
+}
+
+/* Get preferred size in opposite orientation of quicklaunch */
+static void _xfdashboard_quicklaunch_get_preferred_opposite_orientation(XfdashboardQuicklaunch *self,
+																		GtkOrientation inOrientation,
+																		gint inForOppositeSize,
+																		gint *outMinimumSize,
+																		gint *outNaturalSize,
+																		gfloat *outMininumScale,
+																		gfloat *outNaturalScale)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+	gint							minSize, naturalSize;
+	GtkOrientation					oppositeOrientation;
+	gint							numberChildren;
+	gfloat							scaleMin, scaleNatural;
+	gint							unscaledMinSize, unscaledNaturalSize;
+	GtkWidget						*child;
+	gint							childMinSize, childNaturalSize;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL || inOrientation==GTK_ORIENTATION_VERTICAL);
+	g_return_if_fail(inForOppositeSize>=-1);
+
+	priv=self->priv;
+
+	/* Initialize scaling for minimum and natural size */
+	scaleMin=scaleNatural=1.0f;
+
+	/* Determine opposite orientation of given orientation */
+	oppositeOrientation=(inOrientation==GTK_ORIENTATION_HORIZONTAL ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+
+	/* If a size was requested, iterate through all children and count all
+	 * visible children and determine their total unscaled minimum and natural
+	 * size to calculate scaling.
+	 */
+	if(inForOppositeSize>=0)
+	{
+		/* Iterate through all children and count all visible ones and determine
+		 * the maximum of minimum and natural size.
+		 */
+		numberChildren=0;
+		unscaledMinSize=unscaledNaturalSize=0;
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Only check visible children */
+			if(!gtk_widget_is_visible(child)) continue;
+
+			/* Skip children being dragged */
+			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+			/* Get sizes of child */
+			gtk_widget_measure(child, inOrientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
+
+			/* Determine current unscaled minimum and natural size */
+			unscaledMinSize+=childMinSize;
+			unscaledNaturalSize+=childNaturalSize;
+
+			/* Count visible children */
+			numberChildren++;
+		}
+
+		/* Remove spacing between children from requested size which is the real
+		 * space all items of quicklaunch occupy.
+		 */
+		if(numberChildren>0)
+		{
+			inForOppositeSize-=(numberChildren-1)*priv->spacing;
+			inForOppositeSize=MAX(inForOppositeSize, 1);
+		}
+
+		/* Calculate scaling for minimum and natural size */
+		scaleMin=MIN((gfloat)inForOppositeSize/(gfloat)unscaledMinSize, 1.0f);
+		scaleNatural=MIN((gfloat)inForOppositeSize/(gfloat)unscaledNaturalSize, 1.0f);
+	}
+
+	/* Iterate through visible children and determine minimum and natural size
+	 * but respect scaling.
+	 */
+	numberChildren=0;
+	minSize=naturalSize=0;
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check visible children */
+		if(!gtk_widget_is_visible(child)) continue;
+
+		/* Skip children being dragged */
+		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+		/* Get sizes of child */
+		gtk_widget_measure(child, oppositeOrientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
+
+		/* Determine heights */
+		minSize=MAX(minSize, childMinSize*scaleMin);
+		naturalSize=MAX(naturalSize, childNaturalSize*scaleNatural);
+
+		/* Count visible children */
+		numberChildren++;
+	}
+
+	/* Store sizes and scales computed */
+	if(outMinimumSize) *outMinimumSize=minSize;
+	if(outNaturalSize) *outNaturalSize=naturalSize;
+	if(outMininumScale) *outMininumScale=scaleMin;
+	if(outNaturalScale) *outNaturalScale=scaleNatural;
+}
+
 
 /* IMPLEMENTATION: XfdashboardActor */
 
@@ -2512,10 +2359,14 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 {
 	XfdashboardQuicklaunch			*self;
 	XfdashboardQuicklaunchPrivate	*priv;
-	GtkRequisition					childSize;
+	gint							numberChildren;
+	gint							unscaledMinSize, unscaledNaturalSize;
+	gfloat							scale;
 	GtkWidget						*child;
-	gint							iconSize;
-	GtkAllocation					childAllocation={ 0, };
+	gint							childMinSize, childNaturalSize;
+	gint							allocationSize;
+	GtkAllocation					childAllocation;
+	GtkRequisition					childSize;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
 	g_return_if_fail(inAllocation!=NULL);
@@ -2523,17 +2374,51 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 	self=XFDASHBOARD_QUICKLAUNCH(inActor);
 	priv=self->priv;
 
-	/* Find scaling to get all children fit the allocation */
-	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	/* Iterate through all children, count all visible children and determine
+	 * their total unscaled minimum and natural size to calculate scaling.
+	 */
+	numberChildren=0;
+	unscaledMinSize=unscaledNaturalSize=0;
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		_xfdashboard_quicklaunch_get_scale_for_width(self, inAllocation->width, &priv->scaleCurrent, NULL);
-	}
-		else
-		{
-			_xfdashboard_quicklaunch_get_scale_for_height(self, inAllocation->height, &priv->scaleCurrent, NULL);
-		}
+		/* Only check visible children */
+		if(!gtk_widget_is_visible(child)) continue;
 
-	/* Calculate new position and size of visible children */
+		/* Skip children being dragged */
+		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
+
+		/* Get sizes of child */
+		gtk_widget_measure(child, priv->orientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
+
+		/* Determine current unscaled minimum and natural size */
+		unscaledMinSize+=childMinSize;
+		unscaledNaturalSize+=childNaturalSize;
+
+		/* Count visible children */
+		numberChildren++;
+	}
+
+	/* Remove spacing between children from allocation size which is the real
+	 * space all items of quicklaunch can occupy.
+	 */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) allocationSize=inAllocation->width;
+		else allocationSize=inAllocation->height;
+
+	if(numberChildren>0)
+	{
+		allocationSize-=(numberChildren-1)*priv->spacing;
+		allocationSize=MAX(allocationSize, 1);
+	}
+
+	/* Calculate scaling for minimum and natural size */
+	scale=MIN((gfloat)allocationSize/(gfloat)unscaledNaturalSize, 1.0f);
+
+	/* Iterate through all visible children and calculate their new position and
+	 * size with scaling.
+	 */
+	childAllocation.x=inAllocation->x;
+	childAllocation.y=inAllocation->y;
+
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only handle visible children */
@@ -2542,22 +2427,34 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 		/* Skip children being dragged */
 		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
 
-		/* Calculate new position and size of child and apply scale factor */
+		/* Calculate new size of child and apply scale factor */
 		gtk_widget_get_preferred_size(child, NULL, &childSize);
+		childAllocation.width=childSize.width*scale;
+		childAllocation.height=childSize.height*scale;
 
-		childAllocation.width=childSize.width*priv->scaleCurrent;
-		childAllocation.height=childSize.height*priv->scaleCurrent;
+		/* Allocate child and set up for next child */
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			/* Center child vertically */
+			childAllocation.y=inAllocation->y+(inAllocation->height/2)-(childAllocation.height/2);
 
-		/* Set icon size depending on allocation */
-		iconSize=floor((gfloat)priv->unscaledIconSize*priv->scaleCurrent);
-		xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(child), iconSize);
+			/* Allocate child */
+			gtk_widget_size_allocate(child, &childAllocation, inBaseline);
 
-		/* Allocate child */
-		gtk_widget_size_allocate(child, &childAllocation, inBaseline);
+			/* Set up for next child */
+			childAllocation.x+=childAllocation.width+priv->spacing;
+		}
+			else
+			{
+				/* Center child horizontally */
+				childAllocation.x=inAllocation->x+(inAllocation->width/2)-(childAllocation.width/2);
 
-		/* Set up for next child */
-		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) childAllocation.x+=childAllocation.width+priv->spacing;
-			else childAllocation.y+=childAllocation.height+priv->spacing;
+				/* Allocate child */
+				gtk_widget_size_allocate(child, &childAllocation, inBaseline);
+
+				/* Set up for next child */
+				childAllocation.y+=childAllocation.height+priv->spacing;
+			}
 	}
 }
 
@@ -2570,13 +2467,9 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 	XfdashboardQuicklaunch			*self;
 	XfdashboardQuicklaunchPrivate	*priv;
 	gint							minHeight, naturalHeight;
-	GtkWidget						*child;
-	gint							childSize;
-	gint							childMinHeight, childNaturalHeight;
-	gint							numberChildren;
-	gfloat							minScale, naturalScale;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
+	g_return_if_fail(inForWidth>=-1);
 
 	self=XFDASHBOARD_QUICKLAUNCH(inActor);
 	priv=self->priv;
@@ -2587,71 +2480,12 @@ static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inAc
 	/* Determine height for horizontal orientation ... */
 	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
-		/* Iterate through visible children and determine heights */
-		numberChildren=0;
-		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-		{
-			/* Only check visible children */
-			if(!gtk_widget_is_visible(child)) continue;
-
-			/* Skip children being dragged */
-			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-			/* Get sizes of child */
-			childSize=inForWidth;
-			if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &childSize, NULL, NULL, NULL);
-			gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize, &childMinHeight, &childNaturalHeight, NULL, NULL);
-
-			/* Determine heights */
-			minHeight=MAX(minHeight, childMinHeight);
-			naturalHeight=MAX(naturalHeight, childNaturalHeight);
-
-			/* Count visible children */
-			numberChildren++;
-		}
-
-		/* Check if we need to scale width because of the need to fit
-		 * all visible children into given limiting width
-		 */
-		if(inForWidth>=0)
-		{
-			_xfdashboard_quicklaunch_get_scale_for_width(self, inForWidth, &minScale, &naturalScale);
-			minHeight*=minScale;
-			naturalHeight*=naturalScale;
-		}
+		_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
 	}
-		/* ... otherwise determine height for vertical orientation */
+		/* ... otherwise determine width for vertical (opposite) orientation */
 		else
 		{
-			/* Iterate through visible children and determine height */
-			numberChildren=0;
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Get child's size */
-				childSize=inForWidth;
-				if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &childSize, NULL, NULL, NULL);
-				gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize, &childMinHeight, &childNaturalHeight, NULL, NULL);
-
-				/* Determine heights */
-				minHeight+=childMinHeight;
-				naturalHeight+=childNaturalHeight;
-
-				/* Count visible children */
-				numberChildren++;
-			}
-
-			/* Add spacing between children */
-			if(numberChildren>0)
-			{
-				minHeight+=(numberChildren-1)*priv->spacing;
-				naturalHeight+=(numberChildren-1)*priv->spacing;
-			}
+			_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
 		}
 
 	/* Store sizes computed */
@@ -2668,13 +2502,9 @@ static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inAct
 	XfdashboardQuicklaunch			*self;
 	XfdashboardQuicklaunchPrivate	*priv;
 	gint							minWidth, naturalWidth;
-	GtkWidget						*child;
-	gint							childSize;
-	gint							childMinWidth, childNaturalWidth;
-	gint							numberChildren;
-	gfloat							minScale, naturalScale;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
+	g_return_if_fail(inForHeight>=-1);
 
 	self=XFDASHBOARD_QUICKLAUNCH(inActor);
 	priv=self->priv;
@@ -2682,74 +2512,15 @@ static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inAct
 	/* Set up default values */
 	minWidth=naturalWidth=0;
 
-	/* Determine width for horizontal orientation ... */
+	/* Determine width for horizontal (same) orientation ... */
 	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
-		/* Iterate through visible children and determine width */
-		numberChildren=0;
-		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-		{
-			/* Only check visible children */
-			if(!gtk_widget_is_visible(child)) continue;
-
-			/* Skip children being dragged */
-			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-			/* Get child's size */
-			childSize=inForHeight;
-			if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, &childSize, NULL, NULL, NULL);
-			gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, childSize, &childMinWidth, &childNaturalWidth, NULL, NULL);
-
-			/* Determine widths */
-			minWidth+=childMinWidth;
-			naturalWidth+=childNaturalWidth;
-
-			/* Count visible children */
-			numberChildren++;
-		}
-
-		/* Add spacing between children */
-		if(numberChildren>0)
-		{
-			minWidth+=(numberChildren-1)*priv->spacing;
-			naturalWidth+=(numberChildren-1)*priv->spacing;
-		}
+		_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
 	}
-		/* ... otherwise determine width for vertical orientation */
+		/* ... otherwise determine width for vertical (opposite) orientation */
 		else
 		{
-			/* Iterate through visible children and determine widths */
-			numberChildren=0;
-			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
-			{
-				/* Only check visible children */
-				if(!gtk_widget_is_visible(child)) continue;
-
-				/* Skip children being dragged */
-				if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
-
-				/* Get sizes of child */
-				childSize=inForHeight;
-				if(childSize<0) gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, -1, &childSize, NULL, NULL, NULL);
-				gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, childSize, &childMinWidth, &childNaturalWidth, NULL, NULL);
-
-				/* Determine widths */
-				minWidth=MAX(minWidth, childMinWidth);
-				naturalWidth=MAX(naturalWidth, childNaturalWidth);
-
-				/* Count visible children */
-				numberChildren++;
-			}
-
-			/* Check if we need to scale width because of the need to fit
-			 * all visible children into given limiting height
-			 */
-			if(inForHeight>=0)
-			{
-				_xfdashboard_quicklaunch_get_scale_for_height(self, inForHeight, &minScale, &naturalScale);
-				minWidth*=minScale;
-				naturalWidth*=naturalScale;
-			}
+			_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
 		}
 
 	/* Store sizes computed */
@@ -3430,10 +3201,6 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->spacing=0;
 	priv->orientation=GTK_ORIENTATION_VERTICAL;
 	priv->unscaledIconSize=64;
-	priv->scaleCurrent=DEFAULT_SCALE_MAX;
-	priv->scaleMin=DEFAULT_SCALE_MIN;
-	priv->scaleMax=DEFAULT_SCALE_MAX;
-	priv->scaleStep=DEFAULT_SCALE_STEP;
 	priv->dragMode=DRAG_MODE_NONE;
 	priv->dragPreviewIcon=NULL;
 	priv->selectedItem=NULL;
@@ -3574,6 +3341,7 @@ gint xfdashboard_quicklaunch_get_unscaled_icon_size(XfdashboardQuicklaunch *self
 void xfdashboard_quicklaunch_set_unscaled_icon_size(XfdashboardQuicklaunch *self, const gint inIconSize)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*child;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
 	g_return_if_fail(inIconSize>=0);
@@ -3585,6 +3353,23 @@ void xfdashboard_quicklaunch_set_unscaled_icon_size(XfdashboardQuicklaunch *self
 	{
 		/* Set value */
 		priv->unscaledIconSize=inIconSize;
+
+		/* Set new unscaled icon size at all current widget derived from
+		 * XfdashboardLabel. All new those widget will get the correct icon size
+		 * on creation.
+		 */
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Skip widgets not derived from XfdashboardLabel as we cannot set
+			 * the unscaled icon size.
+			 */
+			if(!XFDASHBOARD_IS_LABEL(child)) continue;
+
+			/* Set new unscaled icon size as icon size of label */
+			xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(child), priv->unscaledIconSize);
+		}
+
+		/* Queue a resize and relayout */
 		gtk_widget_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
@@ -3628,6 +3413,8 @@ void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gin
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
+
+		/* Queue a resize and relayout */
 		gtk_widget_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */

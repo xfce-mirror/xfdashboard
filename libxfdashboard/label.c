@@ -114,7 +114,7 @@ typedef struct
 } XfdashboardLabelRect;
 
 /* Determine the effective state of "sync-icon-size" as it can only be handled
- * if it is set and both widget, icon and label, are visible, i.e. the style of
+ * if it is set and both widgets, icon and label, are visible, i.e. the style of
  * label is "both".
  */
 static gboolean _xfdashboard_label_should_sync_icon_size(XfdashboardLabel *self)
@@ -695,16 +695,16 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 
 	if(gtk_widget_get_visible(priv->widgetLabel))
 	{
-		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
-		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1);
+		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1)+inAllocation->x;
+		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
 
 		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
 	}
 
 	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
-		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
-		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1);
+		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1)+inAllocation->x;
+		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
 
 		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
 	}

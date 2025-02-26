@@ -141,15 +141,6 @@ gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inD
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
 void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);
 
-void xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
-											gint inForHeight,
-											gint *outMinWidth,
-											gint *outNaturalWidth);
-void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
-											gint inForWidth,
-											gint *outMinHeight,
-											gint *outNaturalHeight);
-
 void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding);
 gint xfdashboard_actor_get_padding_left(XfdashboardActor *self);
 void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding);

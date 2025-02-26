@@ -576,6 +576,8 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 	gint						naturalBaseline;
 	gint						padding;
 
+gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "XfdashboardQuicklaunch")==0) ? TRUE : FALSE);
+
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inForSize>=-1);
 
@@ -587,16 +589,48 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 	minimumBaseline=-1;
 	naturalBaseline=-1;
 
+if(doDebug) g_message("%s [begin]: widget=%s@%p, orient=%s, for-size=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
+
+	/* If a specific size is provided, i.e. inForSize is not -1, then we have
+	 * to remove the padding in its orientation, i.e. the opposite orientation
+	 * as requested.
+	 */
+	if(inForSize>-1)
+	{
+		/* If requested orientation is vertical, then remove horizotal padding
+		 * from requested size. Otherwise the orientation is horizontal and we
+		 * have to remove the vertical padding.
+		 */
+		if(inOrientation==GTK_ORIENTATION_VERTICAL)
+		{
+			inForSize-=priv->padding[GTK_POS_LEFT]+priv->padding[GTK_POS_RIGHT];
+		}
+			else
+			{
+				inForSize-=priv->padding[GTK_POS_TOP]+priv->padding[GTK_POS_BOTTOM];
+			}
+
+		/* If requested size is lower than the padding to remove, the adjusted
+		 * requested size will be lower than zero and we will not ask for the
+		 * size correctly anymore as value of -1 (and below) will as for an
+		 * unrestricted size. So keep at minimum value of zero.
+		 */
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s => adjusted-size=%d (%d)", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, MAX(inForSize, 0));
+		inForSize=MAX(inForSize, 0);
+	}
+
 	/* Depending on orientation call get_preferred_width or get_preferred_height
 	 * to retrieve the minimum and natural sizes of requested orientation for
 	 * provided size in opposize orientation.
 	 */
 	if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_height)
 	{
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => klass->get_preferred_height", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
 		klass->get_preferred_height(self, inForSize, &minimum, &natural);
 	}
 		else if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_width)
 		{
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => klass->get_preferred_width", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
 			klass->get_preferred_width(self, inForSize, &minimum, &natural);
 		}
 		else
@@ -608,6 +642,7 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 			widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
 
 			/* Call measure function of GtkWidget to get minimum and natural sizes */
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => %s->measure", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, G_OBJECT_CLASS_NAME(widgetClass));
 			widgetClass->measure(inWidget,
 									inOrientation,
 									inForSize,
@@ -616,6 +651,8 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 									&minimumBaseline,
 									&naturalBaseline);
 		}
+
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => min=%d, nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, minimum, natural);
 
 	/* Add padding to sizes */
 	if(inOrientation==GTK_ORIENTATION_VERTICAL)
@@ -630,11 +667,15 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 	minimum+=padding;
 	natural+=padding;
 
+if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => padding=%d, new-min=%d, new-nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, padding, minimum, natural);
+
 	/* Set minimum and natural sizes */
 	if(outMinimumSize) *outMinimumSize=minimum;
 	if(outNaturalSize) *outNaturalSize=natural;
 	if(outMinimumBaseline) *outMinimumBaseline=minimumBaseline;
 	if(outNaturalBaseline) *outNaturalBaseline=naturalBaseline;
+
+if(doDebug) g_message("%s [end]: widget=%s@%p, orient=%s, for-size=%d => min=%d, nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, minimum, natural);
 }
 
 /* Allocate position and size of children which is called only if widget does
@@ -650,6 +691,8 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	XfdashboardActorClass		*klass;
 	GtkAllocation				allocation;
 
+gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "XfdashboardQuicklaunch")==0) ? TRUE : FALSE);
+
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inWidth>=0);
 	g_return_if_fail(inHeight>=0);
@@ -658,6 +701,8 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	self=XFDASHBOARD_ACTOR(inWidget);
 	priv=self->priv;
 	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
+
+if(doDebug) g_message("%s [begin]: widget=%s@%p, size=[%dx%d], baseline=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, inBaseline);
 
 	/* Allocation position and size of children within padded area */
 	if(klass->allocate)
@@ -668,9 +713,13 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 		allocation.width=MAX(0, inWidth-priv->padding[GTK_POS_LEFT]-priv->padding[GTK_POS_RIGHT]);
 		allocation.height=MAX(0, inHeight-priv->padding[GTK_POS_TOP]-priv->padding[GTK_POS_BOTTOM]);
 
+if(doDebug) g_message("%s: widget=%s@%p, size=[%dx%d] => padding=(%d,%d)/(%d,%d), alloc=(%d,%d)-[%dx%d]", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, priv->padding[GTK_POS_LEFT], priv->padding[GTK_POS_TOP], priv->padding[GTK_POS_RIGHT], priv->padding[GTK_POS_BOTTOM], allocation.x, allocation.y, allocation.width, allocation.height);
+
 		/* Allocation position and size of children */
 		klass->allocate(self, &allocation, inBaseline);
 	}
+
+if(doDebug) g_message("%s [end]: widget=%s@%p, size=[%dx%d], baseline=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, inBaseline);
 }
 
 /* Snapshot this widget, i.e. create render nodes for widget */
@@ -865,6 +914,26 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 			gtk_widget_set_vexpand(GTK_WIDGET(self), g_value_get_boolean(inValue));
 			break;
 
+		case PROP_PADDING:
+			xfdashboard_actor_set_padding(self, g_value_get_int(inValue));
+			break;
+
+		case PROP_PADDING_LEFT:
+			xfdashboard_actor_set_padding_left(self, g_value_get_int(inValue));
+			break;
+
+		case PROP_PADDING_RIGHT:
+			xfdashboard_actor_set_padding_right(self, g_value_get_int(inValue));
+			break;
+
+		case PROP_PADDING_TOP:
+			xfdashboard_actor_set_padding_top(self, g_value_get_int(inValue));
+			break;
+
+		case PROP_PADDING_BOTTOM:
+			xfdashboard_actor_set_padding_bottom(self, g_value_get_int(inValue));
+			break;
+
 		/* Background/outline content */
 		case PROP_BACKGROUND_TYPE:
 			_xfdashboard_actor_set_background_type(self, g_value_get_flags(inValue));
@@ -972,6 +1041,22 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 
 		case PROP_Y_EXPAND:
 			g_value_set_boolean(outValue, gtk_widget_get_vexpand(GTK_WIDGET(self)));
+			break;
+
+		case PROP_PADDING_LEFT:
+			g_value_set_int(outValue, priv->padding[GTK_POS_LEFT]);
+			break;
+
+		case PROP_PADDING_RIGHT:
+			g_value_set_int(outValue, priv->padding[GTK_POS_RIGHT]);
+			break;
+
+		case PROP_PADDING_TOP:
+			g_value_set_int(outValue, priv->padding[GTK_POS_TOP]);
+			break;
+
+		case PROP_PADDING_BOTTOM:
+			g_value_set_int(outValue, priv->padding[GTK_POS_BOTTOM]);
 			break;
 
 		/* Background/outline content */
@@ -1397,6 +1482,12 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_Y_EXPAND]);
 	xfdashboard_stylable_install_property_by_name(gobjectClass, "vexpand");
 
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING_LEFT]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING_RIGHT]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING_TOP]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING_BOTTOM]);
+
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BACKGROUND_TYPE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CORNERS]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CORNERS_RADIUS]);
@@ -1731,96 +1822,6 @@ gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inD
 	 * FALSE here.
 	 */
 	return(FALSE);
-}
-
-/**
- * xfdashboard_actor_get_preferred_width:
- * @self: A #XfdashboardActor
- * @inForHeight: The height to determine the width for or -1 if size is unknown
- * @outMinWidth: (out) (optional): Location to store the minimum width
- * @outNaturalWidth: (out) (optional): Location to store the natural width
- * 
- * Determines the minimum and natural width of actor at @self for the requested
- * height at @inForHeight. If the height is unknown, -1 can be passed.
- *
- * The determined minimum width is stored at @outMinWidth and the natural width
- * is stored at @outNaturalWidth.
- */
-void xfdashboard_actor_get_preferred_width(XfdashboardActor *self,
-											gint inForHeight,
-											gint *outMinWidth,
-											gint *outNaturalWidth)
-{
-	XfdashboardActorClass		*klass;
-	gint						minimum;
-	gint						natural;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-	g_return_if_fail(inForHeight>=-1);
-
-	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
-	minimum=0;
-	natural=0;
-
-	/* Call virtual function to get minimum and natural sizes */
-	if(klass->get_preferred_width)
-	{
-		klass->get_preferred_width(self, inForHeight, &minimum, &natural);
-	}
-		else
-		{
-			/* Warn as the virtual function was not overridden */
-			XFDASHBOARD_ACTOR_WARN_NOT_IMPLEMENTED(self, "get_preferred_width");
-		}
-
-	/* Set minimum and natural sizes */
-	if(outMinWidth) *outMinWidth=minimum;
-	if(outNaturalWidth) *outNaturalWidth=natural;
-}
-
-/**
- * xfdashboard_actor_get_preferred_height:
- * @self: A #XfdashboardActor
- * @inForWidth: The width to determine the width for or -1 if size is unknown
- * @outMinHeight: (out) (optional): Location to store the minimum height
- * @outNaturalHeight: (out) (optional): Location to store the natural height
- * 
- * Determines the minimum and natural height of actor at @self for the requested
- * width at @inForWidth. If the width is unknown, -1 can be passed.
- *
- * The determined minimum height is stored at @outMinHeight and the natural
- * height is stored at @outNaturalHeight.
- */
-void xfdashboard_actor_get_preferred_height(XfdashboardActor *self,
-											gint inForWidth,
-											gint *outMinHeight,
-											gint *outNaturalHeight)
-{
-	XfdashboardActorClass		*klass;
-	gint						minimum;
-	gint						natural;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-	g_return_if_fail(inForWidth>=-1);
-
-	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
-	minimum=0;
-	natural=0;
-
-	/* Call virtual function to get minimum and natural sizes */
-	if(klass->get_preferred_height)
-	{
-		klass->get_preferred_height(self, inForWidth, &minimum, &natural);
-	}
-		else
-		{
-			/* Warn as the virtual function was not overridden */
-			XFDASHBOARD_ACTOR_WARN_NOT_IMPLEMENTED(self, "get_preferred_height");
-		}
-
-	/* Set minimum and natural sizes */
-	if(outMinHeight) *outMinHeight=minimum;
-	if(outNaturalHeight) *outNaturalHeight=natural;
 }
 
 /**
