@@ -975,14 +975,13 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	}
 }
 
-
 /* Get preferred width */
 static void _xfdashboard_viewpad_get_preferred_width(XfdashboardActor *inActor,
 														gint inForHeight,
 														gint *outMinWidth,
 														gint *outNaturalWidth)
 {
-	gfloat							minWidth, naturalWidth;
+	gint							minWidth, naturalWidth;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
 	g_return_if_fail(inForHeight>=-1);
@@ -990,7 +989,7 @@ static void _xfdashboard_viewpad_get_preferred_width(XfdashboardActor *inActor,
 	/* Do not set any minimum or natural sizes. The parent actor is responsible
 	 * to set this actor's sizes as viewport.
 	 */
-	minWidth=naturalWidth=0.0f;
+	minWidth=naturalWidth=0;
 
 	/* Store sizes computed */
 	if(outMinWidth) *outMinWidth=minWidth;
@@ -1003,7 +1002,7 @@ static void _xfdashboard_viewpad_get_preferred_height(XfdashboardActor *inActor,
 														gint *outMinHeight,
 														gint *outNaturalHeight)
 {
-	gfloat							minHeight, naturalHeight;
+	gint							minHeight, naturalHeight;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
 	g_return_if_fail(inForWidth>=-1);
@@ -1011,7 +1010,7 @@ static void _xfdashboard_viewpad_get_preferred_height(XfdashboardActor *inActor,
 	/* Do not set any minimum or natural sizes. The parent actor is responsible
 	 * to set this actor's sizes as viewport.
 	 */
-	minHeight=naturalHeight=0.0f;
+	minHeight=naturalHeight=0;
 
 	/* Store sizes computed */
 	if(outMinHeight) *outMinHeight=minHeight;
@@ -1037,7 +1036,9 @@ static void _xfdashboard_viewpad_snapshot_children(XfdashboardActor *inActor,
 		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->activeView), inSnapshot);
 	}
 
-	/* Snapshot visible scrollbars */
+	/* Snapshot visible scrollbars and keep them above active view
+	 * (just in case).
+	 */
 	if(priv->hScrollbarVisible)
 	{
 		gtk_widget_snapshot_child(GTK_WIDGET(self), GTK_WIDGET(priv->hScrollbar), inSnapshot);

@@ -365,6 +365,8 @@ static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
 	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
 		valueRange=(gfloat)sliderAllocationWidth;
+		valueRange+=xfdashboard_actor_get_padding_left(XFDASHBOARD_ACTOR(self));
+		valueRange+=xfdashboard_actor_get_padding_right(XFDASHBOARD_ACTOR(self));
 
 		barSize=(valueRange/priv->range)*sliderAllocationWidth;
 		barSize=MAX(barSize, priv->sliderWidth);
@@ -377,6 +379,8 @@ static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
 		else
 		{
 			valueRange=(gfloat)sliderAllocationHeight;
+			valueRange+=xfdashboard_actor_get_padding_top(XFDASHBOARD_ACTOR(self));
+			valueRange+=xfdashboard_actor_get_padding_bottom(XFDASHBOARD_ACTOR(self));
 
 			barSize=(valueRange/priv->range)*sliderAllocationHeight;
 			barSize=MAX(barSize, priv->sliderWidth);
@@ -395,11 +399,22 @@ static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
 	/* Only set value range only if changed */
 	if(valueRange!=priv->valueRange)
 	{
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
+
 		/* Set new value */
 		priv->valueRange=valueRange;
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE_RANGE]);
+
+		/* Now as value range has changed, check if value is still in range by
+		 * setting the current value again.
+		 */
+		xfdashboard_scrollbar_set_value(self, priv->value);
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
 	}
 }
 

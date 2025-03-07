@@ -37,6 +37,7 @@ libxfdashboard_la_headers = \
 	applications-view.h \
 	binding.h \
 	bindings-pool.h \
+	box-layout.h \
 	button.h \
 	canvas-content.h \
 	click-action.h \
@@ -56,6 +57,7 @@ libxfdashboard_la_headers = \
 	image-content.h \
 	image-info.h \
 	label.h \
+	layout-manager.h \
 	model.h \
 	outline-content.h \
 	quicklaunch.h \
@@ -93,6 +95,7 @@ libxfdashboard_la_SOURCES = \
 	applications-view.c \
 	binding.c \
 	bindings-pool.c \
+	box-layout.c \
 	button.c \
 	canvas-content.c \
 	click-action.c \
@@ -112,6 +115,7 @@ libxfdashboard_la_SOURCES = \
 	image-content.c \
 	image-info.c \
 	label.c \
+	layout-manager.c \
 	model.c \
 	outline-content.c \
 	quicklaunch.c \

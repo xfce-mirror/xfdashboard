@@ -32,6 +32,7 @@
 
 #include <libxfdashboard/action.h>
 #include <libxfdashboard/content.h>
+#include <libxfdashboard/layout-manager.h>
 #include <libxfdashboard/stage.h>
 
 G_BEGIN_DECLS
@@ -137,6 +138,9 @@ void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
 void xfdashboard_actor_remove_child(XfdashboardActor *self, GtkWidget *inChild);
 void xfdashboard_actor_remove_all_children(XfdashboardActor *self);
 gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inDescendant);
+
+XfdashboardLayoutManager* xfdashboard_actor_get_layout_manager(XfdashboardActor *self);
+void xfdashboard_actor_set_layout_manager(XfdashboardActor *self, XfdashboardLayoutManager *inManager);
 
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
 void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);

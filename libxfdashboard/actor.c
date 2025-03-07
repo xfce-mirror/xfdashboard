@@ -61,6 +61,7 @@ struct _XfdashboardActorPrivate
 	/* Properties related */
 	GtkSizeRequestMode					requestMode;
 
+	XfdashboardLayoutManager			*layoutManager;
 	XfdashboardContent					*content;
 
 	gint								padding[4];
@@ -94,6 +95,7 @@ enum
 
 	PROP_REQUEST_MODE,
 
+	PROP_LAYOUT_MANAGER,
 	PROP_CONTENT,
 
 	PROP_X_ALIGN,
@@ -176,6 +178,53 @@ static void _xfdashboard_actor_on_content_invalidated(XfdashboardActor *self, gp
 	/* Queue redraw of actor */
 	xfdashboard_actor_queue_redraw(self);
 }
+
+/* Layouting of children at actor has changed */
+static void _xfdashboard_actor_on_layout_changed(XfdashboardActor *self, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	/* Queue resize of actor if it is mapped */
+	if(gtk_widget_get_mapped(GTK_WIDGET(self)))
+	{
+		gtk_widget_queue_resize(GTK_WIDGET(self));
+	}
+}
+
+/* The layout manager at actor has changed */
+static void _xfdashboard_actor_on_layout_manager_property_changed(GObject* inObject,
+																	GParamSpec* inParamSpec,
+																	gpointer inUserData)
+{
+	XfdashboardActor			*self;
+	XfdashboardActorPrivate		*priv;
+	GtkLayoutManager			*layoutManager;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inObject));
+	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
+
+	self=XFDASHBOARD_ACTOR(inObject);
+	priv=self->priv;
+
+	/* Check if actor has a GTK layout manager set and print critical warning */
+	layoutManager=gtk_widget_get_layout_manager(GTK_WIDGET(self));
+
+	if(layoutManager)
+	{
+		if(priv->layoutManager)
+		{
+			g_critical("GTK layout manager %s was set at actor %s so actor's layout manager %s will not be used anymore",
+						G_OBJECT_TYPE_NAME(layoutManager),
+						G_OBJECT_TYPE_NAME(inObject),
+						G_OBJECT_TYPE_NAME(priv->layoutManager));
+		}
+
+		g_critical("GTK layout manager %s was set at actor %s so allocation of children may not behave as expected",
+					G_OBJECT_TYPE_NAME(layoutManager),
+					G_OBJECT_TYPE_NAME(inObject));
+	}
+}
+
 
 /* Pointer entered actor */
 static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
@@ -566,17 +615,16 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 										gint *outMinimumBaseline,
 										gint *outNaturalBaseline)
 {
-	XfdashboardActor			*self;
-	XfdashboardActorPrivate		*priv;
-	XfdashboardActorClass		*klass;
-	GtkWidgetClass				*widgetClass;
-	gint						minimum;
-	gint						natural;
-	gint						minimumBaseline;
-	gint						naturalBaseline;
-	gint						padding;
-
-gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "XfdashboardQuicklaunch")==0) ? TRUE : FALSE);
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
+	XfdashboardActorClass			*klass;
+	XfdashboardLayoutManagerClass	*layoutClass;
+	GtkWidgetClass					*widgetClass;
+	gint							minimum;
+	gint							natural;
+	gint							minimumBaseline;
+	gint							naturalBaseline;
+	gint							padding;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inForSize>=-1);
@@ -588,8 +636,6 @@ gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "Xfdashbo
 	natural=0;
 	minimumBaseline=-1;
 	naturalBaseline=-1;
-
-if(doDebug) g_message("%s [begin]: widget=%s@%p, orient=%s, for-size=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
 
 	/* If a specific size is provided, i.e. inForSize is not -1, then we have
 	 * to remove the padding in its orientation, i.e. the opposite orientation
@@ -615,44 +661,100 @@ if(doDebug) g_message("%s [begin]: widget=%s@%p, orient=%s, for-size=%d", __FUNC
 		 * size correctly anymore as value of -1 (and below) will as for an
 		 * unrestricted size. So keep at minimum value of zero.
 		 */
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s => adjusted-size=%d (%d)", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, MAX(inForSize, 0));
 		inForSize=MAX(inForSize, 0);
 	}
 
-	/* Depending on orientation call get_preferred_width or get_preferred_height
-	 * to retrieve the minimum and natural sizes of requested orientation for
-	 * provided size in opposize orientation.
+	/* If a layout manager derived from our layout manager base class is set,
+	 * ask layout manager for minimum and natural sizes.
 	 */
-	if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_height)
+	if(priv->layoutManager)
 	{
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => klass->get_preferred_height", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
-		klass->get_preferred_height(self, inForSize, &minimum, &natural);
-	}
-		else if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_width)
+		/* Get layout manager class */
+		layoutClass=XFDASHBOARD_LAYOUT_MANAGER_GET_CLASS(priv->layoutManager);
+
+		/* Depending on orientation call get_preferred_width or
+		 * get_preferred_height to retrieve the minimum and natural sizes of
+		 * requested orientation for provided size in opposize orientation.
+		 */
+		if(inOrientation==GTK_ORIENTATION_VERTICAL &&
+			layoutClass->get_preferred_height)
 		{
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => klass->get_preferred_width", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize);
-			klass->get_preferred_width(self, inForSize, &minimum, &natural);
+			layoutClass->get_preferred_height(priv->layoutManager,
+												GTK_WIDGET(self),
+												inForSize,
+												&minimum,
+												&natural);
 		}
+			else if(inOrientation==GTK_ORIENTATION_HORIZONTAL &&
+					layoutClass->get_preferred_width)
+			{
+				layoutClass->get_preferred_width(priv->layoutManager,
+													GTK_WIDGET(self),
+													inForSize,
+													&minimum,
+													&natural);
+			}
+			else
+			{
+				/* Get parent class to use its virtual functions because the
+				 * layout manager class does not provide get_preferred_width and
+				 * get_preferred_height virtual function.
+				 */
+				widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
+
+				/* Call measure function of GtkWidget to get minimum and natural
+				 * sizes.
+				 */
+				widgetClass->measure(inWidget,
+										inOrientation,
+										inForSize,
+										&minimum,
+										&natural,
+										&minimumBaseline,
+										&naturalBaseline);
+			}
+	}
+		/* Otherwise ask the widget for minimum and natural sizes */
 		else
 		{
-			/* Get parent class to use its virtual functions because this class
-			 * does not provide get_preferred_width and get_preferred_height
-			 * virtual function.
+			/* Depending on orientation call get_preferred_width or
+			 * get_preferred_height to retrieve the minimum and natural sizes of
+			 * requested orientation for provided size in opposize orientation.
 			 */
-			widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
+			if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_height)
+			{
+				klass->get_preferred_height(self,
+											inForSize,
+											&minimum,
+											&natural);
+			}
+				else if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_width)
+				{
+					klass->get_preferred_width(self,
+												inForSize,
+												&minimum,
+												&natural);
+				}
+				else
+				{
+					/* Get parent class to use its virtual functions because
+					 * this class does not provide get_preferred_width and
+					 * get_preferred_height virtual function.
+					 */
+					widgetClass=GTK_WIDGET_CLASS(xfdashboard_actor_parent_class);
 
-			/* Call measure function of GtkWidget to get minimum and natural sizes */
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => %s->measure", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, G_OBJECT_CLASS_NAME(widgetClass));
-			widgetClass->measure(inWidget,
-									inOrientation,
-									inForSize,
-									&minimum,
-									&natural,
-									&minimumBaseline,
-									&naturalBaseline);
+					/* Call measure function of GtkWidget to get minimum and
+					 * natural sizes.
+					 */
+					widgetClass->measure(inWidget,
+											inOrientation,
+											inForSize,
+											&minimum,
+											&natural,
+											&minimumBaseline,
+											&naturalBaseline);
+				}
 		}
-
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => min=%d, nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, minimum, natural);
 
 	/* Add padding to sizes */
 	if(inOrientation==GTK_ORIENTATION_VERTICAL)
@@ -667,15 +769,11 @@ if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => min=%d, nat=%
 	minimum+=padding;
 	natural+=padding;
 
-if(doDebug) g_message("%s: widget=%s@%p, orient=%s, for-size=%d => padding=%d, new-min=%d, new-nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, padding, minimum, natural);
-
 	/* Set minimum and natural sizes */
 	if(outMinimumSize) *outMinimumSize=minimum;
 	if(outNaturalSize) *outNaturalSize=natural;
 	if(outMinimumBaseline) *outMinimumBaseline=minimumBaseline;
 	if(outNaturalBaseline) *outNaturalBaseline=naturalBaseline;
-
-if(doDebug) g_message("%s [end]: widget=%s@%p, orient=%s, for-size=%d => min=%d, nat=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inOrientation==GTK_ORIENTATION_HORIZONTAL ? "horiz" : "vert", inForSize, minimum, natural);
 }
 
 /* Allocate position and size of children which is called only if widget does
@@ -686,12 +784,11 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 												gint inHeight,
 												gint inBaseline)
 {
-	XfdashboardActor			*self;
-	XfdashboardActorPrivate		*priv;
-	XfdashboardActorClass		*klass;
-	GtkAllocation				allocation;
-
-gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "XfdashboardQuicklaunch")==0) ? TRUE : FALSE);
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
+	XfdashboardActorClass			*klass;
+	XfdashboardLayoutManagerClass	*layoutClass;
+	GtkAllocation					allocation;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(inWidth>=0);
@@ -702,8 +799,6 @@ gboolean doDebug=((inWidget && g_strcmp0(G_OBJECT_TYPE_NAME(inWidget), "Xfdashbo
 	priv=self->priv;
 	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
 
-if(doDebug) g_message("%s [begin]: widget=%s@%p, size=[%dx%d], baseline=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, inBaseline);
-
 	/* Allocation position and size of children within padded area */
 	if(klass->allocate)
 	{
@@ -713,13 +808,26 @@ if(doDebug) g_message("%s [begin]: widget=%s@%p, size=[%dx%d], baseline=%d", __F
 		allocation.width=MAX(0, inWidth-priv->padding[GTK_POS_LEFT]-priv->padding[GTK_POS_RIGHT]);
 		allocation.height=MAX(0, inHeight-priv->padding[GTK_POS_TOP]-priv->padding[GTK_POS_BOTTOM]);
 
-if(doDebug) g_message("%s: widget=%s@%p, size=[%dx%d] => padding=(%d,%d)/(%d,%d), alloc=(%d,%d)-[%dx%d]", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, priv->padding[GTK_POS_LEFT], priv->padding[GTK_POS_TOP], priv->padding[GTK_POS_RIGHT], priv->padding[GTK_POS_BOTTOM], allocation.x, allocation.y, allocation.width, allocation.height);
-
 		/* Allocation position and size of children */
-		klass->allocate(self, &allocation, inBaseline);
-	}
+		if(priv->layoutManager)
+		{
+			/* Get layout manager class */
+			layoutClass=XFDASHBOARD_LAYOUT_MANAGER_GET_CLASS(priv->layoutManager);
 
-if(doDebug) g_message("%s [end]: widget=%s@%p, size=[%dx%d], baseline=%d", __FUNCTION__, G_OBJECT_TYPE_NAME(inWidget), inWidget, inWidth, inHeight, inBaseline);
+			/* Allocate position and size of children by layout manager */
+			layoutClass->allocate(priv->layoutManager,
+									GTK_WIDGET(self),
+									&allocation,
+									inBaseline);
+		}
+			else
+			{
+				/* Allocate position and size of children by actor's allocation
+				 * implementation.
+				 */
+				klass->allocate(self, &allocation, inBaseline);
+			}
+	}
 }
 
 /* Snapshot this widget, i.e. create render nodes for widget */
@@ -894,6 +1002,10 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 			xfdashboard_actor_set_request_mode(self, g_value_get_enum(inValue));
 			break;
 
+		case PROP_LAYOUT_MANAGER:
+			xfdashboard_actor_set_layout_manager(self, g_value_get_object(inValue));
+			break;
+
 		case PROP_CONTENT:
 			xfdashboard_actor_set_content(self, g_value_get_object(inValue));
 			break;
@@ -1021,6 +1133,10 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 	{
 		case PROP_REQUEST_MODE:
 			g_value_set_enum(outValue, priv->requestMode);
+			break;
+
+		case PROP_LAYOUT_MANAGER:
+			g_value_set_object(outValue, priv->layoutManager);
 			break;
 
 		case PROP_CONTENT:
@@ -1165,6 +1281,19 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							GTK_TYPE_SIZE_REQUEST_MODE,
 							GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	* XfdashboardActor:layout-manager:
+	*
+	* The #XfdashboardLayoutManager instance to use to compute the preferred
+	* size of the widget, and allocate its children.
+	*/
+	XfdashboardActorProperties[PROP_LAYOUT_MANAGER]=
+		g_param_spec_object("layout-manager",
+							"Layout manager",
+							"The layout manager used to layout children of the widget",
+							XFDASHBOARD_TYPE_LAYOUT_MANAGER,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
 	/**
 	 * XfdashboardContainer:content:
@@ -1556,6 +1685,12 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 								"leave",
 								G_CALLBACK(_xfdashboard_actor_on_motion_leave),
 								self);
+
+	/* Get notified if the layout manager has changed at this actor */
+	g_signal_connect_after(self,
+							"notify::layout-manager",
+							G_CALLBACK(_xfdashboard_actor_on_layout_manager_property_changed),
+							NULL);
 }
 
 
@@ -1610,18 +1745,93 @@ XfdashboardStage* xfdashboard_actor_get_stage(XfdashboardActor *self)
 }
 
 /**
+ * xfdashboard_container_get_layout_manager:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves the #XfdashboardLayoutManager used by actor at @self.
+ *
+ * Returns: (transfer none): A pointer to the #XfdashboardLayoutManager or %NULL
+ */
+XfdashboardLayoutManager* xfdashboard_actor_get_layout_manager(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), NULL);
+
+	priv=self->priv;
+
+	return(priv->layoutManager);
+}
+
+/**
+ * xfdashboard_container_set_layout_manager:
+ * @self: A #XfdashboardActor
+ * @inManager: (allow-none): The #XfdashboardLayoutManager used to layout children
+ *
+ * Sets the layout manager @inManager at container at @self which controls the
+ * layouting of all children in contaier.
+ */
+void xfdashboard_actor_set_layout_manager(XfdashboardActor *self, XfdashboardLayoutManager *inManager)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(!inManager || XFDASHBOARD_IS_LAYOUT_MANAGER(inManager));
+
+	priv=self->priv;
+
+	/* Set layout manager if changed */
+	if(priv->layoutManager!=inManager)
+	{
+		/* Release old layout manager if any set */
+		if(priv->layoutManager)
+		{
+			/* Disconnect signal handler */
+			g_signal_handlers_disconnect_by_func(priv->layoutManager,
+													G_CALLBACK(_xfdashboard_actor_on_layout_changed),
+													self);
+
+			/* Remove actor from layout manager to release */
+			xfdashboard_layout_manager_set_widget(priv->layoutManager, NULL);
+
+			/* Release layout manager */
+			g_object_unref(priv->layoutManager);
+			priv->layoutManager=NULL;
+		}
+
+		/* Set new layout manager if provided */
+		if(inManager)
+		{
+			/* Acquire layout manager */
+			priv->layoutManager=g_object_ref_sink(inManager);
+
+			/* Set this actor at layout manager */
+			xfdashboard_layout_manager_set_widget(priv->layoutManager, GTK_WIDGET(self));
+
+			/* Connect signal handler */
+			g_signal_connect_swapped(priv->layoutManager,
+										"layout-changed",
+										G_CALLBACK(_xfdashboard_actor_on_layout_changed),
+										self);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_LAYOUT_MANAGER]);
+	}
+}
+
+/**
  * xfdashboard_actor_get_request_mode:
- * @widget: a `GtkWidget` instance
+ * @self: A #XfdashboardActor
  *
- * Gets whether the widget prefers a height-for-width layout
- * or a width-for-height layout.
+ * Gets whether the widget at @self prefers a height-for-width layout or a
+ * width-for-height layout.
  *
- * Single-child widgets generally propagate the preference of
- * their child, more complex widgets need to request something
- * either in context of their children or in context of their
- * allocation capabilities.
+ * Single-child widgets generally propagate the preference of their child, more
+ * complex widgets need to request something either in context of their children
+ * or in context of their allocation capabilities.
  *
- * Returns: The `GtkSizeRequestMode` preferred by @widget.
+ * Returns: The #GtkSizeRequestMode preferred by @self.
  */
 
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self)

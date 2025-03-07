@@ -12,11 +12,6 @@
 	clear-icon: @try_icons("edit-clear-symbolic", "edit-clear", "gtk-clear", @missing-icon);
 }
 
-*
-{
-	padding: 20;
-}
-
 /* Stage */
 XfdashboardStageInterface
 {
@@ -55,6 +50,7 @@ XfdashboardWindowContent
 /* Quicklaunch */
 #quicklaunch
 {
+	padding: 8;
 	spacing: 4;
 	background-type: fill outline rounded-corners;
 	background-color: @background;
@@ -67,6 +63,7 @@ XfdashboardWindowContent
 #quicklaunch XfdashboardButton
 {
 	icon-size: 64;
+	padding: 4;
 /*
 	effects: black-white;
 */

@@ -1075,7 +1075,8 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 		/* Create layout */
 		layout=_xfdashboard_theme_layout_create_object(self, layoutObjectData, ioIDs, ioUnresolvedIDs);
-		if(!layout || !GTK_IS_LAYOUT_MANAGER(layout))
+		if(!layout ||
+			(!GTK_IS_LAYOUT_MANAGER(layout) && !XFDASHBOARD_IS_LAYOUT_MANAGER(layout)))
 		{
 			if(layout)
 			{
@@ -1103,17 +1104,45 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 		/* Add successfully created child widget to this widget */
 		if(layoutObjectData->id) g_hash_table_insert(ioIDs, g_strdup(layoutObjectData->id), layout);
-		if(GTK_IS_WIDGET(object))
+
+		/* If object is not a widget, we cannot add the layout manager */
+		if(!GTK_IS_WIDGET(object))
 		{
-			gtk_widget_set_layout_manager(GTK_WIDGET(object), GTK_LAYOUT_MANAGER(layout));
+			XFDASHBOARD_DEBUG(self, THEME,
+								"Layout %s cannot be set as layout manager at widget %s as it not a sub-class of %s",
+								G_OBJECT_TYPE_NAME(layout),
+								G_OBJECT_TYPE_NAME(object),
+								g_type_name(GTK_TYPE_WIDGET));
+
+			/* Release allocated resources */
+			g_object_unref(layout);
+
+			if(g_object_is_floating(object)) g_object_ref_sink(object);
+			g_object_unref(object);
+
+			/* Return NULL indicating error */
+			return(NULL);
 		}
+
+		/* If widget is an actor and layout object is not a GTK but derived from
+		 * our layout manager base class, set it at actor directly.
+		 */
+		if(XFDASHBOARD_IS_ACTOR(object) && XFDASHBOARD_IS_LAYOUT_MANAGER(layout))
+		{
+			xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(object), XFDASHBOARD_LAYOUT_MANAGER(layout));
+		}
+			/* Otherwise if it is GTK layout manager, set it at widget */
+			else if(GTK_IS_LAYOUT_MANAGER(layout))
+			{
+				gtk_widget_set_layout_manager(GTK_WIDGET(object), GTK_LAYOUT_MANAGER(layout));
+			}
+			/* Otherwise we cannot set layout manager object */
 			else
 			{
 				XFDASHBOARD_DEBUG(self, THEME,
-									"Layout %s cannot be set as layout manager at widget %s as it not a sub-class of %s",
+									"Cannot set layout %s as layout manager at widget %s as no method matches",
 									G_OBJECT_TYPE_NAME(layout),
-									G_OBJECT_TYPE_NAME(object),
-									g_type_name(GTK_TYPE_WIDGET));
+									G_OBJECT_TYPE_NAME(object));
 
 				/* Release allocated resources */
 				g_object_unref(layout);
@@ -1367,7 +1396,7 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 	{
 		XfdashboardThemeLayoutTagData		*tagData;
 		XfdashboardThemeLayoutParsedObject	*objectData;
-		GType								expectedClassType=G_TYPE_INVALID;
+		GType								expectedClassType[2]={ G_TYPE_INVALID, G_TYPE_INVALID };
 
 		/* Create tag and object data */
 		tagData=_xfdashboard_theme_layout_tag_data_new(inContext, nextTag, &error);
@@ -1451,21 +1480,28 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 			return;
 		}
 
-		if(currentTag==TAG_INTERFACE) expectedClassType=XFDASHBOARD_TYPE_ACTOR;
-			else if(currentTag==TAG_CHILD) expectedClassType=GTK_TYPE_WIDGET;
-			else if(currentTag==TAG_LAYOUT) expectedClassType=GTK_TYPE_LAYOUT_MANAGER;
+		if(currentTag==TAG_INTERFACE) expectedClassType[0]=XFDASHBOARD_TYPE_ACTOR;
+			else if(currentTag==TAG_CHILD) expectedClassType[0]=GTK_TYPE_WIDGET;
+			else if(currentTag==TAG_LAYOUT)
+			{
+				expectedClassType[0]=XFDASHBOARD_TYPE_LAYOUT_MANAGER;
+				expectedClassType[1]=GTK_TYPE_LAYOUT_MANAGER;
+			}
 
-		g_assert(expectedClassType!=G_TYPE_INVALID);
-		if(!g_type_is_a(objectData->classType, expectedClassType))
+		g_assert(expectedClassType[0]!=G_TYPE_INVALID);
+		if(!g_type_is_a(objectData->classType, expectedClassType[0]) &&
+			(expectedClassType[1]!=G_TYPE_INVALID && !g_type_is_a(objectData->classType, expectedClassType[1])))
 		{
 			_xfdashboard_theme_layout_parse_set_error(data,
 														inContext,
 														outError,
 														XFDASHBOARD_THEME_LAYOUT_ERROR_MALFORMED,
-														"Invalid class %s in object for parent tag <%s> - expecting class derived from %s",
+														"Invalid class %s in object for parent tag <%s> - expecting class derived from %s%s%s",
 														tagData->tag.object.class,
 														_xfdashboard_theme_layout_get_tag_by_id(currentTag),
-														g_type_name(expectedClassType));
+														g_type_name(expectedClassType[0]),
+														expectedClassType[1]!=G_TYPE_INVALID ? " or " : "",
+														expectedClassType[1]!=G_TYPE_INVALID ? g_type_name(expectedClassType[1]) : "");
 			_xfdashboard_theme_layout_tag_data_unref(tagData);
 			_xfdashboard_theme_layout_object_data_unref(objectData);
 			return;

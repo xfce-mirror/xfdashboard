@@ -8,7 +8,7 @@
 				<property name="margin-bottom">8</property>
 
 				<layout>
-					<object class="GtkBoxLayout">
+					<object class="XfdashboardBoxLayout">
 						<property name="orientation">horizontal</property>
 						<property name="spacing">8</property>
 						<property name="homogeneous">false</property>
@@ -29,7 +29,7 @@
 						<property name="y-expand">true</property>
 
 						<layout>
-							<object class="GtkBoxLayout">
+							<object class="XfdashboardBoxLayout">
 								<property name="orientation">vertical</property>
 								<property name="spacing">8</property>
 								<property name="homogeneous">false</property>
@@ -41,7 +41,7 @@
 								<property name="x-expand">true</property>
 
 								<layout>
-									<object class="GtkBoxLayout">
+									<object class="XfdashboardBoxLayout">
 										<property name="orientation">horizontal</property>
 										<property name="spacing">8</property>
 									</object>
