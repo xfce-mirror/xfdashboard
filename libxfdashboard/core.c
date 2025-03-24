@@ -67,6 +67,8 @@ static void _xfdashboard_core_gvalue_transform_string_to_flags(const GValue *inS
 static void _xfdashboard_core_gvalue_transform_string_to_enum(const GValue *inSourceValue, GValue *ioDestValue);
 static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue);
 static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_font_description(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_font_description_to_string(const GValue *inSourceValue, GValue *ioDestValue);
 
 
 /* Define this class in GObject system */
@@ -119,6 +121,8 @@ G_DEFINE_TYPE_EXTENDED(XfdashboardCore,
 							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_to_enum);
 							g_value_register_transform_func(G_TYPE_STRING, GDK_TYPE_RGBA, _xfdashboard_core_gvalue_transform_string_to_gdkrgba);
 							g_value_register_transform_func(GDK_TYPE_RGBA, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_gdkrgba_to_string);
+							g_value_register_transform_func(G_TYPE_STRING, PANGO_TYPE_FONT_DESCRIPTION, _xfdashboard_core_gvalue_transform_string_to_font_description);
+							g_value_register_transform_func(PANGO_TYPE_FONT_DESCRIPTION, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_font_description_to_string);
 						} )
 
 /* Properties */
@@ -320,16 +324,52 @@ static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *i
 static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GdkRGBA					*color;
-	gchar					*result;
+	gchar					*text;
+
+	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, GDK_TYPE_RGBA));
+	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
+
+	text=NULL;
 
 	/* Get color */
 	color=g_value_get_boxed(inSourceValue);
 
-	/* Parse color from string */
-	result=gdk_rgba_to_string(color);
+	/* Convert color to string */
+	if(color) text=gdk_rgba_to_string(color);
 
 	/* Set value */
-	g_value_take_string(ioDestValue, result);
+	g_value_take_string(ioDestValue, text);
+}
+
+static void _xfdashboard_core_gvalue_transform_string_to_font_description(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	PangoFontDescription	*fontDescription;
+
+	/* Parse font description from string */
+	fontDescription=pango_font_description_from_string(inSourceValue->data[0].v_pointer);
+
+	/* Set value */
+	g_value_set_boxed_take_ownership(ioDestValue, fontDescription);
+}
+
+static void _xfdashboard_core_gvalue_transform_font_description_to_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	PangoFontDescription	*fontDescription;
+	gchar					*text;
+
+	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, GDK_TYPE_RGBA));
+	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
+
+	text=NULL;
+
+	/* Get font description */
+	fontDescription=g_value_get_boxed(inSourceValue);
+
+	/* Convert font description to string */
+	if(fontDescription) text=pango_font_description_to_string(fontDescription);
+
+	/* Set value */
+	g_value_take_string(ioDestValue, text);
 }
 
 /* Action "exit" was called at application */

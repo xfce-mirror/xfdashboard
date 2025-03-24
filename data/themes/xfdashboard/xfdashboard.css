@@ -58,6 +58,7 @@ XfdashboardWindowContent
 	outline-width: 0.5;
 	outline-borders: top right bottom;
 	corners: right;
+	unscaled-icon-size: 64;
 }
 
 #quicklaunch XfdashboardButton
@@ -92,13 +93,6 @@ XfdashboardWindowContent
 	background-color: #93c1ff80;
 	outline-width: 1.5;
 }
-
-/*
-XfdashboardQuicklaunch
-{
-	normal-icon-size: 64;
-}
-*/
 
 XfdashboardQuicklaunch #applications-button
 {
@@ -166,7 +160,7 @@ XfdashboardLiveWindow .window-number
 	button-style: text;
 	text-justify: center;
 	font: bold;
-	color: white;
+	text-color: white;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;
 }
@@ -243,9 +237,11 @@ XfdashboardScrollbar .slider.dragged
 XfdashboardTextBox
 {
 	padding: 4;
+/*
 	spacing: 4;
 	text-color: #ffffffff;
 	hint-text-color: #c0c0c0ff;
+*/
 }
 
 XfdashboardTextBox .primary-icon,
@@ -261,7 +257,7 @@ XfdashboardButton
 {
 	icon-size: 16;
 	text-justify: left;
-	color: #ffffffff;
+	text-color: #ffffffff;
 }
 
 /* Application buttons */
@@ -320,13 +316,20 @@ XfdashboardWorkspaceSelector
 	corners: all;
 	corners-radius: 4.0;
 	padding: 4;
-	primary-icon-name: @search-icon;
-	hint-text-color: #c0c0c080;
+	spacing: 8;
+	icon-size: 16;
+	primary-icon: @search-icon;
+	placeholder: "Just type to search ...";
+}
+
+#searchbox.placeholder
+{
+	text-color: #c0c0c080;
 }
 
 #searchbox.search-active
 {
-	secondary-icon-name: @clear-icon;
+	secondary-icon: @clear-icon;
 }
 
 /* View selector */
@@ -487,7 +490,9 @@ XfdashboardWindowsView
 #searchbox.focus
 {
 	background-color: #93c1ff50;
+/*
 	hint-text-color: #e0e0e0ff;
+*/
 }
 
 #view-selector.focus
@@ -600,5 +605,5 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 {
 	icon-size: 16;
 	text-justify: left;
-	color: #ffffffff;
+	text-color: #ffffffff;
 }

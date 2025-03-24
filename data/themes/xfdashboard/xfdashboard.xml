@@ -53,20 +53,16 @@
 									</object>
 								</child>
 
-<!--
 								<child>
+<!--
+									<object class="XfdashboardSearchBox" id="searchbox">
+-->
 									<object class="XfdashboardTextBox" id="searchbox">
 										<property name="can-focus">true</property>
 										<property name="x-expand">true</property>
 										<property name="editable">true</property>
 									</object>
 								</child>
--->
-								<child>
-									<object class="GtkText" id="searchbox">
-									</object>
-								</child>
-
 							</object>
 						</child>
 
@@ -120,11 +116,11 @@
 	</object>
 
 	<focusables>
-<!--
 		<focus ref="searchbox" />
+<!--
 		<focus ref="viewpad" />
 		<focus ref="workspace-selector" />
 -->
-		<focus ref="quicklaunch" />
+		<focus ref="quicklaunch" selected="true" />
 	</focusables>
 </interface>

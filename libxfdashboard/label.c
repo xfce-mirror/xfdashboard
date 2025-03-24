@@ -43,6 +43,7 @@
 
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/image-content.h>
+#include <libxfdashboard/param-spec-rgba.h>
 #include <libxfdashboard/stylable.h>
 
 
@@ -58,7 +59,7 @@ struct _XfdashboardLabelPrivate
 	gint						iconSize;
 	GtkPositionType				iconPosition;
 
-	gchar						*labelFont;
+	PangoFontDescription		*labelFont;
 	GdkRGBA						*labelColor;
 	PangoEllipsizeMode			labelEllipsize;
 	gboolean					isSingleLineMode;
@@ -67,6 +68,9 @@ struct _XfdashboardLabelPrivate
 	/* Instance related */
 	GtkWidget					*widgetIcon;
 	GtkWidget					*widgetLabel;
+
+	gchar						*markupText;
+	PangoAttrList				*markupAttrs;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardLabel,
@@ -101,6 +105,9 @@ static GParamSpec* XfdashboardLabelProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* Default text color */
+static GdkRGBA		_xfdashboard_label_default_text_color={ 0.0f, 0.0f, 0.0f, 1.0f };
+
 /* A locally used structure to represent a rectangle by two X/Y-coordinates */
 typedef struct
 {
@@ -112,6 +119,73 @@ typedef struct
 	gint		x2;
 	gint		y2;
 } XfdashboardLabelRect;
+
+/* Update the pango attributes to style text in label */
+static void _xfdashboard_label_update_pango_attrs(XfdashboardLabel *self)
+{
+	XfdashboardLabelPrivate		*priv;
+	PangoAttrList				*attrList;
+	PangoAttribute				*attr;
+	GSList						*markupAttrList;
+	GSList						*iter;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	priv=self->priv;
+
+	/* Create empty attribute list */
+	attrList=pango_attr_list_new();
+
+	/* Set font at pango attributes if explicitely set */
+	if(priv->labelFont)
+	{
+		/* Create an empty attribute list if no one was created */
+		if(!attrList) attrList=pango_attr_list_new();
+
+		/* Create font description attribute and add to attribute list */
+		attr=pango_attr_font_desc_new(priv->labelFont);
+		pango_attr_list_insert(attrList, attr);
+	}
+
+	/* Add foreground color to color attribute list if not transparent */
+	if(gdk_rgba_is_opaque(priv->labelColor))
+	{
+		attr=pango_attr_foreground_new(priv->labelColor->red * 0xffff, priv->labelColor->green * 0xffff, priv->labelColor->blue * 0xffff);
+		pango_attr_list_insert(attrList, attr);
+
+		attr=pango_attr_foreground_alpha_new(priv->labelColor->alpha * 0xffff);
+		pango_attr_list_insert(attrList, attr);
+	}
+
+	/* Merge pango attributes of parsed markup text into list */
+	if(priv->markupAttrs)
+	{
+		/* Get list of attributes */
+		markupAttrList=pango_attr_list_get_attributes(priv->markupAttrs);
+
+		/* Iterate through list of attribute and add a copy of each one */
+		for(iter=markupAttrList; iter; iter=g_slist_next(iter))
+		{
+			/* Skip empty entry (should not happen) */
+			if(!iter->data) continue;
+
+			/* Create copy of currently iterated attribute */
+			attr=pango_attribute_copy(iter->data);
+
+			/* Add copy of attribute to target attribute list. Use the pango
+			 * function pango_attr_list_change() to modify the ranges of the
+			 * initial font and color attributes.
+			 */
+			pango_attr_list_change(attrList, attr);
+		}
+
+		/* Release allocated resources */
+		g_slist_free_full(markupAttrList, (GDestroyNotify)pango_attribute_destroy);
+	}
+
+	/* Set new pango attributes at text box */
+	gtk_label_set_attributes(GTK_LABEL(priv->widgetLabel), attrList);
+}
 
 /* Determine the effective state of "sync-icon-size" as it can only be handled
  * if it is set and both widgets, icon and label, are visible, i.e. the style of
@@ -695,7 +769,10 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 
 	if(gtk_widget_get_visible(priv->widgetLabel))
 	{
-		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1)+inAllocation->x;
+		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
+		if(direction==GTK_TEXT_DIR_RTL) labelAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-labelAllocation.x);
+		labelAllocation.x+=inAllocation->x;
+
 		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
 
 		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
@@ -703,7 +780,10 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 
 	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
-		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1)+inAllocation->x;
+		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
+		if(direction==GTK_TEXT_DIR_RTL) iconAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-iconAllocation.x);
+		iconAllocation.x+=inAllocation->x;
+
 		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
 
 		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
@@ -884,7 +964,7 @@ static void _xfdashboard_label_dispose(GObject *inObject)
 
 	if(priv->labelFont)
 	{
-		g_free(priv->labelFont);
+		pango_font_description_free(priv->labelFont);
 		priv->labelFont=NULL;
 	}
 
@@ -892,6 +972,18 @@ static void _xfdashboard_label_dispose(GObject *inObject)
 	{
 		gdk_rgba_free(priv->labelColor);
 		priv->labelColor=NULL;
+	}
+
+	if(priv->markupAttrs)
+	{
+		pango_attr_list_unref(priv->markupAttrs);
+		priv->markupAttrs=NULL;
+	}
+
+	if(priv->markupText)
+	{
+		g_free(priv->markupText);
+		priv->markupText=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -937,11 +1029,11 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			break;
 
 		case PROP_TEXT_FONT:
-			xfdashboard_label_set_font(self, g_value_get_string(inValue));
+			xfdashboard_label_set_font(self, g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_COLOR:
-			xfdashboard_label_set_color(self, g_value_get_boxed(inValue));
+			xfdashboard_label_set_text_color(self, g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_ELLIPSIZE_MODE:
@@ -1002,7 +1094,7 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			break;
 
 		case PROP_TEXT_FONT:
-			g_value_set_string(outValue, xfdashboard_label_get_font(self));
+			g_value_set_boxed(outValue, priv->labelFont);
 			break;
 
 		case PROP_TEXT_COLOR:
@@ -1060,7 +1152,7 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 							"Spacing",
 							"Spacing between text and icon",
 							0, G_MAXINT,
-							4,
+							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	/**
@@ -1147,10 +1239,10 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	 * more information. 
 	 */
 	XfdashboardLabelProperties[PROP_TEXT_FONT]=
-		g_param_spec_string("font",
+		g_param_spec_boxed("font",
 							"Font",
 							"Font of label",
-							NULL,
+							PANGO_TYPE_FONT_DESCRIPTION,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
@@ -1159,11 +1251,11 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	 * The foreground color of label.
 	 */
 	XfdashboardLabelProperties[PROP_TEXT_COLOR]=
-		g_param_spec_boxed("color",
-							"Color",
-							"Color of label",
-							GDK_TYPE_RGBA,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		xfdashboard_param_spec_rgba("text-color",
+									"Text color",
+									"Text color of label",
+									&_xfdashboard_label_default_text_color,
+									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardLabel:ellipsize-mode:
@@ -1237,10 +1329,12 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 	priv->iconSize=16;
 	priv->iconPosition=-1;
 	priv->labelFont=NULL;
-	priv->labelColor=NULL;
+	priv->labelColor=gdk_rgba_copy(&_xfdashboard_label_default_text_color);
 	priv->labelEllipsize=PANGO_ELLIPSIZE_MIDDLE;
 	priv->isSingleLineMode=TRUE;
 	priv->textJustification=GTK_JUSTIFY_LEFT;
+	priv->markupText=g_strdup("");
+	priv->markupAttrs=NULL;
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -1257,6 +1351,9 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 	gtk_label_set_wrap(GTK_LABEL(priv->widgetLabel), TRUE);
 	gtk_label_set_single_line_mode(GTK_LABEL(priv->widgetLabel), priv->isSingleLineMode);
 	gtk_label_set_ellipsize(GTK_LABEL(priv->widgetLabel), priv->labelEllipsize);
+
+	/* Update style of label */
+	_xfdashboard_label_update_pango_attrs(self);
 }
 
 
@@ -1476,6 +1573,8 @@ void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *in
 		{
 			xfdashboard_image_info_unref(priv->imageInfo);
 			priv->imageInfo=NULL;
+
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), NULL);
 		}
 
 		/* Set new value and set up content */
@@ -1639,7 +1738,7 @@ const gchar* xfdashboard_label_get_text(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
-	return(gtk_label_get_label(GTK_LABEL(self->priv->widgetLabel)));
+	return(self->priv->markupText);
 }
 
 /**
@@ -1653,17 +1752,63 @@ const gchar* xfdashboard_label_get_text(XfdashboardLabel *self)
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText)
 {
 	XfdashboardLabelPrivate		*priv;
+	PangoAttrList				*markupAttrs;
+	gchar						*plainText;
+	GError						*error;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	priv=self->priv;
+	markupAttrs=NULL;
+	plainText=NULL;
+	error=NULL;
 
 	/* Set value if changed */
-	if(g_strcmp0(gtk_label_get_label(GTK_LABEL(priv->widgetLabel)), inMarkupText)!=0)
+	if(!priv->markupText ||
+		g_strcmp0(priv->markupText, inMarkupText)!=0)
 	{
-		/* Set value */
-		gtk_label_set_markup(GTK_LABEL(priv->widgetLabel), inMarkupText);
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		/* Parse markup text and get plain text and the pango attribute list */
+		if(!pango_parse_markup(inMarkupText,
+								-1,
+								0,
+								&markupAttrs,
+								&plainText,
+								NULL,
+								&error))
+		{
+			/* Show critical warning at console */
+			g_critical("Cannot parse markup to set text at label: %s",
+						error && error->message ? error->message : "Unknown error");
+
+			/* Release allocated resources */
+			if(error!=NULL) g_error_free(error);
+
+			return;
+		}
+
+		/* Release old values */
+		if(priv->markupAttrs)
+		{
+			pango_attr_list_unref(priv->markupAttrs);
+			priv->markupAttrs=NULL;
+		}
+
+		if(priv->markupText)
+		{
+			g_free(priv->markupText);
+			priv->markupText=NULL;
+		}
+
+		/* Set new values */
+		priv->markupText=g_strdup(inMarkupText);
+		priv->markupAttrs=markupAttrs;
+
+		/* Set plain text at label and update pango attributes list at label */
+		gtk_label_set_text(GTK_LABEL(priv->widgetLabel), plainText);
+		_xfdashboard_label_update_pango_attrs(self);
+
+		/* Release allocated resources not needed anymore */
+		g_free(plainText);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT]);
@@ -1674,97 +1819,71 @@ void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupTex
  * xfdashboard_label_get_font:
  * @self: A #XfdashboardLabel
  *
- * Gets the font description of label at @self.
+ * Gets the explicitely set font of label at @self.
  *
- * Returns: The font description of label
+ * Returns: (nullable): The font of type #PangoFontDescription explicitely set
+ *   at label or %NULL if the default font is used.
  */
-const gchar* xfdashboard_label_get_font(XfdashboardLabel *self)
+PangoFontDescription* xfdashboard_label_get_font(XfdashboardLabel *self)
 {
-	XfdashboardLabelPrivate		*priv;
-	PangoContext				*context;
-	PangoFontDescription		*currentFont;
-
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
-	priv=self->priv;
-
-	/* Update string representation of font if possible */
-	if(priv->widgetLabel)
-	{
-		/* Get pango context of label */
-		context=gtk_widget_get_pango_context(GTK_WIDGET(priv->widgetLabel));
-
-		/* Get current font of label */
-		currentFont=pango_context_get_font_description(context);
-
-		if(priv->labelFont)
-		{
-			g_free(priv->labelFont);
-			priv->labelFont=NULL;
-		}
-
-		/* Update string representation of font used */
-		priv->labelFont=pango_font_description_to_string(currentFont);
-	}
-
-	/* Return font */
-	return(priv->labelFont);
+	return(self->priv->labelFont);
 }
 
 /**
  * xfdashboard_label_set_font:
  * @self: A #XfdashboardLabel
- * @inFont: The font as string representation to set
+ * @inFontDescription: The font description
  *
- * Set the font of label at @self. The font is described at @inFont as string
- * representation of the font to set. See pango_font_description_from_string()
- * for a detailed explaination of font description string representation.
+ * Set the font of label at @self to the font description at @inFontDescription.
+ * If @inFontDescription is %NULL, the default font will be used.
  */
-void xfdashboard_label_set_font(XfdashboardLabel *self, const gchar *inFont)
+void xfdashboard_label_set_font(XfdashboardLabel *self, PangoFontDescription *inFontDescription)
 {
 	XfdashboardLabelPrivate		*priv;
-	PangoContext				*context;
-	PangoFontDescription		*currentFont;
-	PangoFontDescription		*newFont;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(inFont && *inFont);
 
 	priv=self->priv;
 
-	/* Get pango context of label */
-	context=gtk_widget_get_pango_context(GTK_WIDGET(priv->widgetLabel));
-
-	/* Get current font of label */
-	currentFont=pango_context_get_font_description(context);
-
-	/* Get new font for label */
-	newFont=pango_font_description_from_string(inFont);
-
 	/* Set value if changed */
-	if(!pango_font_description_equal(currentFont, newFont))
+	if(priv->labelFont!=inFontDescription ||
+		(inFontDescription &&
+			priv->labelFont &&
+			!pango_font_description_equal(inFontDescription, priv->labelFont)))
 	{
 		/* Set value */
-		pango_context_set_font_description(context, newFont);
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		if(priv->labelFont)
+		{
+			pango_font_description_free(priv->labelFont);
+			priv->labelFont=NULL;
+		}
+
+		if(inFontDescription)
+		{
+			priv->labelFont=pango_font_description_copy(inFontDescription);
+		}
+
+		/* Update attributes at label widget to apply new color attribute lists
+		 * and to queue a redraw of actor.
+		 */
+		_xfdashboard_label_update_pango_attrs(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_FONT]);
 	}
-
-	/* Release allocated resources */
-	pango_font_description_free(newFont);
 }
 
 /**
- * xfdashboard_label_get_color:
+ * xfdashboard_label_get_text_color:
  * @self: A #XfdashboardLabel
  *
  * Gets the foreground color of label at @self.
  *
  * Returns: The foreground color of label
  */
-const GdkRGBA* xfdashboard_label_get_color(XfdashboardLabel *self)
+const GdkRGBA* xfdashboard_label_get_text_color(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
@@ -1772,17 +1891,15 @@ const GdkRGBA* xfdashboard_label_get_color(XfdashboardLabel *self)
 }
 
 /**
- * xfdashboard_label_set_color:
+ * xfdashboard_label_set_text_color:
  * @self: A #XfdashboardLabel
  * @inColor: The foreground color to set
  *
  * Set the foreground color of label at @self to @inColor.
  */
-void xfdashboard_label_set_color(XfdashboardLabel *self, const GdkRGBA *inColor)
+void xfdashboard_label_set_text_color(XfdashboardLabel *self, const GdkRGBA *inColor)
 {
 	XfdashboardLabelPrivate		*priv;
-	PangoAttrList				*attrList;
-	PangoAttribute				*attr;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 	g_return_if_fail(inColor);
@@ -1797,19 +1914,10 @@ void xfdashboard_label_set_color(XfdashboardLabel *self, const GdkRGBA *inColor)
 		if(priv->labelColor) gdk_rgba_free(priv->labelColor);
 		priv->labelColor=gdk_rgba_copy(inColor);
 
-		/* Update label color */
-		attrList=gtk_label_get_attributes(GTK_LABEL(priv->widgetLabel));
-		if(!attrList) attrList=pango_attr_list_new();
-
-		attr=pango_attr_foreground_new(inColor->red * 0xffff, inColor->green * 0xffff, inColor->blue * 0xffff);
-		pango_attr_list_change(attrList, attr);
-
-		attr=pango_attr_foreground_alpha_new(inColor->alpha * 0xffff);
-		pango_attr_list_change(attrList, attr);
-
-		gtk_label_set_attributes(GTK_LABEL(priv->widgetLabel), attrList);
-
-		gtk_widget_queue_draw(GTK_WIDGET(self));
+		/* Update attributes at label widget to apply new color attribute lists
+		 * and to queue a redraw of actor.
+		 */
+		_xfdashboard_label_update_pango_attrs(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_COLOR]);

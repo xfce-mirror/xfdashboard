@@ -114,17 +114,19 @@ static void _xfdashboard_image_info_transform_to_string(const GValue *inSourceVa
 	g_return_if_fail(XFDASHBOARD_VALUE_HOLDS_IMAGE_INFO(inSourceValue));
 	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
 
+	text=NULL;
+
 	/* Get image info from boxed type */
 	imageInfo=g_value_get_boxed(inSourceValue);
 
 	/* Get text representation for image info */
-	text=xfdashboard_image_info_to_string(imageInfo);
+	if(imageInfo) text=xfdashboard_image_info_to_string(imageInfo);
 
 	/* Set text representation at destination */
 	g_value_set_string(ioDestValue, text);
 
 	/* Release allocated resources */
-	g_free(text);
+	if(text) g_free(text);
 }
 
 /* Create a new uninitialized image info */

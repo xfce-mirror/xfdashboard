@@ -265,7 +265,7 @@ typedef struct _XfdashboardThemeCSSTableCopyData	XfdashboardThemeCSSTableCopyDat
 struct _XfdashboardThemeCSSTableCopyData
 {
 	GHashTable							*hashtable;
-	gchar								*source;
+	const gchar							*source;
 };
 
 /* The shared value for CSS values */
@@ -343,14 +343,12 @@ static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_new(c
 {
 	XfdashboardThemeCSSSharedValue		*self;
 
-	g_return_val_if_fail(inValue && *inValue, NULL);
-
 	/* Create a css shared value entry and initialize it with provided value
 	 * as static string.
 	 */ 
 	self=g_new0(XfdashboardThemeCSSSharedValue, 1);
 	self->refCount=1;
-	self->value=g_strdup(inValue);
+	self->value=g_strdup(inValue ? inValue : "");
 
 	/* Return new css shared value entry */
 	return(self);
@@ -3541,7 +3539,7 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 			if(score>=0)
 			{
 				match=g_slice_new(XfdashboardThemeCSSSelectorMatch);
-				match->selector=entry->data;
+				match->selector=selector;
 				match->score=score;
 				matches=g_list_prepend(matches, match);
 			}
@@ -3569,16 +3567,12 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 		rule=xfdashboard_css_selector_get_rule(match->selector->selector);
 
 		/* Copy selector properties to result set */
-		copyData.source=g_strdup_printf("%s:%u",
-											xfdashboard_css_selector_rule_get_source(rule),
-											xfdashboard_css_selector_rule_get_line(rule));
+		copyData.source=xfdashboard_css_selector_rule_get_full_source(rule);
 		copyData.hashtable=result;
 
 		g_hash_table_foreach(match->selector->style,
 								(GHFunc)_xfdashboard_theme_css_copy_table,
 								&copyData);
-
-		g_free(copyData.source);
 	}
 
 	g_list_free_full(matches, (GDestroyNotify)_xfdashboard_themes_css_selector_match_free);

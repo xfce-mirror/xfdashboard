@@ -157,7 +157,9 @@ const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRul
 const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSelectorRule *inRule);
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(XfdashboardCssSelectorRule *inRule);
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(XfdashboardCssSelectorRule *inRule);
+
 const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule *inRule);
+const gchar* xfdashboard_css_selector_rule_get_full_source(XfdashboardCssSelectorRule *inRule);
 gint xfdashboard_css_selector_rule_get_priority(XfdashboardCssSelectorRule *inRule);
 guint xfdashboard_css_selector_rule_get_line(XfdashboardCssSelectorRule *inRule);
 guint xfdashboard_css_selector_rule_get_position(XfdashboardCssSelectorRule *inRule);

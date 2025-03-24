@@ -1341,6 +1341,8 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 	GSList							*targetFocusables;
 	const gchar						*actionFullName;
 
+gboolean handled;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inEvent), GDK_EVENT_PROPAGATE);
@@ -1397,7 +1399,7 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 							action,
 							g_slist_length(targetFocusables));
 
-		for(iter=targetFocusables; iter; iter=g_slist_next(iter))
+		for(iter=targetFocusables; iter && eventStatus==GDK_EVENT_PROPAGATE; iter=g_slist_next(iter))
 		{
 			GObject				*targetObject;
 			guint				signalID;
@@ -1523,6 +1525,8 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 										eventStatus==GDK_EVENT_STOP ? "handled" : "not handled",
 										G_OBJECT_TYPE_NAME(targetObject));
 				}
+
+g_message("%s: target=%s@%p -> %s", __FUNCTION__, G_OBJECT_TYPE_NAME(targetObject), targetObject, eventStatus==GDK_EVENT_STOP ? "stop" : "propagate");
 		}
 
 		/* Release allocated resources */
@@ -1533,5 +1537,9 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 	}
 
 	/* Event was not handled so forward key event to focusable widget */
-	return(gtk_event_controller_key_forward(inEvent, GTK_WIDGET(inFocusable)));
+	// TODO: return(gtk_event_controller_key_forward(inEvent, GTK_WIDGET(inFocusable)));
+
+	handled=(gtk_event_controller_key_forward(inEvent, GTK_WIDGET(inFocusable)));
+g_message("%s: fowarding to %s@%p -> %s", __FUNCTION__, G_OBJECT_TYPE_NAME(inFocusable), inFocusable, handled==GDK_EVENT_STOP ? "stop" : "propagate");
+	return(handled);
 }

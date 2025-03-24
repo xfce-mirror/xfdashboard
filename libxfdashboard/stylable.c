@@ -53,13 +53,15 @@ struct _XfdashboardStylablePrivate
 	gchar				*classes;
 	gchar				*pseudoClasses;
 
-	gboolean			invalid;
+	volatile gboolean	isInvalid;
+	volatile gboolean	isInRevalidation;
 	GHashTable			*lastThemeStyleSet;
 
 	guint				mapSignalID;
 	guint				parentChangedID;
 	guint				nameChangedID;
 };
+
 G_DEFINE_INTERFACE(XfdashboardStylable,
 					xfdashboard_stylable,
 					G_TYPE_OBJECT)
@@ -77,10 +79,10 @@ enum
 	SIGNAL_PSEUDO_CLASS_REMOVED,
 
 	/* Actions */
-	// TODO: ACTION_ADD_CLASSES,
-	// TODO: ACTION_REMOVE_CLASSES,
-	// TODO: ACTION_TOGGLE_CLASSES,
-	// TODO: ACTION_APPLY_CLASSES,
+	ACTION_ADD_CLASSES,
+	ACTION_REMOVE_CLASSES,
+	ACTION_TOGGLE_CLASSES,
+	ACTION_APPLY_CLASSES,
 
 	SIGNAL_LAST
 };
@@ -145,21 +147,14 @@ static void _xfdashboard_stylable_on_widget_mapped(GtkWidget *inWidget,
 													gpointer inUserData)
 {
 	XfdashboardStylable				*self;
-	XfdashboardStylablePrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 
 	self=XFDASHBOARD_STYLABLE(inWidget);
 
-	/* Get private data of stylable object */
-	priv=_xfdashboard_stylable_get_private(self);
-
-	/* If style of widget is still invalid, then revalidate only this widget */
-	if(priv->invalid)
-	{
-		xfdashboard_stylable_invalidate(self);
-	}
+	/* Revalidate only this widget */
+	xfdashboard_stylable_invalidate(self);
 }
 
 /* Widget was (re)named */
@@ -624,9 +619,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	priv=_xfdashboard_stylable_get_private(self);
 	didChange=FALSE;
 
-	/* Set invalid flag, just in case the revalidation of style cannot happen */
-	priv->invalid=TRUE;
-
 	/* Only recompute style for non-widgets or mapped widgets */
 	if(GTK_IS_WIDGET(self) && !gtk_widget_get_mapped(GTK_WIDGET(self))) return;
 
@@ -643,9 +635,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	if(!possibleStyleSet)
 	{
 		g_warning("Object of type %s has no stylable properties", G_OBJECT_TYPE_NAME(self));
-
-		/* Reset invalid flag because we cannot do anything with this object */
-		priv->invalid=FALSE;
 
 		/* Do nothing and return from here */
 		return;
@@ -707,17 +696,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 							self,
 							priv->classes,
 							priv->pseudoClasses);
-
-		g_hash_table_iter_init(&hashIter, themeStyleSet);
-		while(g_hash_table_iter_next(&hashIter, (gpointer*)&styleName, (gpointer*)&styleValue))
-		{
-			XFDASHBOARD_DEBUG(self, STYLE,
-								"%d: [%s] %s=%s\n",
-								++i,
-								xfdashboard_theme_css_value_get_source(styleValue),
-								(gchar*)styleName,
-								xfdashboard_theme_css_value_get_value(styleValue));
-		}
 
 		XFDASHBOARD_DEBUG(self, STYLE, "End of styles from theme");
 	}
@@ -832,9 +810,9 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 
 				valstr=g_strdup_value_contents(&propertyValue);
 				XFDASHBOARD_DEBUG(self, STYLE,
-									"Restoring default value of style property [%s] %s=%s\n",
-									G_OBJECT_TYPE_NAME(self),
+									"Restoring default value of style property '%s' of %s: %s\n",
 									styleName,
+									G_OBJECT_TYPE_NAME(self),
 									valstr);
 				g_free(valstr);
 			}
@@ -866,9 +844,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		gtk_widget_queue_draw(GTK_WIDGET(self));
 	}
 
-	/* Reset invalid flag because it's done now */
-	priv->invalid=FALSE;
-
 	/* All stylable properties are set now. So thaw 'property-changed'
 	 * notification now and fire all notifications at once.
 	 */
@@ -878,164 +853,160 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	g_signal_emit(self, XfdashboardStylableSignals[SIGNAL_STYLE_REVALIDATED], 0);
 }
 
-// TODO: /* Default implementation of virtual action signal handler "add-classes" */
-// TODO: static gboolean _xfdashboard_stylable_real_add_classes(XfdashboardStylable *self,
-														// TODO: XfdashboardFocusable *inSource,
-														// TODO: const gchar *inAction,
-														// TODO: const gchar *inDetail,
-														// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: gchar			**classes;
-	// TODO: gchar			**iter;
+/* Default implementation of virtual action signal handler "add-classes" */
+static gboolean _xfdashboard_stylable_real_add_classes(XfdashboardStylable *self,
+														XfdashboardFocusable *inSource,
+														const gchar *inAction,
+														const gchar *inDetail)
+{
+	gchar			**classes;
+	gchar			**iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
-	// TODO: /* Split classes into array of class strings */
-	// TODO: classes=xfdashboard_split_string(inDetail, ",");
+	/* Split classes into array of class strings */
+	classes=xfdashboard_split_string(inDetail, ",");
 
-	// TODO: /* Add classes */
-	// TODO: iter=classes;
-	// TODO: while(*iter)
-	// TODO: {
-		// TODO: /* Add class */
-		// TODO: xfdashboard_stylable_add_class(self, *iter);
+	/* Add classes */
+	iter=classes;
+	while(*iter)
+	{
+		/* Add class */
+		xfdashboard_stylable_add_class(self, *iter);
 
-		// TODO: /* Move to next class to handle */
-		// TODO: iter++;
-	// TODO: }
+		/* Move to next class to handle */
+		iter++;
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_strfreev(classes);
+	/* Release allocated resources */
+	g_strfreev(classes);
 
-	// TODO: /* Prevent the default handler being called */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Prevent the default handler being called */
+	return(GDK_EVENT_STOP);
+}
 
-// TODO: /* Default implementation of virtual action signal handler "remove-classes" */
-// TODO: static gboolean _xfdashboard_stylable_real_remove_classes(XfdashboardStylable *self,
-															// TODO: XfdashboardFocusable *inSource,
-															// TODO: const gchar *inAction,
-															// TODO: const gchar *inDetail,
-															// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: gchar			**classes;
-	// TODO: gchar			**iter;
+/* Default implementation of virtual action signal handler "remove-classes" */
+static gboolean _xfdashboard_stylable_real_remove_classes(XfdashboardStylable *self,
+															XfdashboardFocusable *inSource,
+															const gchar *inAction,
+															const gchar *inDetail)
+{
+	gchar			**classes;
+	gchar			**iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
-	// TODO: /* Split classes into array of class strings */
-	// TODO: classes=xfdashboard_split_string(inDetail, ",");
+	/* Split classes into array of class strings */
+	classes=xfdashboard_split_string(inDetail, ",");
 
-	// TODO: /* Add classes */
-	// TODO: iter=classes;
-	// TODO: while(*iter)
-	// TODO: {
-		// TODO: /* Remove class */
-		// TODO: xfdashboard_stylable_remove_class(self, *iter);
+	/* Add classes */
+	iter=classes;
+	while(*iter)
+	{
+		/* Remove class */
+		xfdashboard_stylable_remove_class(self, *iter);
 
-		// TODO: /* Move to next class to handle */
-		// TODO: iter++;
-	// TODO: }
+		/* Move to next class to handle */
+		iter++;
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_strfreev(classes);
+	/* Release allocated resources */
+	g_strfreev(classes);
 
-	// TODO: /* Prevent the default handler being called */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Prevent the default handler being called */
+	return(GDK_EVENT_STOP);
+}
 
-// TODO: /* Default implementation of virtual action signal handler "toggle-classes" */
-// TODO: static gboolean _xfdashboard_stylable_real_toggle_classes(XfdashboardStylable *self,
-															// TODO: XfdashboardFocusable *inSource,
-															// TODO: const gchar *inAction,
-															// TODO: const gchar *inDetail,
-															// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: gchar			**classes;
-	// TODO: gchar			**iter;
+/* Default implementation of virtual action signal handler "toggle-classes" */
+static gboolean _xfdashboard_stylable_real_toggle_classes(XfdashboardStylable *self,
+															XfdashboardFocusable *inSource,
+															const gchar *inAction,
+															const gchar *inDetail)
+{
+	gchar			**classes;
+	gchar			**iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
-	// TODO: /* Split classes into array of class strings */
-	// TODO: classes=xfdashboard_split_string(inDetail, ",");
+	/* Split classes into array of class strings */
+	classes=xfdashboard_split_string(inDetail, ",");
 
-	// TODO: /* Toggle classes by adding class if missind and remove class if set */
-	// TODO: iter=classes;
-	// TODO: while(*iter)
-	// TODO: {
-		// TODO: /* If class is set, remove it */
-		// TODO: if(xfdashboard_stylable_has_class(self, *iter))
-		// TODO: {
-			// TODO: xfdashboard_stylable_remove_class(self, *iter);
-		// TODO: }
-			// TODO: /* Otherwise add class */
-			// TODO: else
-			// TODO: {
-				// TODO: xfdashboard_stylable_add_class(self, *iter);
-			// TODO: }
+	/* Toggle classes by adding class if missind and remove class if set */
+	iter=classes;
+	while(*iter)
+	{
+		/* If class is set, remove it */
+		if(xfdashboard_stylable_has_class(self, *iter))
+		{
+			xfdashboard_stylable_remove_class(self, *iter);
+		}
+			/* Otherwise add class */
+			else
+			{
+				xfdashboard_stylable_add_class(self, *iter);
+			}
 
-		// TODO: /* Move to next class to handle */
-		// TODO: iter++;
-	// TODO: }
+		/* Move to next class to handle */
+		iter++;
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_strfreev(classes);
+	/* Release allocated resources */
+	g_strfreev(classes);
 
-	// TODO: /* Prevent the default handler being called */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Prevent the default handler being called */
+	return(GDK_EVENT_STOP);
+}
 
-// TODO: /* Default implementation of virtual action signal handler "set-classes" */
-// TODO: static gboolean _xfdashboard_stylable_real_apply_classes(XfdashboardStylable *self,
-														// TODO: XfdashboardFocusable *inSource,
-														// TODO: const gchar *inAction,
-														// TODO: const gchar *inDetail,
-														// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: gchar			**classes;
-	// TODO: gchar			**iter;
-	// TODO: gchar			*value;
+/* Default implementation of virtual action signal handler "set-classes" */
+static gboolean _xfdashboard_stylable_real_apply_classes(XfdashboardStylable *self,
+														XfdashboardFocusable *inSource,
+														const gchar *inAction,
+														const gchar *inDetail)
+{
+	gchar			**classes;
+	gchar			**iter;
+	gchar			*value;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
-	// TODO: g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
-	// TODO: /* Split classes into array of class strings */
-	// TODO: classes=xfdashboard_split_string(inDetail, ",");
+	/* Split classes into array of class strings */
+	classes=xfdashboard_split_string(inDetail, ",");
 
-	// TODO: /* Set classes by adding class if class is prefixed with "+" or a prefix is
-	 // TODO: * missed and remove class if class is prefixed with "-" which is required.
-	 // TODO: */
-	// TODO: iter=classes;
-	// TODO: while(*iter)
-	// TODO: {
-		// TODO: value=*iter;
+	/* Set classes by adding class if class is prefixed with "+" or a prefix is
+	 * missed and remove class if class is prefixed with "-" which is required.
+	 */
+	iter=classes;
+	while(*iter)
+	{
+		value=*iter;
 
-		// TODO: /* If class is prefixed with "-", remove it */
-		// TODO: if(*value=='-')
-		// TODO: {
-			// TODO: value++;
-			// TODO: xfdashboard_stylable_remove_class(self, value);
-		// TODO: }
-			// TODO: /* Otherwise add class but skip optional prefix "+" */
-			// TODO: else
-			// TODO: {
-				// TODO: if(*value=='+') value++;
-				// TODO: xfdashboard_stylable_add_class(self, value);
-			// TODO: }
+		/* If class is prefixed with "-", remove it */
+		if(*value=='-')
+		{
+			value++;
+			xfdashboard_stylable_remove_class(self, value);
+		}
+			/* Otherwise add class but skip optional prefix "+" */
+			else
+			{
+				if(*value=='+') value++;
+				xfdashboard_stylable_add_class(self, value);
+			}
 
-		// TODO: /* Move to next class to handle */
-		// TODO: iter++;
-	// TODO: }
+		/* Move to next class to handle */
+		iter++;
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_strfreev(classes);
+	/* Release allocated resources */
+	g_strfreev(classes);
 
-	// TODO: /* Prevent the default handler being called */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Prevent the default handler being called */
+	return(GDK_EVENT_STOP);
+}
 
 
 /* IMPLEMENTATION: GObject */
@@ -1063,10 +1034,10 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 	iface->set_pseudo_classes=_xfdashboard_stylable_real_set_pseudo_classes;
 	iface->invalidate=_xfdashboard_stylable_real_invalidate;
 
-	// TODO: iface->add_classes=_xfdashboard_stylable_real_add_classes;
-	// TODO: iface->remove_classes=_xfdashboard_stylable_real_remove_classes;
-	// TODO: iface->toggle_classes=_xfdashboard_stylable_real_toggle_classes;
-	// TODO: iface->apply_classes=_xfdashboard_stylable_real_apply_classes;
+	iface->add_classes=_xfdashboard_stylable_real_add_classes;
+	iface->remove_classes=_xfdashboard_stylable_real_remove_classes;
+	iface->toggle_classes=_xfdashboard_stylable_real_toggle_classes;
+	iface->apply_classes=_xfdashboard_stylable_real_apply_classes;
 
 	/* Define properties, signals and actions */
 	if(!initialized)
@@ -1238,20 +1209,19 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 *
 		 * Note: This action can be used at key bindings.
 		 */
-		// TODO: XfdashboardStylableSignals[ACTION_ADD_CLASSES]=
-			// TODO: g_signal_new("add-classes",
-							// TODO: G_TYPE_FROM_INTERFACE(iface),
-							// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
-							// TODO: G_STRUCT_OFFSET(XfdashboardStylableInterface, add_classes),
-							// TODO: g_signal_accumulator_true_handled,
-							// TODO: NULL,
-							// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
-							// TODO: G_TYPE_BOOLEAN,
-							// TODO: 4,
-							// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-							// TODO: G_TYPE_STRING,
-							// TODO: G_TYPE_STRING,
-							// TODO: GDK_TYPE_EVENT);
+		XfdashboardStylableSignals[ACTION_ADD_CLASSES]=
+			g_signal_new("add-classes",
+							G_TYPE_FROM_INTERFACE(iface),
+							G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
+							G_STRUCT_OFFSET(XfdashboardStylableInterface, add_classes),
+							g_signal_accumulator_true_handled,
+							NULL,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
+							G_TYPE_BOOLEAN,
+							3,
+							XFDASHBOARD_TYPE_FOCUSABLE,
+							G_TYPE_STRING,
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::remove-classes:
@@ -1268,20 +1238,19 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 *
 		 * Note: This action can be used at key bindings.
 		 */
-		// TODO: XfdashboardStylableSignals[ACTION_REMOVE_CLASSES]=
-			// TODO: g_signal_new("remove-classes",
-							// TODO: G_TYPE_FROM_INTERFACE(iface),
-							// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
-							// TODO: G_STRUCT_OFFSET(XfdashboardStylableInterface, remove_classes),
-							// TODO: g_signal_accumulator_true_handled,
-							// TODO: NULL,
-							// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
-							// TODO: G_TYPE_BOOLEAN,
-							// TODO: 4,
-							// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-							// TODO: G_TYPE_STRING,
-							// TODO: G_TYPE_STRING,
-							// TODO: GDK_TYPE_EVENT);
+		XfdashboardStylableSignals[ACTION_REMOVE_CLASSES]=
+			g_signal_new("remove-classes",
+							G_TYPE_FROM_INTERFACE(iface),
+							G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
+							G_STRUCT_OFFSET(XfdashboardStylableInterface, remove_classes),
+							g_signal_accumulator_true_handled,
+							NULL,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
+							G_TYPE_BOOLEAN,
+							3,
+							XFDASHBOARD_TYPE_FOCUSABLE,
+							G_TYPE_STRING,
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::toggle-classes:
@@ -1300,20 +1269,19 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 *
 		 * Note: This action can be used at key bindings.
 		 */
-		// TODO: XfdashboardStylableSignals[ACTION_TOGGLE_CLASSES]=
-			// TODO: g_signal_new("toggle-classes",
-							// TODO: G_TYPE_FROM_INTERFACE(iface),
-							// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
-							// TODO: G_STRUCT_OFFSET(XfdashboardStylableInterface, toggle_classes),
-							// TODO: g_signal_accumulator_true_handled,
-							// TODO: NULL,
-							// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
-							// TODO: G_TYPE_BOOLEAN,
-							// TODO: 4,
-							// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-							// TODO: G_TYPE_STRING,
-							// TODO: G_TYPE_STRING,
-							// TODO: GDK_TYPE_EVENT);
+		XfdashboardStylableSignals[ACTION_TOGGLE_CLASSES]=
+			g_signal_new("toggle-classes",
+							G_TYPE_FROM_INTERFACE(iface),
+							G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
+							G_STRUCT_OFFSET(XfdashboardStylableInterface, toggle_classes),
+							g_signal_accumulator_true_handled,
+							NULL,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
+							G_TYPE_BOOLEAN,
+							3,
+							XFDASHBOARD_TYPE_FOCUSABLE,
+							G_TYPE_STRING,
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::apply-classes:
@@ -1333,20 +1301,19 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 *
 		 * Note: This action can be used at key bindings.
 		 */
-		// TODO: XfdashboardStylableSignals[ACTION_APPLY_CLASSES]=
-			// TODO: g_signal_new("apply-classes",
-							// TODO: G_TYPE_FROM_INTERFACE(iface),
-							// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
-							// TODO: G_STRUCT_OFFSET(XfdashboardStylableInterface, apply_classes),
-							// TODO: g_signal_accumulator_true_handled,
-							// TODO: NULL,
-							// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
-							// TODO: G_TYPE_BOOLEAN,
-							// TODO: 4,
-							// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-							// TODO: G_TYPE_STRING,
-							// TODO: G_TYPE_STRING,
-							// TODO: GDK_TYPE_EVENT);
+		XfdashboardStylableSignals[ACTION_APPLY_CLASSES]=
+			g_signal_new("apply-classes",
+							G_TYPE_FROM_INTERFACE(iface),
+							G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
+							G_STRUCT_OFFSET(XfdashboardStylableInterface, apply_classes),
+							g_signal_accumulator_true_handled,
+							NULL,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
+							G_TYPE_BOOLEAN,
+							3,
+							XFDASHBOARD_TYPE_FOCUSABLE,
+							G_TYPE_STRING,
+							G_TYPE_STRING);
 
 		/* Set flag that base initialization was done for this interface */
 		initialized=TRUE;
@@ -1469,8 +1436,6 @@ void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inPa
 						"Registered stylable property '%s' for class '%s'",
 						paramName,
 						G_OBJECT_CLASS_NAME(klass));
-
-	/* TODO: If first property add cache function? -> g_type_add_class_cache_func */
 }
 
 /**
@@ -2039,19 +2004,120 @@ void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const g
  */
 void xfdashboard_stylable_invalidate(XfdashboardStylable *self)
 {
-	XfdashboardStylableInterface		*iface;
+	XfdashboardStylablePrivate		*priv;
+	XfdashboardStylableInterface	*iface;
+	gint							counter;
+	gchar							*name;
 
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
 
+	priv=_xfdashboard_stylable_get_private(self);
 	iface=XFDASHBOARD_STYLABLE_GET_IFACE(self);
 
-	/* Call virtual function */
-	if(iface->invalidate)
+	/* Set flag that this stylable object is invalid and needs to get its style
+	 * recomputed in revalidation process.
+	 */
+	priv->isInvalid=TRUE;
+
+	/* Check if a revalidation process is already running. If it does, do
+	 * nothing and return immeditately with "invalid" flag set as this flag
+	 * will be checked after the revalidation process finished to start over
+	 * the recomputation of style because some properties may have changed
+	 * during the recomputation of styles which caused the stylable to be
+	 * invalid again.
+	 */
+	if(priv->isInRevalidation)
 	{
-		iface->invalidate(self);
+		name=xfdashboard_stylable_to_string(self);
+		XFDASHBOARD_DEBUG(self, STYLE,
+							"Revalidation process for %s of type %s is already running.",
+							name,
+							G_OBJECT_TYPE_NAME(self));
+		g_free(name);
+
 		return;
 	}
 
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "invalidate");
+	/* If we get here, we can start the revalidation process which recomputes
+	 * the style of this stylable object. So set flag that we in this process,
+	 * reset the loop counter and run the loop as long as the stylable object
+	 * is invalid or the loop counter reaches the maximum number of iteration
+	 * allowed.
+	 */
+	priv->isInRevalidation=TRUE;
+
+	counter=0;
+	do
+	{
+		/* Within the loop, we first clear the "invalid" flag because we will
+		 * recompute the style of this stylable object now by calling its
+		 * virtual invalidation function and ssume it will be valid afterwards.
+		 * And it is important to clear it before calling the invalidation
+		 * function because some properties might cause this stylable object
+		 * to be invalid again, i.e. setting it invalid in the invalidation
+		 * function! If we would clear the flag after calling the invalidation
+		 * function, any invalidation within the invalidation function would
+		 * not be detected as the flag was cleared althrough it should be
+		 * invalid and no recomputation of the "new" style woul happen.
+		 */
+		priv->isInvalid=FALSE;
+
+		/* Call the virtual invalidation function */
+		if(iface->invalidate) iface->invalidate(self);
+			else XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "invalidate");
+
+		/* Count this loop */
+		counter++;
+		if(counter>=128)
+		{
+			g_warning("Maximum number of 128 recomputation loops reached for %s!", G_OBJECT_TYPE_NAME(self));
+
+			/* Break the loop here regardless of loop condition */
+			break;
+		}
+	}
+	while(priv->isInvalid);
+
+	/* We are out of the loop, so the revalidation process has finished */
+	priv->isInRevalidation=FALSE;
+}
+
+/**
+ * xfdashboard_stylable_to_string:
+ * @self: A #XfdashboardStylable
+ *
+ * Creates a string representation of @self as CSS selector. If the stylable
+ * object at @self has an ID set, then it will be used in resulting string with
+ * a hash prefixed, otherwise the object class name will be used.
+ *
+ * Returns: (nullable) (transfer full): An allocated string or %NULL in case of
+ *   errors. The caller is responsible to free returned string with g_free().
+ */
+gchar* xfdashboard_stylable_to_string(XfdashboardStylable *self)
+{
+	gchar			*result;
+	const gchar		*type;
+	const gchar		*id;
+	const gchar		*classes;
+	const gchar		*pseudoClasses;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
+
+	/* Get data about stylable */
+	type=G_OBJECT_TYPE_NAME(self);
+	id=xfdashboard_stylable_get_name(self);
+	classes=xfdashboard_stylable_get_classes(self);
+	pseudoClasses=xfdashboard_stylable_get_pseudo_classes(self);
+
+	/* Build string for stylable */
+	result=g_strdup_printf("%s%s%s%s%s%s",
+							id ? "#" : "",
+							id ? id : type,
+							classes ? "." : "",
+							classes ? classes : "",
+							pseudoClasses ? ":" : "",
+							pseudoClasses ? pseudoClasses : "");
+
+	/* Return built string representation of stylable object */
+	return(result);
 }

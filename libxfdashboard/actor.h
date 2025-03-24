@@ -145,6 +145,9 @@ void xfdashboard_actor_set_layout_manager(XfdashboardActor *self, XfdashboardLay
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
 void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);
 
+gboolean xfdashboard_actor_get_can_focus(XfdashboardActor *self);
+void xfdashboard_actor_set_can_focus(XfdashboardActor *self, gboolean inCanFous);
+
 void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding);
 gint xfdashboard_actor_get_padding_left(XfdashboardActor *self);
 void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding);

@@ -31,7 +31,7 @@
 
 #include <glib-object.h>
 
-// TODO: #include <libxfdashboard/focusable.h>
+#include <libxfdashboard/focusable.h>
 
 G_BEGIN_DECLS
 
@@ -58,10 +58,10 @@ typedef struct _XfdashboardStylableInterface	XfdashboardStylableInterface;
  * @class_removed: Class handler for the #XfdashboardStylableInterface::class-removed signal
  * @pseudo_class_added: Class handler for the #XfdashboardStylableInterface::pseudo-class-added signal
  * @pseudo_class_removed: Class handler for the #XfdashboardStylableInterface::pseudo-class-removed signal
- // TODO: * @add_classes: Class handler for the #XfdashboardStylableInterface::add-classes action signal
- // TODO: * @remove_classes: Class handler for the #XfdashboardStylableInterface::remove-classes action signal
- // TODO: * @toggle_classes: Class handler for the #XfdashboardStylableInterface::toggle-classes action signal
- // TODO: * @apply_classes: Class handler for the #XfdashboardStylableInterface::apply-classes action signal
+ * @add_classes: Class handler for the #XfdashboardStylableInterface::add-classes action signal
+ * @remove_classes: Class handler for the #XfdashboardStylableInterface::remove-classes action signal
+ * @toggle_classes: Class handler for the #XfdashboardStylableInterface::toggle-classes action signal
+ * @apply_classes: Class handler for the #XfdashboardStylableInterface::apply-classes action signal
  *
  * The #XfdashboardStylableInterface structure contains only private data
  */
@@ -94,26 +94,22 @@ struct _XfdashboardStylableInterface
 	void (*pseudo_class_removed)(XfdashboardStylable *self, const gchar *inPseudoClass);
 
 	/* Binding actions */
-	// TODO: gboolean (*add_classes)(XfdashboardStylable *self,
-							// TODO: XfdashboardFocusable *inSource,
-							// TODO: const gchar *inAction,
-							// TODO: const gchar *inDetail,
-							// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*remove_classes)(XfdashboardStylable *self,
-								// TODO: XfdashboardFocusable *inSource,
-								// TODO: const gchar *inAction,
-								// TODO: const gchar *inDetail,
-								// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*toggle_classes)(XfdashboardStylable *self,
-								// TODO: XfdashboardFocusable *inSource,
-								// TODO: const gchar *inAction,
-								// TODO: const gchar *inDetail,
-								// TODO: GdkEvent *inEvent);
-	// TODO: gboolean (*apply_classes)(XfdashboardStylable *self,
-								// TODO: XfdashboardFocusable *inSource,
-								// TODO: const gchar *inAction,
-								// TODO: const gchar *inDetail,
-								// TODO: GdkEvent *inEvent);
+	gboolean (*add_classes)(XfdashboardStylable *self,
+							XfdashboardFocusable *inSource,
+							const gchar *inAction,
+							const gchar *inDetail);
+	gboolean (*remove_classes)(XfdashboardStylable *self,
+								XfdashboardFocusable *inSource,
+								const gchar *inAction,
+								const gchar *inDetail);
+	gboolean (*toggle_classes)(XfdashboardStylable *self,
+								XfdashboardFocusable *inSource,
+								const gchar *inAction,
+								const gchar *inDetail);
+	gboolean (*apply_classes)(XfdashboardStylable *self,
+								XfdashboardFocusable *inSource,
+								const gchar *inAction,
+								const gchar *inDetail);
 };
 
 
@@ -141,6 +137,8 @@ void xfdashboard_stylable_add_pseudo_class(XfdashboardStylable *self, const gcha
 void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const gchar *inPseudoClass);
 
 void xfdashboard_stylable_invalidate(XfdashboardStylable *self);
+
+gchar* xfdashboard_stylable_to_string(XfdashboardStylable *self);
 
 G_END_DECLS
 

@@ -60,12 +60,14 @@ libxfdashboard_la_headers = \
 	layout-manager.h \
 	model.h \
 	outline-content.h \
+	param-spec-rgba.h \
 	quicklaunch.h \
 	scrollbar.h \
 	settings.h \
 	stage.h \
 	stage-interface.h \
 	stylable.h \
+	text-box.h \
 	theme.h \
 	theme-css.h \
 	theme-layout.h \
@@ -118,12 +120,14 @@ libxfdashboard_la_SOURCES = \
 	layout-manager.c \
 	model.c \
 	outline-content.c \
+	param-spec-rgba.c \
 	quicklaunch.c \
 	scrollbar.c \
 	settings.c \
 	stage.c \
 	stage-interface.c \
 	stylable.c \
+	text-box.c \
 	theme.c \
 	theme-css.c \
 	theme-layout.c \

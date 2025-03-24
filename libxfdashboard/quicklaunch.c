@@ -3191,6 +3191,7 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
+	GtkSizeRequestMode				requestMode;
 	XfdashboardAction				*dropAction;
 	XfdashboardImageInfo			*imageInfo;
 
@@ -3211,6 +3212,9 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 	gtk_widget_set_hexpand(GTK_WIDGET(self), priv->orientation==GTK_ORIENTATION_HORIZONTAL ? TRUE : FALSE);
 	gtk_widget_set_vexpand(GTK_WIDGET(self), priv->orientation==GTK_ORIENTATION_VERTICAL ? TRUE : FALSE);
+
+	requestMode=(priv->orientation==GTK_ORIENTATION_HORIZONTAL ? GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH : GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT);
+	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), requestMode);
 
 	dropAction=xfdashboard_drop_action_new();
 	g_signal_connect_swapped(dropAction, "begin", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_begin), self);

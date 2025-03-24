@@ -104,6 +104,7 @@ struct _XfdashboardCssSelectorRule
 	gint							priority;
 	guint							line;
 	guint							position;
+	gchar							*sourceLocation;
 
 	guint							origLine;
 	guint							origPosition;
@@ -122,6 +123,9 @@ static XfdashboardCssSelectorRule* _xfdashboard_css_selector_rule_new(const gcha
 	rule->priority=inPriority;
 	rule->origLine=rule->line=inLine;
 	rule->origPosition=rule->position=inPosition;
+	rule->sourceLocation=g_strdup_printf("%s:%u",
+											rule->source ? rule->source : "(unknown)",
+											rule->line);
 
 	return(rule);
 }
@@ -137,6 +141,7 @@ static void _xfdashboard_css_selector_rule_free(XfdashboardCssSelectorRule *inRu
 	if(inRule->classes) g_free(inRule->classes);
 	if(inRule->pseudoClasses) g_free(inRule->pseudoClasses);
 	if(inRule->source) g_free(inRule->source);
+	if(inRule->sourceLocation) g_free(inRule->sourceLocation);
 
 	/* Destroy parent selector */
 	if(inRule->parentRule) _xfdashboard_css_selector_rule_free(inRule->parentRule);
@@ -260,16 +265,8 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	const gchar				*classes;
 	const gchar				*pseudoClasses;
 	const gchar				*id;
-	union
-	{
-		struct
-		{
-			guint			a:8;
-			guint			b:8;
-			guint			c:8;
-		};
-		gint				score;
-	} score;
+	gint					scoreA, scoreB, scoreC;
+	gint					score;
 
 	g_return_val_if_fail(inRule, -1);
 	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(inStylable), -1);
@@ -303,7 +300,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	 *
 	 * NOTE: Keyword '!important' is not supported.
 	 */
-	score.score=0;
+	scoreA=scoreB=scoreC=0;
 
 	/* Get properties for given stylable */
 	id=xfdashboard_stylable_get_name(XFDASHBOARD_STYLABLE(inStylable));
@@ -331,18 +328,18 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		/* Determine depth difference between both types which is the score of
 		 * this test with a maximum of 99
 		 */
-		typeDiffDepth=g_type_depth(ruleTypeID)-g_type_depth(nodeTypeID);
-		score.c=MAX(ABS(typeDiffDepth), 255);
+		typeDiffDepth=g_type_depth(nodeTypeID)-(g_type_depth(nodeTypeID)-g_type_depth(ruleTypeID));
+		scoreC=typeDiffDepth;
 	}
 
 	/* Check and score ID */
 	if(inRule->id)
 	{
 		/* If node has no ID return immediately */
-		if(!id || strcmp(inRule->id, id)) return(-1);
+		if(!id || g_strcmp0(inRule->id, id)!=0) return(-1);
 
 		/* Score ID */
-		score.a++;
+		scoreA++;
 	}
 
 	/* Check and score classes */
@@ -351,7 +348,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gchar				*needle;
 		gint				numberMatches;
 
-		/* If node has no pseudo class return immediately */
+		/* If node has no class, return with failed score immediately */
 		if(!classes) return(-1);
 
 		/* Check that each class from the selector's rule appears in the list of
@@ -381,7 +378,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching class */
-		score.b+=numberMatches;
+		scoreB+=numberMatches;
 	}
 
 	/* Check and score pseudo classes */
@@ -390,7 +387,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gchar				*needle;
 		gint				numberMatches;
 
-		/* If node has no pseudo class return immediately */
+		/* If node has no pseudo class, return with failed score immediately */
 		if(!pseudoClasses) return(-1);
 
 		/* Check that each pseudo-class from the selector appears in the
@@ -420,8 +417,11 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching pseudo-class */
-		score.b+=numberMatches;
+		scoreB+=numberMatches;
 	}
+
+	/* Calculate the score before adding the scores of parents and ancestors */
+	score=((scoreA & 0xff) << 24) | ((scoreB & 0xff) << 16) | (scoreC & 0xffff);
 
 	/* Check and score parent */
 	if(inRule->parentRule &&
@@ -430,16 +430,20 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gint					parentScore;
 		XfdashboardStylable		*parent;
 
-		/* If node has no parent, no parent can match ;) so return immediately */
+		/* If node has no parent, no parent can match ;) so return with failed
+		 * score immediately.
+		 */
 		parent=xfdashboard_stylable_get_parent(inStylable);
 		if(!parent || !XFDASHBOARD_IS_STYLABLE(parent)) return(-1);
 
-		/* Check if there are matching parents. If not return immediately. */
+		/* Check if there are matching parents. If not return with failed score
+		 * immediately.
+		 */
 		parentScore=_xfdashboard_css_selector_score_node(inRule->parentRule, parent);
 		if(parentScore<0) return(-1);
 
 		/* Score matching parents */
-		score.score+=parentScore;
+		score+=parentScore;
 	}
 
 	/* Check and score ancestor */
@@ -451,7 +455,9 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 
 		ancestor=inStylable;
 
-		/* If node has no parents, no ancestor can match so return immediately */
+		/* If node has no parents, no ancestor can match, so return with failed
+		 * score immediately.
+		 */
 		do
 		{
 			ancestor=xfdashboard_stylable_get_parent(ancestor);
@@ -469,12 +475,13 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 			ancestorScore=_xfdashboard_css_selector_score_node(inRule->parentRule, ancestor);
 			if(ancestorScore>=0)
 			{
-				score.score+=ancestorScore;
+				score+=ancestorScore;
 				break;
 			}
 
 			/* Get next ancestor to check but skip actors not implementing
-			 * the XfdashboardStylable interface
+			 * the XfdashboardStylable interface. If no ancestor cannot be
+			 * found, return with failed score immediately.
 			 */
 			do
 			{
@@ -487,7 +494,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	}
 
 	/* Calculate final score */
-	return(score.score);
+	return(score);
 }
 
 /* Parse selector */
@@ -1341,6 +1348,25 @@ const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule
 	g_return_val_if_fail(inRule, NULL);
 
 	return(inRule->source);
+}
+
+/**
+ * xfdashboard_css_selector_rule_get_full_source:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the source and line of CSS selector rule at @inRule for printing
+ * purposes, i.e. the source and the line seperated by a colon. If the source
+ * was a file, the file name will be as source in returned string. If the source
+ * was a string, "(unknown)" will be set as source in returned string
+ *
+ * Returns: (nullable) (transfer none): The source file name of rule or %NULL
+ *   if source was not a file
+ */
+const gchar* xfdashboard_css_selector_rule_get_full_source(XfdashboardCssSelectorRule *inRule)
+{
+	g_return_val_if_fail(inRule, 0);
+
+	return(inRule->sourceLocation);
 }
 
 /**

@@ -1239,7 +1239,7 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	// TODO: priv->backgroundColorLayer=NULL;
 	// TODO: priv->backgroundImageLayer=NULL;
 	// TODO: priv->switchToView=NULL;
-	// TODO: priv->focusActorOnShow=NULL;
+	priv->focusActorOnShow=NULL;
 	priv->settings=g_object_ref(xfdashboard_core_get_settings(NULL));
 
 	/* Create background actors but order of adding background children is important */

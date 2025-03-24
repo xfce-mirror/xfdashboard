@@ -546,7 +546,7 @@ static void _xfdashboard_box_layout_allocate(XfdashboardLayoutManager *inLayoutM
 	if(numberVisibleChildren<=0) return;
 
 	/* Get text direction of this wiget. If none is set, use default one */
-	direction=GTK_TEXT_DIR_NONE;
+	direction=gtk_widget_get_direction(inWidget);;
 	if(direction==GTK_TEXT_DIR_NONE) direction=gtk_widget_get_default_direction();
 
 	/* Set up array to collect sizes of children.

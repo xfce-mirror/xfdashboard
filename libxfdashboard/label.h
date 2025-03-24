@@ -128,11 +128,11 @@ void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositi
 const gchar* xfdashboard_label_get_text(XfdashboardLabel *self);
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText);
 
-const gchar* xfdashboard_label_get_font(XfdashboardLabel *self);
-void xfdashboard_label_set_font(XfdashboardLabel *self, const gchar *inFont);
+PangoFontDescription* xfdashboard_label_get_font(XfdashboardLabel *self);
+void xfdashboard_label_set_font(XfdashboardLabel *self, PangoFontDescription *inFontDescription);
 
-const GdkRGBA* xfdashboard_label_get_color(XfdashboardLabel *self);
-void xfdashboard_label_set_color(XfdashboardLabel *self, const GdkRGBA *inColor);
+const GdkRGBA* xfdashboard_label_get_text_color(XfdashboardLabel *self);
+void xfdashboard_label_set_text_color(XfdashboardLabel *self, const GdkRGBA *inColor);
 
 PangoEllipsizeMode xfdashboard_label_get_ellipsize_mode(XfdashboardLabel *self);
 void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEllipsizeMode inMode);
