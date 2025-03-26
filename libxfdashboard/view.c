@@ -631,9 +631,9 @@ void xfdashboard_view_set_name(XfdashboardView *self, const gchar *inName)
  */
 XfdashboardImageInfo* xfdashboard_view_get_icon(XfdashboardView *self)
 {
-  g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
 
-  return(self->priv->viewIcon);
+	return(self->priv->viewIcon);
 }
 
 /**

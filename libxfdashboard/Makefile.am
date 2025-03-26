@@ -63,6 +63,7 @@ libxfdashboard_la_headers = \
 	param-spec-rgba.h \
 	quicklaunch.h \
 	scrollbar.h \
+	selection-controller.h \
 	settings.h \
 	stage.h \
 	stage-interface.h \
@@ -123,6 +124,7 @@ libxfdashboard_la_SOURCES = \
 	param-spec-rgba.c \
 	quicklaunch.c \
 	scrollbar.c \
+	selection-controller.c \
 	settings.c \
 	stage.c \
 	stage-interface.c \

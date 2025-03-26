@@ -252,104 +252,6 @@ static gboolean _xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
 	return(hasFocus);
 }
 
-/* The current selection of a focusable widget (if focussed or not) is not
- * available anymore (e.g. hidden or destroyed). So move selection at focusable
- * widget to next available and selectable item.
- */
-static void _xfdashboard_focusable_on_selection_unavailable(XfdashboardFocusable *self,
-															gpointer inUserData)
-{
-	XfdashboardFocusableInterface		*iface;
-	GtkWidget							*oldSelection;
-	GtkWidget							*newSelection;
-	gboolean							success;
-	XfdashboardCore						*core;
-
-	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(self));
-	g_return_if_fail(GTK_IS_WIDGET(inUserData));
-
-	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(self);
-	oldSelection=GTK_WIDGET(inUserData);
-	newSelection=NULL;
-	success=FALSE;
-
-	/* If application is not quitting then call virtual function to set
-	 * selection which has to be available because this signal handler was set
-	 * in xfdashboard_focusable_set_selection() when this virtual function was
-	 * available and successfully called.
-	 * If setting new selection was unsuccessful, we set selection to NULL.
-	 */
-	core=xfdashboard_core_get_default();
-	if(!xfdashboard_core_is_quitting(core))
-	{
-		/* Get next selection */
-		newSelection=xfdashboard_focusable_find_selection(self, oldSelection, XFDASHBOARD_SELECTION_TARGET_NEXT);
-
-		/* Set new selection */
-		success=iface->set_selection(self, newSelection);
-		if(!success)
-		{
-			/* Show critical warning */
-			g_critical("Old selection %s at %s is unavailable but setting new selection either to %s or nothing failed!",
-						G_OBJECT_TYPE_NAME(oldSelection),
-						G_OBJECT_TYPE_NAME(self),
-						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>");
-
-			/* Now reset new selection to NULL regardless if setting selection
-			 * at focusable widget was successful or not. A critical warning was
-			 * displayed if is was unsuccessful because setting nothing (NULL)
-			 * must succeed usually.
-			 */
-			newSelection=NULL;
-		}
-	}
-
-	/* Regardless if setting selection was successful, remove signal handlers
-	 * and styles from old selection.
-	 */
-	if(oldSelection)
-	{
-		/* Remove signal handlers at old selection*/
-		g_signal_handlers_disconnect_by_func(oldSelection,
-												G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-												self);
-
-		/* Remove style from old selection */
-		if(XFDASHBOARD_IS_STYLABLE(oldSelection))
-		{
-			xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(oldSelection), "selected");
-		}
-	}
-
-	/* If setting selection was successful, set up signal handlers and styles at
-	 * new selection.
-	 */
-	if(success && newSelection)
-	{
-		/* Set up signal handlers to get notified if new selection is going to
-		 * be unavailable (e.g. hidden or destroyed)
-		 */
-		g_signal_connect_swapped(newSelection,
-									"destroy",
-									G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-									self);
-		g_signal_connect_swapped(newSelection,
-									"hide",
-									G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-									self);
-
-		/* Check if this focusable widget has the focus and style new selection */
-		if(_xfdashboard_focusable_has_focus(self) &&
-			XFDASHBOARD_IS_STYLABLE(newSelection))
-		{
-			xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(newSelection), "selected");
-		}
-	}
-
-	/* Emit signal because at least old selection has changed */
-	g_signal_emit(self, XfdashboardFocusableSignals[SIGNAL_SELECTION_CHANGED], 0, oldSelection, newSelection);
-}
-
 /* Action signal to move selection was emitted */
 static gboolean _xfdashboard_focusable_selection_move_to_direction(XfdashboardFocusable *self,
 																	XfdashboardFocusable *inSource,
@@ -1117,49 +1019,9 @@ gboolean xfdashboard_focusable_set_selection(XfdashboardFocusable *self, GtkWidg
 		/* Call virtual function to set selection */
 		success=iface->set_selection(self, inSelection);
 
-		/* If new selection could be set successfully, remove signal handlers
-		 * from old selection and set up signal handlers for new selection.
-		 */
+		/* If new selection could be set successfully, emit signal */
 		if(success)
 		{
-			/* Remove signal handlers and styles from old selection */
-			if(oldSelection)
-			{
-				/* Remove signal handlers at old selection*/
-				g_signal_handlers_disconnect_by_func(oldSelection,
-														G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-														self);
-
-				/* Remove style from old selection */
-				if(XFDASHBOARD_IS_STYLABLE(oldSelection))
-				{
-					xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(oldSelection), "selected");
-				}
-			}
-
-			/* Set up signal handlers and styles at new selection */
-			if(inSelection)
-			{
-				/* Set up signal handlers to get notified if new selection
-				 * is going to be unavailable (e.g. hidden or destroyed)
-				 */
-				g_signal_connect_swapped(inSelection,
-											"destroy",
-											G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-											self);
-				g_signal_connect_swapped(inSelection,
-											"hide",
-											G_CALLBACK(_xfdashboard_focusable_on_selection_unavailable),
-											self);
-
-				/* Style new selection if this focusable actor has the focus */
-				if(_xfdashboard_focusable_has_focus(self) &&
-					XFDASHBOARD_IS_STYLABLE(inSelection))
-				{
-					xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(inSelection), "selected");
-				}
-			}
-
 			/* Emit signal */
 			g_signal_emit(self, XfdashboardFocusableSignals[SIGNAL_SELECTION_CHANGED], 0, oldSelection, inSelection);
 		}
