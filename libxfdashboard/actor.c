@@ -40,7 +40,6 @@
 #include <libxfdashboard/actor.h>
 
 #include <glib/gi18n-lib.h>
-// TODO: #include <math.h>
 
 #include <libxfdashboard/color-content.h>
 #include <libxfdashboard/core.h>
@@ -79,8 +78,6 @@ struct _XfdashboardActorPrivate
 	GList								*actions;
 
 	gboolean							hasClip;
-
-	gboolean							canFocus;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardActor,
@@ -126,9 +123,6 @@ enum
 	PROP_OUTLINE_BORDERS,
 	PROP_OUTLINE_CORNERS,
 	PROP_OUTLINE_CORNERS_RADIUS,
-
-	/* Focus */
-	PROP_CAN_FOCUS,
 
 	/* Overriden properties of interface: XfdashboardStylable */
 	PROP_STYLE_CLASSES,
@@ -566,8 +560,8 @@ static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidge
 /* Check if actor can get focus */
 static gboolean _xfdashboard_actor_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
-	XfdashboardActor			*self;
-	XfdashboardActorPrivate		*priv;
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inFocusable), FALSE);
@@ -575,17 +569,8 @@ static gboolean _xfdashboard_actor_focusable_can_focus(XfdashboardFocusable *inF
 	self=XFDASHBOARD_ACTOR(inFocusable);
 	priv=self->priv;
 
-g_message("%s: self=%s@%p -> can-focus=%s, mapped=%s, is-visible=%s, sensitive=%s",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			priv->canFocus ? "yes" : "no",
-			gtk_widget_get_mapped(GTK_WIDGET(self)) ? "yes" : "no",
-			gtk_widget_is_visible(GTK_WIDGET(self)) ? "yes" : "no",
-			gtk_widget_get_sensitive(GTK_WIDGET(self)) ? "yes" : "no");
-
 	/* This actor can only be focused if it is mapped, visible and reactive */
-	if(priv->canFocus &&
-		gtk_widget_get_mapped(GTK_WIDGET(self)) &&
+	if(gtk_widget_get_mapped(GTK_WIDGET(self)) &&
 		gtk_widget_is_visible(GTK_WIDGET(self)) &&
 		gtk_widget_get_sensitive(GTK_WIDGET(self)))
 	{
@@ -1116,11 +1101,6 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_OUTLINE_CORNERS_RADIUS]);
 			break;
 
-		/* Focus */
-		case PROP_CAN_FOCUS:
-			xfdashboard_actor_set_can_focus(self, g_value_get_boolean(inValue));
-			break;
-
 		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
 			xfdashboard_stylable_set_classes(XFDASHBOARD_STYLABLE(self),
@@ -1228,11 +1208,6 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 
 		case PROP_OUTLINE_CORNERS_RADIUS:
 			g_object_get_property(G_OBJECT(priv->outline), "corners-radius", outValue);
-			break;
-
-		/* Focus */
-		case PROP_CAN_FOCUS:
-			g_value_set_boolean(outValue, priv->canFocus);
 			break;
 
 		/* Overriden properties of interface: XfdashboardStylable */
@@ -1598,18 +1573,6 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardActor:can-focus:
-	 *
-	 * Whether this actor can be focused by focus manager if registered at it.
-	 */
-	XfdashboardActorProperties[PROP_CAN_FOCUS]=
-		g_param_spec_boolean("can-focus",
-								"Can focus",
-								"This flag indicates if this actor can be focused",
-								FALSE,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	/**
 	 * XfdashboardActor:style-classes:
 	 *
 	 * A string containing the CSS classes set at this actor. If this actor has
@@ -1687,7 +1650,6 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->queuedRedrawID=0L;
 	priv->actions=NULL;
 	priv->hasClip=FALSE;
-	priv->canFocus=FALSE;
 
 	for(i=0; i<4; i++) priv->padding[i]=0;
 
@@ -1910,48 +1872,6 @@ void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMo
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_REQUEST_MODE]);
-	}
-}
-
-/**
- * xfdashboard_actor_get_can_focus:
- * @self: A #XfdashboardActor
- *
- * Determines if the actor at @self allows to get focused, if possible.
- *
- * Returns: %TRUE if actor can get focus or %FALSE if not.
- */
-gboolean xfdashboard_actor_get_can_focus(XfdashboardActor *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
-
-	return(self->priv->canFocus);
-}
-
-/**
- * xfdashboard_actor_set_can_focus:
- * @self: A #XfdashboardActor
- * @inCanFocus: %TRUE if actor will allow to get focused or %FALSE if not
- *
- * If @inCanFocus is set to %TRUE, the actor at @self will allow to get focused,
- * if possible. If @inCanFocus is set to %FALSE, it cannot be focused.
- */
-void xfdashboard_actor_set_can_focus(XfdashboardActor *self, gboolean inCanFous)
-{
-	XfdashboardActorPrivate         *priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->canFocus!=inCanFous)
-	{
-		/* Set value */
-		priv->canFocus=inCanFous;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CAN_FOCUS]);
 	}
 }
 

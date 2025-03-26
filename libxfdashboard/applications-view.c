@@ -60,7 +60,7 @@ static void _xfdashboard_applications_view_on_item_clicked(XfdashboardApplicatio
 
 
 /* Define this class in GObject system */
-// TODO: static void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInterface *iface);
 
 struct _XfdashboardApplicationsViewPrivate
 {
@@ -85,8 +85,8 @@ struct _XfdashboardApplicationsViewPrivate
 G_DEFINE_TYPE_WITH_CODE(XfdashboardApplicationsView,
 						xfdashboard_applications_view,
 						XFDASHBOARD_TYPE_VIEW,
-						G_ADD_PRIVATE(XfdashboardApplicationsView))
-						// TODO: G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_applications_view_focusable_iface_init))
+						G_ADD_PRIVATE(XfdashboardApplicationsView)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_applications_view_focusable_iface_init))
 
 /* Properties */
 enum
@@ -869,42 +869,42 @@ static void _xfdashboard_applications_view_on_application_resume(XfdashboardAppl
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
 /* Determine if actor can get the focus */
-// TODO: static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFocusable *inFocusable)
-// TODO: {
-	// TODO: XfdashboardApplicationsView			*self;
-	// TODO: XfdashboardFocusableInterface		*selfIface;
-	// TODO: XfdashboardFocusableInterface		*parentIface;
+static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardApplicationsView			*self;
+	XfdashboardFocusableInterface		*selfIface;
+	XfdashboardFocusableInterface		*parentIface;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
 
-	// TODO: self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
+	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
 
-	// TODO: /* Call parent class interface function */
-	// TODO: selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	// TODO: parentIface=g_type_interface_peek_parent(selfIface);
+	/* Call parent class interface function */
+	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
+	parentIface=g_type_interface_peek_parent(selfIface);
 
-	// TODO: if(parentIface && parentIface->can_focus)
-	// TODO: {
-		// TODO: if(!parentIface->can_focus(inFocusable)) return(FALSE);
-	// TODO: }
+	if(parentIface && parentIface->can_focus)
+	{
+		if(!parentIface->can_focus(inFocusable)) return(FALSE);
+	}
 
-	// TODO: /* If this view is not enabled it is not focusable */
-	// TODO: if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
+	/* If this view is not enabled, it is not focusable */
+	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
 
-	// TODO: /* If we get here this actor can be focused */
-	// TODO: return(TRUE);
-// TODO: }
+	/* If we get here this actor can be focused */
+	return(TRUE);
+}
 
 /* Determine if this actor supports selection */
-// TODO: static gboolean _xfdashboard_applications_view_focusable_supports_selection(XfdashboardFocusable *inFocusable)
-// TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
+static gboolean _xfdashboard_applications_view_focusable_supports_selection(XfdashboardFocusable *inFocusable)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
 
-	// TODO: /* This actor supports selection */
-	// TODO: return(TRUE);
-// TODO: }
+	/* This actor supports selection */
+	return(TRUE);
+}
 
 /* Get current selection */
 // TODO: static ClutterActor* _xfdashboard_applications_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
@@ -1374,16 +1374,16 @@ static void _xfdashboard_applications_view_on_application_resume(XfdashboardAppl
 /* Interface initialization
  * Set up default functions
  */
-// TODO: void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInterface *iface)
-// TODO: {
-	// TODO: iface->can_focus=_xfdashboard_applications_view_focusable_can_focus;
+void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInterface *iface)
+{
+	iface->can_focus=_xfdashboard_applications_view_focusable_can_focus;
 
-	// TODO: iface->supports_selection=_xfdashboard_applications_view_focusable_supports_selection;
+	iface->supports_selection=_xfdashboard_applications_view_focusable_supports_selection;
 	// TODO: iface->get_selection=_xfdashboard_applications_view_focusable_get_selection;
 	// TODO: iface->set_selection=_xfdashboard_applications_view_focusable_set_selection;
 	// TODO: iface->find_selection=_xfdashboard_applications_view_focusable_find_selection;
 	// TODO: iface->activate_selection=_xfdashboard_applications_view_focusable_activate_selection;
-// TODO: }
+}
 
 
 /* IMPLEMENTATION: GObject */
@@ -1630,8 +1630,6 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	xfdashboard_image_info_unref(imageInfo);
 
 	/* Set up actor */
-	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
-
 	xfdashboard_view_set_view_fit_mode(XFDASHBOARD_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL);
 	xfdashboard_applications_view_set_view_mode(self, XFDASHBOARD_VIEW_MODE_LIST);
 

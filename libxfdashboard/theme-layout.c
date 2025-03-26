@@ -135,15 +135,15 @@
  * references to objects that means that the object in question does not need to
  * be described and created before first use.
  *
- * If any object should be focusable (for keyboard navigation) the property
- * `can-focus` of that object must be set to true. The order of focuable objects
- * can be specified by a `<focuables>` element which must be a child of the
- * element `<interface>` and can only exists once. The `<focuables>` element
- * contains a `<focus>` element with `<ref>` attribute containing the ID of the
- * object to refer to for each focuable object. The first `<focus>` element is
- * the object which gains the focus first but can be changed by setting the
- * `<selected>` attribute at the `<focus>` element which should gain the focus
- * first.
+ * If any object with the ability to be focused should be focusable (for
+ * keyboard navigation) it must be listed in the one and only `<focuables>`
+ * element at an element `<interface>` which must also be a child of this
+ * element.  The order of focuable objects can be specified at `<focuables>`
+ * element and can only exists once. The `<focuables>` element contains a
+ * `<focus>` element with `<ref>` attribute containing the ID of the object to
+ * refer to for each focuable object. The first `<focus>` element is* the object
+ * which gains the focus first but can be changed by setting the* `<selected>`
+ * attribute at the `<focus>` element which should gain the focus first.
  *
  * The format for the XML file can be described with the following simple but
  * not fully accurate DTD:

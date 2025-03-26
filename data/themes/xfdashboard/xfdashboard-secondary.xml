@@ -24,7 +24,6 @@
 
 						<child>
 							<object class="XfdashboardWorkspaceSelector">
-								<property name="can-focus">true</property>
 								<property name="y-expand">true</property>
 								<property name="outline-borders">top right bottom</property>
 								<property name="corners">right</property>

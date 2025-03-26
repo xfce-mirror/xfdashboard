@@ -33,7 +33,6 @@
 
 				<child>
 					<object class="XfdashboardQuicklaunch" id="quicklaunch">
-						<property name="can-focus">true</property>
 						<property name="orientation">vertical</property>
 						<property name="y-expand">true</property>
 					</object>
@@ -71,7 +70,6 @@
 
 								<child>
 									<object class="XfdashboardTextBox" id="searchbox">
-										<property name="can-focus">true</property>
 										<property name="x-expand">true</property>
 										<property name="editable">true</property>
 									</object>
@@ -81,7 +79,6 @@
 
 						<child>
 							<object class="XfdashboardViewpad" id="viewpad">
-								<property name="can-focus">true</property>
 								<property name="x-expand">true</property>
 								<property name="y-expand">true</property>
 							</object>
@@ -91,7 +88,6 @@
 
 				<child>
 					<object class="XfdashboardWorkspaceSelector" id="workspace-selector">
-						<property name="can-focus">true</property>
 						<property name="y-expand">true</property>
 						<property name="show-current-monitor-only">true</property>
 					</object>

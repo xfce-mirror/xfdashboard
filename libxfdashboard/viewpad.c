@@ -48,7 +48,7 @@
 
 
 /* Define this class in GObject system */
-// TODO: static void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface);
 
 struct _XfdashboardViewpadPrivate
 {
@@ -74,8 +74,8 @@ struct _XfdashboardViewpadPrivate
 G_DEFINE_TYPE_WITH_CODE(XfdashboardViewpad,
 						xfdashboard_viewpad,
 						XFDASHBOARD_TYPE_ACTOR,
-						G_ADD_PRIVATE(XfdashboardViewpad))
-						// TODO: G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_viewpad_focusable_iface_init))
+						G_ADD_PRIVATE(XfdashboardViewpad)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_viewpad_focusable_iface_init))
 
 /* Properties */
 enum
@@ -118,7 +118,7 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 {
 	XfdashboardViewpadPrivate	*priv;
 	gint						x, y;
-	// TODO: XfdashboardFocusManager		*focusManager;
+	XfdashboardFocusManager		*focusManager;
 	gboolean					hasFocus;
 	gboolean					signalResult;
 
@@ -149,21 +149,18 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		return;
 	}
 
-	/* Determine if this viewpad has the focus because we have to move focus in this case */
-	// TODO: focusManager=xfdashboard_core_get_focus_manager(NULL);
+	/* Determine if this viewpad has the focus because, in this case, we have to
+	 * move focus from current active view to the new activated view.
+	 */
+	focusManager=xfdashboard_core_get_focus_manager(NULL);
 
 	/* Deactivate current view */
 	if(priv->activeView)
 	{
-		/* Unset focus at current active view if this view has the focus */
-		// TODO: hasFocus=xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
-		// TODO: if(hasFocus)
-		// TODO: {
-			// TODO: xfdashboard_focusable_unset_focus(XFDASHBOARD_FOCUSABLE(priv->activeView));
-			// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-								// TODO: "Unset focus from view '%s' because it is the active view at viewpad",
-								// TODO: xfdashboard_view_get_name(priv->activeView));
-		// TODO: }
+		/* Determine if the current active view has the focus */
+		hasFocus=xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
+
+/* TODO: */ g_print("%s: current-active-view=%s@%p -> has-focus=%s\n", __FUNCTION__, G_OBJECT_TYPE_NAME(priv->activeView), priv->activeView, hasFocus ? "yes" : "no");
 
 		/* Hide current view and emit signal before and after deactivation */
 		g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_DEACTIVATING], 0, priv->activeView);
@@ -182,10 +179,10 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 	}
 
 	/* Activate new view (if available) by showing new view, setting up
-	 * scrollbars and emitting signal before and after activation.
-	 * Prevent signal handling for scrollbars' "value-changed" as it will
-	 * mess up with clipping and viewport. We only need to set value of
-	 * scrollbars but we do not need to handle the changed value.
+	 * scrollbars and emitting signal before and after activation. Prevent
+	 * signal handling for scrollbars' "value-changed" as it will mess up with
+	 * clipping and viewport. We only need to set value of scrollbars but we do
+	 * not need to handle the changed value.
 	 */
 	if(inView)
 	{
@@ -209,34 +206,37 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_ACTIVATED], 0, priv->activeView);
 
 		/* Set focus to new active view if this viewpad has the focus */
-		// TODO: if(hasFocus)
-		// TODO: {
-			// TODO: xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
-			// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-								// TODO: "The previous active view at viewpad had focus so set focus to new active view '%s'",
-								// TODO: xfdashboard_view_get_name(priv->activeView));
-		// TODO: }
+		if(hasFocus)
+		{
+/* TODO: */ g_print("%s: new-active-view=%s@%p -> got-focus\n", __FUNCTION__, G_OBJECT_TYPE_NAME(priv->activeView), priv->activeView);
+			xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"The previous active view at viewpad had focus so set focus to new active view '%s'",
+								xfdashboard_view_get_name(priv->activeView));
+		}
 	}
 
 	/* If no view is active at this time move focus to next focusable actor
 	 * if this viewpad has the focus.
 	 */
-	// TODO: if(hasFocus && !priv->activeView)
-	// TODO: {
-		// TODO: XfdashboardFocusable	*newFocusable;
+	if(hasFocus &&
+		!priv->activeView)
+	{
+		XfdashboardFocusable	*newFocusable;
 
-		// TODO: newFocusable=xfdashboard_focus_manager_get_next_focusable(focusManager, XFDASHBOARD_FOCUSABLE(self));
-		// TODO: if(newFocusable)
-		// TODO: {
-			// TODO: xfdashboard_focus_manager_set_focus(focusManager, newFocusable);
-			// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-								// TODO: "Viewpad has focus but no view is active so move focus to next focusable actor of type '%s'",
-								// TODO: G_OBJECT_TYPE_NAME(newFocusable));
-		// TODO: }
-	// TODO: }
+		newFocusable=xfdashboard_focus_manager_get_next_focusable(focusManager, XFDASHBOARD_FOCUSABLE(self));
+/* TODO: */ g_print("%s: no-active-view => new-focusable=%s@%p -> got-focus\n", __FUNCTION__, G_OBJECT_TYPE_NAME(newFocusable), newFocusable);
+		if(newFocusable)
+		{
+			xfdashboard_focus_manager_set_focus(focusManager, newFocusable);
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"Viewpad has focus but no view is active so move focus to next focusable actor of type '%s'",
+								G_OBJECT_TYPE_NAME(newFocusable));
+		}
+	}
 
 	/* Release allocated resources */
-	// TODO: if(focusManager) g_object_unref(focusManager);
+	if(focusManager) g_object_unref(focusManager);
 
 	/* Notify about property change */
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]);
@@ -367,6 +367,8 @@ static gboolean _xfdashboard_viewpad_view_needs_scrolling_for_child(XfdashboardV
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inView), FALSE);
 	g_return_val_if_fail(GTK_IS_WIDGET(inViewChild), FALSE);
+
+g_critical("%s: not implemented yet!", __FUNCTION__);
 
 	priv=self->priv;
 	viewFitsIntoViewpad=FALSE;
@@ -555,11 +557,26 @@ static void _xfdashboard_viewpad_add_view(XfdashboardViewpad *self, const gchar 
 	/* Add new view instance to this actor but hidden */
 	gtk_widget_set_visible(GTK_WIDGET(view), FALSE);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(view));
-	g_signal_connect_swapped(view, "scroll-to", G_CALLBACK(_xfdashboard_viewpad_on_view_scroll_to), self);
-	g_signal_connect_swapped(view, "child-needs-scroll", G_CALLBACK(_xfdashboard_viewpad_on_view_child_needs_scroll), self);
-	g_signal_connect_swapped(view, "child-ensure-visible", G_CALLBACK(_xfdashboard_viewpad_on_view_child_ensure_visible), self);
-	g_signal_connect_swapped(view, "disabled", G_CALLBACK(_xfdashboard_viewpad_on_view_disabled), self);
-	g_signal_connect_swapped(view, "enabled", G_CALLBACK(_xfdashboard_viewpad_on_view_enabled), self);
+	g_signal_connect_swapped(view,
+								"scroll-to",
+								G_CALLBACK(_xfdashboard_viewpad_on_view_scroll_to),
+								self);
+	g_signal_connect_swapped(view,
+								"child-needs-scroll",
+								G_CALLBACK(_xfdashboard_viewpad_on_view_child_needs_scroll),
+								self);
+	g_signal_connect_swapped(view,
+								"child-ensure-visible",
+								G_CALLBACK(_xfdashboard_viewpad_on_view_child_ensure_visible),
+								self);
+	g_signal_connect_swapped(view,
+								"disabled",
+								G_CALLBACK(_xfdashboard_viewpad_on_view_disabled),
+								self);
+	g_signal_connect_swapped(view,
+								"enabled",
+								G_CALLBACK(_xfdashboard_viewpad_on_view_enabled),
+								self);
 	g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_ADDED], 0, view);
 
 	/* Set active view if none active (usually it is the first view created) */
@@ -569,18 +586,29 @@ static void _xfdashboard_viewpad_add_view(XfdashboardViewpad *self, const gchar 
 		_xfdashboard_viewpad_activate_view(self, XFDASHBOARD_VIEW(view));
 	}
 
-	/* If newly added view is focusable register it to focus manager */
-	// TODO: if(priv->doRegisterFocusableViews &&
-		// TODO: XFDASHBOARD_IS_FOCUSABLE(view))
-	// TODO: {
-		// TODO: XfdashboardFocusManager	*focusManager;
+	/* If we should register newly added views immediately, check if this newly
+	 * added view is focusable and register it to focus manager but after this
+	 * viewpad to keep the order, the focus manager will always first check this
+	 * viewpad and then each registered view.
+	 */
+	if(priv->doRegisterFocusableViews &&
+		XFDASHBOARD_IS_FOCUSABLE(view))
+	{
+		XfdashboardFocusManager	*focusManager;
 
-		// TODO: focusManager=xfdashboard_core_get_focus_manager(NULL);
-		// TODO: xfdashboard_focus_manager_register_after(focusManager,
-													// TODO: XFDASHBOARD_FOCUSABLE(view),
-													// TODO: XFDASHBOARD_FOCUSABLE(self));
-		// TODO: g_object_unref(focusManager);
-	// TODO: }
+		/* Get focus manager */
+		focusManager=xfdashboard_core_get_focus_manager(NULL);
+
+		/* If view is focusable, register it to focus manager but insert the
+		 * child after this viewpad.
+		 */
+		xfdashboard_focus_manager_register_after(focusManager,
+													XFDASHBOARD_FOCUSABLE(view),
+													XFDASHBOARD_FOCUSABLE(self));
+
+		/* Release allocated resources */
+		g_object_unref(focusManager);
+	}
 }
 
 /* Called when a new view type was registered */
@@ -1070,71 +1098,76 @@ static void _xfdashboard_viewpad_snapshot_children(XfdashboardActor *inActor,
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
 /* Determine if actor can get the focus */
-// TODO: static gboolean _xfdashboard_viewpad_focusable_can_focus(XfdashboardFocusable *inFocusable)
-// TODO: {
-	// TODO: XfdashboardViewpad			*self;
-	// TODO: XfdashboardViewpadPrivate	*priv;
+static gboolean _xfdashboard_viewpad_focusable_can_focus(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardViewpad			*self;
+	XfdashboardViewpadPrivate	*priv;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inFocusable), FALSE);
 
-	// TODO: self=XFDASHBOARD_VIEWPAD(inFocusable);
-	// TODO: priv=self->priv;
+	self=XFDASHBOARD_VIEWPAD(inFocusable);
+	priv=self->priv;
 
-	// TODO: /* If it is the first time this viewpad is checked if it is focusable register
-	 // TODO: * all registered and focusable views at focus manager and set flag that newly
-	 // TODO: * added views should be registered to focus manager also because now the insert
-	 // TODO: * position at focus manager for this viewpad is known and we can keep the focus
-	 // TODO: * order for the views.
-	 // TODO: * We determine if this is the first time this viewpad is check for its focusability
-	 // TODO: * by checking if the "do-register-view" flag is still not set.
-	 // TODO: */
-	// TODO: if(!priv->doRegisterFocusableViews)
-	// TODO: {
-		// TODO: XfdashboardFocusManager		*focusManager;
-		// TODO: ClutterActorIter			iter;
-		// TODO: ClutterActor				*child;
+	/* If it is the first time this viewpad is checked to be focusable, iterate
+	 * through all registered views (so far) and check each view to be focusable.
+	 * If a view is focusable, register it to the focus manager but ask focus
+	 * manager to insert the view after this viewpad to keep the order, i.e.
+	 * the focus manager will always first check this viewpad and then each
+	 * registered view.
+	 * If this is the first time this viewpad is checked for its focusability is
+	 * determined by by checking if the "do-register-view" flag is still not set.
+	 */
+	if(!priv->doRegisterFocusableViews)
+	{
+		XfdashboardFocusManager		*focusManager;
+		GtkWidget					*child;
 
-		// TODO: /* Get focus manager */
-		// TODO: focusManager=xfdashboard_core_get_focus_manager(NULL);
+		/* Get focus manager */
+		focusManager=xfdashboard_core_get_focus_manager(NULL);
 
-		// TODO: /* Iterate through children of this viewpad and register each focusable view found */
-		// TODO: clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-		// TODO: while(clutter_actor_iter_next(&iter, &child))
-		// TODO: {
-			// TODO: /* Check if child is a view otherwise continue iterating */
-			// TODO: if(XFDASHBOARD_IS_VIEW(child)!=TRUE) continue;
+		/* Iterate through children of this viewpad and register each focusable view found */
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Skip children that are not a view */
+			if(!XFDASHBOARD_IS_VIEW(child)) continue;
 
-			// TODO: /* If view is focusable register it to focus manager */
-			// TODO: if(XFDASHBOARD_IS_FOCUSABLE(child))
-			// TODO: {
-				// TODO: xfdashboard_focus_manager_register_after(focusManager,
-															// TODO: XFDASHBOARD_FOCUSABLE(child),
-															// TODO: XFDASHBOARD_FOCUSABLE(self));
-			// TODO: }
-		// TODO: }
+			/* If view is focusable, register it to focus manager but insert the
+			 * child after this viewpad.
+			 */
+			if(XFDASHBOARD_IS_FOCUSABLE(child))
+			{
+				xfdashboard_focus_manager_register_after(focusManager,
+															XFDASHBOARD_FOCUSABLE(child),
+															XFDASHBOARD_FOCUSABLE(self));
+			}
+		}
 
-		// TODO: /* Release allocated resources */
-		// TODO: if(focusManager) g_object_unref(focusManager);
+		/* Release allocated resources */
+		if(focusManager) g_object_unref(focusManager);
 
-		// TODO: /* Set flag that from now on each newly added view should be added to focus manager */
-		// TODO: priv->doRegisterFocusableViews=TRUE;
-	// TODO: }
+		/* Set flag that this viewpad was checked focusability and does not need
+		 * to be done again in this functions. But this flag also causes that
+		 * each newly added view will be registered immediately to the focus
+		 * manager and the same way as it was done here.
+		 */
+		priv->doRegisterFocusableViews=TRUE;
+	}
 
-	// TODO: /* This viewpad cannot be focused. It is only registered at focus manager as
-	 // TODO: * a placeholder to register focusable views just after this viewpad to keep
-	 // TODO: * order of focusable actors.
-	 // TODO: */
-	// TODO: return(FALSE);
-// TODO: }
+	/* This viewpad cannot be focused. It is only registered at focus manager as
+	 * a placeholder to register focusable views just after this viewpad to keep
+	 * order of focusable actors.
+	 */
+	return(FALSE);
+}
 
 /* Interface initialization
  * Set up default functions
  */
-// TODO: void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface)
-// TODO: {
-	// TODO: iface->can_focus=_xfdashboard_viewpad_focusable_can_focus;
-// TODO: }
+void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface)
+{
+	iface->can_focus=_xfdashboard_viewpad_focusable_can_focus;
+}
 
 
 /* IMPLEMENTATION: GObject */

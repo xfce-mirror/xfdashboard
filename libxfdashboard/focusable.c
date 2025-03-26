@@ -31,16 +31,16 @@
  * of a widget by #XfdashboardFocusManager.
  *
  * Each widget implementing this interface will be able to get the focus like
- * all widgets derived from #XfdashboardContainer. If the focus manager wants to
+ * all widgets derived from #XfdashboardActor. If the focus manager wants to
  * give a widget the focus will ask this widget by calling
  * xfdashboard_focusable_can_focus() if it is ready to handle the focus. If it
  * can handle the focus, the virtual function #XfdashboardFocusable.set_focus()
  * of this widget is called. If this widget looses the focus, the virtual
  * function #XfdashboardFocusable.unset_focus() is called instead.
  *
- * All focusable widget can also manage a selection which can the user can
- * navigate through with the keyboard as defined in #XfdashboardBindingsPool.
- * The widget has to implement the virtual function
+ * All focusable widget can also manage a selection which the user can navigate
+ * through with the keyboard as defined in #XfdashboardBindingsPool. The widget
+ * has to implement the virtual function
  * #XfdashboardFocusable.supports_selection() and return %TRUE if it will
  * provide selections to manage or to activate. The widget has also to implement
  * all other selection related virtual function as
@@ -112,26 +112,8 @@ static gboolean _xfdashboard_focusable_real_can_focus(XfdashboardFocusable *self
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
 
-	/* By default (if not overidden) a focusable object can be focused if it is
-	 * a widget and is visible, mapped and sensitive.
-	 */
-	if(GTK_IS_WIDGET(self) &&
-		gtk_widget_get_mapped(GTK_WIDGET(self)) &&
-		gtk_widget_is_visible(GTK_WIDGET(self)) &&
-		gtk_widget_get_sensitive(GTK_WIDGET(self)))
-	{
-g_message("%s: Focusable object %s can be focused (default impl)", __FUNCTION__, G_OBJECT_TYPE_NAME(self));
-		return(TRUE);
-	}
-
-	/* If we get here, the focusable object cannot be focused */
-g_message("%s: Focusable object %s CANNOT be focused (default impl) - is-widget=%s, is-mapped=%s, is-visible=%s, is-sensitive=%s",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self),
-			GTK_IS_WIDGET(self) ? "yes" : "no",
-			GTK_IS_WIDGET(self) && gtk_widget_get_mapped(GTK_WIDGET(self)) ? "yes" : "no",
-			GTK_IS_WIDGET(self) && gtk_widget_is_visible(GTK_WIDGET(self)) ? "yes" : "no",
-			GTK_IS_WIDGET(self) && gtk_widget_get_sensitive(GTK_WIDGET(self)) ? "yes" : "no");
+	/* By default (if not overidden) this widget cannot be focused */
+	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "can_focus");
 	return(FALSE);
 }
 
@@ -234,6 +216,7 @@ static gboolean _xfdashboard_focusable_real_activate_selection(XfdashboardFocusa
 	g_return_val_if_fail(inSelection==NULL || GTK_IS_WIDGET(inSelection), FALSE);
 
 	/* By default (if not overidden) this widget cannot activate any selection */
+	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "activate_selection");
 	return(FALSE);
 }
 
@@ -306,14 +289,11 @@ static void _xfdashboard_focusable_on_selection_unavailable(XfdashboardFocusable
 		success=iface->set_selection(self, newSelection);
 		if(!success)
 		{
-			success=iface->set_selection(self, newSelection);
-			if(!success)
-			{
-				g_critical("Old selection %s at %s is unavailable but setting new selection either to %s or nothing failed!",
-							G_OBJECT_TYPE_NAME(oldSelection),
-							G_OBJECT_TYPE_NAME(self),
-							newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>");
-			}
+			/* Show critical warning */
+			g_critical("Old selection %s at %s is unavailable but setting new selection either to %s or nothing failed!",
+						G_OBJECT_TYPE_NAME(oldSelection),
+						G_OBJECT_TYPE_NAME(self),
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>");
 
 			/* Now reset new selection to NULL regardless if setting selection
 			 * at focusable widget was successful or not. A critical warning was
