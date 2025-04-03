@@ -336,19 +336,31 @@ XfdashboardWorkspaceSelector
 #view-selector
 {
 	spacing: 4;
+	background-type: fill rounded-corners;
+	corners: all;
+	corners-radius: 24;
+	background-color: #606060;
+	padding-left: 12;
+	padding-right: 12;
 }
 
 #view-selector XfdashboardToggleButton
 {
 	background-type: none;
 	button-style: icon;
-	sync-icon-size: true;
+	sync-icon-size: false;
+	icon-size: 16;
 }
 
 #view-selector XfdashboardToggleButton:checked
 {
-	background-type: fill;
-	background-color: #5792e2ff;
+	background-type: fill outline;
+	background-color: #93c1ffff;
+	outline-borders: left right;
+	outline-width: 1.0;
+	outline-color: #00000080;
+	padding-left: 4;
+	padding-right: 4;
 }
 
 /* Viewpad */
@@ -421,14 +433,12 @@ XfdashboardApplicationsView
 {
 	view-mode: list;
 	spacing: 4;
+	parent-menu-icon: "go-up";
 }
 
 XfdashboardApplicationsView,
 XfdashboardApplicationsView XfdashboardApplicationButton
 {
-/* TODO:
-	parent-menu-icon: go-up;
-*/
 	format-title-only: "<b>%s</b>";
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
 }

@@ -1,24 +1,24 @@
 /*
  * action: An abstract base class for actions
- * 
+ *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
- * 
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_ACTION__
@@ -76,13 +76,6 @@ struct _XfdashboardActionClass
 	GInitiallyUnownedClass			parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
-	void (*attached)(XfdashboardAction *self);
-	void (*detached)(XfdashboardAction *self);
-
-	void (*enable)(XfdashboardAction *self);
-	void (*disable)(XfdashboardAction *self);
-
 	/**
 	 * XfdashboardActionClass::set_widget:
 	 * @self: a #XfdashboardAction
@@ -96,6 +89,13 @@ struct _XfdashboardActionClass
 	 * implement a default signal handler for ::attached and ::detached signals.
 	 */
 	void (*set_widget)(XfdashboardAction *self, GtkWidget *inWidget);
+
+	/* Signals */
+	void (*attached)(XfdashboardAction *self);
+	void (*detached)(XfdashboardAction *self);
+
+	void (*enable)(XfdashboardAction *self);
+	void (*disable)(XfdashboardAction *self);
 };
 
 /* Public API */

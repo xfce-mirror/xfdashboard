@@ -349,7 +349,7 @@ static void _xfdashboard_core_gvalue_transform_string_to_font_description(const 
 	fontDescription=pango_font_description_from_string(inSourceValue->data[0].v_pointer);
 
 	/* Set value */
-	g_value_set_boxed_take_ownership(ioDestValue, fontDescription);
+	g_value_take_boxed(ioDestValue, fontDescription);
 }
 
 static void _xfdashboard_core_gvalue_transform_font_description_to_string(const GValue *inSourceValue, GValue *ioDestValue)

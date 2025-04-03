@@ -95,14 +95,10 @@ static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(Xfdashboard
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
 #define XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, vfunc) \
 	g_warning("Object of type %s does not implement required virtual function XfdashboardStylable::%s",\
 				G_OBJECT_TYPE_NAME(self), \
-				vfunc);
-
-#define XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED_CLASS(klass, vfunc) \
-	g_warning("Class of type %s does not implement required virtual function XfdashboardStylable::%s",\
-				G_OBJECT_CLASS_NAME(klass), \
 				vfunc);
 
 #define XFDASHBOARD_STYLABLE_PRIVATE_QUARK		(_xfdashboard_stylable_private_ref_quark())
@@ -687,8 +683,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 #ifdef DEBUG
 	if(doDebug)
 	{
-		gint					i=0;
-
 		XFDASHBOARD_DEBUG(self, STYLE,
 							"Got %u styles from theme for %s@%p with class '%s' and pseudo-class '%s'",
 							themeStyleSet ? g_hash_table_size(themeStyleSet) : 0,

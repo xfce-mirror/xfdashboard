@@ -27,15 +27,14 @@
  * @include: libxfdashboard/libxfdashboard.h
  *
  * The #XfdashboardViewSelector widget displays a #XfdashboardToggleButton for
- * each view added to a #XfdashboardViewpad. It behave like a radio button group
- * where you can choose one among many others. That means when one of them is
- * selected, all other will be deselected. Only one #XfdashboardToggleButton
- * can be active at one time.
+ * each view added to an actor implementing the #XfdashboardViewEmbeddable
+ * interface. It behave like a radio button group where you can choose one among
+ * many others. That means when one of them is selected, all other will be
+ * deselected. Only one #XfdashboardToggleButton can be active at one time.
  *
  * A #XfdashboardViewSelector is usually created in the layout definition
  * of a theme but it can also be created with xfdashboard_view_selector_new()
- * followed by a call to xfdashboard_view_selector_set_viewpad() or with
- * xfdashboard_view_selector_new_for_viewpad() for short.
+ * followed by setting the #XfdashboardViewSelector::view-embedder property.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -46,9 +45,11 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <libxfdashboard/box-layout.h>
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/tooltip-action.h>
 #include <libxfdashboard/view.h>
+#include <libxfdashboard/view-embeddable.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -57,12 +58,12 @@ struct _XfdashboardViewSelectorPrivate
 {
 	/* Properties related */
 	gint						spacing;
-	XfdashboardViewpad			*viewpad;
 	GtkOrientation				orientation;
 
 	/* Instance related */
-	GtkLayoutManager			*layout;
+	XfdashboardLayoutManager	*layout;
 	GList						*entries;
+	XfdashboardViewEmbeddable	*viewEmbedder;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardViewSelector,
@@ -74,7 +75,7 @@ enum
 {
 	PROP_0,
 
-	PROP_VIEWPAD,
+	PROP_VIEW_EMBEDDER,
 	PROP_SPACING,
 	PROP_ORIENTATION,
 
@@ -272,7 +273,7 @@ static void _xfdashboard_view_selector_on_view_button_clicked(XfdashboardViewSel
 	}
 
 	/* Activate view */
-	xfdashboard_viewpad_set_active_view(priv->viewpad, entry->view);
+	xfdashboard_view_embeddable_set_active_view(priv->viewEmbedder, entry->view);
 }
 
 /* Called when a view was enabled or will be disabled */
@@ -411,10 +412,9 @@ static void _xfdashboard_view_selector_on_view_name_changed(XfdashboardView *inV
 	xfdashboard_tooltip_action_set_text(action, name);
 }
 
-/* Called when a new view was added to viewpad */
-static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *self,
-														XfdashboardView *inView,
-														gpointer inUserData)
+/* A new view was added to view-embedding actor */
+static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
+													XfdashboardView *inView)
 {
 	XfdashboardViewSelectorPrivate		*priv;
 	XfdashboardViewSelectorEntry		*entry;
@@ -444,7 +444,6 @@ static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *se
 
 	entry->widget=xfdashboard_toggle_button_new_with_text(viewName);
 	xfdashboard_toggle_button_set_auto_toggle(XFDASHBOARD_TOGGLE_BUTTON(entry->widget), FALSE);
-	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(entry->widget), TRUE);
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), viewIcon);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
 	entry->widgetClickedSignalID=
@@ -453,7 +452,7 @@ static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *se
 									G_CALLBACK(_xfdashboard_view_selector_on_view_button_clicked),
 									self);
 
-	isActive=(xfdashboard_viewpad_get_active_view(priv->viewpad)==inView);
+	isActive=(xfdashboard_view_embeddable_get_active_view(priv->viewEmbedder)==inView);
 	xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(entry->widget), isActive);
 
 	if(xfdashboard_view_get_enabled(inView)) gtk_widget_set_visible(entry->widget, TRUE);
@@ -516,10 +515,9 @@ static void _xfdashboard_view_selector_on_view_added(XfdashboardViewSelector *se
 	g_free(viewName);
 }
 
-/* Called when a view was removed to viewpad */
-static void _xfdashboard_view_selector_on_view_removed(XfdashboardViewSelector *self,
-														XfdashboardView *inView,
-														gpointer inUserData)
+/* A view was removed from view-embedding actor*/
+static void _xfdashboard_view_selector_remove_view(XfdashboardViewSelector *self,
+													XfdashboardView *inView)
 {
 	XfdashboardViewSelectorPrivate		*priv;
 	XfdashboardViewSelectorEntry		*entry;
@@ -545,6 +543,127 @@ static void _xfdashboard_view_selector_on_view_removed(XfdashboardViewSelector *
 	_xfdashboard_view_selector_entry_free(entry);
 }
 
+/* Called whenever the views in view-embeding actor changes, i.e. a view was
+ * added or removed.
+ */
+static void _xfdashboard_view_selector_on_views_changed(XfdashboardViewSelector *self,
+														gpointer inUserData)
+{
+	XfdashboardViewSelectorPrivate		*priv;
+	GList								*views;
+	GList								*iter;
+	XfdashboardView						*view;
+	XfdashboardViewSelectorEntry		*entry;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
+
+	priv=self->priv;
+
+	/* Get (new) list of views at view-embedding actor */
+	views=xfdashboard_view_embeddable_get_views(priv->viewEmbedder);
+
+	/* First check if any new view was added to view-embedding actor and has to
+	 * be added to selector.
+	 */
+	for(iter=views; iter; iter=g_list_next(iter))
+	{
+		/* Skip non-view objects */
+		if(!XFDASHBOARD_IS_VIEW(iter->data)) continue;
+
+		/* If we cannot find an entry for the currently iterated view then this
+		 * view exists but is missing in this selector, i.e. this currently
+		 * iterated view was added.
+		 */
+		view=XFDASHBOARD_VIEW(iter->data);
+		if(!_xfdashboard_view_selector_find_entry_by_view(self, view))
+		{
+			_xfdashboard_view_selector_add_view(self, view);
+		}
+	}
+
+	/* Then check if any view was removed from view-embedding actor and remove
+	 * it from selector.
+	 */
+	for(iter=priv->entries; iter; iter=g_list_next(iter))
+	{
+		/* Skip invalid entries */
+		entry=(XfdashboardViewSelectorEntry*)iter->data;
+		if(!entry || !entry->view) continue;
+
+		/* Lookup currently iterated view enty of this selector in list of
+		 * views retrieved from view-embedding actor. If we cannot find the
+		 * currently iterate view in list of views at view-embedding actor,
+		 * then this view was removed.
+		 */
+		if(!g_list_find(views, entry->view))
+		{
+			_xfdashboard_view_selector_remove_view(self, entry->view);
+		}
+	}
+
+	/* Release allocated resources */
+	g_list_free(views);
+}
+
+/* Sets the XfdashboardViewEmbeddable whose views to show as selections */
+static void _xfdashboard_view_selector_set_view_embedder(XfdashboardViewSelector *self, XfdashboardViewEmbeddable *inViewEmbedder)
+{
+	XfdashboardViewSelectorPrivate		*priv;
+	GList								*views;
+	GList								*iter;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_EMBEDDABLE(inViewEmbedder));
+
+	priv=self->priv;
+
+	/* Only set new value if it differs from current value */
+	if(priv->viewEmbedder!=inViewEmbedder)
+	{
+		/* Release old view embedder actor if available */
+		if(priv->viewEmbedder)
+		{
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"Removing all views from view selector %s as view-embedding actor %s will be replaced",
+								G_OBJECT_TYPE_NAME(self),
+								G_OBJECT_TYPE_NAME(priv->viewEmbedder));
+
+			/* Destroy all children */
+			xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
+
+			/* Release old view-embedding actor */
+			g_signal_handlers_disconnect_by_data(priv->viewEmbedder, self);
+			g_object_unref(priv->viewEmbedder);
+			priv->viewEmbedder=NULL;
+		}
+
+		/* Set new value */
+		priv->viewEmbedder=XFDASHBOARD_VIEW_EMBEDDABLE(g_object_ref(inViewEmbedder));
+		g_signal_connect_swapped(priv->viewEmbedder,
+									"views-changed",
+									G_CALLBACK(_xfdashboard_view_selector_on_views_changed),
+									self);
+
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Set new view-embedding actor %s for view-selector %s",
+							G_OBJECT_TYPE_NAME(priv->viewEmbedder),
+							G_OBJECT_TYPE_NAME(self));
+
+		/* Create instance of each registered view type and add it to this actor
+		 * and connect signals
+		 */
+		views=xfdashboard_view_embeddable_get_views(priv->viewEmbedder);
+		for(iter=views; iter; iter=g_list_next(iter))
+		{
+			_xfdashboard_view_selector_add_view(self, XFDASHBOARD_VIEW(iter->data));
+		}
+		g_list_free(views);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewSelectorProperties[PROP_VIEW_EMBEDDER]);
+	}
+}
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -564,11 +683,11 @@ static void _xfdashboard_view_selector_dispose(GObject *inObject)
 		priv->entries=NULL;
 	}
 
-	if(priv->viewpad)
+	if(priv->viewEmbedder)
 	{
-		g_signal_handlers_disconnect_by_data(priv->viewpad, self);
-		g_object_unref(priv->viewpad);
-		priv->viewpad=NULL;
+		g_signal_handlers_disconnect_by_data(priv->viewEmbedder, self);
+		g_object_unref(priv->viewEmbedder);
+		priv->viewEmbedder=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -585,8 +704,8 @@ static void _xfdashboard_view_selector_set_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_VIEWPAD:
-			xfdashboard_view_selector_set_viewpad(self, XFDASHBOARD_VIEWPAD(g_value_get_object(inValue)));
+		case PROP_VIEW_EMBEDDER:
+			_xfdashboard_view_selector_set_view_embedder(self, XFDASHBOARD_VIEW_EMBEDDABLE(g_value_get_object(inValue)));
 			break;
 
 		case PROP_SPACING:
@@ -613,8 +732,8 @@ static void _xfdashboard_view_selector_get_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_VIEWPAD:
-			g_value_set_object(outValue, self->priv->viewpad);
+		case PROP_VIEW_EMBEDDER:
+			g_value_set_object(outValue, self->priv->viewEmbedder);
 			break;
 
 		case PROP_SPACING:
@@ -646,21 +765,22 @@ static void xfdashboard_view_selector_class_init(XfdashboardViewSelectorClass *k
 
 	/* Define properties */
 	/**
-	 * XfdashboardViewSelector:viewpad:
+	 * XfdashboardViewSelector:view-embedder:
 	 *
-	 * Sets the #XfdashboardViewpad whose views to show
+	 * The view-embedding actor implementing the #XfdashboardViewEmbeddable
+	 * interface and whose views to show.
 	 */
-	XfdashboardViewSelectorProperties[PROP_VIEWPAD]=
-		g_param_spec_object("viewpad",
-								"Viewpad",
-								"The viewpad this selector belongs to",
-								XFDASHBOARD_TYPE_VIEWPAD,
+	XfdashboardViewSelectorProperties[PROP_VIEW_EMBEDDER]=
+		g_param_spec_object("view-embedder",
+								"View embedder",
+								"The view-embedding actor this selector belongs to",
+								XFDASHBOARD_TYPE_VIEW_EMBEDDABLE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardViewSelector:spacing:
 	 *
-	 * Sets the spacing in pixels between each actor representing a view selection
+	 * The spacing in pixels between each actor representing a view.
 	 */
 	XfdashboardViewSelectorProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
@@ -673,7 +793,7 @@ static void xfdashboard_view_selector_class_init(XfdashboardViewSelectorClass *k
 	/**
 	 * XfdashboardViewSelector:orientation:
 	 *
-	 * Sets the orientation of the #XfdashboardViewSelector
+	 * The orientation of the #XfdashboardViewSelector.
 	 */
 	XfdashboardViewSelectorProperties[PROP_ORIENTATION]=
 		g_param_spec_enum("orientation",
@@ -700,16 +820,17 @@ static void xfdashboard_view_selector_init(XfdashboardViewSelector *self)
 	priv=self->priv=xfdashboard_view_selector_get_instance_private(self);
 
 	/* Set up default values */
-	priv->viewpad=NULL;
 	priv->spacing=0;
 	priv->orientation=GTK_ORIENTATION_HORIZONTAL;
 	priv->entries=NULL;
+	priv->viewEmbedder=NULL;
 
 	/* Set up actor */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
-	priv->layout=gtk_box_layout_new(priv->orientation);
-	gtk_widget_set_layout_manager(GTK_WIDGET(self), priv->layout);
+	priv->layout=xfdashboard_box_layout_new();
+	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(priv->layout), priv->orientation);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), priv->layout);
 }
 
 
@@ -725,113 +846,6 @@ static void xfdashboard_view_selector_init(XfdashboardViewSelector *self)
 GtkWidget* xfdashboard_view_selector_new(void)
 {
 	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_VIEW_SELECTOR, NULL)));
-}
-
-/**
- * xfdashboard_view_selector_new_for_viewpad:
- * @inViewpad: The #XfdashboardViewpad whose views to show in this actor
- *
- * Creates a new #XfdashboardViewSelector actor, using @inViewpad as viewpad
- * whose views to show as #XfdashboardToggleButton<!-- -->s.
- *
- * This function is more or less equivalent to calling xfdashboard_view_selector_new()
- * and xfdashboard_view_selector_set_viewpad().
- *
- * |[<!-- language="C" -->
- *   ClutterActor       *viewSelector;
- *   XfdashboardViewpad *viewpad;
- *
- *   viewpad=XFDASHBOARD_VIEWPAD(...Get viewpad somehow...);
- *
- *   viewSelector=xfdashboard_view_selector_new();
- *   xfdashboard_view_selector_set_viewpad(XFDASHBOARD_VIEW_SELECTOR(viewSelector), viewpad);
- * ]|
- *
- * Returns: (transfer full): The newly created #XfdashboardViewSelector
- */
-GtkWidget* xfdashboard_view_selector_new_for_viewpad(XfdashboardViewpad *inViewpad)
-{
-	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_VIEW_SELECTOR,
-										"viewpad", inViewpad,
-										NULL)));
-}
-
-/**
- * xfdashboard_view_selector_get_viewpad:
- * @self: A #XfdashboardViewSelector
- *
- * Retrieves the #XfdashboardViewpad whose views are shown at @self.
- *
- * Returns: (transfer none): The #XfdashboardViewpad whose views are shown
- */
-XfdashboardViewpad* xfdashboard_view_selector_get_viewpad(XfdashboardViewSelector *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self), NULL);
-
-	return(self->priv->viewpad);
-}
-
-/**
- * xfdashboard_view_selector_set_viewpad:
- * @self: A #XfdashboardViewSelector
- * @inViewpad: The #XfdashboardViewpad whose views to show at this actor
- *
- * Sets the #XfdashboardViewpad whose views to show as a choice of views
- * at @self.
- */
-void xfdashboard_view_selector_set_viewpad(XfdashboardViewSelector *self, XfdashboardViewpad *inViewpad)
-{
-	XfdashboardViewSelectorPrivate		*priv;
-	GList								*views, *entry;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewpad));
-
-	priv=self->priv;
-
-	/* Only set new value if it differs from current value */
-	if(priv->viewpad!=inViewpad)
-	{
-		/* Release old viewpad if available */
-		if(priv->viewpad)
-		{
-			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Removing all views from view selector %s@%p as viewpad %s@%p will be replaced",
-								G_OBJECT_TYPE_NAME(self), self,
-								G_OBJECT_TYPE_NAME(priv->viewpad), priv->viewpad);
-
-			/* Destroy all children */
-			xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
-
-			/* Release old viewpad */
-			g_signal_handlers_disconnect_by_data(priv->viewpad, self);
-			g_object_unref(priv->viewpad);
-			priv->viewpad=NULL;
-		}
-
-		/* Set new value */
-		priv->viewpad=XFDASHBOARD_VIEWPAD(g_object_ref(inViewpad));
-		g_signal_connect_swapped(priv->viewpad, "view-added", G_CALLBACK(_xfdashboard_view_selector_on_view_added), self);
-		g_signal_connect_swapped(priv->viewpad, "view-removed", G_CALLBACK(_xfdashboard_view_selector_on_view_removed), self);
-
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Set new viewpad %s@%p for view-selector %s@%p",
-							G_OBJECT_TYPE_NAME(priv->viewpad), priv->viewpad,
-							G_OBJECT_TYPE_NAME(self), self);
-
-		/* Create instance of each registered view type and add it to this actor
-		 * and connect signals
-		 */
-		views=xfdashboard_viewpad_get_views(priv->viewpad);
-		for(entry=views; entry; entry=g_list_next(entry))
-		{
-			_xfdashboard_view_selector_on_view_added(self, XFDASHBOARD_VIEW(entry->data), priv->viewpad);
-		}
-		g_list_free(views);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewSelectorProperties[PROP_VIEWPAD]);
-	}
 }
 
 /**
@@ -871,7 +885,7 @@ void xfdashboard_view_selector_set_spacing(XfdashboardViewSelector *self, gint i
 	{
 		/* Set new value */
 		priv->spacing=inSpacing;
-		gtk_box_layout_set_spacing(GTK_BOX_LAYOUT(priv->layout), priv->spacing);
+		xfdashboard_box_layout_set_spacing(XFDASHBOARD_BOX_LAYOUT(priv->layout), priv->spacing);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewSelectorProperties[PROP_SPACING]);

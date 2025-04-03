@@ -52,6 +52,8 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <libxfdashboard/stylable.h>
+
 
 /* Define this class in GObject system */
 struct _XfdashboardToggleButtonPrivate
@@ -368,9 +370,12 @@ void xfdashboard_toggle_button_set_toggle_state(XfdashboardToggleButton *self, g
 		/* Set style classes */
 		if(priv->toggleState)
 		{
-			gtk_widget_set_state_flags(GTK_WIDGET(self), GTK_STATE_FLAG_CHECKED, FALSE);
+			xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "checked");
 		}
-			else gtk_widget_unset_state_flags(GTK_WIDGET(self), GTK_STATE_FLAG_CHECKED);
+			else
+			{
+				xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(self), "checked");
+			}
 
 		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
 

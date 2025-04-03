@@ -1,25 +1,25 @@
 /*
  * applications-menu-model: A list model containing menu items
  *                          of applications
- * 
+ *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
- * 
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_APPLICATIONS_MENU_MODEL__
@@ -70,7 +70,7 @@ typedef enum /*< prefix=XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN >*/
 #define XFDASHBOARD_IS_APPLICATIONS_MENU_MODEL_CLASS(klass)	(G_TYPE_CHECK_CLASS_TYPE((klass), XFDASHBOARD_TYPE_APPLICATIONS_MENU_MODEL))
 #define XFDASHBOARD_APPLICATIONS_MENU_MODEL_GET_CLASS(obj)	(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_APPLICATIONS_MENU_MODEL, XfdashboardApplicationsMenuModelClass))
 
-typedef struct _XfdashboardApplicationsMenuModel			XfdashboardApplicationsMenuModel; 
+typedef struct _XfdashboardApplicationsMenuModel			XfdashboardApplicationsMenuModel;
 typedef struct _XfdashboardApplicationsMenuModelPrivate		XfdashboardApplicationsMenuModelPrivate;
 typedef struct _XfdashboardApplicationsMenuModelClass		XfdashboardApplicationsMenuModelClass;
 
@@ -103,7 +103,7 @@ struct _XfdashboardApplicationsMenuModelClass
 	XfdashboardModelClass						parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	void (*loaded)(XfdashboardApplicationsMenuModel *self);
 };
 
@@ -122,4 +122,3 @@ void xfdashboard_applications_menu_model_filter_by_section(XfdashboardApplicatio
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_APPLICATIONS_MENU_MODEL__ */
-

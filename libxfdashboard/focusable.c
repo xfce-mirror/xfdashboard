@@ -220,38 +220,6 @@ static gboolean _xfdashboard_focusable_real_activate_selection(XfdashboardFocusa
 	return(FALSE);
 }
 
-/* Check if this focusable widget has the focus */
-static gboolean _xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
-{
-	XfdashboardFocusManager		*focusManager;
-	gboolean					hasFocus;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
-
-	hasFocus=FALSE;
-
-	/* Ask focus manager which widget has the current focus and check if it is
-	 * this focusable widget.
-	 */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
-	hasFocus=xfdashboard_focus_manager_has_focus(focusManager, self);
-	g_object_unref(focusManager);
-
-	/* If focus manager says this focusable has not the focus then it might a
-	 * proxy who has the focus (as seen by focus manager) but in real this
-	 * focusable widget is the destination of the proxy, so check for style
-	 * class "focus" being set.
-	 */
-	if(!hasFocus &&
-		XFDASHBOARD_IS_STYLABLE(self) &&
-		xfdashboard_stylable_has_pseudo_class(XFDASHBOARD_STYLABLE(self), "focus"))
-	{
-		hasFocus=TRUE;
-	}
-
-	return(hasFocus);
-}
-
 /* Action signal to move selection was emitted */
 static gboolean _xfdashboard_focusable_selection_move_to_direction(XfdashboardFocusable *self,
 																	XfdashboardFocusable *inSource,
@@ -900,6 +868,45 @@ gboolean xfdashboard_focusable_can_focus(XfdashboardFocusable *self)
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "can_focus");
 	return(FALSE);
+}
+
+/**
+ * xfdashboard_focusable_has_focus:
+ * @self: A #XfdashboardFocusable
+ *
+ * Determine if the focusable object at @self is current the focused one.
+ *
+ * Returns: %TRUE if focusable object has the focus and %FALSE if not
+ */
+gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
+{
+	XfdashboardFocusManager		*focusManager;
+	gboolean					hasFocus;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
+
+	hasFocus=FALSE;
+
+	/* Ask focus manager which widget has the current focus and check if it is
+	 * this focusable widget.
+	 */
+	focusManager=xfdashboard_core_get_focus_manager(NULL);
+	hasFocus=xfdashboard_focus_manager_has_focus(focusManager, self);
+	g_object_unref(focusManager);
+
+	/* If focus manager says this focusable has not the focus then it might a
+	 * proxy who has the focus (as seen by focus manager) but in real this
+	 * focusable widget is the destination of the proxy, so check for style
+	 * class "focus" being set.
+	 */
+	if(!hasFocus &&
+		XFDASHBOARD_IS_STYLABLE(self) &&
+		xfdashboard_stylable_has_pseudo_class(XFDASHBOARD_STYLABLE(self), "focus"))
+	{
+		hasFocus=TRUE;
+	}
+
+	return(hasFocus);
 }
 
 /**

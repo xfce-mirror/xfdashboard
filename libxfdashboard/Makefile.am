@@ -78,6 +78,7 @@ libxfdashboard_la_headers = \
 	utils.h \
 	view.h \
 	viewpad.h \
+	view-embeddable.h \
 	view-manager.h \
 	view-selector.h \
 	window-tracker.h \
@@ -138,6 +139,7 @@ libxfdashboard_la_SOURCES = \
 	utils.c \
 	view.c \
 	viewpad.c \
+	view-embeddable.c \
 	view-manager.c \
 	view-selector.c \
 	window-tracker.c \

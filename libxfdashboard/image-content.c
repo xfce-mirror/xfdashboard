@@ -773,7 +773,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 	/* Check if icon theme has the themed icon to load */
 	if(!gtk_icon_theme_has_gicon(iconTheme, G_ICON(inIcon)))
 	{
-		g_critical("Icon theme has no themed icon for image with key '%s'",
+		g_warning("Icon theme has no themed icon for image with key '%s'",
 					_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
 
 		return(FALSE);
@@ -791,7 +791,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 													0);
 	if(!iconPaintable)
 	{
-		g_critical("Could not lookup theme icon for image with key '%s'",
+		g_warning("Could not lookup theme icon for image with key '%s'",
 					_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
 
 		return(FALSE);

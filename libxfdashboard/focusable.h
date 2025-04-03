@@ -31,8 +31,6 @@
 
 #include <gtk/gtk.h>
 
-#include <libxfdashboard/types.h>
-
 G_BEGIN_DECLS
 
 /* Public definitions */
@@ -175,6 +173,7 @@ struct _XfdashboardFocusableInterface
 GType xfdashboard_focusable_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_focusable_can_focus(XfdashboardFocusable *self);
+gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self);
 
 gboolean xfdashboard_focusable_supports_selection(XfdashboardFocusable *self);
 GtkWidget* xfdashboard_focusable_get_selection(XfdashboardFocusable *self);

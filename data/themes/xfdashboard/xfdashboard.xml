@@ -48,7 +48,7 @@
 
 								<child>
 									<object class="XfdashboardViewSelector" id="view-selector">
-										<property name="viewpad" ref="viewpad"></property>
+										<property name="view-embedder" ref="viewpad"></property>
 									</object>
 								</child>
 

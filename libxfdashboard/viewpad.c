@@ -32,23 +32,19 @@
 #include <math.h>
 
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/scrollbar.h>
 #include <libxfdashboard/stylable.h>
+#include <libxfdashboard/types.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/view-embeddable.h>
 #include <libxfdashboard/view-manager.h>
 #include <libxfdashboard/debug.h>
-
-// TODO: #include <libxfdashboard/enums.h>
-// TODO: #include <libxfdashboard/utils.h>
-// TODO: #include <libxfdashboard/focusable.h>
-// TODO: #include <libxfdashboard/focus-manager.h>
-// TODO: #include <libxfdashboard/compat.h>
-
-/* Forward declarations */
-// TODO: static void _xfdashboard_viewpad_allocate(ClutterActor *self, const ClutterActorBox *inBox, ClutterAllocationFlags inFlags);
 
 
 /* Define this class in GObject system */
 static void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_viewpad_view_embeddable_iface_init(XfdashboardViewEmbeddableInterface *iface);
 
 struct _XfdashboardViewpadPrivate
 {
@@ -75,7 +71,8 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardViewpad,
 						xfdashboard_viewpad,
 						XFDASHBOARD_TYPE_ACTOR,
 						G_ADD_PRIVATE(XfdashboardViewpad)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_viewpad_focusable_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_viewpad_focusable_iface_init)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_VIEW_EMBEDDABLE, _xfdashboard_viewpad_view_embeddable_iface_init))
 
 /* Properties */
 enum
@@ -117,6 +114,7 @@ static guint XfdashboardViewpadSignals[SIGNAL_LAST]={ 0, };
 static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, XfdashboardView *inView)
 {
 	XfdashboardViewpadPrivate	*priv;
+	GdkRectangle				clip;
 	gint						x, y;
 	XfdashboardFocusManager		*focusManager;
 	gboolean					hasFocus;
@@ -160,8 +158,6 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		/* Determine if the current active view has the focus */
 		hasFocus=xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
 
-/* TODO: */ g_print("%s: current-active-view=%s@%p -> has-focus=%s\n", __FUNCTION__, G_OBJECT_TYPE_NAME(priv->activeView), priv->activeView, hasFocus ? "yes" : "no");
-
 		/* Hide current view and emit signal before and after deactivation */
 		g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_DEACTIVATING], 0, priv->activeView);
 		g_signal_emit_by_name(priv->activeView, "deactivating", &signalResult);
@@ -192,11 +188,14 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		g_signal_emit_by_name(priv->activeView, "activating", &signalResult);
 
 		x=y=0;
-		// TODO: clutter_actor_get_clip(CLUTTER_ACTOR(priv->activeView), &x, &y, NULL, NULL);
-		// TODO: _xfdashboard_viewpad_update_scrollbars(self);
+		if(xfdashboard_actor_has_clip(XFDASHBOARD_ACTOR(priv->activeView)) &&
+			xfdashboard_actor_get_clip(XFDASHBOARD_ACTOR(priv->activeView), &clip))
+		{
+			x=clip.x;
+			y=clip.y;
+		}
 		xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar), x);
 		xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar), y);
-		// TODO: _xfdashboard_viewpad_update_view_viewport(self);
 		gtk_widget_set_visible(GTK_WIDGET(priv->activeView), TRUE);
 		XFDASHBOARD_DEBUG(self, ACTOR,
 							"Activated view %s",
@@ -208,7 +207,6 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		/* Set focus to new active view if this viewpad has the focus */
 		if(hasFocus)
 		{
-/* TODO: */ g_print("%s: new-active-view=%s@%p -> got-focus\n", __FUNCTION__, G_OBJECT_TYPE_NAME(priv->activeView), priv->activeView);
 			xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(priv->activeView));
 			XFDASHBOARD_DEBUG(self, ACTOR,
 								"The previous active view at viewpad had focus so set focus to new active view '%s'",
@@ -225,7 +223,6 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 		XfdashboardFocusable	*newFocusable;
 
 		newFocusable=xfdashboard_focus_manager_get_next_focusable(focusManager, XFDASHBOARD_FOCUSABLE(self));
-/* TODO: */ g_print("%s: no-active-view => new-focusable=%s@%p -> got-focus\n", __FUNCTION__, G_OBJECT_TYPE_NAME(newFocusable), newFocusable);
 		if(newFocusable)
 		{
 			xfdashboard_focus_manager_set_focus(focusManager, newFocusable);
@@ -240,6 +237,7 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 
 	/* Notify about property change */
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]);
+	xfdashboard_view_embeddable_active_view_changed(XFDASHBOARD_VIEW_EMBEDDABLE(self));
 }
 
 /* A view was disabled */
@@ -301,224 +299,239 @@ static void _xfdashboard_viewpad_on_view_enabled(XfdashboardViewpad *self, Xfdas
 	if(!priv->activeView) _xfdashboard_viewpad_activate_view(self, inView);
 }
 
-/* Scroll to requested position in view */
-static void _xfdashboard_viewpad_on_view_scroll_to(XfdashboardViewpad *self,
-													gint inX,
-													gint inY,
-													gpointer inUserData)
-{
-	XfdashboardViewpadPrivate	*priv;
-	XfdashboardView				*view;
-	GdkRectangle				clip;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(self));
-	g_return_if_fail(XFDASHBOARD_IS_VIEW(inUserData));
-
-	priv=self->priv;
-	view=XFDASHBOARD_VIEW(inUserData);
-
-	/* If to-scroll view is the active view in viewpad, just set scrollbar value
-	 * to the new ones.
-	 */
-	if(view==priv->activeView)
-	{
-		if(inX>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar), inX);
-		if(inY>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar), inY);
-	}
-		/* If to-scroll view is not the active one, update its clipping only */
-		else
-		{
-			if(xfdashboard_actor_has_clip(XFDASHBOARD_ACTOR(view)))
-			{
-				xfdashboard_actor_get_clip(XFDASHBOARD_ACTOR(view), &clip);
-				if(inX>=0) clip.x=inX;
-				if(inY>=0) clip.y=inY;
-			}
-				else
-				{
-					clip.x=clip.y=0;
-					clip.width=gtk_widget_get_width(GTK_WIDGET(view));
-					clip.height=gtk_widget_get_height(GTK_WIDGET(view));
-				}
-
-			xfdashboard_actor_set_clip(XFDASHBOARD_ACTOR(view), &clip);
-		}
-}
 
 /* Determine if scrolling is needed to get requested actor visible in viewpad
  * and return the distance in x and y direction if scrolling is needed.
  */
-static gboolean _xfdashboard_viewpad_view_needs_scrolling_for_child(XfdashboardViewpad *self,
+static gboolean _xfdashboard_viewpad_needs_scrolling_for_child_in_view(XfdashboardViewpad *self,
 																	XfdashboardView *inView,
-																	GtkWidget *inViewChild,
-																	gfloat *outScrollX,
-																	gfloat *outScrollY)
+																	GtkWidget *inChild,
+																	gint *outScrollX,
+																	gint *outScrollY)
 {
 	XfdashboardViewpadPrivate	*priv;
-	// TODO: ClutterVertex				origin;
-	// TODO: ClutterVertex				transformedUpperLeft;
-	// TODO: ClutterVertex				transformedLowerRight;
-	gfloat						x, y, w, h;
-	gboolean					viewFitsIntoViewpad;
-	gboolean					needScrolling;
+	graphene_rect_t				viewpadBounds;
+	graphene_rect_t				viewportBounds;
+	graphene_rect_t				childBounds;
+	graphene_point_t			point;
+	graphene_point_t			viewportPoint;
+	XfdashboardCorners			needScrolling;
+	XfdashboardCorners			fullyFitCorners;
+	gfloat						distance;
+	gfloat						shortestDistance;
 	gfloat						scrollX, scrollY;
-	gfloat						viewpadWidth, viewpadHeight;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inView), FALSE);
-	g_return_val_if_fail(GTK_IS_WIDGET(inViewChild), FALSE);
-
-g_critical("%s: not implemented yet!", __FUNCTION__);
+	g_return_val_if_fail(GTK_IS_WIDGET(inChild), FALSE);
 
 	priv=self->priv;
-	viewFitsIntoViewpad=FALSE;
-	needScrolling=FALSE;
+	needScrolling=XFDASHBOARD_CORNERS_NONE;
+	fullyFitCorners=XFDASHBOARD_CORNERS_NONE;
+	shortestDistance=
 	scrollX=scrollY=0.0f;
 
-	// TODO: /* Check if view would fit into this viewpad completely */
-	// TODO: if(priv->lastAllocation)
-	// TODO: {
-		// TODO: viewpadWidth=clutter_actor_box_get_width(priv->lastAllocation);
-		// TODO: viewpadHeight=clutter_actor_box_get_height(priv->lastAllocation);
+	/* Check if view would fit into this viewpad completely, then there is no
+	 * need to scroll.
+	 */
+	graphene_rect_init(&viewpadBounds,
+						xfdashboard_actor_get_padding_left(XFDASHBOARD_ACTOR(self)),
+						xfdashboard_actor_get_padding_top(XFDASHBOARD_ACTOR(self)),
+						gtk_widget_get_width(GTK_WIDGET(self))-xfdashboard_actor_get_padding_left(XFDASHBOARD_ACTOR(self))-xfdashboard_actor_get_padding_right(XFDASHBOARD_ACTOR(self)),
+						gtk_widget_get_height(GTK_WIDGET(self))-xfdashboard_actor_get_padding_top(XFDASHBOARD_ACTOR(self))-xfdashboard_actor_get_padding_bottom(XFDASHBOARD_ACTOR(self)));
 
-		// TODO: clutter_actor_get_size(CLUTTER_ACTOR(inView), &w, &h);
-		// TODO: if(w<=viewpadWidth && h<=viewpadHeight) viewFitsIntoViewpad=TRUE;
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: clutter_actor_get_size(CLUTTER_ACTOR(self), &viewpadWidth, &viewpadHeight);
-		// TODO: }
+	if(gtk_widget_compute_bounds(GTK_WIDGET(inView), GTK_WIDGET(self), &viewportBounds) &&
+		graphene_rect_contains_rect(&viewpadBounds, &viewportBounds))
+	{
+		return(FALSE);
+	}
 
-	// TODO: /* Get position and size of view but respect scrolled position */
-	// TODO: if(inView==priv->activeView)
-	// TODO: {
-		// TODO: x=xfdashboard_scrollbar_get_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar));
-		// TODO: y=xfdashboard_scrollbar_get_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar));
-		// TODO: w=viewpadWidth;
-		// TODO: h=viewpadHeight;
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: if(clutter_actor_has_clip(CLUTTER_ACTOR(inView)))
-			// TODO: {
-				// TODO: clutter_actor_get_clip(CLUTTER_ACTOR(inView), &x, &y, &w, &h);
-			// TODO: }
-				// TODO: else
-				// TODO: {
-					// TODO: x=y=0.0f;
-					// TODO: clutter_actor_get_size(CLUTTER_ACTOR(inView), &w, &h);
-				// TODO: }
-		// TODO: }
+	/* Get position and size of clipped/transformed view - the viewport*/
+	if(inView==priv->activeView)
+	{
+		graphene_rect_init(&viewportBounds,
+							xfdashboard_scrollbar_get_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar)),
+							xfdashboard_scrollbar_get_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar)),
+							graphene_rect_get_width(&viewpadBounds),
+							graphene_rect_get_height(&viewpadBounds));
+	}
+		else
+		{
+			GdkRectangle		clip;
 
-	// TODO: /* Check that upper left point of actor is visible otherwise set flag for scrolling */
-	// TODO: if(!viewFitsIntoViewpad)
-	// TODO: {
-		// TODO: origin.x=origin.y=origin.z=0.0f;
-		// TODO: clutter_actor_apply_relative_transform_to_point(inViewChild, CLUTTER_ACTOR(inView), &origin, &transformedUpperLeft);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: origin.x=origin.y=origin.z=0.0f;
-			// TODO: clutter_actor_apply_relative_transform_to_point(CLUTTER_ACTOR(inView), CLUTTER_ACTOR(self), &origin, &transformedUpperLeft);
-		// TODO: }
+			clip.x=0;
+			clip.y=0;
+			clip.width=gtk_widget_get_width(GTK_WIDGET(inView));
+			clip.height=gtk_widget_get_height(GTK_WIDGET(inView));
 
-	// TODO: if(transformedUpperLeft.x<x ||
-		// TODO: transformedUpperLeft.x>(x+w) ||
-		// TODO: transformedUpperLeft.y<y ||
-		// TODO: transformedUpperLeft.y>(y+h))
-	// TODO: {
-		// TODO: needScrolling=TRUE;
-	// TODO: }
+			if(xfdashboard_actor_has_clip(XFDASHBOARD_ACTOR(inView)))
+			{
+				xfdashboard_actor_get_clip(XFDASHBOARD_ACTOR(inView), &clip);
+			}
 
-	// TODO: /* Check that lower right point of actor is visible otherwise set flag for scrolling */
-	// TODO: if(!viewFitsIntoViewpad)
-	// TODO: {
-		// TODO: origin.z=0.0f;
-		// TODO: clutter_actor_get_size(inViewChild, &origin.x, &origin.y);
-		// TODO: clutter_actor_apply_relative_transform_to_point(inViewChild, CLUTTER_ACTOR(inView), &origin, &transformedLowerRight);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: origin.x=clutter_actor_box_get_width(priv->lastAllocation);
-			// TODO: origin.y=clutter_actor_box_get_height(priv->lastAllocation);
-			// TODO: origin.z=0.0f;
-			// TODO: clutter_actor_apply_relative_transform_to_point(CLUTTER_ACTOR(inView), CLUTTER_ACTOR(self), &origin, &transformedLowerRight);
-		// TODO: }
+			graphene_rect_init(&viewportBounds,
+								clip.x,
+								clip.y,
+								clip.width,
+								clip.height);
+		}
 
-	// TODO: if(transformedLowerRight.x<x ||
-		// TODO: transformedLowerRight.x>(x+w) ||
-		// TODO: transformedLowerRight.y<y ||
-		// TODO: transformedLowerRight.y>(y+h))
-	// TODO: {
-		// TODO: needScrolling=TRUE;
-	// TODO: }
+	/* Get bounds of child in view in view coordinates and check if it fully
+	 * fits into current viewport of view.
+	 */
+	if(!gtk_widget_compute_bounds(GTK_WIDGET(inChild), GTK_WIDGET(inView), &childBounds))
+	{
+		childBounds=GRAPHENE_RECT_INIT_ZERO;
+	}
 
-	// TODO: /* Check if we need to scroll */
-	// TODO: if(needScrolling)
-	// TODO: {
-		// TODO: gfloat					distanceUpperLeft;
-		// TODO: gfloat					distanceLowerRight;
+	if(graphene_rect_contains_rect(&viewportBounds, &childBounds))
+	{
+		return(FALSE);
+	}
 
-		// TODO: /* Find shortest way to scroll and then scroll */
-		// TODO: distanceUpperLeft=sqrtf(powf(transformedUpperLeft.x-x, 2.0f)+powf(transformedUpperLeft.y-y, 2.0f));
-		// TODO: distanceLowerRight=sqrtf(powf(transformedLowerRight.x-(x+w), 2.0f)+powf(transformedLowerRight.y-(y+h), 2.0f));
+	/* From this point on we know that scrolling is needed and we can return
+	 * TRUE from this point on. Only perform the next calculations if the caller
+	 * is interested in the scroll positions, otherwise just return TRUE here.
+	 */
+	if(!outScrollX && !outScrollY)
+	{
+		return(TRUE);
+	}
 
-		// TODO: if(distanceUpperLeft<=distanceLowerRight)
-		// TODO: {
-			// TODO: scrollX=transformedUpperLeft.x;
-			// TODO: scrollY=transformedUpperLeft.y;
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: scrollX=transformedUpperLeft.x;
-				// TODO: scrollY=transformedLowerRight.y-h;
-			// TODO: }
-	// TODO: }
+	/* Determine corners of child which do not fit into viewport. In addition
+	 * we will also determine the shortest distance of all corners of the child,
+	 * which do not fit, to their corresponding corner of current viewport, i.e.
+	 * get distance from top-left corner of child (if it does not fit) to the
+	 * top-left corner of viewport and the top-right corner of child to the
+	 * top-right corner of viewport and so on. The corner with the* shortest
+	 * distance, sets the new points which we need to scroll to, i.e. the
+	 * top-left corner set XFDASHBOARD_CORNERS_TOP and XFDASHBOARD_CORNERS_LEFT
+	 * and bottom-right corner set then XFDASHBOARD_CORNERS_BOTTOM and
+	 * XFDASHBOARD_CORNERS_RIGHT etc.
+	 */
+	shortestDistance=-1.0f;
+
+	graphene_rect_get_top_left(&childBounds, &point);
+	if(!graphene_rect_contains_point(&viewportBounds, &point)) 
+	{
+		/* Set corner which does not fit into viewport */
+		needScrolling|=XFDASHBOARD_CORNERS_TOP_LEFT;
+
+		/* Get distance to corresponding corner of viewport and if it is the
+		 * shortest distance we found so far, set the corners to scroll to.
+		 */
+		graphene_rect_get_top_left(&viewportBounds, &viewportPoint);
+		distance=graphene_point_distance(&point, &viewportPoint, NULL, NULL);
+		if(shortestDistance<0.0f || distance<shortestDistance)
+		{
+			shortestDistance=distance;
+			fullyFitCorners=XFDASHBOARD_CORNERS_TOP | XFDASHBOARD_CORNERS_LEFT;
+		}
+	}
+
+	graphene_rect_get_top_right(&childBounds, &point);
+	if(!graphene_rect_contains_point(&viewportBounds, &point)) 
+	{
+		/* Set corner which does not fit into viewport */
+		needScrolling|=XFDASHBOARD_CORNERS_TOP_RIGHT;
+
+		/* Get distance to corresponding corner of viewport and if it is the
+		 * shortest distance we found so far, set the corners to scroll to.
+		 */
+		graphene_rect_get_top_right(&viewportBounds, &viewportPoint);
+		distance=graphene_point_distance(&point, &viewportPoint, NULL, NULL);
+		if(shortestDistance<0.0f || distance<shortestDistance)
+		{
+			shortestDistance=distance;
+			fullyFitCorners=XFDASHBOARD_CORNERS_TOP | XFDASHBOARD_CORNERS_RIGHT;
+		}
+	}
+
+	graphene_rect_get_bottom_left(&childBounds, &point);
+	if(!graphene_rect_contains_point(&viewportBounds, &point)) 
+	{
+		/* Set corner which does not fit into viewport */
+		needScrolling|=XFDASHBOARD_CORNERS_BOTTOM_LEFT;
+
+		/* Get distance to corresponding corner of viewport and if it is the
+		 * shortest distance we found so far, set the corners to scroll to.
+		 */
+		graphene_rect_get_bottom_left(&viewportBounds, &viewportPoint);
+		distance=graphene_point_distance(&point, &viewportPoint, NULL, NULL);
+		if(shortestDistance<0.0f || distance<shortestDistance)
+		{
+			shortestDistance=distance;
+			fullyFitCorners=XFDASHBOARD_CORNERS_BOTTOM | XFDASHBOARD_CORNERS_LEFT;
+		}
+	}
+
+	graphene_rect_get_bottom_right(&childBounds, &point);
+	if(!graphene_rect_contains_point(&viewportBounds, &point)) 
+	{
+		/* Set corner which does not fit into viewport */
+		needScrolling|=XFDASHBOARD_CORNERS_BOTTOM_RIGHT;
+
+		/* Get distance to corresponding corner of viewport and if it is the
+		 * shortest distance we found so far, set the corners to scroll to.
+		 */
+		graphene_rect_get_bottom_right(&viewportBounds, &viewportPoint);
+		distance=graphene_point_distance(&point, &viewportPoint, NULL, NULL);
+		if(shortestDistance<0.0f || distance<shortestDistance)
+		{
+			shortestDistance=distance;
+			fullyFitCorners=XFDASHBOARD_CORNERS_BOTTOM | XFDASHBOARD_CORNERS_RIGHT;
+		}
+	}
+
+	/* If all corners do not fit into viewport, find the shortest distance to
+	 * scroll by checking the distance of each corner of child 
+	 */
+	if((needScrolling & XFDASHBOARD_CORNERS_ALL)==XFDASHBOARD_CORNERS_ALL)
+	{
+		needScrolling=fullyFitCorners;
+	}
+
+	/* Determine where to scroll to and how far but initialize with current
+	 * scroll position.
+	 */
+	graphene_rect_get_top_left(&viewportBounds, &point);
+	scrollX=point.x;
+	scrollY=point.y;
+
+	if(needScrolling & XFDASHBOARD_CORNERS_LEFT)
+	{
+		graphene_rect_get_top_left(&childBounds, &point);
+		scrollX=point.x;
+	}
+
+	if(needScrolling & XFDASHBOARD_CORNERS_RIGHT)
+	{
+		graphene_rect_get_bottom_right(&childBounds, &point);
+		scrollX=point.x;
+		scrollX-=graphene_rect_get_width(&viewportBounds);
+		scrollX=MAX(scrollX, 0);
+	}
+
+	if(needScrolling & XFDASHBOARD_CORNERS_TOP)
+	{
+		graphene_rect_get_top_left(&childBounds, &point);
+		scrollY=point.y;
+	}
+
+	if(needScrolling & XFDASHBOARD_CORNERS_BOTTOM)
+	{
+		graphene_rect_get_bottom_right(&childBounds, &point);
+		scrollY=point.y;
+		scrollY-=graphene_rect_get_height(&viewportBounds);
+		scrollY=MAX(scrollY, 0);
+	}
 
 	/* Store values computed */
 	if(outScrollX) *outScrollX=scrollX;
 	if(outScrollY) *outScrollY=scrollY;
 
-	/* Return TRUE if scrolling is needed otherwise FALSE */
-	return(needScrolling);
-}
-
-/* Determine if scrolling is needed to get requested actor visible in viewpad */
-static gboolean _xfdashboard_viewpad_on_view_child_needs_scroll(XfdashboardViewpad *self,
-																GtkWidget *inWidget,
-																gpointer inUserData)
-{
-	XfdashboardView				*view;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), FALSE);
-	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inUserData), FALSE);
-
-	view=XFDASHBOARD_VIEW(inUserData);
-
-	/* Determine if scrolling is needed and return result */
-	return(_xfdashboard_viewpad_view_needs_scrolling_for_child(self, view, inWidget, NULL, NULL));
-}
-
-/* Ensure that a child of a view is visible by scrolling if needed */
-static void _xfdashboard_viewpad_on_view_child_ensure_visible(XfdashboardViewpad *self,
-																GtkWidget *inWidget,
-																gpointer inUserData)
-{
-	XfdashboardView				*view;
-	gfloat						scrollX, scrollY;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(self));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
-	g_return_if_fail(XFDASHBOARD_IS_VIEW(inUserData));
-
-	view=XFDASHBOARD_VIEW(inUserData);
-
-	/* Check if scrolling is needed to scroll in direction and amount determined */
-	if(_xfdashboard_viewpad_view_needs_scrolling_for_child(self, view, inWidget, &scrollX, &scrollY))
-	{
-		_xfdashboard_viewpad_on_view_scroll_to(self, scrollX, scrollY, view);
-	}
+	/* Return TRUE as scrolling is needed */
+	return(TRUE);
 }
 
 /* Create view of given type and add to this actor */
@@ -558,18 +571,6 @@ static void _xfdashboard_viewpad_add_view(XfdashboardViewpad *self, const gchar 
 	gtk_widget_set_visible(GTK_WIDGET(view), FALSE);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(view));
 	g_signal_connect_swapped(view,
-								"scroll-to",
-								G_CALLBACK(_xfdashboard_viewpad_on_view_scroll_to),
-								self);
-	g_signal_connect_swapped(view,
-								"child-needs-scroll",
-								G_CALLBACK(_xfdashboard_viewpad_on_view_child_needs_scroll),
-								self);
-	g_signal_connect_swapped(view,
-								"child-ensure-visible",
-								G_CALLBACK(_xfdashboard_viewpad_on_view_child_ensure_visible),
-								self);
-	g_signal_connect_swapped(view,
 								"disabled",
 								G_CALLBACK(_xfdashboard_viewpad_on_view_disabled),
 								self);
@@ -578,6 +579,7 @@ static void _xfdashboard_viewpad_add_view(XfdashboardViewpad *self, const gchar 
 								G_CALLBACK(_xfdashboard_viewpad_on_view_enabled),
 								self);
 	g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_ADDED], 0, view);
+	xfdashboard_view_embeddable_views_changed(XFDASHBOARD_VIEW_EMBEDDABLE(self));
 
 	/* Set active view if none active (usually it is the first view created) */
 	if(priv->activeView==NULL &&
@@ -658,6 +660,7 @@ static void _xfdashboard_viewpad_on_view_unregistered(XfdashboardViewpad *self,
 			{
 				if(G_OBJECT(child)==G_OBJECT(priv->activeView)) _xfdashboard_viewpad_activate_view(self, NULL);
 				g_signal_emit(self, XfdashboardViewpadSignals[SIGNAL_VIEW_REMOVED], 0, child);
+				xfdashboard_view_embeddable_views_changed(XFDASHBOARD_VIEW_EMBEDDABLE(self));
 				gtk_widget_unparent(child);
 			}
 	}
@@ -1081,18 +1084,21 @@ static void _xfdashboard_viewpad_snapshot_children(XfdashboardActor *inActor,
 
 /* IMPLEMENTATION: GtkWidget */
 
-// TODO: /* Show this actor and the current active view */
-// TODO: static void _xfdashboard_viewpad_show(ClutterActor *self)
-// TODO: {
-	// TODO: XfdashboardViewpadPrivate	*priv=XFDASHBOARD_VIEWPAD(self)->priv;
-	// TODO: ClutterActorClass			*actorClass=CLUTTER_ACTOR_CLASS(xfdashboard_viewpad_parent_class);
+/* Show this actor and the current active view */
+static void _xfdashboard_viewpad_show(GtkWidget *self)
+{
+	XfdashboardViewpadPrivate	*priv=XFDASHBOARD_VIEWPAD(self)->priv;
+	GtkWidgetClass				*widgetClass=GTK_WIDGET_CLASS(xfdashboard_viewpad_parent_class);
 
-	// TODO: /* Only show active view again */
-	// TODO: if(priv->activeView) clutter_actor_show(CLUTTER_ACTOR(priv->activeView));
+	/* Only show active view again */
+	if(priv->activeView)
+	{
+		gtk_widget_set_visible(GTK_WIDGET(priv->activeView), TRUE);
+	}
 
-	// TODO: /* Call parent's class show method */
-	// TODO: if(actorClass->show) actorClass->show(self);
-// TODO: }
+	/* Call parent's class show method */
+	if(widgetClass->show) widgetClass->show(self);
+}
 
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
@@ -1167,6 +1173,196 @@ static gboolean _xfdashboard_viewpad_focusable_can_focus(XfdashboardFocusable *i
 void _xfdashboard_viewpad_focusable_iface_init(XfdashboardFocusableInterface *iface)
 {
 	iface->can_focus=_xfdashboard_viewpad_focusable_can_focus;
+}
+
+
+/* IMPLEMENTATION: Interface XfdashboardViewEmbeddable */
+
+/* Get available views */
+static GList* _xfdashboard_viewpad_view_embeddable_get_views(XfdashboardViewEmbeddable *inViewEmbeddable)
+{
+	XfdashboardViewpad			*self;
+	GList						*list;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable), NULL);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Get list of views in this viewpad */
+	list=xfdashboard_viewpad_get_views(self);
+
+	/* Return list of views */
+	return(list);
+}
+
+/* Determine if this view embeddable actor has requested view */
+static gboolean _xfdashboard_viewpad_view_embeddable_has_view(XfdashboardViewEmbeddable *inViewEmbeddable,
+																XfdashboardView *inView)
+{
+	XfdashboardViewpad			*self;
+	gboolean					result;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inView), FALSE);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Determine if this viewpad has requested view */
+	result=xfdashboard_viewpad_has_view(self, inView);
+
+	/* Return result */
+	return(result);
+}
+
+/* Get current active view */
+static XfdashboardView* _xfdashboard_viewpad_view_embeddable_get_active_view(XfdashboardViewEmbeddable *inViewEmbeddable)
+{
+	XfdashboardViewpad			*self;
+	XfdashboardView				*view;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable), NULL);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Get active view in this viewpad */
+	view=xfdashboard_viewpad_get_active_view(self);
+
+	/* Return active view */
+	return(view);
+}
+
+/* Set active view at this view embeddable actor to requested view */
+static void _xfdashboard_viewpad_view_embeddable_set_active_view(XfdashboardViewEmbeddable *inViewEmbeddable,
+																	XfdashboardView *inView)
+{
+	XfdashboardViewpad			*self;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(inView));
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Set active view at this viewpad to requested view */
+	xfdashboard_viewpad_set_active_view(self, inView);
+}
+
+/* Scroll to requested position in view */
+static void _xfdashboard_viewpad_view_embeddable_scroll_to(XfdashboardViewEmbeddable *inViewEmbeddable,
+															XfdashboardView *inView,
+															gint inX,
+															gint inY)
+{
+	XfdashboardViewpad			*self;
+	XfdashboardViewpadPrivate	*priv;
+	GdkRectangle				clip;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(inView));
+	g_return_if_fail(inX>=0);
+	g_return_if_fail(inY>=0);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+	priv=self->priv;
+
+	/* If to-scroll view is the active view in viewpad, just set scrollbar value
+	 * to the new ones.
+	 */
+	if(inView==priv->activeView)
+	{
+		if(inX>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->hScrollbar), inX);
+		if(inY>=0) xfdashboard_scrollbar_set_value(XFDASHBOARD_SCROLLBAR(priv->vScrollbar), inY);
+	}
+		/* If to-scroll view is not the active one, update its clipping only */
+		else
+		{
+			if(xfdashboard_actor_has_clip(XFDASHBOARD_ACTOR(inView)))
+			{
+				xfdashboard_actor_get_clip(XFDASHBOARD_ACTOR(inView), &clip);
+				clip.x=inX;
+				clip.y=inY;
+			}
+				else
+				{
+					clip.x=clip.y=0;
+					clip.width=gtk_widget_get_width(GTK_WIDGET(inView));
+					clip.height=gtk_widget_get_height(GTK_WIDGET(inView));
+				}
+
+			xfdashboard_actor_set_clip(XFDASHBOARD_ACTOR(inView), &clip);
+		}
+}
+
+/* Determine if scrolling is needed to get child of view visible and where to
+ * scroll to.
+ */
+static gboolean _xfdashboard_viewpad_view_embeddable_need_scroll_for_child(XfdashboardViewEmbeddable *inViewEmbeddable,
+																			XfdashboardView *inView,
+																			GtkWidget *inChild,
+																			gint *outX,
+																			gint *outY)
+{
+	XfdashboardViewpad			*self;
+	gboolean					needScrolling;
+	gint						scrollX, scrollY;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inView), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inChild), FALSE);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Check if scrolling is needed and fetch direction and amount to scroll */
+	needScrolling=_xfdashboard_viewpad_needs_scrolling_for_child_in_view(self, inView, inChild, &scrollX, &scrollY);
+
+	/* Store scroll position if scrolling is needed */
+	if(needScrolling)
+	{
+		if(outX) *outX=scrollX;
+		if(outY) *outX=scrollY;
+	}
+
+	/* Return state if scrolling was needed or not */
+	return(needScrolling);
+}
+
+/* Ensure that a child of a view is visible by scrolling if needed */
+static gboolean _xfdashboard_viewpad_view_embeddable_child_ensure_visible(XfdashboardViewEmbeddable *inViewEmbeddable,
+																			XfdashboardView *inView,
+																			GtkWidget *inChild)
+{
+	XfdashboardViewpad			*self;
+	gboolean					needScrolling;
+	gint						scrollX, scrollY;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(inViewEmbeddable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(inView), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inChild), FALSE);
+
+	self=XFDASHBOARD_VIEWPAD(inViewEmbeddable);
+
+	/* Check if scrolling is needed and scroll in direction and amount we got */
+	needScrolling=_xfdashboard_viewpad_needs_scrolling_for_child_in_view(self, inView, inChild, &scrollX, &scrollY);
+	if(needScrolling)
+	{
+		_xfdashboard_viewpad_view_embeddable_scroll_to(inViewEmbeddable, inView, scrollX, scrollY);
+	}
+
+	/* Return state if scrolling was needed or not */
+	return(needScrolling);
+}
+
+/* Interface initialization
+ * Set up default functions
+ */
+void _xfdashboard_viewpad_view_embeddable_iface_init(XfdashboardViewEmbeddableInterface *iface)
+{
+	iface->get_views=_xfdashboard_viewpad_view_embeddable_get_views;
+	iface->has_view=_xfdashboard_viewpad_view_embeddable_has_view;
+	iface->get_active_view=_xfdashboard_viewpad_view_embeddable_get_active_view;
+	iface->set_active_view=_xfdashboard_viewpad_view_embeddable_set_active_view;
+	iface->scroll_to=_xfdashboard_viewpad_view_embeddable_scroll_to;
+	iface->need_scroll_for_child=_xfdashboard_viewpad_view_embeddable_need_scroll_for_child;
+	iface->child_ensure_visible=_xfdashboard_viewpad_view_embeddable_child_ensure_visible;
 }
 
 
@@ -1271,7 +1467,7 @@ static void _xfdashboard_viewpad_get_property(GObject *inObject,
 static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 {
 	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	// TODO: GtkWidgetClass			*widgetClass=GTK_WIDGET_CLASS(klass);
+	GtkWidgetClass			*widgetClass=GTK_WIDGET_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -1279,7 +1475,7 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 	gobjectClass->get_property=_xfdashboard_viewpad_get_property;
 	gobjectClass->dispose=_xfdashboard_viewpad_dispose;
 
-	// TODO: widgetClass->show=_xfdashboard_viewpad_show;
+	widgetClass->show=_xfdashboard_viewpad_show;
 
 	actorClass->allocate=_xfdashboard_viewpad_allocate;
 	actorClass->get_preferred_width=_xfdashboard_viewpad_get_preferred_width;

@@ -33,12 +33,8 @@
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/stylable.h>
-// TODO: #include <libxfdashboard/core.h>
-// TODO: #include <libxfdashboard/image-content.h>
-// TODO: #include <libxfdashboard/utils.h>
-// TODO: #include <libxfdashboard/focus-manager.h>
-// TODO: #include <libxfdashboard/enums.h>
-// TODO: #include <libxfdashboard/compat.h>
+#include <libxfdashboard/view-embeddable.h>
+#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
@@ -86,10 +82,6 @@ enum
 	SIGNAL_NAME_CHANGED,
 	SIGNAL_ICON_CHANGED,
 
-	// TODO: SIGNAL_SCROLL_TO,
-	// TODO: SIGNAL_CHILD_NEEDS_SCROLL,
-	// TODO: SIGNAL_CHILD_ENSURE_VISIBLE,
-
 	ACTION_VIEW_ACTIVATE,
 
 	SIGNAL_LAST
@@ -100,45 +92,80 @@ static guint XfdashboardViewSignals[SIGNAL_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* Find the widget embedding this view, i.e. the widget implementing the
+ * view embeddable interface and contains this view object.
+ */
+static XfdashboardViewEmbeddable* _xfdashboard_view_find_view_embedder(XfdashboardView *self)
+{
+	GtkWidget					*widget;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
+
+	/* Iterate through parent widgets and for each one found, implementing the
+	 * view embeddable interface, check if it contains this view.
+	 */
+	widget=gtk_widget_get_parent(GTK_WIDGET(self));
+	while(widget)
+	{
+		/* Check if this parent actor implements the view embeddable interface
+		 *  and contains this view.
+		 */
+		if(XFDASHBOARD_IS_VIEW_EMBEDDABLE(widget) &&
+			xfdashboard_view_embeddable_has_view(XFDASHBOARD_VIEW_EMBEDDABLE(widget), self))
+		{
+			/* We found the widget responsible to handle this view, return it */
+			return(XFDASHBOARD_VIEW_EMBEDDABLE(widget));
+		}
+
+		/* Continue with next parent actor */
+		widget=gtk_widget_get_parent(widget);
+	}
+
+	/* If we get here, no appropiate widget not be found, so return NULL */
+	return(NULL);
+}
+
 /* Action signal to activate (switch to) this view was emitted */
-// TODO: static gboolean _xfdashboard_view_activate(XfdashboardView *self,
-											// TODO: XfdashboardFocusable *inSource,
-											// TODO: const gchar *inAction,
-											// TODO: GdkEvent *inEvent)
-// TODO: {
-	// TODO: XfdashboardViewPrivate		*priv;
-	// TODO: XfdashboardViewpad			*viewpad;
-	// TODO: XfdashboardFocusManager		*focusManager;
+static gboolean _xfdashboard_view_activate_view(XfdashboardView *self,
+												XfdashboardFocusable *inSource,
+												const gchar *inAction)
+{
+	XfdashboardViewPrivate		*priv;
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), GDK_EVENT_PROPAGATE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Only enabled views can be activated */
-	// TODO: if(!priv->isEnabled) return(GDK_EVENT_STOP);
+	/* Only enabled views can be activated */
+	if(!priv->isEnabled) return(GDK_EVENT_STOP);
 
-	// TODO: /* Find viewpad which contains this view */
-	// TODO: viewpad=_xfdashboard_view_find_viewpad(self);
-	// TODO: if(!viewpad) return(GDK_EVENT_STOP);
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to activate view",
+							G_OBJECT_TYPE_NAME(self));
+		return(GDK_EVENT_STOP);
+	}
 
-	// TODO: /* Activate view at viewpad if this view is not the active one */
-	// TODO: if(xfdashboard_viewpad_get_active_view(viewpad)!=self)
-	// TODO: {
-		// TODO: xfdashboard_viewpad_set_active_view(viewpad, self);
-	// TODO: }
+	/* Activate view at view embedder if this view is not the active one */
+	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
+	{
+		xfdashboard_view_embeddable_set_active_view(viewEmbedder, self);
+	}
 
-	// TODO: /* Set focus to view if it has not the focus */
-	// TODO: focusManager=xfdashboard_core_get_focus_manager(NULL);
-	// TODO: if(XFDASHBOARD_IS_FOCUSABLE(self) &&
-		// TODO: !xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(self)))
-	// TODO: {
-		// TODO: xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(self));
-	// TODO: }
-	// TODO: g_object_unref(focusManager);
+	/* Set focus to view if it has not the focus */
+	if(XFDASHBOARD_IS_FOCUSABLE(self) &&
+		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
+	{
+		xfdashboard_focusable_move_focus_to(XFDASHBOARD_FOCUSABLE(self));
+	}
 
-	// TODO: /* Action handled */
-	// TODO: return(GDK_EVENT_STOP);
-// TODO: }
+	/* Action handled */
+	return(GDK_EVENT_STOP);
+}
 
 /* This view was enabled */
 static gboolean _xfdashboard_view_enabled(XfdashboardView *self)
@@ -334,7 +361,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 	klass->deactivated=_xfdashboard_view_deactivated;
 	klass->enabled=_xfdashboard_view_enabled;
 	klass->disabled=_xfdashboard_view_disabled;
-	// TODO: klass->view_activate=_xfdashboard_view_activate_view;
+	klass->view_activate=_xfdashboard_view_activate_view;
 
 	gobjectClass->set_property=_xfdashboard_view_set_property;
 	gobjectClass->get_property=_xfdashboard_view_get_property;
@@ -456,57 +483,19 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						1,
 						XFDASHBOARD_TYPE_IMAGE_INFO);
 
-	// TODO: XfdashboardViewSignals[SIGNAL_SCROLL_TO]=
-		// TODO: g_signal_new("scroll-to",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardViewClass, scroll_to),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_VOID__FLOAT_FLOAT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 2,
-						// TODO: G_TYPE_FLOAT,
-						// TODO: G_TYPE_FLOAT);
-
-	// TODO: XfdashboardViewSignals[SIGNAL_CHILD_NEEDS_SCROLL]=
-		// TODO: g_signal_new("child-needs-scroll",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardViewClass, child_needs_scroll),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 1,
-						// TODO: CLUTTER_TYPE_ACTOR);
-
-	// TODO: XfdashboardViewSignals[SIGNAL_CHILD_ENSURE_VISIBLE]=
-		// TODO: g_signal_new("child-ensure-visible",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardViewClass, child_ensure_visible),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__OBJECT,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: CLUTTER_TYPE_ACTOR);
-
 	/* Define actions */
-	// TODO: XfdashboardViewSignals[ACTION_VIEW_ACTIVATE]=
-		// TODO: g_signal_new("view-activate",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						// TODO: G_STRUCT_OFFSET(XfdashboardViewClass, view_activate),
-						// TODO: g_signal_accumulator_true_handled,
-						// TODO: NULL,
-						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						// TODO: G_TYPE_BOOLEAN,
-						// TODO: 3,
-						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
-						// TODO: G_TYPE_STRING,
-						// TODO: GDK_TYPE_EVENT);
+	XfdashboardViewSignals[ACTION_VIEW_ACTIVATE]=
+		g_signal_new("view-activate",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						G_STRUCT_OFFSET(XfdashboardViewClass, view_activate),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
+						G_TYPE_BOOLEAN,
+						2,
+						XFDASHBOARD_TYPE_FOCUSABLE,
+						G_TYPE_STRING);
 }
 
 /* Object initialization
@@ -766,86 +755,161 @@ void xfdashboard_view_set_enabled(XfdashboardView *self, gboolean inIsEnabled)
 	}
 }
 
-/* Scroll view to requested coordinates */
-// TODO: void xfdashboard_view_scroll_to(XfdashboardView *self, gfloat inX, gfloat inY)
-// TODO: {
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+/**
+ * xfdashboard_view_scroll_to:
+ * @self: A #XfdashboardView
+ * @inX: The x-coordinate to scroll viewport to
+ * @inY: The y-coordinate to scroll viewport to
+ *
+ * Asks the view embedding action of this view at @self to move the upper-left
+ * of the view to the position as specified in @inX,@inY.
+ */
+void xfdashboard_view_scroll_to(XfdashboardView *self, gint inX, gint inY)
+{
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
-	// TODO: g_signal_emit(self, XfdashboardViewSignals[SIGNAL_SCROLL_TO], 0, inX, inY);
-// TODO: }
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+	g_return_if_fail(inX>=0);
+	g_return_if_fail(inY>=0);
 
-/* Determine if scrolling is needed to get requested actor visible */
-// TODO: gboolean xfdashboard_view_child_needs_scroll(XfdashboardView *self, ClutterActor *inActor)
-// TODO: {
-	// TODO: gboolean			result;
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to scroll to position (%d,%d)",
+							G_OBJECT_TYPE_NAME(self),
+							inX, inY);
+		return;
+	}
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
-	// TODO: g_return_val_if_fail(CLUTTER_IS_ACTOR(inActor), FALSE);
+	/* Ask view embedder to scroll to requested position */
+	xfdashboard_view_embeddable_scroll_to(viewEmbedder, self, inX, inY);
+}
 
-	// TODO: result=FALSE;
+/**
+ * xfdashboard_view_need_scroll_for_child:
+ * @self: A #XfdashboardView
+ * @inChild: The #GtkWidget to ensure to be visible in view
+ * @outX: (out) (nullable): Return location for the X coordinate to scroll to
+ * @outY: (out) (nullable): Return location for the Y coordinate to scroll to
+ *
+ * Determines if scrolling is needed to get the widget at @inChild of view at
+ * @self visible. If scrolling is needed, %TRUE will be returned and the
+ * position to scroll to is store at @outX and @outY. The widget at @inChild
+ * must be a decendant widget of @self or it will return %FALSE.
+ *
+ * Returns: %TRUE if scrolling will be needed to get widget visible, otherwise
+ *   %FALSE
+ */
+gboolean xfdashboard_view_need_scroll_for_child(XfdashboardView *self, GtkWidget *inChild, gint *outX, gint *outY)
+{
+	XfdashboardViewEmbeddable	*viewEmbedder;
+	gboolean					needScrolling;
+	gint						x, y;
 
-	// TODO: /* Only emit signal if given actor is a child of this view */
-	// TODO: if(clutter_actor_contains(CLUTTER_ACTOR(self), inActor))
-	// TODO: {
-		// TODO: g_signal_emit(self, XfdashboardViewSignals[SIGNAL_CHILD_NEEDS_SCROLL], 0, inActor, &result);
-	// TODO: }
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inChild), FALSE);
 
-	// TODO: return(result);
-// TODO: }
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to determin if scrolling is needed for child of type %s",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(inChild));
+		return(FALSE);
+	}
 
-/* Ensure that a child of this view is visible by scrolling if needed */
-// TODO: void xfdashboard_view_child_ensure_visible(XfdashboardView *self, ClutterActor *inActor)
-// TODO: {
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
-	// TODO: g_return_if_fail(CLUTTER_IS_ACTOR(inActor));
+	/* Ask view embedder if scrolling is needed to get child is visible */
+	needScrolling=xfdashboard_view_embeddable_need_scroll_for_child(viewEmbedder, self, inChild, &x, &y);
 
-	// TODO: /* Only emit signal if given actor is a child of this view */
-	// TODO: if(clutter_actor_contains(CLUTTER_ACTOR(self), inActor))
-	// TODO: {
-		// TODO: g_signal_emit(self, XfdashboardViewSignals[SIGNAL_CHILD_ENSURE_VISIBLE], 0, inActor);
-	// TODO: }
-// TODO: }
+	/* Store position to scroll to if scrolling is needed */
+	if(needScrolling)
+	{
+		if(outX) *outX=x;
+		if(outY) *outY=y;
+	}
 
-/* Determine if view has the focus */
+	/* Return result of asking view embedder */
+	return(needScrolling);
+}
+
+/**
+ * xfdashboard_view_child_ensure_visible:
+ * @self: A #XfdashboardView
+ * @inChild: The #GtkWidget to ensure to be visible in view
+ *
+ * Ensures that the widget at @inChild visible of view at @self is visible by
+ * scrolling the view if needed. The widget at @inChild must be a decendant
+ * widget of @self.
+ */
+void xfdashboard_view_child_ensure_visible(XfdashboardView *self, GtkWidget *inChild)
+{
+	XfdashboardViewEmbeddable	*viewEmbedder;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to ensure the child of type %s is visible",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(inChild));
+		return;
+	}
+
+	/* Tell view embedder to ensure child is visible */
+	xfdashboard_view_embeddable_child_ensure_visible(viewEmbedder, self, inChild);
+}
+
+/**
+ * xfdashboard_view_has_focus:
+ * @self: A #XfdashboardView
+ *
+ * Returns %TRUE if the view at @self has the active focus, otherwise %FALSE.
+ * A view can only have the active focus if the view is enabled, the active view
+ * and has the focus at focus manager.
+ *
+ * Returns: %TRUE if view has the focus, otherwise %FALSE 
+ */
 gboolean xfdashboard_view_has_focus(XfdashboardView *self)
 {
-	// TODO: XfdashboardViewPrivate		*priv;
-	// TODO: XfdashboardFocusManager		*focusManager;
-	// TODO: XfdashboardViewpad			*viewpad;
+	XfdashboardViewPrivate		*priv;
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* The view can only have the focus if this view is enabled, active and
-	 // TODO: * has the current focus.
-	 // TODO: */
-	// TODO: if(!priv->isEnabled)
-	// TODO: {
-		// TODO: return(FALSE);
-	// TODO: }
+	/* The view can only have the focus if this view is enabled, active and
+	 * has the current focus.
+	 */
+	if(!priv->isEnabled)
+	{
+		return(FALSE);
+	}
 
-	// TODO: viewpad=_xfdashboard_view_find_viewpad(self);
-	// TODO: if(!viewpad)
-	// TODO: {
-		// TODO: return(FALSE);
-	// TODO: }
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		return(FALSE);
+	}
 
-	// TODO: if(xfdashboard_viewpad_get_active_view(XFDASHBOARD_VIEWPAD(viewpad))!=self)
-	// TODO: {
-		// TODO: return(FALSE);
-	// TODO: }
+	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
+	{
+		return(FALSE);
+	}
 
-	// TODO: focusManager=xfdashboard_core_get_focus_manager(NULL);
-	// TODO: if(!XFDASHBOARD_IS_FOCUSABLE(self) ||
-		// TODO: !xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(self)))
-	// TODO: {
-		// TODO: g_object_unref(focusManager);
-		// TODO: return(FALSE);
-	// TODO: }
-
-	// TODO: /* Release allocated resources */
-	// TODO: g_object_unref(focusManager);
+	if(!XFDASHBOARD_IS_FOCUSABLE(self) ||
+		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
+	{
+		return(FALSE);
+	}
 
 	/* All tests passed so this view has the focus */
 	return(TRUE);

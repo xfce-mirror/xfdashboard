@@ -171,12 +171,8 @@ static void _xfdashboard_selection_controller_on_selection_hide(XfdashboardSelec
 /* Clear selection by removing styles and disconnecting signal handlers */
 static void _xfdashboard_selection_controller_clear_selection(XfdashboardSelectionController *self, GtkWidget *inSelection)
 {
-	XfdashboardSelectionControllerPrivate	*priv;
-
 	g_return_if_fail(XFDASHBOARD_IS_SELECTION_CONTROLLER(self));
 	g_return_if_fail(GTK_IS_WIDGET(inSelection));
-
-	priv=self->priv;
 
 	/* Disconnect signals */
 	g_signal_handlers_disconnect_by_func(inSelection,

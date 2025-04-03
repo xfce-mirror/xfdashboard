@@ -1,24 +1,24 @@
 /*
  * view: Abstract class for views, optional with scrollbars
- * 
+ *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
- * 
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_VIEW__
@@ -31,8 +31,8 @@
 #include <gtk/gtk.h>
 
 #include <libxfdashboard/actor.h>
+#include <libxfdashboard/focusable.h>
 #include <libxfdashboard/image-info.h>
-// TODO: #include <libxfdashboard/focusable.h>
 
 G_BEGIN_DECLS
 
@@ -76,7 +76,7 @@ typedef enum /*< prefix=XFDASHBOARD_VIEW_FIT_MODE >*/
 #define XFDASHBOARD_IS_VIEW_CLASS(klass)	(G_TYPE_CHECK_CLASS_TYPE((klass), XFDASHBOARD_TYPE_VIEW))
 #define XFDASHBOARD_VIEW_GET_CLASS(obj)		(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_VIEW, XfdashboardViewClass))
 
-typedef struct _XfdashboardView				XfdashboardView; 
+typedef struct _XfdashboardView				XfdashboardView;
 typedef struct _XfdashboardViewPrivate		XfdashboardViewPrivate;
 typedef struct _XfdashboardViewClass		XfdashboardViewClass;
 
@@ -123,20 +123,16 @@ struct _XfdashboardViewClass
 	gboolean (*enabled)(XfdashboardView *self);
 	gboolean (*disabled)(XfdashboardView *self);
 
+	void (*set_view_fit_mode)(XfdashboardView *self, XfdashboardViewFitMode inFitMode);
+
+	/* Signals */
 	void (*name_changed)(XfdashboardView *self, const gchar *inOldName);
 	void (*icon_changed)(XfdashboardView *self, XfdashboardImageInfo *inOldIcon);
 
-	void (*set_view_fit_mode)(XfdashboardView *self, XfdashboardViewFitMode inFitMode);
-
-	// TODO: void (*scroll_to)(XfdashboardView *self, gfloat inX, gfloat inY);
-	// TODO: gboolean (*child_needs_scroll)(XfdashboardView *self, ClutterActor *inActor);
-	// TODO: void (*child_ensure_visible)(XfdashboardView *self, ClutterActor *inActor);
-
 	/* Binding actions */
-	// TODO: gboolean (*view_activate)(XfdashboardView *self,
-								// TODO: XfdashboardFocusable *inSource,
-								// TODO: const gchar *inAction,
-								// TODO: GdkEvent *inEvent);
+	gboolean (*view_activate)(XfdashboardView *self,
+								XfdashboardFocusable *inSource,
+								const gchar *inAction);
 };
 
 
@@ -158,9 +154,15 @@ void xfdashboard_view_set_view_fit_mode(XfdashboardView *self, XfdashboardViewFi
 gboolean xfdashboard_view_get_enabled(XfdashboardView *self);
 void xfdashboard_view_set_enabled(XfdashboardView *self, gboolean inIsEnabled);
 
-// TODO: void xfdashboard_view_scroll_to(XfdashboardView *self, gfloat inX, gfloat inY);
-// TODO: gboolean xfdashboard_view_child_needs_scroll(XfdashboardView *self, ClutterActor *inActor);
-// TODO: void xfdashboard_view_child_ensure_visible(XfdashboardView *self, ClutterActor *inActor);
+void xfdashboard_view_scroll_to(XfdashboardView *self,
+								gint inX,
+								gint inY);
+gboolean xfdashboard_view_need_scroll_for_child(XfdashboardView *self,
+												GtkWidget *inChild,
+												gint *outX,
+												gint *outY);
+void xfdashboard_view_child_ensure_visible(XfdashboardView *self,
+											GtkWidget *inChild);
 
 gboolean xfdashboard_view_has_focus(XfdashboardView *self);
 
