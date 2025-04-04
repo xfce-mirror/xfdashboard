@@ -28,7 +28,7 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <gtk/gtk.h>
+#include <libxfdashboard/layout-manager.h>
 
 
 G_BEGIN_DECLS
@@ -55,7 +55,7 @@ struct _XfdashboardFlowLayout
 {
 	/*< private >*/
 	/* Parent instance */
-	GtkLayoutManager 					parent_instance;
+	XfdashboardLayoutManager			parent_instance;
 
 	/* Private structure */
 	XfdashboardFlowLayoutPrivate		*priv;
@@ -70,14 +70,14 @@ struct _XfdashboardFlowLayoutClass
 {
 	/*< private >*/
 	/* Parent class */
-	GtkLayoutManagerClass				parent_class;
+	XfdashboardLayoutManagerClass		parent_class;
 };
 
 
 /* Public API */
 GType xfdashboard_flow_layout_get_type(void) G_GNUC_CONST;
 
-GtkLayoutManager* xfdashboard_flow_layout_new(void);
+XfdashboardLayoutManager* xfdashboard_flow_layout_new(void);
 
 GtkOrientation xfdashboard_flow_layout_get_orientation(XfdashboardFlowLayout *self);
 void xfdashboard_flow_layout_set_orientation(XfdashboardFlowLayout *self, GtkOrientation inOrientation);

@@ -450,7 +450,8 @@ XfdashboardApplicationsView XfdashboardButton.view-mode-icon
 	single-line: false;
 	sync-icon-size: false;
 	icon-position: top;
-	text-justify: center;   
+	text-justify: center;
+	ellipsize-mode: none;
 }
 
 XfdashboardApplicationsView XfdashboardButton.view-mode-list

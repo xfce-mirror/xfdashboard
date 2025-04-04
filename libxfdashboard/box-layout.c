@@ -436,7 +436,7 @@ static void _xfdashboard_box_layout_get_preferred_width(XfdashboardLayoutManager
 	gint							minimumSize;
 	gint							naturalSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_LAYOUT_MANAGER(inLayoutManager));
+	g_return_if_fail(XFDASHBOARD_IS_BOX_LAYOUT(inLayoutManager));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 
 	self=XFDASHBOARD_BOX_LAYOUT(inLayoutManager);
@@ -476,7 +476,7 @@ static void _xfdashboard_box_layout_get_preferred_height(XfdashboardLayoutManage
 	gint							minimumSize;
 	gint							naturalSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_LAYOUT_MANAGER(inLayoutManager));
+	g_return_if_fail(XFDASHBOARD_IS_BOX_LAYOUT(inLayoutManager));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 
 	self=XFDASHBOARD_BOX_LAYOUT(inLayoutManager);

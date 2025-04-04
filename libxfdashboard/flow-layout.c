@@ -39,6 +39,8 @@
 #include <glib/gi18n-lib.h>
 #include <math.h>
 
+#include <libxfdashboard/actor.h>
+
 
 /* Define this class in GObject system */
 struct _XfdashboardFlowLayoutPrivate
@@ -52,11 +54,14 @@ struct _XfdashboardFlowLayoutPrivate
 	gint					maxRowHeight;
 	gint					minColumnWidth;
 	gint					maxColumnWidth;
+
+	/* Instance related */
+	GtkWidget				*widget;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardFlowLayout,
 							xfdashboard_flow_layout,
-							GTK_TYPE_LAYOUT_MANAGER)
+							XFDASHBOARD_TYPE_LAYOUT_MANAGER)
 
 /* Properties */
 enum
@@ -79,6 +84,30 @@ static GParamSpec* XfdashboardFlowLayoutProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
+/* Update widgets's request mode depending on orientation */
+static void _xfdashboard_flow_layout_orientation_updated(XfdashboardFlowLayout *self)
+{
+	XfdashboardFlowLayoutPrivate		*priv;
+	GtkSizeRequestMode					requestMode;
+
+	g_return_if_fail(XFDASHBOARD_IS_FLOW_LAYOUT(self));
+
+	priv=self->priv;
+
+	/* We set up request mode of widget depending on current orientation,
+	 * if an actor was set as container widget.
+	 */
+	if(priv->widget && XFDASHBOARD_IS_ACTOR(priv->widget))
+	{
+		/* Determine request mode */
+		if(priv->orientation==GTK_ORIENTATION_VERTICAL) requestMode=GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
+			else requestMode=GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT;
+
+		/* Set actor's request mode */
+		xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(priv->widget), requestMode);
+	}
+}
 
 /* Get preferred size in orientation, i.e. width request of horizontal box */
 static void _xfdashboard_flow_layout_get_preferred_size_for_orientation(XfdashboardFlowLayout *self,
@@ -486,54 +515,86 @@ static void _xfdashboard_flow_layout_get_preferred_size_for_opposite_orientation
 
 /* IMPLEMENTATION: GtkLayoutManager */
 
-/* Get preferred size of container from its children in requested orientation */
-static void _xfdashboard_flow_layout_measure(GtkLayoutManager *inLayoutManager,
-												GtkWidget *inWidget,
-												GtkOrientation inOrientation,
-												gint inForSize,
-												gint *outMinimumSize,
-												gint *outNaturalSize,
-												gint *outMinimumBaseline,
-												gint *outNaturalBaseline)
+/* Get preferred width of widget from its children */
+static void _xfdashboard_flow_layout_get_preferred_width(XfdashboardLayoutManager *inLayoutManager,
+															GtkWidget *inWidget,
+															gint inForHeight,
+															gint *outMinimumWidth,
+															gint *outNaturalWidth)
 {
-	XfdashboardFlowLayout				*self;
-	XfdashboardFlowLayoutPrivate		*priv;
-	gint								minimumSize;
-	gint								naturalSize;
-	gint								minimumBaseline;
-	gint								naturalBaseline;
+	XfdashboardFlowLayout			*self;
+	XfdashboardFlowLayoutPrivate	*priv;
+	gint							minimumSize;
+	gint							naturalSize;
 
-	g_return_if_fail(GTK_IS_LAYOUT_MANAGER(inLayoutManager));
+	g_return_if_fail(XFDASHBOARD_IS_FLOW_LAYOUT(inLayoutManager));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 
 	self=XFDASHBOARD_FLOW_LAYOUT(inLayoutManager);
 	priv=self->priv;
-	minimumSize=naturalSize=0;
-	minimumBaseline=naturalBaseline=0;
 
 	/* Depending on orientation call the appropriate method to determine size */
-	if(inOrientation!=priv->orientation)
+	if(priv->orientation==GTK_ORIENTATION_VERTICAL)
 	{
-		if(inForSize<0)
+		if(inForHeight<0)
 		{
 			_xfdashboard_flow_layout_get_base_size_for_opposite_orientation(self, inWidget, &minimumSize, &naturalSize);
 		}
 			else
 			{
-				_xfdashboard_flow_layout_get_preferred_size_for_opposite_orientation(self, inWidget, inForSize, &minimumSize, &naturalSize);
+				_xfdashboard_flow_layout_get_preferred_size_for_opposite_orientation(self, inWidget, inForHeight, &minimumSize, &naturalSize);
 			}
 	}
 		else
 		{
-			_xfdashboard_flow_layout_get_preferred_size_for_orientation(self, inWidget, inForSize, &minimumSize, &naturalSize);
+			_xfdashboard_flow_layout_get_preferred_size_for_orientation(self, inWidget, inForHeight, &minimumSize, &naturalSize);
 		}
 
 	/* Store result */
-	if(outMinimumSize) *outMinimumSize=minimumSize;
-	if(outNaturalSize) *outNaturalSize=naturalSize;
-	if(outMinimumBaseline) *outMinimumBaseline=minimumBaseline;
-	if(outNaturalBaseline) *outNaturalBaseline=naturalBaseline;
+	if(outMinimumWidth) *outMinimumWidth=minimumSize;
+	if(outNaturalWidth) *outNaturalWidth=naturalSize;
 }
+
+/* Get preferred height of widget from its children */
+static void _xfdashboard_flow_layout_get_preferred_height(XfdashboardLayoutManager *inLayoutManager,
+															GtkWidget *inWidget,
+															gint inForWidth,
+															gint *outMinimumHeight,
+															gint *outNaturalHeight)
+{
+	XfdashboardFlowLayout			*self;
+	XfdashboardFlowLayoutPrivate	*priv;
+	gint							minimumSize;
+	gint							naturalSize;
+
+	g_return_if_fail(XFDASHBOARD_IS_FLOW_LAYOUT(inLayoutManager));
+	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+
+	self=XFDASHBOARD_FLOW_LAYOUT(inLayoutManager);
+	priv=self->priv;
+
+	/* Depending on orientation call the appropriate method to determine size */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		if(inForWidth<0)
+		{
+			_xfdashboard_flow_layout_get_base_size_for_opposite_orientation(self, inWidget, &minimumSize, &naturalSize);
+		}
+			else
+			{
+				_xfdashboard_flow_layout_get_preferred_size_for_opposite_orientation(self, inWidget, inForWidth, &minimumSize, &naturalSize);
+			}
+	}
+		else
+		{
+			_xfdashboard_flow_layout_get_preferred_size_for_orientation(self, inWidget, inForWidth, &minimumSize, &naturalSize);
+		}
+
+	/* Store result */
+	if(outMinimumHeight) *outMinimumHeight=minimumSize;
+	if(outNaturalHeight) *outNaturalHeight=naturalSize;
+}
+
 
 /* Re-layout and allocate children of container we manage */
 static guint _xfdashboard_flow_layout_allocate_line(XfdashboardFlowLayout *self,
@@ -652,8 +713,7 @@ static guint _xfdashboard_flow_layout_allocate_line(XfdashboardFlowLayout *self,
 }
 
 static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout *self,
-															gint inWidth,
-															gint inHeight,
+															const GtkAllocation *inAllocation,
 															GtkRequestedSize *inLargestWidth,
 															GtkRequestedSize *inLargestHeight,
 															XfdashboardFlowLayoutChildData *inChildDatas,
@@ -672,8 +732,7 @@ static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout 
 	gint								width;
 
 	g_return_if_fail(XFDASHBOARD_IS_FLOW_LAYOUT(self));
-	g_return_if_fail(inWidth>0);
-	g_return_if_fail(inHeight>0);
+	g_return_if_fail(inAllocation);
 	g_return_if_fail(inLargestWidth);
 	g_return_if_fail(inLargestHeight);
 	g_return_if_fail(inChildDatas);
@@ -690,10 +749,10 @@ static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout 
 	}
 
 	/* Determine the number of columns to fill in a line */
-	columns=(guint)ceilf(((gfloat)inWidth) / ((gfloat)inLargestWidth->minimum_size+priv->columnSpacing));
+	columns=(guint)ceilf(((gfloat)inAllocation->width) / ((gfloat)inLargestWidth->minimum_size+priv->columnSpacing));
 
 	/* Get remaining width after applying spacing */
-	forSize=inWidth-((columns-1)*priv->columnSpacing);
+	forSize=inAllocation->width-((columns-1)*priv->columnSpacing);
 
 	/* Determine size of each child depending on number of columns */
 	childSize=forSize / columns;
@@ -708,7 +767,8 @@ static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout 
 		else sizeGivenToChild=0;
 
 	/* Set up allocation of affected children */
-	x=y=0;
+	x=inAllocation->x;
+	y=inAllocation->y;
 	j=0;
 	for(i=0; i<inChildDataLength; i++)
 	{
@@ -740,7 +800,7 @@ static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout 
 		if(++j==columns)
 		{
 			/* Reset X coordinate of allocation to begin of next line */
-			x=0;
+			x=inAllocation->x;
 
 			/* Move Y coordinate of allocation to next line with spacing */
 			y+=inLargestHeight->minimum_size+priv->rowSpacing;
@@ -751,10 +811,9 @@ static void _xfdashboard_flow_layout_allocate_homogeneous(XfdashboardFlowLayout 
 	}
 }
 
-static void _xfdashboard_flow_layout_allocate(GtkLayoutManager *inLayoutManager,
+static void _xfdashboard_flow_layout_allocate(XfdashboardLayoutManager *inLayoutManager,
 												GtkWidget *inWidget,
-												gint inWidth,
-												gint inHeight,
+												const GtkAllocation *inAllocation,
 												gint inBaseline)
 {
 	XfdashboardFlowLayout				*self;
@@ -830,23 +889,23 @@ static void _xfdashboard_flow_layout_allocate(GtkLayoutManager *inLayoutManager,
 
 	/* Arrange all children in lines */
 	i=0;
-	baseAllocation.x=0;
-	baseAllocation.y=0;
+	baseAllocation.x=inAllocation->x;
+	baseAllocation.y=inAllocation->y;
 	if(!priv->homogeneous)
 	{
 		while(i<sizes->len)
 		{
 			/* Arrange as many children in this line as possible */
-			i=_xfdashboard_flow_layout_allocate_line(self, &baseAllocation, inWidth, i, (XfdashboardFlowLayoutChildData*)sizes->data, sizes->len);
+			i=_xfdashboard_flow_layout_allocate_line(self, &baseAllocation, inAllocation->width, i, (XfdashboardFlowLayoutChildData*)sizes->data, sizes->len);
 
 			/* Adjust base allocation for next line */
-			baseAllocation.x=0;
+			baseAllocation.x=inAllocation->x;
 			baseAllocation.y+=priv->rowSpacing;
 		}
 	}
 		else
 		{
-			_xfdashboard_flow_layout_allocate_homogeneous(self, inWidth, inHeight, &largestWidth, &largestHeight, (XfdashboardFlowLayoutChildData*)sizes->data, sizes->len);
+			_xfdashboard_flow_layout_allocate_homogeneous(self, inAllocation, &largestWidth, &largestHeight, (XfdashboardFlowLayoutChildData*)sizes->data, sizes->len);
 		}
 
 	/* Apply allocation calculating when arranging to all children */
@@ -858,6 +917,28 @@ static void _xfdashboard_flow_layout_allocate(GtkLayoutManager *inLayoutManager,
 		/* Apply allocation */
 		gtk_widget_size_allocate(childData->child, &childData->allocation, inBaseline);
 	}
+}
+
+/* Set container of this layout manager */
+static void _xfdashboard_flow_layout_set_widget(XfdashboardLayoutManager *inLayoutManager,
+												GtkWidget *inWidget)
+{
+	XfdashboardFlowLayout			*self;
+	XfdashboardFlowLayoutPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_FLOW_LAYOUT(inLayoutManager));
+
+	self=XFDASHBOARD_FLOW_LAYOUT(inLayoutManager);
+	priv=self->priv;
+
+	/* Chain up to set container at layout manager */
+	XFDASHBOARD_LAYOUT_MANAGER_CLASS(xfdashboard_flow_layout_parent_class)->set_widget(inLayoutManager, inWidget);
+
+	/* Remember the container to update request mode on orientation changes */
+	priv->widget=inWidget;
+
+	/* Set request mode on container initially */
+	_xfdashboard_flow_layout_orientation_updated(self);
 }
 
 
@@ -965,12 +1046,14 @@ static void _xfdashboard_flow_layout_get_property(GObject *inObject,
  */
 static void xfdashboard_flow_layout_class_init(XfdashboardFlowLayoutClass *klass)
 {
-	GtkLayoutManagerClass		*layoutClass=GTK_LAYOUT_MANAGER_CLASS(klass);
-	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardLayoutManagerClass		*layoutClass=XFDASHBOARD_LAYOUT_MANAGER_CLASS(klass);
+	GObjectClass						*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	layoutClass->measure=_xfdashboard_flow_layout_measure;
+	layoutClass->get_preferred_width=_xfdashboard_flow_layout_get_preferred_width;
+	layoutClass->get_preferred_height=_xfdashboard_flow_layout_get_preferred_height;
 	layoutClass->allocate=_xfdashboard_flow_layout_allocate;
+	layoutClass->set_widget=_xfdashboard_flow_layout_set_widget;
 
 	gobjectClass->set_property=_xfdashboard_flow_layout_set_property;
 	gobjectClass->get_property=_xfdashboard_flow_layout_get_property;
@@ -1107,6 +1190,7 @@ static void xfdashboard_flow_layout_init(XfdashboardFlowLayout *self)
 	priv->maxRowHeight=-1;
 	priv->minColumnWidth=-1;
 	priv->maxColumnWidth=-1;
+	priv->widget=NULL;
 }
 
 
@@ -1120,9 +1204,9 @@ static void xfdashboard_flow_layout_init(XfdashboardFlowLayout *self)
  *
  * Returns: (transfer full): The newly created #XfdashboardFlowLayout
  */
-GtkLayoutManager* xfdashboard_flow_layout_new(void)
+XfdashboardLayoutManager* xfdashboard_flow_layout_new(void)
 {
-	return(GTK_LAYOUT_MANAGER(g_object_new(XFDASHBOARD_TYPE_FLOW_LAYOUT, NULL)));
+	return(XFDASHBOARD_LAYOUT_MANAGER(g_object_new(XFDASHBOARD_TYPE_FLOW_LAYOUT, NULL)));
 }
 
 /**
@@ -1160,10 +1244,11 @@ void xfdashboard_flow_layout_set_orientation(XfdashboardFlowLayout *self, GtkOri
 	{
 		/* Set new values and notify about properties changes */
 		priv->orientation=inOrientation;
+		_xfdashboard_flow_layout_orientation_updated(self);
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardFlowLayoutProperties[PROP_ORIENTATION]);
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }
 
@@ -1206,7 +1291,7 @@ void xfdashboard_flow_layout_set_homogeneous(XfdashboardFlowLayout *self, gboole
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardFlowLayoutProperties[PROP_HOMOGENEOUS]);
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }
 
@@ -1250,7 +1335,7 @@ void xfdashboard_flow_layout_set_row_spacing(XfdashboardFlowLayout *self, gint i
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardFlowLayoutProperties[PROP_ROW_SPACING]);
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }
 
@@ -1294,7 +1379,7 @@ void xfdashboard_flow_layout_set_column_spacing(XfdashboardFlowLayout *self, gin
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardFlowLayoutProperties[PROP_COLUMN_SPACING]);
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }
 
@@ -1364,7 +1449,7 @@ void xfdashboard_flow_layout_set_row_height(XfdashboardFlowLayout *self, gint in
 		g_object_thaw_notify(G_OBJECT(self));
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }
 
@@ -1434,6 +1519,6 @@ void xfdashboard_flow_layout_set_column_width(XfdashboardFlowLayout *self, gint 
 		g_object_thaw_notify(G_OBJECT(self));
 
 		/* Notify for upcoming layout changes */
-		gtk_layout_manager_layout_changed(GTK_LAYOUT_MANAGER(self));
+		xfdashboard_layout_manager_layout_changed(XFDASHBOARD_LAYOUT_MANAGER(self));
 	}
 }

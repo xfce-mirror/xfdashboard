@@ -1687,7 +1687,7 @@ void xfdashboard_applications_view_set_view_mode(XfdashboardApplicationsView *se
 		/* Set value */
 		if(priv->layout)
 		{
-			gtk_widget_set_layout_manager(GTK_WIDGET(self), NULL);
+			xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), NULL);
 			priv->layout=NULL;
 		}
 
@@ -1704,12 +1704,12 @@ void xfdashboard_applications_view_set_view_mode(XfdashboardApplicationsView *se
 				break;
 
 			case XFDASHBOARD_VIEW_MODE_ICON:
-				// TODO: priv->layout=xfdashboard_flow_layout_new();
-				// TODO: xfdashboard_flow_layout_set_orientation(XFDASHBOARD_FLOW_LAYOUT(priv->layout), GTK_ORIENTATION_HORIZONTAL);
-				// TODO: xfdashboard_flow_layout_set_row_spacing(XFDASHBOARD_FLOW_LAYOUT(priv->layout), priv->spacing);
-				// TODO: xfdashboard_flow_layout_set_column_spacing(XFDASHBOARD_FLOW_LAYOUT(priv->layout), priv->spacing);
-				// TODO: xfdashboard_flow_layout_set_homogeneous(XFDASHBOARD_FLOW_LAYOUT(priv->layout), TRUE);
-				// TODO: xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), priv->layout);
+				priv->layout=xfdashboard_flow_layout_new();
+				xfdashboard_flow_layout_set_orientation(XFDASHBOARD_FLOW_LAYOUT(priv->layout), GTK_ORIENTATION_HORIZONTAL);
+				xfdashboard_flow_layout_set_row_spacing(XFDASHBOARD_FLOW_LAYOUT(priv->layout), priv->spacing);
+				xfdashboard_flow_layout_set_column_spacing(XFDASHBOARD_FLOW_LAYOUT(priv->layout), priv->spacing);
+				xfdashboard_flow_layout_set_homogeneous(XFDASHBOARD_FLOW_LAYOUT(priv->layout), TRUE);
+				xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), priv->layout);
 				break;
 
 			default:
