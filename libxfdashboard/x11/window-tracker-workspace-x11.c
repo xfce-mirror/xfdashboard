@@ -259,9 +259,8 @@ static gboolean _xfdashboard_window_tracker_workspace_x11_window_tracker_workspa
 	}
 
 	/* Get current active workspace */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	activeWorkspace=xfdashboard_window_tracker_get_active_workspace(windowTracker);
-	g_object_unref(windowTracker);
 
 	/* Return TRUE if current active workspace is this workspace */
 	return(xfdashboard_window_tracker_workspace_is_equal(inWorkspace, activeWorkspace));

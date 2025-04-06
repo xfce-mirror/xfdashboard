@@ -839,8 +839,18 @@ static void xfdashboard_application_tracker_init(XfdashboardApplicationTracker *
 
 	/* Set default values */
 	priv->runningApps=NULL;
-	priv->appDatabase=xfdashboard_core_get_application_database(NULL);
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+
+	/* Get application database but take an extra reference because it is saved
+	 * as instance variable.
+	 */
+	priv->appDatabase=xfdashboard_core_get_application_database();
+	g_object_ref(priv->appDatabase);
+
+	/* Get window tracker but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	g_object_ref(priv->windowTracker);
 
 	/* Load application database if not done already */
 	if(!xfdashboard_application_database_is_loaded(priv->appDatabase))

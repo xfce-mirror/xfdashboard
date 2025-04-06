@@ -509,8 +509,13 @@ static void xfdashboard_application_button_init(XfdashboardApplicationButton *se
 	priv->showDescription=FALSE;
 	priv->formatTitleOnly=NULL;
 	priv->formatTitleDescription=NULL;
-	priv->appTracker=xfdashboard_core_get_application_tracker(NULL);
 	priv->runningStateChangedID=0;
+
+	/* Get application tracker but take an extra reference because it is saved
+	 * as instance variable.
+	 */
+	priv->appTracker=xfdashboard_core_get_application_tracker();
+	g_object_ref(priv->appTracker);
 
 	/* Connect signals */
 	g_signal_connect(self,

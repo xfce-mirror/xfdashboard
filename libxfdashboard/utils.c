@@ -457,9 +457,8 @@ GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorksp
 	/* Get active workspace if not specified */
 	if(!inWorkspace)
 	{
-		tracker=xfdashboard_core_get_window_tracker(NULL);
+		tracker=xfdashboard_core_get_window_tracker();
 		inWorkspace=xfdashboard_window_tracker_get_active_workspace(tracker);
-		g_object_unref(tracker);
 	}
 
 	/* Create and set up application context to use either the workspace specified
@@ -502,7 +501,7 @@ gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWi
 	g_return_val_if_fail(GTK_IS_WIDGET(inSourceWidget), FALSE);
 
 	/* Get stage */
-	stage=xfdashboard_core_get_stage(NULL);
+	stage=xfdashboard_core_get_stage();
 if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	if(!stage) return(FALSE);
 
@@ -560,7 +559,7 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 	g_return_val_if_fail(GTK_IS_WIDGET(inDestWidget), FALSE);
 
 	/* Get stage */
-	stage=xfdashboard_core_get_stage(NULL);
+	stage=xfdashboard_core_get_stage();
 if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	if(!stage) return(FALSE);
 

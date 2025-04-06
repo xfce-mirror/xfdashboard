@@ -619,7 +619,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	if(GTK_IS_WIDGET(self) && !gtk_widget_get_mapped(GTK_WIDGET(self))) return;
 
 	/* Get theme */
-	theme=xfdashboard_core_get_theme(NULL);
+	theme=xfdashboard_core_get_theme();
 
 	/* Get theme CSS */
 	themeCSS=xfdashboard_theme_get_css(theme);

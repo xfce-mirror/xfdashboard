@@ -424,12 +424,9 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 /* Switch to requested view */
 static void _xfdashboard_application_switch_to_view(XfdashboardApplication *self, const gchar *inInternalViewName)
 {
-	XfdashboardApplicationPrivate	*priv;
 	XfdashboardStage				*stage;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-
-	priv=self->priv;
 
 	/* If no view name was specified then do nothing and return immediately */
 	if(!inInternalViewName ||
@@ -444,7 +441,7 @@ static void _xfdashboard_application_switch_to_view(XfdashboardApplication *self
 						"Trying to switch to view '%s'",
 						inInternalViewName);
 
-	stage=xfdashboard_core_get_stage(priv->core);
+	stage=xfdashboard_core_get_stage();
 	if(!stage)
 	{
 		g_critical("No stage found to switch to view '%s'", inInternalViewName);
@@ -715,7 +712,7 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 			XfdashboardStage* 		stage;
 
 			/* Get stage to show */
-			stage=xfdashboard_core_get_stage(priv->core);
+			stage=xfdashboard_core_get_stage();
 			if(!stage)
 			{
 				g_critical("No stage available to show at start-up of standalone application");

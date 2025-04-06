@@ -573,7 +573,7 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	}
 
 	/* Create menu items for all installed applications */
-	appDB=xfdashboard_core_get_application_database(NULL);
+	appDB=xfdashboard_core_get_application_database();
 
 	allApps=xfdashboard_application_database_get_all_applications(appDB);
 	allApps=g_list_sort(allApps, (GCompareFunc)_xfdashboard_applications_view_on_all_applications_sort_app_info);
@@ -621,7 +621,6 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	}
 
 	g_list_free_full(allApps, g_object_unref);
-	g_object_unref(appDB);
 }
 
 /* Filter to display applications has changed */
@@ -1652,7 +1651,7 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	g_signal_connect_swapped(core, "resume", G_CALLBACK(_xfdashboard_applications_view_on_application_resume), self);
 
 	/* Bind to settings to react on changes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	priv->settingsShowAllAppsMenuBinding=
 		g_object_bind_property(settings,
 								"show-all-applications",

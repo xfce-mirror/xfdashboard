@@ -668,9 +668,8 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_workspace_changed(Xfd
 	{
 		XfdashboardWindowTracker				*windowTracker;
 
-		windowTracker=xfdashboard_core_get_window_tracker(NULL);
+		windowTracker=xfdashboard_core_get_window_tracker();
 		oldWorkspace=xfdashboard_window_tracker_x11_get_workspace_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), priv->workspace);
-		g_object_unref(windowTracker);
 	}
 
 	/* Proxy signal */
@@ -717,7 +716,7 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_geometry_changed(Xfda
 		gint									windowMiddleX, windowMiddleY;
 
 		/* Get window tracker */
-		windowTracker=xfdashboard_core_get_window_tracker(NULL);
+		windowTracker=xfdashboard_core_get_window_tracker();
 
 		/* Get monitor at old position of window and the monitor at current.
 		 * If they differ emit signal for window changed monitor.
@@ -752,9 +751,6 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_geometry_changed(Xfda
 		priv->lastGeometryY=y;
 		priv->lastGeometryWidth=width;
 		priv->lastGeometryHeight=height;
-
-		/* Release allocated resources */
-		g_object_unref(windowTracker);
 	}
 
 	/* Proxy signal */
@@ -953,9 +949,8 @@ static XfdashboardWindowTrackerWindow* _xfdashboard_window_tracker_window_x11_wi
 	/* Get window tracker and lookup the mapped and matching XfdashboardWindowTrackerWindow
 	 * for wnck window.
 	 */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	foundWindow=xfdashboard_window_tracker_x11_get_window_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), parentWindow);
-	g_object_unref(windowTracker);
 
 	/* Return found window object */
 	return(foundWindow);
@@ -1220,9 +1215,8 @@ static XfdashboardWindowTrackerWorkspace* _xfdashboard_window_tracker_window_x11
 	/* Get window tracker and lookup the mapped and matching XfdashboardWindowTrackerWorkspace
 	 * for wnck workspace.
 	 */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	foundWorkspace=xfdashboard_window_tracker_x11_get_workspace_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), wantedWorkspace);
-	g_object_unref(windowTracker);
 
 	/* Return found workspace */
 	return(foundWorkspace);

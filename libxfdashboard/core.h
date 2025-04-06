@@ -160,18 +160,18 @@ void xfdashboard_core_suspend(XfdashboardCore *self);
 void xfdashboard_core_resume(XfdashboardCore *self);
 
 /* Access function for components and subsystems */
-XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self);
-XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
-XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
-XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
-XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
-XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
-XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
-// TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
-// TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
-XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
-XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
-XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
+XfdashboardSettings* xfdashboard_core_get_settings(void);
+XfdashboardStage* xfdashboard_core_get_stage(void);
+XfdashboardTheme* xfdashboard_core_get_theme(void);
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(void);
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(void);
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void);
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void);
+// TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(void);
+// TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(void);
+XfdashboardViewManager* xfdashboard_core_get_view_manager(void);
+XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(void);
+XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(void);
 
 G_END_DECLS
 

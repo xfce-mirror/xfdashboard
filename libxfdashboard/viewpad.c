@@ -150,7 +150,7 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 	/* Determine if this viewpad has the focus because, in this case, we have to
 	 * move focus from current active view to the new activated view.
 	 */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
+	focusManager=xfdashboard_core_get_focus_manager();
 
 	/* Deactivate current view */
 	if(priv->activeView)
@@ -231,9 +231,6 @@ static void _xfdashboard_viewpad_activate_view(XfdashboardViewpad *self, Xfdashb
 								G_OBJECT_TYPE_NAME(newFocusable));
 		}
 	}
-
-	/* Release allocated resources */
-	if(focusManager) g_object_unref(focusManager);
 
 	/* Notify about property change */
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]);
@@ -596,20 +593,12 @@ static void _xfdashboard_viewpad_add_view(XfdashboardViewpad *self, const gchar 
 	if(priv->doRegisterFocusableViews &&
 		XFDASHBOARD_IS_FOCUSABLE(view))
 	{
-		XfdashboardFocusManager	*focusManager;
-
-		/* Get focus manager */
-		focusManager=xfdashboard_core_get_focus_manager(NULL);
-
 		/* If view is focusable, register it to focus manager but insert the
 		 * child after this viewpad.
 		 */
-		xfdashboard_focus_manager_register_after(focusManager,
+		xfdashboard_focus_manager_register_after(xfdashboard_core_get_focus_manager(),
 													XFDASHBOARD_FOCUSABLE(view),
 													XFDASHBOARD_FOCUSABLE(self));
-
-		/* Release allocated resources */
-		g_object_unref(focusManager);
 	}
 }
 
@@ -1130,7 +1119,7 @@ static gboolean _xfdashboard_viewpad_focusable_can_focus(XfdashboardFocusable *i
 		GtkWidget					*child;
 
 		/* Get focus manager */
-		focusManager=xfdashboard_core_get_focus_manager(NULL);
+		focusManager=xfdashboard_core_get_focus_manager();
 
 		/* Iterate through children of this viewpad and register each focusable view found */
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
@@ -1148,9 +1137,6 @@ static gboolean _xfdashboard_viewpad_focusable_can_focus(XfdashboardFocusable *i
 															XFDASHBOARD_FOCUSABLE(self));
 			}
 		}
-
-		/* Release allocated resources */
-		if(focusManager) g_object_unref(focusManager);
 
 		/* Set flag that this viewpad was checked focusability and does not need
 		 * to be done again in this functions. But this flag also causes that
@@ -1621,7 +1607,6 @@ static void xfdashboard_viewpad_init(XfdashboardViewpad *self)
 	priv=self->priv=xfdashboard_viewpad_get_instance_private(self);
 
 	/* Set up default values */
-	priv->viewManager=xfdashboard_core_get_view_manager(NULL);
 	priv->activeView=NULL;
 	priv->spacing=0;
 	priv->hScrollbarVisible=FALSE;
@@ -1630,6 +1615,12 @@ static void xfdashboard_viewpad_init(XfdashboardViewpad *self)
 	priv->vScrollbarPolicy=GTK_POLICY_AUTOMATIC;
 	priv->scrollbarUpdateID=0;
 	priv->doRegisterFocusableViews=FALSE;
+
+	/* Get view manager but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->viewManager=xfdashboard_core_get_view_manager();
+	g_object_ref(priv->viewManager);
 
 	/* Set up this actor */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);

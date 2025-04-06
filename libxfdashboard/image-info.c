@@ -462,7 +462,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_path(const gchar *inPath)
 		XfdashboardTheme	*theme;
 
 		/* Build absolute path from theme path and given relative path */
-		theme=xfdashboard_core_get_theme(NULL);
+		theme=xfdashboard_core_get_theme();
 		g_object_ref(theme);
 
 		filePath=g_build_filename(xfdashboard_theme_get_path(theme),
@@ -544,7 +544,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_file(GFile *inFile)
 	 * get relative path to create key. Otheriwse get path from provided file
 	 * object to create key.
 	 */
-	theme=xfdashboard_core_get_theme(NULL);
+	theme=xfdashboard_core_get_theme();
 	g_object_ref(theme);
 
 	themeFile=g_file_new_for_path(xfdashboard_theme_get_path(theme));
@@ -657,7 +657,7 @@ XfdashboardImageInfo* xfdashboard_image_info_new_from_gicon(GIcon *inIcon)
 		 * get relative path to create key. Otheriwse get path from provided file
 		 * object to create key.
 		 */
-		theme=xfdashboard_core_get_theme(NULL);
+		theme=xfdashboard_core_get_theme();
 		g_object_ref(theme);
 
 		themeFile=g_file_new_for_path(xfdashboard_theme_get_path(theme));
@@ -1195,7 +1195,7 @@ gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 			 * path of current theme. If this file exists, then it is a file.
 			 * If file does not exist, we assume it is an icon.
 			 */
-			theme=xfdashboard_core_get_theme(NULL);
+			theme=xfdashboard_core_get_theme();
 			g_object_ref(theme);
 
 			filePath=g_build_filename(xfdashboard_theme_get_path(theme), iconToken, NULL);

@@ -101,7 +101,7 @@ static XfdashboardWindowTrackerMonitor* _xfdashboard_window_tracker_window_real_
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), NULL);
 
 	/* Get window tracker to retrieve list of monitors */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 
 	/* Get list of monitors */
 	monitors=xfdashboard_window_tracker_get_monitors(windowTracker);
@@ -117,9 +117,6 @@ static XfdashboardWindowTrackerMonitor* _xfdashboard_window_tracker_window_real_
 		}
 	}
 
-	/* Release allocated resources */
-	g_object_unref(windowTracker);
-
 	/* Return found monitor */
 	return(foundMonitor);
 }
@@ -128,7 +125,6 @@ static XfdashboardWindowTrackerMonitor* _xfdashboard_window_tracker_window_real_
 static gboolean _xfdashboard_window_tracker_window_real_is_on_monitor(XfdashboardWindowTrackerWindow *self,
 																		XfdashboardWindowTrackerMonitor *inMonitor)
 {
-	XfdashboardWindowTracker	*windowTracker;
 	gint						windowX, windowY, windowWidth, windowHeight;
 	gint						monitorX, monitorY, monitorWidth, monitorHeight;
 	gint						screenWidth, screenHeight;
@@ -152,9 +148,9 @@ static gboolean _xfdashboard_window_tracker_window_real_is_on_monitor(Xfdashboar
 													&monitorHeight);
 
 	/* Get screen size */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
-	xfdashboard_window_tracker_get_screen_size(windowTracker, &screenWidth, &screenHeight);
-	g_object_unref(windowTracker);
+	xfdashboard_window_tracker_get_screen_size(xfdashboard_core_get_window_tracker(),
+												&screenWidth,
+												&screenHeight);
 
 	/* Check if mid-point of window (adjusted to screen size) is within monitor */
 	windowMiddleX=windowX+(windowWidth/2);
@@ -1102,7 +1098,7 @@ void xfdashboard_window_tracker_window_show_stage(XfdashboardWindowTrackerWindow
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
 
 	/* Get default window tracker backend */
-	backend=xfdashboard_core_get_window_tracker_backend(NULL);
+	backend=xfdashboard_core_get_window_tracker_backend();
 	if(!backend)
 	{
 		g_critical("Could not get default window tracker backend");
@@ -1111,9 +1107,6 @@ void xfdashboard_window_tracker_window_show_stage(XfdashboardWindowTrackerWindow
 
 	/* Redirect function to window tracker backend */
 	xfdashboard_window_tracker_backend_show_stage_window(backend, self);
-
-	/* Release allocated resources */
-	if(backend) g_object_unref(backend);
 }
 
 /**
@@ -1138,7 +1131,7 @@ void xfdashboard_window_tracker_window_hide_stage(XfdashboardWindowTrackerWindow
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
 
 	/* Get default window tracker backend */
-	backend=xfdashboard_core_get_window_tracker_backend(NULL);
+	backend=xfdashboard_core_get_window_tracker_backend();
 	if(!backend)
 	{
 		g_critical("Could not get default window tracker backend");
@@ -1147,9 +1140,6 @@ void xfdashboard_window_tracker_window_hide_stage(XfdashboardWindowTrackerWindow
 
 	/* Redirect function to window tracker backend */
 	xfdashboard_window_tracker_backend_hide_stage_window(backend, self);
-
-	/* Release allocated resources */
-	if(backend) g_object_unref(backend);
 }
 
 /**

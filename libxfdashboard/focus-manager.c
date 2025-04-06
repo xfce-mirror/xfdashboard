@@ -243,7 +243,6 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 																		const gchar **outAction)
 {
 	XfdashboardFocusManagerPrivate	*priv;
-	XfdashboardBindingsPool			*bindingsPool;
 	const XfdashboardBinding		*binding;
 	const gchar						*action;
 	GSList							*targetFocusables;
@@ -271,15 +270,18 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 		if(!inFocusable) return(FALSE);
 	}
 
-	/* Take reference on ourselve and the focusable widget to keep them alive when handling event */
+	/* Take reference on ourselve and the focusable widget to keep them alive
+	 * when handling event.
+	 */
 	g_object_ref(self);
 	g_object_ref(inFocusable);
 
 	/* Lookup action for event and emit action if a binding was found
 	 * for this event.
 	 */
-	bindingsPool=xfdashboard_core_get_bindings_pool(NULL);
-	binding=xfdashboard_bindings_pool_find_for_event(bindingsPool, GTK_WIDGET(inFocusable), inEvent);
+	binding=xfdashboard_bindings_pool_find_for_event(xfdashboard_core_get_bindings_pool(),
+														GTK_WIDGET(inFocusable),
+														inEvent);
 	if(binding)
 	{
 		const gchar					*target;
@@ -325,7 +327,6 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 				}
 			}
 	}
-	g_object_unref(bindingsPool);
 
 	/* Release reference on ourselve and the focusable widget to took to keep them alive  */
 	g_object_unref(inFocusable);

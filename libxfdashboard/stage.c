@@ -819,7 +819,7 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(inUserData));
 
 	/* Get theme and theme layout */
-	theme=xfdashboard_core_get_theme(NULL);
+	theme=xfdashboard_core_get_theme();
 	themeLayout=xfdashboard_theme_get_layout(theme);
 
 	/* Create interface for non-primary monitors. If no interface is defined in theme
@@ -1219,8 +1219,6 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	priv=self->priv=xfdashboard_stage_get_instance_private(self);
 
 	/* Set default values */
-	priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
 	// TODO: priv->stageWindow=NULL;
 	priv->primaryInterface=NULL;
 	// TODO: priv->quicklaunch=NULL;
@@ -1240,7 +1238,24 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	// TODO: priv->backgroundImageLayer=NULL;
 	// TODO: priv->switchToView=NULL;
 	priv->focusActorOnShow=NULL;
-	priv->settings=g_object_ref(xfdashboard_core_get_settings(NULL));
+
+	/* Get focus manager but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+	g_object_ref(priv->focusManager);
+
+	/* Get window tracker but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	g_object_ref(priv->windowTracker);
+
+	/* Get settings but take an extra reference because it is saved as instance
+	 * variable.
+	 */
+	priv->settings=xfdashboard_core_get_settings();
+	g_object_ref(priv->settings);
 
 	/* Create background actors but order of adding background children is important */
 	// TODO: widthConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_WIDTH, 0.0f);

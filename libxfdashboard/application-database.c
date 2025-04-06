@@ -1562,7 +1562,7 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 	g_return_val_if_fail(inDesktopID && *inDesktopID, NULL);
 
 	/* Get singleton of application database */
-	appDB=xfdashboard_core_get_application_database(NULL);
+	appDB=xfdashboard_core_get_application_database();
 
 	/* Requested desktop ID must have ".desktop" suffix */
 	if(!g_str_has_suffix(inDesktopID, ".desktop"))
@@ -1570,7 +1570,6 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 		XFDASHBOARD_DEBUG(appDB, APPLICATIONS,
 							"Skipping non-desktop file '%s'",
 							inDesktopID);
-		g_object_unref(appDB);
 		return(NULL);
 	}
 
@@ -1602,13 +1601,7 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 
 	/* Get search paths */
 	searchPaths=xfdashboard_application_database_get_application_search_paths(appDB);
-	if(!searchPaths)
-	{
-		/* Release allocated resources */
-		g_object_unref(appDB);
-
-		return(NULL);
-	}
+	if(!searchPaths) return(NULL);
 
 	/* Iterate through search paths and try to find desktop file for
 	 * desktop ID.
@@ -1715,9 +1708,6 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 		g_free(desktopID);
 	}
 
-	/* Release allocated resources */
-	g_object_unref(appDB);
-
 	/* Return found desktop file */
 	return(foundDesktopFile);
 }
@@ -1737,17 +1727,11 @@ gchar* xfdashboard_application_database_get_desktop_id_from_path(const gchar *in
 	foundDesktopID=NULL;
 
 	/* Get singleton of application database */
-	appDB=xfdashboard_core_get_application_database(NULL);
+	appDB=xfdashboard_core_get_application_database();
 
 	/* Get search paths */
 	searchPaths=xfdashboard_application_database_get_application_search_paths(appDB);
-	if(!searchPaths)
-	{
-		/* Release allocated resources */
-		g_object_unref(appDB);
-
-		return(NULL);
-	}
+	if(!searchPaths) return(NULL);
 
 	/* Iterate through search paths and check if filename of desktop file
 	 * begins with search path. If it does then strip search path from
@@ -1790,9 +1774,6 @@ gchar* xfdashboard_application_database_get_desktop_id_from_path(const gchar *in
 			separatorIter++;
 		}
 	}
-
-	/* Release allocated resources */
-	g_object_unref(appDB);
 
 	/* Return found desktop ID */
 	return(foundDesktopID);

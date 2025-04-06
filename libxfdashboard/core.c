@@ -1534,202 +1534,111 @@ void xfdashboard_core_resume(XfdashboardCore *self)
 	}
 }
 
+#define XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT(component, return_value) \
+	if(!_xfdashboard_core || !_xfdashboard_core->priv) \
+	{ \
+		g_critical("Requested component %s but core was not initialized", component); \
+		return(return_value); \
+	}
+
 /**
  * xfdashboard_core_get_settings:
- * @self: A #XfdashboardCore or %NULL
  *
- * Retrieve the #XfdashboardSettings class of @self used to query or modify settings.
+ * Retrieve the #XfdashboardSettings object of #XfdashboardCore singleton.
  *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Returns: (transfer none): The #XfdashboardSettings of application at @self.
+ * Returns: (transfer none): The #XfdashboardSettings
  */
-XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self)
+XfdashboardSettings* xfdashboard_core_get_settings(void)
 {
-	XfdashboardSettings					*settings;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("settings", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	settings=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get settings */
-	if(G_LIKELY(self)) settings=self->priv->settings;
-
-	return(settings);
+	return(_xfdashboard_core->priv->settings);
 }
 
 /**
  * xfdashboard_core_get_stage:
- * @self: A #XfdashboardCore or %NULL
  *
- * Retrieve #XfdashboardStage of @self.
+ * Retrieve the #XfdashboardStage object of #XfdashboardCore singleton.
  *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Returns: (transfer none): The #XfdashboardStage of application at @self.
+ * Returns: (transfer none): The #XfdashboardStage
  */
-XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self)
+XfdashboardStage* xfdashboard_core_get_stage(void)
 {
-	XfdashboardStage					*stage;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("stage", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	stage=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get xfconf channel */
-	if(G_LIKELY(self)) stage=self->priv->stage;
-
-	return(stage);
+	return(_xfdashboard_core->priv->stage);
 }
 
 /**
  * xfdashboard_core_get_theme:
- * @self: A #XfdashboardCore or %NULL
  *
- * Retrieve the current #XfdashboardTheme of @self.
+ * Retrieve the current #XfdashboardTheme object of #XfdashboardCore singleton.
  *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Returns: (transfer none): The current #XfdashboardTheme of application at
- *   @self.
+ * Returns: (transfer none): The current #XfdashboardTheme
  */
-XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
+XfdashboardTheme* xfdashboard_core_get_theme(void)
 {
-	XfdashboardTheme					*theme;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("theme", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	theme=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get theme */
-	if(G_LIKELY(self)) theme=self->priv->theme;
-
-	return(theme);
+	return(_xfdashboard_core->priv->theme);
 }
 
 /**
  * xfdashboard_core_get_application_database:
  *
- * Retrieves the singleton instance of #XfdashboardApplicationDatabase from
- * core instance at @self.
+ * Retrieves the #XfdashboardApplicationDatabase object of #XfdashboardCore
+ * singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardApplicationDatabase.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardApplicationDatabase
  */
-XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self)
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(void)
 {
-	XfdashboardApplicationDatabase		*applicationDatabase;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("application database", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	applicationDatabase=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get application database */
-	if(G_LIKELY(self)) applicationDatabase=self->priv->appDatabase;
-
-	/* Take extra reference on object */
-	if(applicationDatabase) g_object_ref(applicationDatabase);
-
-	return(applicationDatabase);
+	return(_xfdashboard_core->priv->appDatabase);
 }
 
 /**
  * xfdashboard_core_get_application_tracker:
  *
- * Retrieves the singleton instance of #XfdashboardApplicationTracker from
- * core instance at @self.
+ * Retrieves the #XfdashboardApplicationTracker object of #XfdashboardCore
+ * singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardApplicationTracker.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardApplicationTracker
  */
-XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self)
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(void)
 {
-	XfdashboardApplicationTracker		*applicationTracker;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("application tracker", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	applicationTracker=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get application tracker */
-	if(G_LIKELY(self)) applicationTracker=self->priv->appTracker;
-
-	/* Take extra reference on object */
-	if(applicationTracker) g_object_ref(applicationTracker);
-
-	return(applicationTracker);
+	return(_xfdashboard_core->priv->appTracker);
 }
 
 /**
  * xfdashboard_core_get_bindings_pool:
  *
- * Retrieves the singleton instance of #XfdashboardBindingsPool from
- * core instance at @self.
+ * Retrieves the #XfdashboardBindingsPool object of #XfdashboardCore singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardBindingsPool.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardBindingsPool
  */
-XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self)
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void)
 {
-	XfdashboardBindingsPool				*bindingsPool;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("bindings", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	bindingsPool=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get bindings pool */
-	if(G_LIKELY(self)) bindingsPool=self->priv->bindings;
-
-	/* Take extra reference on object */
-	if(bindingsPool) g_object_ref(bindingsPool);
-
-	return(bindingsPool);
+	return(_xfdashboard_core->priv->bindings);
 }
 
 /**
  * xfdashboard_core_get_focus_manager:
  *
- * Retrieves the singleton instance of #XfdashboardFocusManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardFocusManager object of #XfdashboardCore singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardFocusManager.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardFocusManager.
  */
-XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self)
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void)
 {
-	XfdashboardFocusManager				*focusManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("focus manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	focusManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get focus manager */
-	if(G_LIKELY(self)) focusManager=self->priv->focusManager;
-
-	/* Take extra reference on object */
-	if(focusManager) g_object_ref(focusManager);
-
-	return(focusManager);
+	return(_xfdashboard_core->priv->focusManager);
 }
 
 // TODO: /**
@@ -1793,37 +1702,21 @@ XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *sel
 /**
  * xfdashboard_core_get_view_manager:
  *
- * Retrieves the singleton instance of #XfdashboardViewManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardViewManager object of #XfdashboardCore singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardViewManager.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardViewManager
  */
-XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
+XfdashboardViewManager* xfdashboard_core_get_view_manager(void)
 {
-	XfdashboardViewManager				*viewManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("view manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	viewManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get view manager */
-	if(G_LIKELY(self)) viewManager=self->priv->viewManager;
-
-	/* Take extra reference on object */
-	if(viewManager) g_object_ref(viewManager);
-
-	return(viewManager);
+	return(_xfdashboard_core->priv->viewManager);
 }
 
 /**
  * xfdashboard_core_get_window_tracker:
  *
- * Retrieves the singleton instance of #XfdashboardWindowTracker from
- * core instance at @self.
+ * Retrieves the #XfdashboardWindowTracker object of #XfdashboardCore singleton.
  *
  * This function is the logical equivalent of:
  *
@@ -1831,62 +1724,30 @@ XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
  *   XfdashboardWindowTrackerBackend *backend;
  *   XfdashboardWindowTracker        *tracker;
  *
- *   backend=xfdashboard_core_get_window_tracker_backend(core);
+ *   backend=xfdashboard_core_get_window_tracker_backend();
  *   tracker=xfdashboard_window_tracker_backend_get_window_tracker(backend);
- *   g_object_unref(backend);
  * ]|
  *
- * Returns: (transfer full): The instance of #XfdashboardWindowTracker.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardWindowTracker
  */
-XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self)
+XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(void)
 {
-	XfdashboardWindowTracker			*windowTracker;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("window tracker", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	windowTracker=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get window tracker */
-	if(G_LIKELY(self))
-	{
-		windowTracker=xfdashboard_window_tracker_backend_get_window_tracker(self->priv->windowTrackerBackend);
-	}
-
-	/* Take extra reference on object */
-	if(windowTracker) g_object_ref(windowTracker);
-
-	return(windowTracker);
+	return(xfdashboard_window_tracker_backend_get_window_tracker(_xfdashboard_core->priv->windowTrackerBackend));
 }
 
 /**
  * xfdashboard_core_get_window_tracker_backend:
  *
- * Retrieves the singleton instance of #XfdashboardWindowTrackerBackend from
- * core instance at @self.
+ * Retrieves the #XfdashboardWindowTrackerBackend  object of #XfdashboardCore
+ * singleton.
  *
- * Returns: (transfer full): The instance of #XfdashboardWindowTrackerBackend.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardWindowTrackerBackend
  */
-XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self)
+XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(void)
 {
-	XfdashboardWindowTrackerBackend		*windowTrackerBackend;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("window tracker backend", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	windowTrackerBackend=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get window tracker backend */
-	if(G_LIKELY(self)) windowTrackerBackend=self->priv->windowTrackerBackend;
-
-	/* Take extra reference on object */
-	if(windowTrackerBackend) g_object_ref(windowTrackerBackend);
-
-	return(windowTrackerBackend);
+	return(_xfdashboard_core->priv->windowTrackerBackend);
 }

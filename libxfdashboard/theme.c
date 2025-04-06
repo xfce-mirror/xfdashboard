@@ -565,7 +565,7 @@ static gchar* _xfdashboard_theme_lookup_path_for_theme(XfdashboardTheme *self,
 	themeFile=NULL;
 
 	/* Get search path for themes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	searchPaths=xfdashboard_settings_get_theme_search_paths(settings);
 
 	/* Iterate through search paths and look up theme */
@@ -677,7 +677,7 @@ static void _xfdashboard_theme_set_theme_name(XfdashboardTheme *self, const gcha
 	// TODO: priv->animation=xfdashboard_theme_animation_new();
 
 	/* Check for user resource files */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	configPath=xfdashboard_settings_get_config_path(settings);
 	if(configPath)
 	{

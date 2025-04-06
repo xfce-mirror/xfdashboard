@@ -198,11 +198,10 @@ static void _xfdashboard_text_box_on_entry_focus_enter(XfdashboardTextBox *self,
 	 * the focus to this actor. If we succeeds, it will "re-focus" the text box
 	 * again and if it fails, it moves the focus to the next focusable actor.
 	 */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
+	focusManager=xfdashboard_core_get_focus_manager();
 	if(focusManager)
 	{
 		xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(self));
-		g_object_unref(focusManager);
 	}
 }
 

@@ -880,7 +880,6 @@ gboolean xfdashboard_focusable_can_focus(XfdashboardFocusable *self)
  */
 gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
 {
-	XfdashboardFocusManager		*focusManager;
 	gboolean					hasFocus;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
@@ -890,9 +889,7 @@ gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
 	/* Ask focus manager which widget has the current focus and check if it is
 	 * this focusable widget.
 	 */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
-	hasFocus=xfdashboard_focus_manager_has_focus(focusManager, self);
-	g_object_unref(focusManager);
+	hasFocus=xfdashboard_focus_manager_has_focus(xfdashboard_core_get_focus_manager(), self);
 
 	/* If focus manager says this focusable has not the focus then it might a
 	 * proxy who has the focus (as seen by focus manager) but in real this
@@ -1151,14 +1148,11 @@ gboolean xfdashboard_focusable_move_focus_to(XfdashboardFocusable *self)
 	if(!xfdashboard_focusable_can_focus(self)) return(FALSE);
 
 	/* Get focus manager to change focus */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);;
+	focusManager=xfdashboard_core_get_focus_manager();
 
 	/* Try to move focus to this focusable actor and check success */
 	xfdashboard_focus_manager_set_focus(focusManager, self);
 	if(xfdashboard_focus_manager_get_focus(focusManager)==self) success=TRUE;
-
-	/* Release allocated resources */
-	g_object_unref(focusManager);
 
 	/* Return success result to move focus */
 	return(success);

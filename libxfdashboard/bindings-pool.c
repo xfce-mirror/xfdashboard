@@ -1098,7 +1098,7 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 	}
 
 	/* Get search path for themes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	filePaths=xfdashboard_settings_get_binding_files(settings);
 
 	/* Iterate through file paths and try to load any existing binding file */

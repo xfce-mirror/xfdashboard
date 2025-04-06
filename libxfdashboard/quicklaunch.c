@@ -3205,8 +3205,18 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->dragMode=DRAG_MODE_NONE;
 	priv->dragPreviewIcon=NULL;
 	priv->selectedItem=NULL;
-	priv->appDB=xfdashboard_core_get_application_database(NULL);
-	priv->settings=g_object_ref(xfdashboard_core_get_settings(NULL));
+
+	/* Get application database but take an extra reference because it is saved
+	 * as instance variable.
+	 */
+	priv->appDB=xfdashboard_core_get_application_database();
+	g_object_ref(priv->appDB);
+
+	/* Get settings but take an extra reference because it is saved as instance
+	 * variable.
+	 */
+	priv->settings=xfdashboard_core_get_settings();
+	g_object_ref(priv->settings);
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -3275,10 +3285,13 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 								"favourites",
 								G_BINDING_SYNC_CREATE);
 
-	/* Connect to application tracker to recognize other running application
-	 * which are not known favourites.
+	/* Get application tracker but take an extra reference because it is saved
+	 * as instance variable. Also connect singals to recognize other running
+	 * application which are not known favourites.
 	 */
-	priv->appTracker=xfdashboard_core_get_application_tracker(NULL);
+	priv->appTracker=xfdashboard_core_get_application_tracker();
+	g_object_ref(priv->appTracker);
+
 	g_signal_connect_swapped(priv->appTracker,
 								"state-changed",
 								G_CALLBACK(_xfdashboard_quicklaunch_on_app_tracker_state_changed),

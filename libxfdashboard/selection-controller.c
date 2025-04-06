@@ -492,8 +492,13 @@ static void xfdashboard_selection_controller_init(XfdashboardSelectionController
 	/* Set default values */
 	priv->controller=NULL;
 	priv->selection=NULL;
-	priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
 	priv->focusChangedSignalID=0L;
+
+	/* Get focus manager but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+	g_object_ref(priv->focusManager);
 }
 
 
