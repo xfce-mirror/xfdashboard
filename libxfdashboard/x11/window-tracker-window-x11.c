@@ -54,7 +54,7 @@
 #include <libxfdashboard/x11/window-tracker-x11.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/core.h>
-// TODO: #include <libxfdashboard/desktop-app-info.h>
+#include <libxfdashboard/desktop-app-info.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/debug.h>
 
@@ -115,318 +115,315 @@ static GParamSpec* XfdashboardWindowTrackerWindowX11Properties[PROP_LAST]={ 0, }
 				__func__);
 
 /* Try to resolve name to AppInfo */
-// TODO: static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(XfdashboardWindowTrackerWindowX11 *self,
-																										// TODO: const gchar *inName)
-// TODO: {
-	// TODO: XfdashboardWindowTrackerWindowX11Private	*priv;
-	// TODO: GAppInfo									*appInfo;
-	// TODO: gchar										*iterName;
-	// TODO: gchar										*iterNameLowerCase;
-	// TODO: XfdashboardApplicationDatabase				*appDatabase;
-	// TODO: GList										*apps;
+static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(XfdashboardWindowTrackerWindowX11 *self,
+																										const gchar *inName)
+{
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	GAppInfo									*appInfo;
+	gchar										*iterName;
+	gchar										*iterNameLowerCase;
+	XfdashboardApplicationDatabase				*appDatabase;
+	GList										*apps;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
-	// TODO: g_return_val_if_fail(inName && *inName, NULL);
-	// TODO: g_return_val_if_fail(self->priv->window, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
+	g_return_val_if_fail(inName && *inName, NULL);
+	g_return_val_if_fail(self->priv->window, NULL);
 
-	// TODO: priv=self->priv;
-	// TODO: appInfo=NULL;
+	priv=self->priv;
+	appInfo=NULL;
 
-	// TODO: /* Get list of applications */
-	// TODO: appDatabase=xfdashboard_core_get_application_database(NULL);
-	// TODO: apps=xfdashboard_application_database_get_all_applications(appDatabase);
+	/* Get list of applications */
+	appDatabase=xfdashboard_core_get_application_database();
+	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
-	// TODO: /* Build desktop ID from name */
-	// TODO: if(!g_str_has_suffix(inName, ".desktop")) iterName=g_strconcat(inName, ".desktop", NULL);
-		// TODO: else iterName=g_strdup(inName);
+	/* Build desktop ID from name */
+	if(!g_str_has_suffix(inName, ".desktop")) iterName=g_strconcat(inName, ".desktop", NULL);
+		else iterName=g_strdup(inName);
 
-	// TODO: iterNameLowerCase=g_utf8_strdown(iterName, -1);
+	iterNameLowerCase=g_utf8_strdown(iterName, -1);
 
-	// TODO: /* Lookup application from unmodified name */
-	// TODO: appInfo=xfdashboard_application_database_lookup_desktop_id(appDatabase, iterName);
+	/* Lookup application from unmodified name */
+	appInfo=xfdashboard_application_database_lookup_desktop_id(appDatabase, iterName);
 
-	// TODO: /* Lookup application from to-lower-case converted name if previous
-	 // TODO: * lookup with unmodified name failed.
-	 // TODO: */
-	// TODO: if(!appInfo)
-	// TODO: {
-		// TODO: /* Lookup application from lower-case name */
-		// TODO: appInfo=xfdashboard_application_database_lookup_desktop_id(appDatabase, iterNameLowerCase);
-	// TODO: }
+	/* Lookup application from to-lower-case converted name if previous
+	 * lookup with unmodified name failed.
+	 */
+	if(!appInfo)
+	{
+		/* Lookup application from lower-case name */
+		appInfo=xfdashboard_application_database_lookup_desktop_id(appDatabase, iterNameLowerCase);
+	}
 
-	// TODO: /* If no application was found for the name it may be an application
-	 // TODO: * located in a subdirectory. Then the desktop ID is prefixed with
-	 // TODO: * the subdirectory's name followed by a dash. So iterate through all
-	 // TODO: * applications and lookup with glob pattern '*-' followed by name
-	 // TODO: * and suffix '.desktop'.
-	 // TODO: */
-	// TODO: if(!appInfo)
-	// TODO: {
-		// TODO: GList									*iterApps;
-		// TODO: GList									*foundSubdirApps;
-		// TODO: gchar									*globName;
-		// TODO: GPatternSpec							*globPattern;
-		// TODO: GAppInfo								*globAppInfo;
+	/* If no application was found for the name it may be an application
+	 * located in a subdirectory. Then the desktop ID is prefixed with
+	 * the subdirectory's name followed by a dash. So iterate through all
+	 * applications and lookup with glob pattern '*-' followed by name
+	 * and suffix '.desktop'.
+	 */
+	if(!appInfo)
+	{
+		GList									*iterApps;
+		GList									*foundSubdirApps;
+		gchar									*globName;
+		GPatternSpec							*globPattern;
+		GAppInfo								*globAppInfo;
 
-		// TODO: /* Build glob pattern */
-		// TODO: globAppInfo=NULL;
-		// TODO: globName=g_strconcat("*-", iterNameLowerCase, NULL);
-		// TODO: globPattern=g_pattern_spec_new(globName);
+		/* Build glob pattern */
+		globAppInfo=NULL;
+		globName=g_strconcat("*-", iterNameLowerCase, NULL);
+		globPattern=g_pattern_spec_new(globName);
 
-		// TODO: /* Iterate through application and collect applications matching
-		 // TODO: * glob pattern.
-		 // TODO: */
-		// TODO: foundSubdirApps=NULL;
-		// TODO: for(iterApps=apps; iterApps; iterApps=g_list_next(iterApps))
-		// TODO: {
-			// TODO: if(!G_IS_APP_INFO(iterApps->data)) continue;
-			// TODO: globAppInfo=G_APP_INFO(iterApps->data);
+		/* Iterate through application and collect applications matching
+		 * glob pattern.
+		 */
+		foundSubdirApps=NULL;
+		for(iterApps=apps; iterApps; iterApps=g_list_next(iterApps))
+		{
+			if(!G_IS_APP_INFO(iterApps->data)) continue;
+			globAppInfo=G_APP_INFO(iterApps->data);
 
-			// TODO: if(g_pattern_match_string(globPattern, g_app_info_get_id(globAppInfo)))
-			// TODO: {
-				// TODO: foundSubdirApps=g_list_prepend(foundSubdirApps, globAppInfo);
-				// TODO: XFDASHBOARD_DEBUG(self, APPLICATIONS,
-									// TODO: "Found possible application '%s' for window '%s' using pattern '%s'",
-									// TODO: g_app_info_get_id(globAppInfo),
-									// TODO: wnck_window_get_name(priv->window),
-									// TODO: globName);
-			// TODO: }
-		// TODO: }
+			if(g_pattern_spec_match_string(globPattern, g_app_info_get_id(globAppInfo)))
+			{
+				foundSubdirApps=g_list_prepend(foundSubdirApps, globAppInfo);
+				XFDASHBOARD_DEBUG(self, APPLICATIONS,
+									"Found possible application '%s' for window '%s' using pattern '%s'",
+									g_app_info_get_id(globAppInfo),
+									wnck_window_get_name(priv->window),
+									globName);
+			}
+		}
 
-		// TODO: /* If exactly one application was collected because it matched
-		 // TODO: * the glob pattern then we found the application.
-		 // TODO: */
-		// TODO: if(g_list_length(foundSubdirApps)==1)
-		// TODO: {
-			// TODO: appInfo=G_APP_INFO(g_object_ref(G_OBJECT(foundSubdirApps->data)));
+		/* If exactly one application was collected because it matched
+		 * the glob pattern then we found the application.
+		 */
+		if(g_list_length(foundSubdirApps)==1)
+		{
+			appInfo=G_APP_INFO(g_object_ref(G_OBJECT(foundSubdirApps->data)));
 
-			// TODO: XFDASHBOARD_DEBUG(self, APPLICATIONS,
-								// TODO: "Found exactly one application named '%s' for window '%s' using pattern '%s'",
-								// TODO: g_app_info_get_id(appInfo),
-								// TODO: wnck_window_get_name(priv->window),
-								// TODO: globName);
-		// TODO: }
+			XFDASHBOARD_DEBUG(self, APPLICATIONS,
+								"Found exactly one application named '%s' for window '%s' using pattern '%s'",
+								g_app_info_get_id(appInfo),
+								wnck_window_get_name(priv->window),
+								globName);
+		}
 
-		// TODO: /* Release allocated resources */
-		// TODO: if(foundSubdirApps) g_list_free(foundSubdirApps);
-		// TODO: if(globPattern) g_pattern_spec_free(globPattern);
-		// TODO: if(globName) g_free(globName);
-	// TODO: }
+		/* Release allocated resources */
+		if(foundSubdirApps) g_list_free(foundSubdirApps);
+		if(globPattern) g_pattern_spec_free(globPattern);
+		if(globName) g_free(globName);
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: if(iterName) g_free(iterName);
-	// TODO: if(iterNameLowerCase) g_free(iterNameLowerCase);
-	// TODO: if(apps) g_list_free_full(apps, g_object_unref);
-	// TODO: if(appDatabase) g_object_unref(appDatabase);
+	/* Release allocated resources */
+	if(iterName) g_free(iterName);
+	if(iterNameLowerCase) g_free(iterNameLowerCase);
+	if(apps) g_list_free_full(apps, g_object_unref);
 
-	// TODO: /* Return found AppInfo */
-	// TODO: return(appInfo);
-// TODO: }
+	/* Return found AppInfo */
+	return(appInfo);
+}
 
 /* Try to resolve start-up WM class to AppInfo */
-// TODO: static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_startupwm_to_appinfo(XfdashboardWindowTrackerWindowX11 *self)
-// TODO: {
-	// TODO: XfdashboardWindowTrackerWindowX11Private	*priv;
-	// TODO: GAppInfo									*appInfo;
-	// TODO: XfdashboardApplicationDatabase				*appDatabase;
-	// TODO: GList										*apps;
-	// TODO: GList										*iter;
+static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_startupwm_to_appinfo(XfdashboardWindowTrackerWindowX11 *self)
+{
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	GAppInfo									*appInfo;
+	XfdashboardApplicationDatabase				*appDatabase;
+	GList										*apps;
+	GList										*iter;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
-	// TODO: g_return_val_if_fail(self->priv->window, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
+	g_return_val_if_fail(self->priv->window, NULL);
 
-	// TODO: priv=self->priv;
-	// TODO: appInfo=NULL;
+	priv=self->priv;
+	appInfo=NULL;
 
-	// TODO: /* Get list of applications */
-	// TODO: appDatabase=xfdashboard_core_get_application_database(NULL);
-	// TODO: apps=xfdashboard_application_database_get_all_applications(appDatabase);
+	/* Get list of applications */
+	appDatabase=xfdashboard_core_get_application_database();
+	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
-	// TODO: /* Iterate through application and lookup start-up WM class */
-	// TODO: for(iter=apps; iter && !appInfo; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: XfdashboardDesktopAppInfo				*iterAppInfo;
-		// TODO: gchar									*appInfoStartupWM;
-		// TODO: const gchar								*value;
+	/* Iterate through application and lookup start-up WM class */
+	for(iter=apps; iter && !appInfo; iter=g_list_next(iter))
+	{
+		XfdashboardDesktopAppInfo				*iterAppInfo;
+		gchar									*appInfoStartupWM;
+		const gchar								*value;
 
-		// TODO: /* Skip AppInfo which are not of type XfdashboardDesktopAppInfo */
-		// TODO: if(!XFDASHBOARD_IS_DESKTOP_APP_INFO(iter->data)) continue;
+		/* Skip AppInfo which are not of type XfdashboardDesktopAppInfo */
+		if(!XFDASHBOARD_IS_DESKTOP_APP_INFO(iter->data)) continue;
 
-		// TODO: iterAppInfo=XFDASHBOARD_DESKTOP_APP_INFO(iter->data);
+		iterAppInfo=XFDASHBOARD_DESKTOP_APP_INFO(iter->data);
 
-		// TODO: /* If AppInfo has no entry for start-up WM class then skip it */
-		// TODO: if(!xfdashboard_desktop_app_info_has_key(iterAppInfo, G_KEY_FILE_DESKTOP_KEY_STARTUP_WM_CLASS)) continue;
+		/* If AppInfo has no entry for start-up WM class then skip it */
+		if(!xfdashboard_desktop_app_info_has_key(iterAppInfo, G_KEY_FILE_DESKTOP_KEY_STARTUP_WM_CLASS)) continue;
 
-		// TODO: /* Check if start-up WM class of AppInfo matches */
-		// TODO: appInfoStartupWM=xfdashboard_desktop_app_info_get_string(iterAppInfo, G_KEY_FILE_DESKTOP_KEY_STARTUP_WM_CLASS);
+		/* Check if start-up WM class of AppInfo matches */
+		appInfoStartupWM=xfdashboard_desktop_app_info_get_string(iterAppInfo, G_KEY_FILE_DESKTOP_KEY_STARTUP_WM_CLASS);
 
-		// TODO: value=wnck_window_get_class_group_name(priv->window);
-		// TODO: if(!appInfo &&
-			// TODO: value &&
-			// TODO: g_strcmp0(appInfoStartupWM, value)==0)
-		// TODO: {
-			// TODO: appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
-		// TODO: }
+		value=wnck_window_get_class_group_name(priv->window);
+		if(!appInfo &&
+			value &&
+			g_strcmp0(appInfoStartupWM, value)==0)
+		{
+			appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
+		}
 
-		// TODO: value=wnck_window_get_class_instance_name(priv->window);
-		// TODO: if(!appInfo &&
-			// TODO: value &&
-			// TODO: g_strcmp0(appInfoStartupWM, value)==0)
-		// TODO: {
-			// TODO: appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
-		// TODO: }
+		value=wnck_window_get_class_instance_name(priv->window);
+		if(!appInfo &&
+			value &&
+			g_strcmp0(appInfoStartupWM, value)==0)
+		{
+			appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
+		}
 
-		// TODO: /* Release allocated resources */
-		// TODO: if(appInfoStartupWM) g_free(appInfoStartupWM);
-	// TODO: }
+		/* Release allocated resources */
+		if(appInfoStartupWM) g_free(appInfoStartupWM);
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: if(apps) g_list_free_full(apps, g_object_unref);
-	// TODO: if(appDatabase) g_object_unref(appDatabase);
+	/* Release allocated resources */
+	if(apps) g_list_free_full(apps, g_object_unref);
 
-	// TODO: /* Return found AppInfo */
-	// TODO: return(appInfo);
-// TODO: }
+	/* Return found AppInfo */
+	return(appInfo);
+}
 
 /* Try to resolve window's executable to AppInfo */
-// TODO: static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_binary_executable_to_appinfo(XfdashboardWindowTrackerWindowX11 *self)
-// TODO: {
-	// TODO: XfdashboardWindowTrackerWindowX11Private	*priv;
-	// TODO: GAppInfo									*appInfo;
-	// TODO: XfdashboardApplicationDatabase				*appDatabase;
-	// TODO: GList										*apps;
-	// TODO: GList										*iter;
-	// TODO: gchar										*windowExecutable;
-// TODO: #if defined(__linux__)
-	// TODO: int											windowPID;
-// TODO: #endif
+static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_binary_executable_to_appinfo(XfdashboardWindowTrackerWindowX11 *self)
+{
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	GAppInfo									*appInfo;
+	XfdashboardApplicationDatabase				*appDatabase;
+	GList										*apps;
+	GList										*iter;
+	gchar										*windowExecutable;
+#if defined(__linux__)
+	int											windowPID;
+#endif
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
-	// TODO: g_return_val_if_fail(self->priv->window, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(self), NULL);
+	g_return_val_if_fail(self->priv->window, NULL);
 
-	// TODO: priv=self->priv;
-	// TODO: appInfo=NULL;
-	// TODO: windowExecutable=NULL;
+	priv=self->priv;
+	appInfo=NULL;
+	windowExecutable=NULL;
 
-	// TODO: /* Get executable of process runnning this window */
-// TODO: #if defined(__linux__)
-	// TODO: windowPID=wnck_window_get_pid(priv->window);
-	// TODO: if(windowPID)
-	// TODO: {
-		// TODO: gchar									*procExecFile;
-		// TODO: GFile									*file;
-		// TODO: GFileInfo								*fileInfo;
-		// TODO: GError									*error;
+	/* Get executable of process runnning this window */
+#if defined(__linux__)
+	windowPID=wnck_window_get_pid(priv->window);
+	if(windowPID)
+	{
+		gchar									*procExecFile;
+		GFile									*file;
+		GFileInfo								*fileInfo;
+		GError									*error;
 
-		// TODO: error=NULL;
+		error=NULL;
 
-		// TODO: /* Get path to executable symlinked in proc filesystem */
-		// TODO: procExecFile=g_strdup_printf("/proc/%d/exe", windowPID);
+		/* Get path to executable symlinked in proc filesystem */
+		procExecFile=g_strdup_printf("/proc/%d/exe", windowPID);
 
-		// TODO: /* Read target of symlink of executable in proc filesystem.
-		 // TODO: * That is the window's executable.
-		 // TODO: */
-		// TODO: file=g_file_new_for_path(procExecFile);
-		// TODO: fileInfo=g_file_query_info(file,
-									// TODO: G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
-									// TODO: G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
-									// TODO: NULL,
-									// TODO: &error);
-		// TODO: if(!fileInfo)
-		// TODO: {
-			// TODO: /* Show warning */
-			// TODO: g_warning("Could not determine executable of window '%s': %s",
-						// TODO: wnck_window_get_name(priv->window),
-						// TODO: error ? error->message : "unknown  error");
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
-			// TODO: }
+		/* Read target of symlink of executable in proc filesystem.
+		 * That is the window's executable.
+		 */
+		file=g_file_new_for_path(procExecFile);
+		fileInfo=g_file_query_info(file,
+									G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
+									G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
+									NULL,
+									&error);
+		if(!fileInfo)
+		{
+			/* Show warning */
+			g_warning("Could not determine executable of window '%s': %s",
+						wnck_window_get_name(priv->window),
+						error ? error->message : "unknown  error");
+		}
+			else
+			{
+				windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
+			}
 
-		// TODO: /* Release allocated resources */
-		// TODO: if(error) g_error_free(error);
-		// TODO: if(fileInfo) g_object_unref(fileInfo);
-		// TODO: if(file) g_object_unref(file);
-		// TODO: if(procExecFile) g_free(procExecFile);
-	// TODO: }
-// TODO: #else
-	// TODO: /* Unsupported OS */
-// TODO: #endif
+		/* Release allocated resources */
+		if(error) g_error_free(error);
+		if(fileInfo) g_object_unref(fileInfo);
+		if(file) g_object_unref(file);
+		if(procExecFile) g_free(procExecFile);
+	}
+#else
+	/* Unsupported OS */
+#endif
 
-	// TODO: /* If we could not get window's executable then we do not need to compare it
-	 // TODO: * againt the executables of all applications.
-	 // TODO: */
-	// TODO: if(!windowExecutable) return(NULL);
+	/* If we could not get window's executable then we do not need to compare it
+	 * againt the executables of all applications.
+	 */
+	if(!windowExecutable) return(NULL);
 
-	// TODO: /* Get list of applications */
-	// TODO: appDatabase=xfdashboard_core_get_application_database(NULL);
-	// TODO: apps=xfdashboard_application_database_get_all_applications(appDatabase);
+	/* Get list of applications */
+	appDatabase=xfdashboard_core_get_application_database();
+	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
-	// TODO: /* Iterate through application and lookup start-up WM class */
-	// TODO: for(iter=apps; iter && !appInfo; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: XfdashboardDesktopAppInfo				*iterAppInfo;
-		// TODO: const gchar								*iterExecutable;
-		// TODO: gboolean								executableMatches;
+	/* Iterate through application and lookup start-up WM class */
+	for(iter=apps; iter && !appInfo; iter=g_list_next(iter))
+	{
+		XfdashboardDesktopAppInfo				*iterAppInfo;
+		const gchar								*iterExecutable;
+		gboolean								executableMatches;
 
-		// TODO: /* Skip AppInfo which are not of type XfdashboardDesktopAppInfo */
-		// TODO: if(!XFDASHBOARD_IS_DESKTOP_APP_INFO(iter->data)) continue;
+		/* Skip AppInfo which are not of type XfdashboardDesktopAppInfo */
+		if(!XFDASHBOARD_IS_DESKTOP_APP_INFO(iter->data)) continue;
 
-		// TODO: iterAppInfo=XFDASHBOARD_DESKTOP_APP_INFO(iter->data);
+		iterAppInfo=XFDASHBOARD_DESKTOP_APP_INFO(iter->data);
 
-		// TODO: /* If AppInfo has no entry for binary executable then skip it.
-		 // TODO: * But this should never happen.
-		 // TODO: */
-		// TODO: iterExecutable=g_app_info_get_executable(G_APP_INFO(iterAppInfo));
-		// TODO: if(G_UNLIKELY(!iterExecutable)) continue;
+		/* If AppInfo has no entry for binary executable then skip it.
+		 * But this should never happen.
+		 */
+		iterExecutable=g_app_info_get_executable(G_APP_INFO(iterAppInfo));
+		if(G_UNLIKELY(!iterExecutable)) continue;
 
-		// TODO: /* Check if executable of AppInfo matches the executable of process
-		 // TODO: * running this window. If either AppInfo's executable or window's
-		 // TODO: * executable is a relative path then check only their basenames as
-		 // TODO: * we cannot determine if the process, which spawned the window's
-		 // TODO: * executable, had the correct PATH enviroment set up to spawn the
-		 // TODO: * process. So we have to assume it. If both executables are available
-		 // TODO: * as absolute path then compre them entirely.
-		 // TODO: */
-		// TODO: if(!g_path_is_absolute(iterExecutable) ||
-			// TODO: !g_path_is_absolute(windowExecutable))
-		// TODO: {
-			// TODO: gchar								*iterExecutableBasename;
-			// TODO: gchar								*windowExecutableBasename;
+		/* Check if executable of AppInfo matches the executable of process
+		 * running this window. If either AppInfo's executable or window's
+		 * executable is a relative path then check only their basenames as
+		 * we cannot determine if the process, which spawned the window's
+		 * executable, had the correct PATH enviroment set up to spawn the
+		 * process. So we have to assume it. If both executables are available
+		 * as absolute path then compre them entirely.
+		 */
+		if(!g_path_is_absolute(iterExecutable) ||
+			!g_path_is_absolute(windowExecutable))
+		{
+			gchar								*iterExecutableBasename;
+			gchar								*windowExecutableBasename;
 
-			// TODO: /* Get basename of both executables */
-			// TODO: iterExecutableBasename=g_path_get_basename(iterExecutable);
-			// TODO: windowExecutableBasename=g_path_get_basename(windowExecutable);
+			/* Get basename of both executables */
+			iterExecutableBasename=g_path_get_basename(iterExecutable);
+			windowExecutableBasename=g_path_get_basename(windowExecutable);
 
-			// TODO: /* Compare basename of both executables */
-			// TODO: executableMatches=(g_strcmp0(iterExecutableBasename, windowExecutableBasename)==0 ? TRUE : FALSE);
+			/* Compare basename of both executables */
+			executableMatches=(g_strcmp0(iterExecutableBasename, windowExecutableBasename)==0 ? TRUE : FALSE);
 
-			// TODO: /* Release allocated resources */
-			// TODO: g_free(iterExecutableBasename);
-			// TODO: g_free(windowExecutableBasename);
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: /* Both executable have absolute path so compare them entirely */
-				// TODO: executableMatches=(g_strcmp0(iterExecutable, windowExecutable)==0 ? TRUE : FALSE);
-			// TODO: }
+			/* Release allocated resources */
+			g_free(iterExecutableBasename);
+			g_free(windowExecutableBasename);
+		}
+			else
+			{
+				/* Both executable have absolute path so compare them entirely */
+				executableMatches=(g_strcmp0(iterExecutable, windowExecutable)==0 ? TRUE : FALSE);
+			}
 
-		// TODO: /* If both executables matched then we found the AppInfo */
-		// TODO: if(executableMatches)
-		// TODO: {
-			// TODO: appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
-		// TODO: }
-	// TODO: }
+		/* If both executables matched then we found the AppInfo */
+		if(executableMatches)
+		{
+			appInfo=G_APP_INFO(g_object_ref(iterAppInfo));
+		}
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: if(apps) g_list_free_full(apps, g_object_unref);
-	// TODO: if(appDatabase) g_object_unref(appDatabase);
-	// TODO: if(windowExecutable) g_free(windowExecutable);
+	/* Release allocated resources */
+	if(apps) g_list_free_full(apps, g_object_unref);
+	if(windowExecutable) g_free(windowExecutable);
 
-	// TODO: /* Return found AppInfo */
-	// TODO: return(appInfo);
-// TODO: }
+	/* Return found AppInfo */
+	return(appInfo);
+}
 
 /* Get state of window */
 static void _xfdashboard_window_tracker_window_x11_update_state(XfdashboardWindowTrackerWindowX11 *self)
@@ -1546,27 +1543,27 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 	/* Try to resolve startup WM class of window to AppInfo if available */
 	if(!appInfo)
 	{
-		// TODO: appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_startupwm_to_appinfo(self);
+		appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_startupwm_to_appinfo(self);
 	}
 
 	/* Try to resolve class name of window to AppInfo */
 	if(!appInfo)
 	{
 		value=wnck_window_get_class_group_name(priv->window);
-		// TODO: if(value) appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, value);
+		if(value) appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, value);
 	}
 
 	/* Try to resolve instance name of window to AppInfo */
 	if(!appInfo)
 	{
 		value=wnck_window_get_class_instance_name(priv->window);
-		// TODO: if(value) appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, value);
+		if(value) appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, value);
 	}
 
 	/* Try to resolve binary executable of process running window to AppInfo */
 	if(!appInfo)
 	{
-		// TODO: appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_binary_executable_to_appinfo(self);
+		appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_binary_executable_to_appinfo(self);
 	}
 
 	/* Return resolved AppInfo */

@@ -162,7 +162,6 @@ static void _xfdashboard_window_tracker_backend_x11_on_stage_screen_size_changed
 	XfdashboardWindowTrackerWindowX11	*realStageWindow;
 	WnckWindow							*stageWindow;
 	GdkDisplay							*display;
-	GdkX11Screen						*screen;
 	XineramaScreenInfo					*monitors;
 	int									monitorsCount;
 	gint								top, bottom, left, right;
@@ -194,9 +193,6 @@ static void _xfdashboard_window_tracker_backend_x11_on_stage_screen_size_changed
 
 	/* Get display */
 	display=gdk_display_get_default();
-
-	/* Get screen */
-	screen=gdk_x11_display_get_screen(display);
 
 	/* Check if Xinerama is active on display. If not try to move and resize
 	 * stage window to primary monitor.
