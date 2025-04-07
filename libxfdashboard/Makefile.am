@@ -60,6 +60,7 @@ libxfdashboard_la_headers = \
 	layout-manager.h \
 	model.h \
 	outline-content.h \
+	overlay-layout.h \
 	param-spec-rgba.h \
 	quicklaunch.h \
 	scrollbar.h \
@@ -122,6 +123,7 @@ libxfdashboard_la_SOURCES = \
 	layout-manager.c \
 	model.c \
 	outline-content.c \
+	overlay-layout.c \
 	param-spec-rgba.c \
 	quicklaunch.c \
 	scrollbar.c \

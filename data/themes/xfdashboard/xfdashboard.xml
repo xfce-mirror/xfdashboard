@@ -28,48 +28,69 @@
 						<property name="y-expand">true</property>
 
 						<layout>
-							<object class="XfdashboardBoxLayout">
-								<property name="orientation">vertical</property>
-								<property name="spacing">8</property>
-								<property name="homogeneous">false</property>
+							<object class="XfdashboardOverlayLayout">
 							</object>
 						</layout>
 
-						<child>
-							<object class="XfdashboardActor" id="viewselector-searchbox-box">
-								<property name="x-expand">true</property>
 
+						<child>
+							<object class="XfdashboardActor" id="middle-main">
 								<layout>
 									<object class="XfdashboardBoxLayout">
-										<property name="orientation">horizontal</property>
+										<property name="orientation">vertical</property>
 										<property name="spacing">8</property>
+										<property name="homogeneous">false</property>
 									</object>
 								</layout>
 
 								<child>
-									<object class="XfdashboardViewSelector" id="view-selector">
-										<property name="view-embedder" ref="viewpad"></property>
+									<object class="XfdashboardActor" id="viewselector-searchbox-box">
+										<property name="x-expand">true</property>
+
+										<layout>
+											<object class="XfdashboardBoxLayout">
+												<property name="orientation">horizontal</property>
+												<property name="spacing">8</property>
+											</object>
+										</layout>
+
+										<child>
+											<object class="XfdashboardViewSelector" id="view-selector">
+												<property name="view-embedder" ref="viewpad"></property>
+											</object>
+										</child>
+
+										<child>
+		<!--
+											<object class="XfdashboardSearchBox" id="searchbox">
+		-->
+											<object class="XfdashboardTextBox" id="searchbox">
+												<property name="x-expand">true</property>
+												<property name="editable">true</property>
+											</object>
+										</child>
 									</object>
 								</child>
 
 								<child>
-<!--
-									<object class="XfdashboardSearchBox" id="searchbox">
--->
-									<object class="XfdashboardTextBox" id="searchbox">
+									<object class="XfdashboardViewpad" id="viewpad">
 										<property name="x-expand">true</property>
-										<property name="editable">true</property>
+										<property name="y-expand">true</property>
 									</object>
 								</child>
 							</object>
 						</child>
 
 						<child>
-							<object class="XfdashboardViewpad" id="viewpad">
-								<property name="x-expand">true</property>
-								<property name="y-expand">true</property>
+							<object class="XfdashboardLabel" id="middle-overlay">
+								<property name="sensitive">false</property>
+								<property name="label-style">icon</property>
+								<property name="icon">go-home-symbolic</property>
+								<property name="icon-size">128</property>
+								<property name="sync-icon-size">false</property>
 							</object>
 						</child>
+
 					</object>
 				</child>
 
