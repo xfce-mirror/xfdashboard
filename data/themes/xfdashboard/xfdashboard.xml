@@ -88,6 +88,10 @@
 								<property name="icon">go-home-symbolic</property>
 								<property name="icon-size">128</property>
 								<property name="sync-icon-size">false</property>
+								<property name="x-align">end</property>
+								<property name="y-align">end</property>
+								<property name="padding-right">64</property>
+								<property name="padding-bottom">64</property>
 							</object>
 						</child>
 

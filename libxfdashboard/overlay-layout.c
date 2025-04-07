@@ -148,17 +148,14 @@ static void _xfdashboard_overlay_layout_allocate(XfdashboardLayoutManager *inLay
 	/* Iterate through all visible children and find largest minimum and
 	 * natural height.
 	 */
-g_message("%s - BEGIN", __FUNCTION__);
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
 		if(!gtk_widget_get_visible(child)) continue;
 
 		/* Allocate position and size at currently iterated child */
-g_message("%s: child=%s@%p (%s) -> allocation=(%d,%d)-[%dx%d]", __FUNCTION__, G_OBJECT_TYPE_NAME(child), child, gtk_widget_get_name(child), inAllocation->x, inAllocation->y, inAllocation->width, inAllocation->height);
 		gtk_widget_size_allocate(child, inAllocation, -1);
 	}
-g_message("%s - END", __FUNCTION__);
 }
 
 
