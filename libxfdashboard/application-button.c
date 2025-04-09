@@ -856,6 +856,8 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 	GError									*error;
 	gboolean								started;
 	GAppLaunchContext						*context;
+	XfdashboardNotification					*notification;
+	XfdashboardImageInfo					*icon;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), FALSE);
 	g_return_val_if_fail(!inContext || G_IS_APP_LAUNCH_CONTEXT(inContext), FALSE);
@@ -866,14 +868,27 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 	/* Launch application */
 	if(!priv->appInfo)
 	{
-		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-							// TODO: "dialog-error",
-							// TODO: _("Launching application '%s' failed: %s"),
-							// TODO: xfdashboard_application_button_get_display_name(self),
-							// TODO: _("No information available for application"));
+		/* Send notification */
+		notification=xfdashboard_notification_new();
+
+		icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject_va(notification,
+												_("Launching application '%s' failed"),
+												xfdashboard_application_button_get_display_name(self));
+		xfdashboard_notification_set_message(notification,
+												_("No information available for application"));
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Show warning */
 		g_warning("Launching application '%s' failed: %s",
 					xfdashboard_application_button_get_display_name(self),
 					"No information available for application");
+
+		/* Return FALSE to indicate that application was not started */
 		return(FALSE);
 	}
 
@@ -883,24 +898,33 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 	error=NULL;
 	if(!g_app_info_launch(priv->appInfo, NULL, context, &error))
 	{
-		/* Show notification about failed application launch */
-		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-							// TODO: xfdashboard_application_button_get_icon_name(self),
-							// TODO: _("Launching application '%s' failed: %s"),
-							// TODO: xfdashboard_application_button_get_display_name(self),
-							// TODO: (error && error->message) ? error->message : _("unknown error"));
+		/* Send notification about failed application launch */
+		notification=xfdashboard_notification_new();
+		xfdashboard_notification_set_subject_va(notification,
+												_("Launching application '%s' failed"),
+												xfdashboard_application_button_get_display_name(self));
+		xfdashboard_notification_set_message(notification,
+												(error && error->message) ? error->message : _("Unknown error"));
+		xfdashboard_notification_set_icon(notification, xfdashboard_label_get_icon(XFDASHBOARD_LABEL(self)));
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Show warning */
 		g_warning("Launching application '%s' failed: %s",
 					xfdashboard_application_button_get_display_name(self),
-					error ? error->message : "Unknown error");
+					(error && error->message) ? error->message : "Unknown error");
 		if(error) g_error_free(error);
 	}
 		else
 		{
-			/* Show notification about successful application launch */
-			// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-								// TODO: xfdashboard_application_button_get_icon_name(self),
-								// TODO: _("Application '%s' launched"),
-								// TODO: xfdashboard_application_button_get_display_name(self));
+			/* Send notification about successful application launch */
+			notification=xfdashboard_notification_new();
+			xfdashboard_notification_set_subject_va(notification,
+													_("Application '%s' launched"),
+													xfdashboard_application_button_get_display_name(self));
+			xfdashboard_notification_set_icon(notification, xfdashboard_label_get_icon(XFDASHBOARD_LABEL(self)));
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
 
 			/* Emit signal for successful application launch */
 			g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", priv->appInfo);

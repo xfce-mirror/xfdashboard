@@ -96,6 +96,8 @@ struct _XfdashboardCorePrivate
 	XfdashboardApplicationDatabase		*appDatabase;
 	XfdashboardApplicationTracker		*appTracker;
 
+	XfdashboardNotificationManager		*notificationManager;
+
 	// TODO: XfdashboardPluginsManager			*pluginsManager;
 
 	XfdashboardWindowTrackerBackend		*windowTrackerBackend;
@@ -431,11 +433,10 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 						error ? error->message : "Unknown error");
 
 			/* Show warning as notification */
-			// TODO: xfdashboard_notify(NULL,
-								// TODO: "dialog-error",
-								// TODO: _("Could not load theme '%s': %s"),
-								// TODO: inThemeName,
-								// TODO: (error && error->message) ? error->message : _("unknown error"));
+			xfdashboard_notify("dialog-error",
+								_("Could not load theme '%s': %s"),
+								inThemeName,
+								(error && error->message) ? error->message : _("unknown error"));
 
 			/* Release allocated resources */
 			if(error!=NULL) g_error_free(error);
@@ -539,6 +540,12 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		// TODO: g_object_unref(priv->pluginsManager);
 		// TODO: priv->pluginsManager=NULL;
 	// TODO: }
+
+	if(priv->notificationManager)
+	{
+		g_object_unref(priv->notificationManager);
+		priv->notificationManager=NULL;
+	}
 
 	if(priv->themeChangedBinding)
 	{
@@ -1006,6 +1013,7 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	priv->theme=NULL;
 	priv->themeChangedBinding=NULL;
 	priv->isQuitting=FALSE;
+	priv->notificationManager=NULL;
 	// TODO: priv->pluginsManager=NULL;
 	priv->windowTrackerBackend=NULL;
 }
@@ -1269,6 +1277,11 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	 */
 	priv->focusManager=XFDASHBOARD_FOCUS_MANAGER(g_object_new(XFDASHBOARD_TYPE_FOCUS_MANAGER, NULL));
 
+	/* Create single-instance of notification manager which proxies notification
+	 * creations to keep it alive while application is running.
+	 */
+	priv->notificationManager=XFDASHBOARD_NOTIFICATION_MANAGER(g_object_new(XFDASHBOARD_TYPE_NOTIFICATION_MANAGER, NULL));
+
 	/* Create single-instance of plugin manager to keep it alive while
 	 * application is running.
 	 */
@@ -1331,9 +1344,14 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_INITIALIZED], 0);
 
 #ifdef DEBUG
-	// TODO: xfdashboard_notify(NULL, NULL, _("Welcome to %s (%s)!"), PACKAGE_NAME, PACKAGE_VERSION);
+	xfdashboard_notify(NULL,
+						_("Welcome to %s (%s)!"),
+						PACKAGE_NAME,
+						PACKAGE_VERSION);
 #else
-	// TODO: xfdashboard_notify(NULL, NULL, _("Welcome to %s!"), PACKAGE_NAME);
+	xfdashboard_notify(NULL,
+						_("Welcome to %s!"),
+						PACKAGE_NAME);
 #endif
 
 	return(TRUE);
@@ -1640,6 +1658,22 @@ XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void)
 
 	return(_xfdashboard_core->priv->focusManager);
 }
+
+/**
+ * xfdashboard_core_get_notification_manager:
+ *
+ * Retrieves the #XfdashboardNotificationManager object of #XfdashboardCore
+ * singleton.
+ *
+ * Returns: (transfer none): The #XfdashboardNotificationManager.
+ */
+XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void)
+{
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("notification manager", NULL);
+
+	return(_xfdashboard_core->priv->notificationManager);
+}
+
 
 // TODO: /**
  // TODO: * xfdashboard_core_get_plugins_manager:

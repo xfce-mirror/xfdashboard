@@ -39,6 +39,10 @@ G_BEGIN_DECLS
 /* Public API */
 gboolean xfdashboard_is_valid_id(const gchar *inString);
 
+void xfdashboard_notify(const gchar *inIconString,
+						const gchar *inMessage, ...)
+						G_GNUC_PRINTF(2, 3);
+
 gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor);
 
 gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);

@@ -59,6 +59,8 @@ libxfdashboard_la_headers = \
 	label.h \
 	layout-manager.h \
 	model.h \
+	notification-manager.h \
+	notification.h \
 	outline-content.h \
 	overlay-layout.h \
 	param-spec-rgba.h \
@@ -122,6 +124,8 @@ libxfdashboard_la_SOURCES = \
 	label.c \
 	layout-manager.c \
 	model.c \
+	notification-manager.c \
+	notification.c \
 	outline-content.c \
 	overlay-layout.c \
 	param-spec-rgba.c \

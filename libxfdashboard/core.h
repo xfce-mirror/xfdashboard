@@ -36,6 +36,7 @@
 #include <libxfdashboard/bindings-pool.h>
 // TODO: #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/focus-manager.h>
+#include <libxfdashboard/notification-manager.h>
 // TODO: #include <libxfdashboard/plugins-manager.h>
 // TODO: #include <libxfdashboard/search-manager.h>
 #include <libxfdashboard/stage.h>
@@ -167,6 +168,7 @@ XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(void);
 XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(void);
 XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void);
 XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void);
+XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(void);
 // TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(void);
 XfdashboardViewManager* xfdashboard_core_get_view_manager(void);

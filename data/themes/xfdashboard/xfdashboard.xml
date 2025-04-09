@@ -83,7 +83,7 @@
 
 						<child>
 							<object class="XfdashboardLabel" id="middle-overlay">
-								<property name="sensitive">false</property>
+								<property name="sensitive">true</property>
 								<property name="label-style">icon</property>
 								<property name="icon">go-home-symbolic</property>
 								<property name="icon-size">128</property>

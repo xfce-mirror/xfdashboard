@@ -99,6 +99,60 @@ gboolean xfdashboard_is_valid_id(const gchar *inString)
 	return(TRUE);
 }
 
+/**
+ * xfdashboard_notify:
+ * @inIconString: The string representation of #XfdashboardImageInfo to set
+ *   as icon in notification or %NULL
+ * @inMessage: A standard printf() format string for message of notification
+ * @...: The parameters to insert into the message format string
+ *
+ * Simple utility function to show a notification with the formatted message
+ * as specified in @inMessage and its parameters.
+ *
+ * The icon is optional, so @inIconString can be %NULL and no icon will be set.
+ * If an icon should be shown, the icon at @inIconString must be provided as a
+ * string representation of #XfdashboardImageInfo. This icon string can be
+ * retrieved from calling xfdashboard_image_info_to_string(). See also
+ * xfdashboard_image_info_new().
+ */
+void xfdashboard_notify(const gchar *inIconString,
+						const gchar *inMessage, ...)
+{
+	XfdashboardNotification		*notification;
+	gchar						*message;
+	va_list						args;
+
+	g_return_if_fail(!inIconString || *inIconString);
+	g_return_if_fail(!inMessage || *inMessage);
+
+	/* Create notification */
+	notification=xfdashboard_notification_new();
+
+	/* Build text for message and set it at notification */
+	va_start(args, inMessage);
+	message=g_strdup_vprintf(inMessage, args);
+	va_end(args);
+
+	xfdashboard_notification_set_message(notification, message);
+
+	/* Set icon if icon string representation was provided by decoding it and
+	 * converting it to an image info.
+	 */
+	if(inIconString)
+	{
+		XfdashboardImageInfo	*icon;
+
+		icon=xfdashboard_image_info_new(inIconString);
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+	}
+
+	/* Send notification */
+	xfdashboard_notification_send(notification);
+
+	/* Release allocated resources */
+	g_object_unref(notification);
+}
 
 /* Parse hexadecimal number (up to requested number of characters) */
 static gboolean _xfdashboard_parse_rgba_color_hex(const gchar *inToken,

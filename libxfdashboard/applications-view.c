@@ -99,9 +99,9 @@ static GParamSpec* XfdashboardApplicationsViewProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
 #define ALL_APPLICATIONS_MENU_ICON		"applications-other"
 #define DND_FALLBACK_SIZE				32
-
 
 /* Set up child actor for current view mode */
 static void _xfdashboard_applications_view_setup_widget_for_view_mode(XfdashboardApplicationsView *self, GtkWidget *inWidget)
