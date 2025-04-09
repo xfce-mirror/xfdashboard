@@ -127,6 +127,7 @@ void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositi
 /* Label functions */
 const gchar* xfdashboard_label_get_text(XfdashboardLabel *self);
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText);
+void xfdashboard_label_set_text_va(XfdashboardLabel *self, const gchar *inFormat, ...) G_GNUC_PRINTF(2, 3);
 
 PangoFontDescription* xfdashboard_label_get_font(XfdashboardLabel *self);
 void xfdashboard_label_set_font(XfdashboardLabel *self, PangoFontDescription *inFontDescription);

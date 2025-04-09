@@ -102,6 +102,7 @@ void xfdashboard_text_box_set_spacing(XfdashboardTextBox *self, const gint inSpa
 /* Text functions */
 const gchar* xfdashboard_text_box_get_text(XfdashboardTextBox *self);
 void xfdashboard_text_box_set_text(XfdashboardTextBox *self, const gchar *inMarkupText);
+void xfdashboard_text_box_set_text_va(XfdashboardTextBox *self, const gchar *inFormat, ...) G_GNUC_PRINTF(2, 3);
 gboolean xfdashboard_text_box_is_empty(XfdashboardTextBox *self);
 
 PangoFontDescription* xfdashboard_text_box_get_font(XfdashboardTextBox *self);

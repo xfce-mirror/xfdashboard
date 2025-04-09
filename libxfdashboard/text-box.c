@@ -1552,6 +1552,34 @@ void xfdashboard_text_box_set_text(XfdashboardTextBox *self, const gchar *inText
 }
 
 /**
+ * xfdashboard_text_box_set_text_va:
+ * @self: A #XfdashboardTextBox
+ * @inFormat: A standard printf() format string for text
+ * @...: The parameters to insert into the format string
+ *
+ * Sets the text of text box at @self with the formatted text as specified in
+ * @inFormat and the parameters.
+ */
+void xfdashboard_text_box_set_text_va(XfdashboardTextBox *self, const gchar *inFormat, ...)
+{
+	gchar		*text;
+	va_list		args;
+
+	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+
+	/* Build formatted text to set */
+	va_start(args, inFormat);
+	text=g_strdup_vprintf(inFormat, args);
+	va_end(args);
+
+	/* Set formatted text */
+	xfdashboard_text_box_set_text(self, text);
+
+	/* Release allocated resources */
+	g_free(text);
+}
+
+/**
  * xfdashboard_text_box_is_empty:
  * @self: A #XfdashboardTextBox
  *

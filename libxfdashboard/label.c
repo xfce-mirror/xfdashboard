@@ -1816,6 +1816,34 @@ void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupTex
 }
 
 /**
+ * xfdashboard_label_set_text_va:
+ * @self: A #XfdashboardLabel
+ * @inFormat: A standard printf() format string for text
+ * @...: The parameters to insert into the text format string
+ *
+ * Set the formatted text as specified in @inFormat and its parameters as text
+ * at @self.
+ */
+void xfdashboard_label_set_text_va(XfdashboardLabel *self, const gchar *inFormat, ...)
+{
+	gchar		*text;
+	va_list		args;
+
+	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+
+	/* Build formatted text to set */
+	va_start(args, inFormat);
+	text=g_strdup_vprintf(inFormat, args);
+	va_end(args);
+
+	/* Set formatted text */
+	xfdashboard_label_set_text(self, text);
+
+	/* Release allocated resources */
+	g_free(text);
+}
+
+/**
  * xfdashboard_label_get_font:
  * @self: A #XfdashboardLabel
  *
