@@ -326,20 +326,28 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 		 */
 		file=g_file_new_for_path(procExecFile);
 		fileInfo=g_file_query_info(file,
-									G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
+									G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
 									G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
 									NULL,
 									&error);
 		if(!fileInfo)
 		{
 			/* Show warning */
-			g_warning("Could not determine executable of window '%s': %s",
+			g_warning("Could not file info for window '%s': %s",
 						wnck_window_get_name(priv->window),
-						error ? error->message : "unknown  error");
+						error ? error->message : "unknown error");
 		}
 			else
 			{
-				windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
+				/* Check if file info is a symlink and has a target then fetch
+				 * the target of symlink.
+				 */
+				if(g_file_info_has_attribute(fileInfo, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK) &&
+					g_file_info_get_is_symlink(fileInfo) &&
+					g_file_info_has_attribute(fileInfo, G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET))
+				{
+					windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
+				}
 			}
 
 		/* Release allocated resources */
