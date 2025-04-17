@@ -1196,16 +1196,20 @@ gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 			 * If file does not exist, we assume it is an icon.
 			 */
 			theme=xfdashboard_core_get_theme();
-			g_object_ref(theme);
+			if(theme)
+			{
+				g_object_ref(theme);
 
-			filePath=g_build_filename(xfdashboard_theme_get_path(theme), iconToken, NULL);
+				filePath=g_build_filename(xfdashboard_theme_get_path(theme), iconToken, NULL);
 
-			if(g_file_test(filePath, G_FILE_TEST_EXISTS)) imageType=XFDASHBOARD_IMAGE_INFO_TYPE_FILE;
+				if(g_file_test(filePath, G_FILE_TEST_EXISTS)) imageType=XFDASHBOARD_IMAGE_INFO_TYPE_FILE;
+					else imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;
+
+				/* Release allocated resources */
+				if(theme) g_object_unref(theme);
+				if(filePath) g_free(filePath);
+			}
 				else imageType=XFDASHBOARD_IMAGE_INFO_TYPE_ICON;
-
-			/* Release allocated resources */
-			if(theme) g_object_unref(theme);
-			if(filePath) g_free(filePath);
 		}
 
 	/* Set up parse result */

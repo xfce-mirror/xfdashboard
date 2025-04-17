@@ -42,9 +42,9 @@
 #include <glib/gi18n-lib.h>
 
 // TODO: #include <libxfdashboard/applications-search-provider.h>
-#include <libxfdashboard/utils.h>
-#include <libxfdashboard/marshal.h>
 // TODO: #include <libxfdashboard/enums.h>
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -717,9 +717,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:allow-subwindows:
 	 *
-	 * A flag indicating if live windows should also show sub-windows like dialogs etc.
-	 * within the main window. If set to %TRUE they will be shown and not shown if
-	 * set to %FALSE.
+	 * A flag indicating if live windows should also show sub-windows like
+	 * dialogs etc. within the main window. If set to %TRUE they will be shown
+	 * and not shown if set to %FALSE.
 	 */
 	XfdashboardSettingsProperties[PROP_ALLOW_SUBWINDOWS]=
 		g_param_spec_boolean("allow-subwindows",
@@ -731,8 +731,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enabled-plugins:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the name of the
-	 * plugin to load and enable.
+	 * A %NULL-terminated list of strings where each one contains the name of
+	 * the plugin to load and enable.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLED_PLUGINS]=
 		g_param_spec_boxed("enabled-plugins",
@@ -744,8 +744,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:favourites:
 	 *
-	 * A %NULL-terminated list of strings where each one contains either the desktop ID
-	 * or an absolute file path to the desktop file of a favourite.
+	 * A %NULL-terminated list of strings where each one contains either the
+	 * desktop ID or an absolute file path to the desktop file of a favourite.
 	 */
 	XfdashboardSettingsProperties[PROP_FAVOURITES]=
 		g_param_spec_boxed("favourites",
@@ -757,10 +757,11 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:always-launch-new-instance:
 	 *
-	 * A flag indicating if a new instance should an application choosen, e.g. at quicklaunch,
-	 * should be launched. If set to %TRUE, always a new instance will be launched. If set
-	 * to %FALSE an already running instance will be brought to front if existing, otherwise
-	 * it launches an instance of chosen application.
+	 * A flag indicating if a new instance should an application choosen, e.g.
+	 * at quicklaunch, should be launched. If set to %TRUE, always a new
+	 * instance will be launched. If set to %FALSE an already running instance
+	 * will be brought to front if existing, otherwise it launches an instance
+	 * of chosen application.
 	 */
 	XfdashboardSettingsProperties[PROP_ALWAYS_LAUNCH_NEW_INSTANCE]=
 		g_param_spec_boolean("always-launch-new-instance",
@@ -772,13 +773,15 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enable-unmapped-window-workaround:
 	 *
-	 * A flag indicating if a workaround for unmapped windows should be enabled. If set to %TRUE
-	 * this workaround is enabled and if set to %FALSE it is disabled.
+	 * A flag indicating if a workaround for unmapped windows should be enabled.
+	 * If set to %TRUE this workaround is enabled and if set to %FALSE it is
+	 * disabled.
 	 *
-	 * This option is usually only useful at desktop running on an X11 server. The workaround for
-	 * window being unmapped is to map them again to make a still image from the window content and
-	 * then to unmap the window again. As long as the window is unmapped the still image is shown
-	 * as window content.
+	 * This option is usually only useful at desktops running on a X11 server.
+	 * The workaround for windows being unmapped is to map them again to make a
+	 * still image from the window content and then to unmap the window again.
+	 * As long as the window is unmapped the still image is shown as its window
+	 * content.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLE_WORKAROUND_UNMAPPED_WINDOW]=
 		g_param_spec_boolean("enable-unmapped-window-workaround",
@@ -790,8 +793,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:window-content-creation-priority:
 	 *
-	 * A string defining the priority how fast the initial window content image should be created.
-	 * Possible values are: immediate, high, normal and low.
+	 * A string defining the priority how fast the initial window content image
+	 * should be created. Possible values are: immediate, high, normal and low.
 	 */
 	XfdashboardSettingsProperties[PROP_WINDOW_CONTENT_CREATION_PRIORITY]=
 		g_param_spec_string("window-content-creation-priority",
@@ -803,8 +806,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enable-animations:
 	 *
-	 * A flag indicating if animations as specified at theme should be applied and run. If set to
-	 * %TRUE then animations are run and if set to %FALSE no animation is played at all.
+	 * A flag indicating if animations as specified at theme should be applied
+	 * and run. If set to %TRUE then animations are enabled and run and if set
+	 * to %FALSE then they are disabled and no animation is played at all.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLE_ANIMATIONS]=
 		g_param_spec_boolean("enable-animations",
@@ -814,12 +818,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardSettings:delay-search-timeout:
+	 * XfdashboardSettings:min-notification-timeout:
 	 *
-	 * The number of milliseconds to wait at least before a hiding a notification.
-	 * The duration how long a notification is shown will be calculated but might
-	 * be less than this value so this value defines how long a notification must
-	 * be displayed at least.
+	 * The number of milliseconds to wait at least before hiding a notification.
+	 * The duration how long a notification is shown might be calculated but
+	 * will never be less than this value so this value defines how long a
+	 * notification must  be displayed at least.
 	 */
 	XfdashboardSettingsProperties[PROP_NOTIFICATION_TIMEOUT]=
 		g_param_spec_uint("min-notification-timeout",
@@ -833,10 +837,10 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:reset-search-on-resume:
 	 *
-	 * A flag indicating if any started and running search should be stopped and resetted
-	 * when application resumes. If set to %TRUE the search box will be emptied resulting
-	 * in the active running search to be stopped. If set to %FALSE nothing happens when
-	 * application resumes.
+	 * A flag indicating if any started and running search should be stopped and
+	 * resetted when application resumes. If set to %TRUE the search box will be
+	 * emptied resulting in the active running search to be stopped. If set to
+	 * %FALSE nothing happens when application resumes.
 	 */
 	XfdashboardSettingsProperties[PROP_RESET_SEARCH_ON_RESUME]=
 		g_param_spec_boolean("reset-search-on-resume",
@@ -861,9 +865,10 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:reselect-theme-focus-on-resume:
 	 *
-	 * A flag indicating if to focus the actor as it was defined at theme when the application resumes.
-	 * If set to %TRUE then the actor which has set the focus at theme will get the focus. If set to
-	 * %FALSE the previous focus will be tried to be restored.
+	 * A flag indicating if to focus the actor as it was defined at theme when
+	 * the application resumes. If set to %TRUE then the actor which has set the
+	 * focus at the theme will get the focus. If set to %FALSE the previous
+	 * focus will be tried to be restored.
 	 */
 	XfdashboardSettingsProperties[PROP_RESELECT_THEME_FOCUS_ON_RESUME]=
 		g_param_spec_boolean("reselect-theme-focus-on-resume",
@@ -889,9 +894,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:show-all-applications:
 	 *
-	 * A flag if set to %TRUE the applications in applications will all be shown at once without
-	 * any (sub-)menu. If set to %FALSE then category menus containing the corresponding
-	 * applications will be shown instead.
+	 * A flag if set to %TRUE the applications in applications will all be shown
+	 * at once without any (sub-)menu. If set to %FALSE then category menus
+	 * containing the corresponding applications will be shown instead.
 	 */
 	XfdashboardSettingsProperties[PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS]=
 		g_param_spec_boolean("show-all-applications",
@@ -917,9 +922,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:scroll-event-changes-workspace:
 	 *
-	 * A flag indicating if the mouse wheel will generate events to scroll through the available
-	 * workspaces. If set to %TRUE this option will be enabled and if set to %FALSE then it will
-	 * be disabled.
+	 * A flag indicating if the mouse wheel will generate events to scroll
+	 * through the available workspaces. If set to %TRUE this option will be
+	 * enabled and if set to %FALSE then it will be disabled.
 	 */
 	XfdashboardSettingsProperties[PROP_WINDOWS_VIEW_SCROLL_EVENT_CHANGES_WORKSPACE]=
 		g_param_spec_boolean("scroll-event-changes-workspace",
@@ -931,10 +936,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:binding-files:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the file location of a binding
-	 * file. The binding files are loaded in the given order and merged wherby the latter bindings
-	 * override the former ones. If a file in this list does not exist, it will be skipped silently.
-	 * Set to %NULL or leave the default value untouched if not interested in any binding.
+	 * A %NULL-terminated list of strings where each one contains the file
+	 * location of a binding file. The binding files are loaded in the given
+	 * order and merged wherby the latter bindings override the former ones. If
+	 * a file in this list does not exist, it will be skipped silently. Set to
+	 * %NULL or leave the default value untouched if not interested in any
+	 * binding.
 	 */
 	XfdashboardSettingsProperties[PROP_BINDING_FILES]=
 		g_param_spec_boxed("binding-files",
@@ -946,11 +953,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:theme-search-paths:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the path the lookup a requested
-	 * theme at. The theme is looked up in the order given at this search path list and the first
-	 * path containing it will be used. Even if it is possible to set it to %NULL or to keep the
-	 * default empty value, it is not adviced not to set this property as no theme can be loaded
-	 * in this case.
+	 * A %NULL-terminated list of strings where each one contains the path where
+	 * to lookup a requested theme at. The theme is looked up in the order given
+	 * at this search path list and the first path containing it will be used.
+	 * Even if it is possible to set it to %NULL or to keep the default empty
+	 * value, it is not adviced not to set this property as no theme can be
+	 * loaded in this case resulting in this library not to run at all.
 	 */
 	XfdashboardSettingsProperties[PROP_THEME_SEARCH_PATHS]=
 		g_param_spec_boxed("theme-search-paths",
@@ -962,11 +970,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:plugin-search-paths:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the path the lookup a requested
-	 * plug-in at. The plug-in is looked up in the order given at this search path list and the first
-	 * path containing it will be used. Even if it is possible to set it to %NULL or to keep the
-	 * default empty value, it is not adviced not to set this property as as no plugin can be loaded
-	 * in this case.
+	 * A %NULL-terminated list of strings where each one contains the path where
+	 * to lookup a requested plug-in at. The plug-in is looked up in the order
+	 * given at this search path list and the first path containing it will be
+	 * used. Even if it is possible to set it to %NULL or to keep the default
+	 * empty value, it is not adviced not to set this property as as no plugin
+	 * can be loaded in this case.
 	 */
 	XfdashboardSettingsProperties[PROP_PLUGIN_SEARCH_PATHS]=
 		g_param_spec_boxed("plugin-search-paths",
@@ -978,8 +987,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:config-path:
 	 *
-	 * The base path of configuration files of application or NULL to disable application specific
-	 * configuration files.
+	 * The base path of configuration files of application or NULL to disable
+	 * application specific configuration files.
 	 */
 	XfdashboardSettingsProperties[PROP_CONFIG_PATH]=
 		g_param_spec_string("config-path",
@@ -991,7 +1000,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:data-path:
 	 *
-	 * The base path of data files of application or NULL to disable application specific data files.
+	 * The base path of data files of application or NULL to disable application
+	 * specific data files.
 	 */
 	XfdashboardSettingsProperties[PROP_DATA_PATH]=
 		g_param_spec_string("data-path",
@@ -1889,8 +1899,8 @@ void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings
  * xfdashboard_settings_get_show_all_applications:
  * @self: A #XfdashboardSettings
  *
- * Retrieve if applications in applications view are shown all at once or with menus
- * from settings at @self.
+ * Retrieve if applications in applications view are shown all at once or with
+ * menus from settings at @self.
  *
  * Returns: %TRUE if all applications should be shown at once without menus,
  *   otherwise %FALSE to show applications structured in menus

@@ -21,6 +21,56 @@
  *
  */
 
+/**
+ * SECTION:notification-manager
+ * @short_description: A proxy for notifications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardNotificationManager is a single instance object provided by
+ * #XfdashboardCore and can be retrieved with
+ * xfdashboard_core_get_notification_manager().
+ *
+ * Despite its "Manager" in #XfdashboardNotificationManager it does not manage
+ * anything at all, also not notifications. Its only purpose it to proxy the
+ * signal ::send used by #XfdashboardNotitication to inform about this new
+ * notification. Objects interested in notifications can connect to this proxy
+ * signal to get informed when a new notification should be handled.
+ *
+ * Each notification handling object must connect to the signal ::send to get
+ * informed of new notification and take a reference this notification object
+ * with g_object_ref(). It must also connect to the signal
+ * XfdashboardNotification::close to know when to release the reference it took
+ * before with g_object_unref().
+ *
+ * |[<!-- language="C" -->
+ *   static void on_close(XfdashboardNotification *notification,
+ *                        gpointer inUserData)
+ *   {
+ *      // Do all the tasks to clean up for this closing notification
+ *      ...
+ *
+ *      // Release the reference we took in on_new_notification()
+ *      g_object_unref(notification);
+ *   }
+ *
+ *   static void on_send(XfdashboardNotificationManager *inManager,
+ *                       XfdashboardNotification *inNotification,
+ *                       gpointer inUserData)
+ *   {
+ *     // Take a reference on notification to keep it alive
+ *     g_object_ref(inNotification);
+ *
+ *     // Connect to "close" signal"
+ *     g_signal_connect(inNotification, "close", on_close, NULL);
+ *
+ *     // Do all the tasks needed for this new notification here
+ *     ...
+ *   }
+ *
+ *   g_signal_connect(xfdashboard_core_get_notification_manager(), "send", on_send, NULL);
+ * ]|
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -59,24 +109,14 @@ static guint XfdashboardNotificationManagerSignals[SIGNAL_LAST]={ 0, };
 static void _xfdashboard_notification_manager_send(XfdashboardNotificationManager *self,
 													XfdashboardNotification *inNotification)
 {
-	XfdashboardImageInfo		*imageInfo;
-	gchar						*iconRepr;
-
 	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION_MANAGER(self));
 	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION(inNotification));
 
-	iconRepr=NULL;
-
-	/* For debugging purposes a message is printed which notification requests
-	 * to be shown.
-	 */
-	imageInfo=xfdashboard_notification_get_icon(inNotification);
-	if(imageInfo) iconRepr=xfdashboard_image_info_to_string(imageInfo);
-	g_message("Send notification -> subject='%s', message='%s', icon='%s'",
-				xfdashboard_notification_get_subject(inNotification),
-				xfdashboard_notification_get_message(inNotification),
-				iconRepr);
-	if(iconRepr) g_free(iconRepr);
+	/* Only print a debug message */
+	XFDASHBOARD_DEBUG(self, MISC,
+						"New notification received: %s -- %s",
+						xfdashboard_notification_get_subject(inNotification),
+						xfdashboard_notification_get_message(inNotification));
 }
 
 
@@ -120,6 +160,3 @@ static void xfdashboard_notification_manager_class_init(XfdashboardNotificationM
 static void xfdashboard_notification_manager_init(XfdashboardNotificationManager *self)
 {
 }
-
-
-/* IMPLEMENTATION: Public API */

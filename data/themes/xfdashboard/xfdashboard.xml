@@ -82,16 +82,9 @@
 						</child>
 
 						<child>
-							<object class="XfdashboardLabel" id="middle-overlay">
-								<property name="sensitive">true</property>
-								<property name="label-style">icon</property>
-								<property name="icon">go-home-symbolic</property>
-								<property name="icon-size">128</property>
-								<property name="sync-icon-size">false</property>
-								<property name="x-align">end</property>
+							<object class="XfdashboardNotificationArea" id="notifications">
+								<property name="x-align">center</property>
 								<property name="y-align">end</property>
-								<property name="padding-right">64</property>
-								<property name="padding-bottom">64</property>
 							</object>
 						</child>
 

@@ -21,6 +21,63 @@
  *
  */
 
+/**
+ * SECTION:notification
+ * @short_description: A informational object for notifications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * The #XfdashboardNotification is an informational object for notifications
+ * which provides information like the subject, the message and the icon for
+ * a notification. An object interested in this information can use them to
+ * display a notification widget.
+ *
+ * A #XfdashboardNotification can be created with xfdashboard_notification_new()
+ * and set up with the xfdashboard_notification_set_*() family. Althrough all
+ * information are optional, at least a message should be set. After setting
+ * up the notification, it can be send with xfdashboard_notification_send()
+ * which emits the #XfdashboardNotificationManager::send signal through
+ * #XfdashboardNotificationManager to which each object interested in
+ * notifications are connected to. Then at last the notification should be
+ * released by calling g_object_unef().
+ *
+ * |[<!-- language="C" -->
+ *   XfdashboardNotification *notification;
+ *
+ *   notification=xfdashboard_notification_new();
+ *   xfdashboard_notification_set_message(notification, "my message");
+ *   // Set up notification as required
+ *   xfdashboard_notification_send(notification);
+ *   g_object_unref(notification);
+ * ]|
+ *
+ * The last step with releasing the reference on the notification after sending
+ * it can be skipped if the notification object is still needed, e.g. for
+ * updating any information like the subject, the message or the icon. In this
+ * case a signal handler must be connected to the ::close signal of the
+ * notification and the signal handler must release its reference on this object
+ * with g_object_unref() when called.
+ *
+ * |[<!-- language="C" -->
+ *   static void on_close(XfdashboardNotification *notification,
+ *                        gpointer inUserData)
+ *   {
+ *      // Release the reference now as the notification wants to be close
+ *      g_object_unref(notification);
+ *   }
+ *
+ *   XfdashboardNotification *notification;
+ *
+ *   notification=xfdashboard_notification_new();
+ *   xfdashboard_notification_set_message(notification, "my message");
+ *   // Set up notification as required
+ *   g_signal_connect(inNotification, "close", on_close, NULL);
+ *   xfdashboard_notification_send(notification);
+ * ]|
+ *
+ * Signal handlers to any signal of a notification should be connected before
+ * it it send.
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -75,33 +132,6 @@ enum
 };
 
 static guint XfdashboardNotificationSignals[SIGNAL_LAST]={ 0, };
-
-
-/* IMPLEMENTATION: Private variables and methods */
-
-static void _xfdashboard_notification_changed(XfdashboardNotification *self)
-{
-	g_message("%s: notification %s@%p emits signal '%s'",
-				__FUNCTION__,
-				G_OBJECT_TYPE_NAME(self), self,
-				"changed");
-}
-
-static void _xfdashboard_notification_close(XfdashboardNotification *self)
-{
-	g_message("%s: notification %s@%p emits signal '%s'",
-				__FUNCTION__,
-				G_OBJECT_TYPE_NAME(self), self,
-				"close");
-}
-
-static void _xfdashboard_notification_destroy(XfdashboardNotification *self)
-{
-	g_message("%s: notification %s@%p emits signal '%s'",
-				__FUNCTION__,
-				G_OBJECT_TYPE_NAME(self), self,
-				"destroy");
-}
 
 
 /* IMPLEMENTATION: GObject */
@@ -214,10 +244,6 @@ static void xfdashboard_notification_class_init(XfdashboardNotificationClass *kl
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	klass->changed=_xfdashboard_notification_changed;
-	klass->close=_xfdashboard_notification_close;
-	klass->destroy=_xfdashboard_notification_destroy;
-
 	gobjectClass->dispose=_xfdashboard_notification_dispose;
 	gobjectClass->set_property=_xfdashboard_notification_set_property;
 	gobjectClass->get_property=_xfdashboard_notification_get_property;
@@ -347,6 +373,16 @@ XfdashboardNotification* xfdashboard_notification_new(void)
 	return(g_object_new(XFDASHBOARD_TYPE_NOTIFICATION, NULL));
 }
 
+/**
+ * xfdashboard_notification_send:
+ * @self: A #XfdashboardNotification
+ *
+ * Emits the ::send signal through #XfdashboardNotificationManager to inform
+ * each object connected to this signal about this new notification. Rach
+ * notification can be sent once, so subsequent calls on this function for a
+ * notification already sent will be silently ignored and this signal will not
+ * be emitted again.
+ */
 void xfdashboard_notification_send(XfdashboardNotification *self)
 {
 	XfdashboardNotificationPrivate		*priv;
@@ -377,9 +413,27 @@ void xfdashboard_notification_send(XfdashboardNotification *self)
 	g_signal_emit_by_name(notificationManager, "send", self);
 }
 
+/**
+ * xfdashboard_notification_close:
+ * @self: A #XfdashboardNotification
+ *
+ * Sends the ::close signal to inform all notification handling objects to
+ * destroy the widget for notification at @self and to release their reference
+ * to this notification which will destroy the notification at @self when the
+ * reference counter drops to zero.
+ */
 void xfdashboard_notification_close(XfdashboardNotification *self)
 {
+	XfdashboardNotificationPrivate		*priv;
+
 	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION(self));
+
+	priv=self->priv;
+
+	/* Set flag that notification was sent to prevent that this notification is
+	 * sent if not done yet and as it should be closed now.
+	 */
+	priv->wasSent=TRUE;
 
 	/* Emit close signal for this notification */
 	g_signal_emit(self, XfdashboardNotificationSignals[SIGNAL_CLOSE], 0);
@@ -397,7 +451,7 @@ gboolean xfdashboard_notification_has_subject(XfdashboardNotification *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), TRUE);
 
-	return((self->priv->subject && *self->priv->subject) ? FALSE : TRUE);
+	return((self->priv->subject && *self->priv->subject) ? TRUE : FALSE);
 }
 
 /**
@@ -492,7 +546,7 @@ gboolean xfdashboard_notification_has_message(XfdashboardNotification *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), TRUE);
 
-	return((self->priv->message && *self->priv->message) ? FALSE : TRUE);
+	return((self->priv->message && *self->priv->message) ? TRUE : FALSE);
 }
 
 /**
@@ -587,7 +641,7 @@ gboolean xfdashboard_notification_has_icon(XfdashboardNotification *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), TRUE);
 
-	return(self->priv->icon ? FALSE : TRUE);
+	return(self->priv->icon ? TRUE : FALSE);
 }
 
 /**

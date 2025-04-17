@@ -27,9 +27,9 @@
  * @short_description: The core library class
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardCore is a single instance object. Its main purpose
- * is to setup and start-up the library and also to manage other
- * (mainly single instance) objects.
+ * #XfdashboardCore is a single instance object. Its main purpose is to setup
+ * and start-up the library and also to manage other (mainly single instance)
+ * objects.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -405,9 +405,9 @@ static gboolean _xfdashboard_core_on_close_stage(XfdashboardCore *self,
 /* Set theme name and reload theme */
 static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar *inThemeName)
 {
-	XfdashboardCorePrivate	*priv;
-	GError							*error;
-	XfdashboardTheme				*theme;
+	XfdashboardCorePrivate				*priv;
+	GError								*error;
+	XfdashboardTheme					*theme;
 
 	g_return_if_fail(XFDASHBOARD_IS_CORE(self));
 	g_return_if_fail(inThemeName && *inThemeName);
@@ -427,16 +427,31 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 		/* Load theme */
 		if(!xfdashboard_theme_load(theme, &error))
 		{
+			XfdashboardNotification		*notification;
+			XfdashboardImageInfo		*icon;
+
+			/* Send notification */
+			notification=xfdashboard_notification_new();
+
+			icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_set_subject_va(notification,
+													_("Could not load theme '%s'"),
+													inThemeName);
+			if(error && error->message)
+			{
+				xfdashboard_notification_set_message(notification, error->message);
+			}
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
+
 			/* Show critical warning at console */
 			g_critical("Could not load theme '%s': %s",
 						inThemeName,
 						error ? error->message : "Unknown error");
-
-			/* Show warning as notification */
-			xfdashboard_notify("dialog-error",
-								_("Could not load theme '%s': %s"),
-								inThemeName,
-								(error && error->message) ? error->message : _("unknown error"));
 
 			/* Release allocated resources */
 			if(error!=NULL) g_error_free(error);

@@ -124,6 +124,9 @@ void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSyn
 GtkPositionType xfdashboard_label_get_icon_position(XfdashboardLabel *self);
 void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositionType inPosition);
 
+GtkAlign xfdashboard_label_get_icon_align(XfdashboardLabel *self);
+void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inAlign);
+
 /* Label functions */
 const gchar* xfdashboard_label_get_text(XfdashboardLabel *self);
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText);
@@ -143,6 +146,9 @@ void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboole
 
 GtkJustification xfdashboard_label_get_text_justification(XfdashboardLabel *self);
 void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJustification inJustification);
+
+GtkAlign xfdashboard_label_get_text_align(XfdashboardLabel *self);
+void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inAlign);
 
 G_END_DECLS
 

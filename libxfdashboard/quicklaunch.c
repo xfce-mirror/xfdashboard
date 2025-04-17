@@ -326,6 +326,8 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 	XfdashboardQuicklaunchPrivate			*priv;
 	XfdashboardApplicationButton			*button;
 	gboolean								launchNewInstance;
+	XfdashboardNotification					*notification;
+	XfdashboardImageInfo					*icon;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
@@ -354,12 +356,23 @@ return;
 		appInfo=xfdashboard_application_button_get_app_info(button);
 		if(!appInfo)
 		{
-			// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-								// TODO: "dialog-error",
-								// TODO: _("Launching application '%s' failed: %s"),
-								// TODO: xfdashboard_application_button_get_display_name(button),
-								// TODO: _("No information available for application"));
+			/* Send notification about failure */
+			notification=xfdashboard_notification_new();
 
+			icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_set_subject_va(notification,
+													"Launching application '%s' failed",
+													xfdashboard_application_button_get_display_name(button));
+			xfdashboard_notification_set_message(notification,
+													_("No information available for application"));
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
+
+			/* Print failure */
 			g_warning("Launching application '%s' failed: %s",
 						xfdashboard_application_button_get_display_name(button),
 						"No information available for application");
@@ -402,12 +415,23 @@ return;
 		 */
 		if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
 		{
-			// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-								// TODO: "dialog-error",
-								// TODO: _("Launching application '%s' failed: %s"),
-								// TODO: xfdashboard_application_button_get_display_name(button),
-								// TODO: _("No windows to activate for application"));
+			/* Send notification about failure */
+			notification=xfdashboard_notification_new();
 
+			icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_set_subject_va(notification,
+													"Launching application '%s' failed",
+													xfdashboard_application_button_get_display_name(button));
+			xfdashboard_notification_set_message(notification,
+													_("No windows to activate for application"));
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
+
+			/* Print failure */
 			g_warning("Launching application '%s' failed: %s",
 						xfdashboard_application_button_get_display_name(button),
 						"No windows to activate for application");

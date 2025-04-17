@@ -503,6 +503,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 																		XfdashboardCssSelectorRule *ioRule)
 {
 	GTokenType		token;
+	gchar			*oldSkip;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CSS_SELECTOR(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
@@ -550,8 +551,18 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 			break;
 	}
 
-	/* Here we look for '#', '.' or ':' and return if we find anything else */
+	/* Here we look for '#', '.' or ':' and return if we find anything else.
+	 * But also disallow to skip whitespace characters to find end of selector.
+	 * Otherwise two consecutive ".class" selectors, separated by whitespace,
+	 * will be treated as one ".class.class" selector.
+	 */
+	oldSkip=inScanner->config->cset_skip_characters;
+	inScanner->config->cset_skip_characters="";
+
 	token=g_scanner_peek_next_token(inScanner);
+
+	inScanner->config->cset_skip_characters=oldSkip;
+
 	while(token!=G_TOKEN_NONE)
 	{
 		switch((guint)token)
@@ -562,6 +573,8 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -572,9 +585,12 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 					return(G_TOKEN_ERROR);
 				}
 
-				/* Return immediately if ID was already set because it should be a new child but print a debug message */
+				/* Return immediately if ID was already set because it should be
+				 * a new child and also print a debug message.
+				 */
 				if(ioRule->id)
 				{
+					/* Print debug message */
 					XFDASHBOARD_DEBUG(self, STYLE,
 										"Unexpected new ID '%s' at rule %p for previous ID '%s' at line %d and position %d",
 										inScanner->value.v_identifier,
@@ -594,6 +610,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -630,6 +647,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -661,11 +679,28 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				break;
 
 			default:
+				/* If current token matches any whitespace to skip, move to next
+				 * token.
+				 */
+				if(strchr(inScanner->config->cset_skip_characters, token))
+				{
+					token=g_scanner_get_next_token(inScanner);
+				}
+
 				return(G_TOKEN_NONE);
 		}
 
-		/* Get next token */
+		/* Get next token but again also disallow to skip whitespace characters
+		 * to find end of selector. Otherwise two consecutive ".class"
+		 * selectors, separated by whitespace, will be treated as one
+		 * ".class.class" selector.
+		 */
+		oldSkip=inScanner->config->cset_skip_characters;
+		inScanner->config->cset_skip_characters="";
+
 		token=g_scanner_peek_next_token(inScanner);
+
+		inScanner->config->cset_skip_characters=oldSkip;
 	}
 
 	/* Successfully parsed */
@@ -720,7 +755,13 @@ static GTokenType _xfdashboard_css_selector_parse_css_rule(XfdashboardCssSelecto
 
 				/* Parse selector */
 				token=_xfdashboard_css_selector_parse_css_simple_selector(self, inScanner, rule);
-				if(token!=G_TOKEN_NONE) return(token);
+				if(token!=G_TOKEN_NONE)
+				{
+					g_critical("%s [in *#,: ident]: Got token %c (%d) but expected NONE",
+								__FUNCTION__,
+								token, token);
+					return(token);
+				}
 				break;
 
 			case '>':
@@ -753,7 +794,13 @@ static GTokenType _xfdashboard_css_selector_parse_css_rule(XfdashboardCssSelecto
 
 				/* Parse selector */
 				token=_xfdashboard_css_selector_parse_css_simple_selector(self, inScanner, rule);
-				if(token!=G_TOKEN_NONE) return(token);
+				if(token!=G_TOKEN_NONE)
+				{
+					g_critical("%s [in >]: Got token %c (%d) but expected NONE",
+								__FUNCTION__,
+								token, token);
+					return(token);
+				}
 				break;
 
 			default:
@@ -794,11 +841,7 @@ static gboolean _xfdashboard_css_selector_parse(XfdashboardCssSelector *self, GS
 	 * - Identifiers cannot be single quoted
 	 * - Identifiers cannot be double quoted
 	 */
-#if GLIB_CHECK_VERSION(2, 67, 4)
 	scannerConfig=(GScannerConfig*)g_memdup2(ioScanner->config, sizeof(GScannerConfig));
-#else
-	scannerConfig=(GScannerConfig*)g_memdup(ioScanner->config, sizeof(GScannerConfig));
-#endif
 	scannerConfig->cset_skip_characters=" \n\r\t";
 	scannerConfig->cset_identifier_nth=G_CSET_a_2_z "-_0123456789" G_CSET_A_2_Z G_CSET_LATINS G_CSET_LATINC;
 	scannerConfig->scan_float=FALSE;

@@ -54,16 +54,18 @@ struct _XfdashboardLabelPrivate
 	gint						spacing;
 	XfdashboardLabelStyle		style;
 
+	GtkAlign					iconAlign;
 	XfdashboardImageInfo		*imageInfo;
 	gboolean					syncIconSize;
 	gint						iconSize;
 	GtkPositionType				iconPosition;
 
+	GtkAlign					labelAlign;
 	PangoFontDescription		*labelFont;
 	GdkRGBA						*labelColor;
 	PangoEllipsizeMode			labelEllipsize;
 	gboolean					isSingleLineMode;
-	GtkJustification			textJustification;
+	GtkJustification			labelJustification;
 
 	/* Instance related */
 	GtkWidget					*widgetIcon;
@@ -89,6 +91,7 @@ enum
 	PROP_SYNC_ICON_SIZE,
 	PROP_ICON_SIZE,
 	PROP_ICON_POSITION,
+	PROP_ICON_ALIGN,
 
 	PROP_TEXT,
 	PROP_TEXT_FONT,
@@ -96,6 +99,7 @@ enum
 	PROP_TEXT_ELLIPSIZE_MODE,
 	PROP_TEXT_SINGLE_LINE,
 	PROP_TEXT_JUSTIFY,
+	PROP_TEXT_ALIGN,
 
 	PROP_LAST
 };
@@ -742,8 +746,8 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 		boundingBox.y2=MAX(boundingBox.y2, (iconAllocation.y+iconAllocation.height));
 	}
 
-	/* Center the visible widgets in available space and oritenation if not
-	 * expanded and set allocation of visible widgets.
+	/* Align the visible widgets in available space and orientation, expand if
+	 * necessary and set allocation of visible widgets.
 	 */
 	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_HORIZONTAL))
 	{
@@ -769,23 +773,55 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 
 	if(gtk_widget_get_visible(priv->widgetLabel))
 	{
-		labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
+		/* Align label horizontal if icon-label orientation is vertical */
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL &&
+			(priv->labelAlign==GTK_ALIGN_START || priv->labelAlign==GTK_ALIGN_END))
+		{
+			if(priv->labelAlign==GTK_ALIGN_START) labelAllocation.x=centerBox.x1;
+				else if(priv->labelAlign==GTK_ALIGN_END) labelAllocation.x=(centerBox.x2-labelAllocation.width);
+		}
+			else labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
+
 		if(direction==GTK_TEXT_DIR_RTL) labelAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-labelAllocation.x);
 		labelAllocation.x+=inAllocation->x;
 
-		labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
+		/* Align label vertically if icon-label orientation is horizontal */
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL &&
+			(priv->labelAlign==GTK_ALIGN_START || priv->labelAlign==GTK_ALIGN_END))
+		{
+			if(priv->labelAlign==GTK_ALIGN_START) labelAllocation.y=centerBox.y1+inAllocation->y;
+				else if(priv->labelAlign==GTK_ALIGN_END) labelAllocation.y=(centerBox.y2-labelAllocation.height)+inAllocation->y;
+		}
+			else labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
 
+		/* Set (aligned) allocation at label */
 		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
 	}
 
 	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
-		iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
+		/* Align icon horizontal if icon-label orientation is vertical */
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL &&
+			(priv->iconAlign==GTK_ALIGN_START || priv->iconAlign==GTK_ALIGN_END))
+		{
+			if(priv->iconAlign==GTK_ALIGN_START) iconAllocation.x=centerBox.x1;
+				else if(priv->iconAlign==GTK_ALIGN_END) iconAllocation.x=(centerBox.x2-iconAllocation.width);
+		}
+			else iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
+
 		if(direction==GTK_TEXT_DIR_RTL) iconAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-iconAllocation.x);
 		iconAllocation.x+=inAllocation->x;
 
-		iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
+		/* Align icon vertically if icon-label orientation is horizontal */
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL &&
+			(priv->iconAlign==GTK_ALIGN_START || priv->iconAlign==GTK_ALIGN_END))
+		{
+			if(priv->iconAlign==GTK_ALIGN_START) iconAllocation.y=centerBox.y1+inAllocation->y;
+				else if(priv->iconAlign==GTK_ALIGN_END) iconAllocation.y=(centerBox.y2-iconAllocation.height)+inAllocation->y;
+		}
+			else iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
 
+		/* Set (aligned) allocation at icon */
 		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
 	}
 }
@@ -1024,6 +1060,10 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			xfdashboard_label_set_icon_position(self, g_value_get_enum(inValue));
 			break;
 
+		case PROP_ICON_ALIGN:
+			xfdashboard_label_set_icon_align(self, g_value_get_enum(inValue));
+			break;
+
 		case PROP_TEXT:
 			xfdashboard_label_set_text(self, g_value_get_string(inValue));
 			break;
@@ -1046,6 +1086,10 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 
 		case PROP_TEXT_JUSTIFY:
 			xfdashboard_label_set_text_justification(self, g_value_get_enum(inValue));
+			break;
+
+		case PROP_TEXT_ALIGN:
+			xfdashboard_label_set_text_align(self, g_value_get_enum(inValue));
 			break;
 
 		default:
@@ -1089,6 +1133,10 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			g_value_set_enum(outValue, priv->iconPosition);
 			break;
 
+		case PROP_ICON_ALIGN:
+			g_value_set_enum(outValue, priv->iconAlign);
+			break;
+
 		case PROP_TEXT:
 			g_value_set_string(outValue, gtk_label_get_label(GTK_LABEL(priv->widgetLabel)));
 			break;
@@ -1110,7 +1158,11 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			break;
 
 		case PROP_TEXT_JUSTIFY:
-			g_value_set_enum(outValue, priv->textJustification);
+			g_value_set_enum(outValue, priv->labelJustification);
+			break;
+
+		case PROP_TEXT_ALIGN:
+			g_value_set_enum(outValue, priv->labelAlign);
 			break;
 
 		default:
@@ -1219,6 +1271,23 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	/**
+	 * XfdashboardLabel:icon-align:
+	 *
+	 * How to position icon in available space and in opposition orientation as
+	 * the icon-to-label orientation, i.e. how to position icon horizontally if
+	 * icon position is top or bottom which means the icon-to-label orientation
+	 * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+	 * other values are treated as GTK_ALIGN_CENTER.
+	 */
+	XfdashboardLabelProperties[PROP_ICON_ALIGN]=
+		g_param_spec_enum("icon-align",
+							"Icon align",
+							"Position of icon in available space in opposite orientation",
+							GTK_TYPE_ALIGN,
+							GTK_ALIGN_FILL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
+	/**
 	 * XfdashboardLabel:text:
 	 *
 	 * The text of label which can be marked up with the Pango text markup
@@ -1296,6 +1365,23 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 							GTK_JUSTIFY_LEFT,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:text-align:
+	 *
+	 * How to position text in available space and in opposition orientation as
+	 * the icon-to-label orientation, i.e. how to position text horizontally if
+	 * icon position is top or bottom which means the icon-to-label orientation
+	 * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+	 * other values are treated as GTK_ALIGN_CENTER.
+	 */
+	XfdashboardLabelProperties[PROP_TEXT_ALIGN]=
+		g_param_spec_enum("text-align",
+							"Text align",
+							"Position of label in available space in opposite orientation",
+							GTK_TYPE_ALIGN,
+							GTK_ALIGN_FILL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardLabelProperties);
 
 	/* Define stylable properties */
@@ -1305,12 +1391,14 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_POSITION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_ALIGN]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_FONT]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_COLOR]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_ALIGN]);
 }
 
 /* Object initialization
@@ -1332,19 +1420,23 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 	priv->labelColor=gdk_rgba_copy(&_xfdashboard_label_default_text_color);
 	priv->labelEllipsize=PANGO_ELLIPSIZE_MIDDLE;
 	priv->isSingleLineMode=TRUE;
-	priv->textJustification=GTK_JUSTIFY_LEFT;
+	priv->labelJustification=GTK_JUSTIFY_LEFT;
 	priv->markupText=g_strdup("");
 	priv->markupAttrs=NULL;
+	priv->iconAlign=GTK_ALIGN_FILL;
+	priv->labelAlign=GTK_ALIGN_FILL;
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
 	/* Create widgets */
 	priv->widgetIcon=xfdashboard_actor_new();
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetIcon), "icon");
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetIcon);
 	gtk_widget_set_sensitive(priv->widgetIcon, FALSE);
 
 	priv->widgetLabel=gtk_label_new(NULL);
+	gtk_widget_add_css_class(priv->widgetLabel, "label");
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetLabel);
 	gtk_widget_set_sensitive(priv->widgetLabel, FALSE);
 	gtk_label_set_selectable(GTK_LABEL(priv->widgetLabel), FALSE);
@@ -1727,6 +1819,55 @@ void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositi
 }
 
 /**
+ * xfdashboard_label_get_icon_align:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the alignment of the icon widget at @self in available space and in
+ * opposition orientation as the icon-to-label orientation.
+ *
+ * Returns: The alignment of icon of type #GtkAlign
+ */
+GtkAlign xfdashboard_label_get_icon_align(XfdashboardLabel *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_ALIGN_FILL);
+
+	return(self->priv->iconAlign);
+}
+
+/**
+ * xfdashboard_label_set_icon_align:
+ * @self: A #XfdashboardLabel
+ * @inAlign: The alignment of type äGtkAlign
+ *
+ * Sets the alignment of icon widget at label at @self. That means how to
+ * position the icon widget in available space and in opposition orientation as
+ * the icon-to-label orientation, i.e. how to position icon horizontally if
+ * icon position is top or bottom which means the icon-to-label orientation
+ * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+ * other values are treated as GTK_ALIGN_CENTER.
+ */
+void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inAlign)
+{
+	XfdashboardLabelPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->iconAlign!=inAlign)
+	{
+		/* Set value */
+		priv->iconAlign=inAlign;
+
+		gtk_widget_queue_draw(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_ALIGN]);
+	}
+}
+
+/**
  * xfdashboard_label_get_text:
  * @self: A #XfdashboardLabel
  *
@@ -1829,7 +1970,7 @@ void xfdashboard_label_set_text_va(XfdashboardLabel *self, const gchar *inFormat
 	gchar		*text;
 	va_list		args;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	/* Build formatted text to set */
 	va_start(args, inFormat);
@@ -2059,7 +2200,7 @@ GtkJustification xfdashboard_label_get_text_justification(XfdashboardLabel *self
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_JUSTIFY_LEFT);
 
-	return(self->priv->textJustification);
+	return(self->priv->labelJustification);
 }
 
 /**
@@ -2080,17 +2221,66 @@ void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJ
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->textJustification!=inJustification)
+	if(priv->labelJustification!=inJustification)
 	{
 		/* Set value */
-		priv->textJustification=inJustification;
+		priv->labelJustification=inJustification;
 
-		gtk_label_set_justify(GTK_LABEL(priv->widgetLabel), priv->textJustification);
+		gtk_label_set_justify(GTK_LABEL(priv->widgetLabel), priv->labelJustification);
 
 		/* Queue resize/relayout */
 		gtk_widget_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
+	}
+}
+
+/**
+ * xfdashboard_label_get_text_align:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the alignment of the text widget at @self in available space and in
+ * opposition orientation as the icon-to-label orientation.
+ *
+ * Returns: The alignment of icon of type #GtkAlign
+ */
+GtkAlign xfdashboard_label_get_text_align(XfdashboardLabel *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_ALIGN_FILL);
+
+	return(self->priv->labelAlign);
+}
+
+/**
+ * xfdashboard_label_set_text_align:
+ * @self: A #XfdashboardLabel
+ * @inAlign: The alignment of type äGtkAlign
+ *
+ * Sets the alignment of text widget at label at @self. That means how to
+ * position the text widget in available space and in opposition orientation as
+ * the icon-to-label orientation, i.e. how to position icon horizontally if
+ * icon position is top or bottom which means the icon-to-label orientation
+ * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+ * other values are treated as GTK_ALIGN_CENTER.
+ */
+void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inAlign)
+{
+	XfdashboardLabelPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->labelAlign!=inAlign)
+	{
+		/* Set value */
+		priv->labelAlign=inAlign;
+
+		gtk_widget_queue_draw(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ALIGN]);
 	}
 }

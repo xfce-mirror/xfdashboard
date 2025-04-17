@@ -912,7 +912,7 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 		/* Show warning */
 		g_warning("Launching application '%s' failed: %s",
 					xfdashboard_application_button_get_display_name(self),
-					(error && error->message) ? error->message : "Unknown error");
+					error ? error->message : "Unknown error");
 		if(error) g_error_free(error);
 	}
 		else
