@@ -57,14 +57,29 @@ XfdashboardNotificationArea .notification .message
 	icon-align: start;
 }
 
-XfdashboardNotificationArea .notification .close
+XfdashboardNotificationArea .notification .action-area
 {
-	icon: "close";
-	icon-size: 24;
-	sync-icon-size: false;
-	icon-align: start;
-	y-expand: true;
-	padding-left: 4;
+	padding-top: 4;
+	halign: end;
+}
+
+XfdashboardNotificationArea .notification .action-area .action
+{
+	label-style: text;
+	background-type: outline rounded-corners;
+	outline-color: @overlay-outline;
+	outline-width: 1.0;
+	padding-left: 12;
+	padding-right: 12;
+	padding-top: 4;
+	padding-bottom: 4;
+	corners: all;
+	corners-radius: 12.0;
+}
+
+XfdashboardNotificationArea .notification .action-area .action.close
+{
+	outline-width: 2.0;
 }
 
 /* Tooltip */

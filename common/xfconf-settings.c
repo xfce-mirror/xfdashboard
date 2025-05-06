@@ -946,7 +946,7 @@ static void xfdashboard_xfconf_settings_class_init(XfdashboardXfconfSettingsClas
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_xfconf_settings_dispose;
 
-	// TODO: settingsClass->changed=_xfdashboard_xfconf_settings_on_settings_changed;
+	settingsClass->changed=_xfdashboard_xfconf_settings_on_settings_changed;
 	// TODO: settingsClass->plugin_added=_xfdashboard_xfconf_settings_plugin_added;
 }
 

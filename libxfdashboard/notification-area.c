@@ -205,6 +205,22 @@ static void _xfdashboard_notification_area_on_close_clicked(XfdashboardNotificat
 	xfdashboard_notification_close(inMapping->notification);
 }
 
+/* An action button was clicked, so emit action on notification */
+static void _xfdashboard_notification_area_on_action_clicked(XfdashboardNotificationAction *inAction,
+																gpointer inUserData)
+{
+	XfdashboardNotification					*notification;
+
+	g_return_if_fail(inAction);
+	g_return_if_fail(XFDASHBOARD_IS_BUTTON(inUserData));
+
+	/* Get notification of action */
+	notification=xfdashboard_notification_action_get_notification(inAction);
+
+	/* Emit action signal of notification */
+	xfdashboard_notification_emit_action(notification, inAction);
+}
+
 /* A new notification was created and should be shown */
 static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotificationArea *self,
 																XfdashboardNotification	*inNotification,
@@ -216,9 +232,14 @@ static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotifi
 	XfdashboardLabelStyle							style;
 	gchar											*subject;
 	gchar											*message;
+	GSList											*actions;
+	GtkWidget										*actionsArea;
 	XfdashboardSettings								*settings;
 	gint											timeoutMinInterval;
 	gint											timeoutInterval;
+	gboolean										needCloseAction;
+	XfdashboardNotificationHints					notificationHints;
+	GSList											*iter;
 
 	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION_AREA(self));
 	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION(inNotification));
@@ -227,6 +248,9 @@ static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotifi
 	priv=self->priv;
 	subject=NULL;
 	message=NULL;
+
+	/* Get hints of notification */
+	notificationHints=xfdashboard_notification_get_hints(inNotification);
 
 	/* Create a notification-widget-timeout mapping entry and add to list */
 	mapping=g_slice_new0(XfdashboardNotificationAreaNotificationMapping);
@@ -238,7 +262,7 @@ static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotifi
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(mapping->actor), "notification");
 
 	layout=xfdashboard_box_layout_new();
-	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(layout), GTK_ORIENTATION_HORIZONTAL);
+	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(layout), GTK_ORIENTATION_VERTICAL);
 	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(mapping->actor), layout);
 
 	/* Build notification text from subject and message from notification */
@@ -273,18 +297,95 @@ static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotifi
 
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(mapping->actor), mapping->label);
 
-	/* Add close button and connect "click" signal to request closing this
-	 * notification.
-	 */
-	mapping->close=xfdashboard_button_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(mapping->close), "close");
-	xfdashboard_label_set_style(XFDASHBOARD_LABEL(mapping->close), XFDASHBOARD_LABEL_STYLE_ICON);
-	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(mapping->actor), mapping->close);
+	/* Add action area */
+	actionsArea=xfdashboard_actor_new();
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(actionsArea), "action-area");
 
-	g_signal_connect_swapped(mapping->close,
-								"clicked",
-								G_CALLBACK(_xfdashboard_notification_area_on_close_clicked),
-								mapping);
+	layout=xfdashboard_box_layout_new();
+	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(layout), GTK_ORIENTATION_HORIZONTAL);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(actionsArea), layout);
+
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(mapping->actor), actionsArea);
+
+	/* Determine if close button should be added. If so, add close button and
+	 * connect "click" signal to request closing this notification.
+	 */
+	needCloseAction=TRUE;
+	if(notificationHints & XFDASHBOARD_NOTIFICATION_HINT_NO_CLOSE)
+	{
+		needCloseAction=FALSE;
+
+		/* We cannot allow to exclude the close button if no action was added
+		 * and XFDASHBOARD_NOTIFICATION_HINT_PERSISTENT is set as the
+		 * notification will never go away in any way.
+		 */
+		if(!xfdashboard_notification_has_actions(inNotification) &&
+			(notificationHints & XFDASHBOARD_NOTIFICATION_HINT_PERSISTENT))
+		{
+			g_critical("Ignoring hint 'no-close' of notification with subject '%s' as hint 'persistent' is set as well and no action was added resulting in a never-closing notification",
+						subject ? subject : "");
+
+			needCloseAction=TRUE;
+		}
+	}
+
+	if(needCloseAction)
+	{
+		/* Add close button */
+		mapping->close=xfdashboard_button_new();
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(mapping->close), "action");
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(mapping->close), "close");
+		xfdashboard_label_set_style(XFDASHBOARD_LABEL(mapping->close), XFDASHBOARD_LABEL_STYLE_TEXT);
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(mapping->close), _("Close"));
+		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(actionsArea), mapping->close);
+
+		/* Connect signal to close button */
+		g_signal_connect_swapped(mapping->close,
+									"clicked",
+									G_CALLBACK(_xfdashboard_notification_area_on_close_clicked),
+									mapping);
+	}
+
+	/* Add button for each action of notification */
+	actions=xfdashboard_notification_get_actions(inNotification);
+	for(iter=actions; iter; iter=g_slist_next(iter))
+	{
+		XfdashboardNotificationAction				*action;
+		GtkWidget									*actionActor;
+		gchar										*actionActorClass;
+
+		/* Skip invalid action entries */
+		if(!iter->data) continue;
+
+		/* Get action */
+		action=(XfdashboardNotificationAction*)iter->data;
+
+		/* Add action button */
+		actionActor=xfdashboard_button_new();
+
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(actionActor), "action");
+
+		actionActorClass=g_strdup_printf("action-id-%s", xfdashboard_notification_action_get_id(action));
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(actionActor), actionActorClass);
+		g_free(actionActorClass);
+
+		xfdashboard_label_set_style(XFDASHBOARD_LABEL(actionActor), XFDASHBOARD_LABEL_STYLE_BOTH);
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(actionActor), xfdashboard_notification_action_get_title(action));
+		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(actionActor), xfdashboard_notification_action_get_icon(action));
+		gtk_widget_insert_after(actionActor, GTK_WIDGET(actionsArea), NULL);
+
+		/* Connect signal to action button */
+		g_signal_connect_swapped(actionActor,
+									"clicked",
+									G_CALLBACK(_xfdashboard_notification_area_on_action_clicked),
+									action);
+	}
+
+	/* Hide action area if no action button was added */
+	if(!gtk_widget_get_first_child(actionsArea))
+	{
+		gtk_widget_set_visible(actionsArea, FALSE);
+	}
 
 	/* Add notification widget to this notification area */
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), mapping->actor);
@@ -308,19 +409,22 @@ static void _xfdashboard_notification_area_on_new_notification(XfdashboardNotifi
 	 * below the minimum timeout configured. The interval is calculated by one
 	 * second for 30 characters.
 	 */
-	settings=xfdashboard_core_get_settings();
+	if(!(notificationHints & XFDASHBOARD_NOTIFICATION_HINT_PERSISTENT))
+	{
+		settings=xfdashboard_core_get_settings();
 
-	timeoutMinInterval=xfdashboard_settings_get_notification_timeout(settings);
+		timeoutMinInterval=xfdashboard_settings_get_notification_timeout(settings);
 
-	timeoutInterval=0;
-	if(subject) timeoutInterval+=strlen(subject);
-	if(message) timeoutInterval+=strlen(message);
+		timeoutInterval=0;
+		if(subject) timeoutInterval+=strlen(subject);
+		if(message) timeoutInterval+=strlen(message);
 
-	timeoutInterval=MAX((gint)(timeoutInterval*0.3f), timeoutMinInterval);
+		timeoutInterval=MAX((gint)(timeoutInterval*0.3f), timeoutMinInterval);
 
-	mapping->timeoutID=g_timeout_add(timeoutInterval,
-										(GSourceFunc)_xfdashboard_notification_area_on_notification_timeout,
-										mapping);
+		mapping->timeoutID=g_timeout_add(timeoutInterval,
+											(GSourceFunc)_xfdashboard_notification_area_on_notification_timeout,
+											mapping);
+	}
 
 	/* Now take an extra reference on notification object to keep it alive,
 	 * otherwise it would be closed directly.

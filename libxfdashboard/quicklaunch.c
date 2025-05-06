@@ -335,11 +335,6 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 	priv=self->priv;
 	button=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
 
-/* TODO: Remove return; */
-g_message("%s: Suppressing click action signal handler at %s@%p", __FUNCTION__, G_OBJECT_TYPE_NAME(button), button);
-return;
-/* TODO: Remove return; */
-
 	/* If user wants to activate the last active windows for a running instance
 	 * of application whose button was clicked, then check if a window exists
 	 * and activate it. Otherwise launch a new instance.
@@ -974,11 +969,8 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 	{
 		GAppInfo						*appInfo;
 		GtkWidget						*widget;
-
-		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-							// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)),
-							// TODO: _("Favourite '%s' added"),
-							// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)));
+		XfdashboardNotification			*notification;
+		XfdashboardImageInfo			*icon;
 
 		appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
 		if(appInfo)
@@ -988,6 +980,22 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 			 */
 			widget=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
 			if(widget) gtk_widget_unparent(widget);
+
+			/* Notify about new favourite */
+			notification=xfdashboard_notification_new();
+
+			icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_set_subject(notification,
+													_("Favourite added"));
+			xfdashboard_notification_set_message_va(notification,
+													_("Added '%s' to favourites."),
+													g_app_info_get_display_name(appInfo));
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
 
 			/* Emit signal for newly added favourite */
 			g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
@@ -1030,7 +1038,9 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 	}
 
 	/* Update favourites from icon order */
+g_message("%s: Calling _xfdashboard_quicklaunch_update_property_from_icons", __FUNCTION__);
 	_xfdashboard_quicklaunch_update_property_from_icons(self);
+g_message("%s: Called _xfdashboard_quicklaunch_update_property_from_icons", __FUNCTION__);
 
 	/* Reset drag mode */
 	priv->dragMode=DRAG_MODE_NONE;
@@ -1245,6 +1255,8 @@ static void _xfdashboard_quicklaunch_on_trash_drop_drop(XfdashboardQuicklaunch *
 	XfdashboardQuicklaunchPrivate	*priv;
 	GtkWidget						*draggedWidget;
 	GAppInfo						*appInfo;
+	XfdashboardNotification			*notification;
+	XfdashboardImageInfo			*icon;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
@@ -1255,18 +1267,28 @@ static void _xfdashboard_quicklaunch_on_trash_drop_drop(XfdashboardQuicklaunch *
 	/* Get dragged favourite icon */
 	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
 
-	/* Notify about removal of favourite icon */
-	// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-						// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)),
-						// TODO: _("Favourite '%s' removed"),
-						// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)));
-
 	/* Emit signal and re-add removed favourite as dynamically added
 	 * application button for non-favourites apps when it is still running.
 	 */
 	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
 	if(appInfo)
 	{
+		/* Notify about removal of favourite icon */
+		notification=xfdashboard_notification_new();
+
+		icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject(notification,
+												_("Favourite removed"));
+		xfdashboard_notification_set_message_va(notification,
+												_("Removed '%s' from favourites."),
+												xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget)));
+
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
 		/* Emit signal */
 		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
 
@@ -1468,6 +1490,7 @@ static void _xfdashboard_quicklaunch_update_property_from_icons(XfdashboardQuick
 	/* Free current list of desktop files */
 	if(priv->favourites)
 	{
+g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 		g_strfreev(priv->favourites);
 		priv->favourites=NULL;
 	}
@@ -1511,13 +1534,16 @@ static void _xfdashboard_quicklaunch_update_property_from_icons(XfdashboardQuick
 		 * be duplicated.
 		 */
 		g_array_append_val(newFavourites, desktopFile);
+g_message("%s: Added new favourite: %s", __FUNCTION__, desktopFile);
 	}
+g_message("%s: Created list of %u new favourites", __FUNCTION__, newFavourites->len);
 
 	/* Store new favourites list */
 	priv->favourites=(gchar**)(gpointer)g_array_free(newFavourites, FALSE);
+g_message("%s: New list with %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 
 	/* Notify about property change */
-	// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_FAVOURITES]);
+	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_FAVOURITES]);
 }
 
 /* Update icons in quicklaunch from property */
@@ -1556,8 +1582,16 @@ static void _xfdashboard_quicklaunch_update_icons_from_property(XfdashboardQuick
 	 * iterate forward and use the list and each of its entries once,
 	 * it is safe.
 	 */
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	child=gtk_widget_get_first_child(GTK_WIDGET(self));
+	while(child)
 	{
+		GtkWidget					*next;
+
+		/* Get next child now as we may the currently iterate widget and then
+		 * we cannot get the next widget anymore.
+		 */
+		next=gtk_widget_get_next_sibling(child);
+
 		/* Remove only favourite application buttons */
 		if(XFDASHBOARD_IS_APPLICATION_BUTTON(child))
 		{
@@ -1566,6 +1600,9 @@ static void _xfdashboard_quicklaunch_update_icons_from_property(XfdashboardQuick
 				gtk_widget_unparent(child);
 			}
 		}
+
+		/* Continue with next widget */
+		child=next;
 	}
 
 	/* Now re-add all application icons for current favourites */
@@ -1635,7 +1672,7 @@ static void _xfdashboard_quicklaunch_update_icons_from_property(XfdashboardQuick
 			 */
 			if(g_app_info_equal(G_APP_INFO(appInfo), currentSelectionAppInfo))
 			{
-				// TODO: xfdashboard_focusable_set_selection(XFDASHBOARD_FOCUSABLE(self), widget);
+				xfdashboard_focusable_set_selection(XFDASHBOARD_FOCUSABLE(self), widget);
 
 				XFDASHBOARD_DEBUG(self, ACTOR,
 									"Select newly created widget %p (%s) because it matches desktop ID '%s'",
@@ -1665,6 +1702,7 @@ static void _xfdashboard_quicklaunch_set_favourites(XfdashboardQuicklaunch *self
 	/* Free current list of favourites */
 	if(priv->favourites)
 	{
+g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 		g_strfreev(priv->favourites);
 		priv->favourites=NULL;
 	}
@@ -1678,9 +1716,11 @@ static void _xfdashboard_quicklaunch_set_favourites(XfdashboardQuicklaunch *self
 		for(i=0; i<numberElements; ++i)
 		{
 			priv->favourites[i]=g_strdup(desktopFiles[i]);
+g_message("%s: Added favourites: %s", __FUNCTION__, desktopFiles[i]);
 		}
 	}
 		else priv->favourites=g_new0(gchar*, 1);
+g_message("%s: Created list of %u favourites", __FUNCTION__,  g_strv_length(priv->favourites));
 
 	/* Update list of icons for desktop files */
 	_xfdashboard_quicklaunch_update_icons_from_property(self);
@@ -1770,6 +1810,8 @@ static gboolean _xfdashboard_quicklaunch_selection_add_favourite(XfdashboardQuic
 	XfdashboardQuicklaunchPrivate	*priv;
 	GtkWidget						*currentSelection;
 	GAppInfo						*appInfo;
+	XfdashboardNotification			*notification;
+	XfdashboardImageInfo			*icon;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inSource), GDK_EVENT_PROPAGATE);
@@ -1830,11 +1872,21 @@ static gboolean _xfdashboard_quicklaunch_selection_add_favourite(XfdashboardQuic
 		/* Update favourites from icon order */
 		_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-		/* Notify about new favourite */
-		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-							// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteWidget)),
-							// TODO: _("Favourite '%s' added"),
-							// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteWidget)));
+		/* Send notification about new favourite added */
+		notification=xfdashboard_notification_new();
+
+		icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject(notification,
+												_("Favourite added"));
+		xfdashboard_notification_set_message_va(notification,
+												_("Added '%s' to favourites."),
+												g_app_info_get_display_name(appInfo));
+
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
 
 		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
 	}
@@ -1851,6 +1903,8 @@ static gboolean _xfdashboard_quicklaunch_selection_remove_favourite(XfdashboardQ
 	GtkWidget						*currentSelection;
 	GtkWidget						*newSelection;
 	GAppInfo						*appInfo;
+	XfdashboardNotification			*notification;
+	XfdashboardImageInfo			*icon;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inSource), GDK_EVENT_PROPAGATE);
@@ -1894,13 +1948,27 @@ static gboolean _xfdashboard_quicklaunch_selection_remove_favourite(XfdashboardQ
 	/* Get application information */
 	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(currentSelection));
 
-	/* Notify about removed favourite */
-	// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-						// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(currentSelection)),
-						// TODO: _("Favourite '%s' removed"),
-						// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(currentSelection)));
+	if(appInfo)
+	{
+		/* Notify about removal of favourite icon */
+		notification=xfdashboard_notification_new();
 
-	if(appInfo) g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
+		icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject(notification,
+												_("Favourite removed"));
+		xfdashboard_notification_set_message_va(notification,
+												_("Removed '%s' from favourites."),
+												g_app_info_get_display_name(appInfo));
+
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Emit signal */
+		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
+	}
 
 	/* Select previous or next widget in quicklaunch if the favourite going to
 	 * be removed is the currently selected one.
@@ -3307,7 +3375,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 								"favourites",
 								self,
 								"favourites",
-								G_BINDING_SYNC_CREATE);
+								G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
 
 	/* Get application tracker but take an extra reference because it is saved
 	 * as instance variable. Also connect singals to recognize other running

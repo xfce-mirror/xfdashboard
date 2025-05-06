@@ -34,7 +34,22 @@
 
 G_BEGIN_DECLS
 
-/* Object declaration */
+/* Public definitions */
+/**
+ * XfdashboardNotificationHints:
+ * @XFDASHBOARD_NOTIFICATION_HINT_NO_CLOSE: The default "close" action should not be shown
+ * @XFDASHBOARD_NOTIFICATION_HINT_PERSISTENT: The notification should not be closed automatically by a timeout
+ *
+ * Specifies hints how the notification should be presented.
+ */
+typedef enum /*< flags,prefix=XFDASHBOARD_NOTIFICATION_HINT >*/
+{
+	XFDASHBOARD_NOTIFICATION_HINT_NO_CLOSE   = 1 << 0,
+	XFDASHBOARD_NOTIFICATION_HINT_PERSISTENT = 1 << 1
+} XfdashboardNotificationHints;
+
+
+/* Object declaration (XfdashboardNotification) */
 #define XFDASHBOARD_TYPE_NOTIFICATION				(xfdashboard_notification_get_type())
 #define XFDASHBOARD_NOTIFICATION(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_NOTIFICATION, XfdashboardNotification))
 #define XFDASHBOARD_IS_NOTIFICATION(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_NOTIFICATION))
@@ -80,7 +95,11 @@ struct _XfdashboardNotificationClass
 };
 
 
-/* Public API */
+/* Object declaration (XfdashboardNotificationAction) */
+typedef struct _XfdashboardNotificationAction		XfdashboardNotificationAction;
+
+
+/* Public API (XfdashboardNotification) */
 GType xfdashboard_notification_get_type(void) G_GNUC_CONST;
 
 XfdashboardNotification* xfdashboard_notification_new(void);
@@ -101,6 +120,25 @@ void xfdashboard_notification_set_message_va(XfdashboardNotification *self, cons
 gboolean xfdashboard_notification_has_icon(XfdashboardNotification *self);
 XfdashboardImageInfo* xfdashboard_notification_get_icon(XfdashboardNotification *self);
 void xfdashboard_notification_set_icon(XfdashboardNotification *self, XfdashboardImageInfo *inImageInfo);
+
+XfdashboardNotificationHints xfdashboard_notification_get_hints(XfdashboardNotification *self);
+void xfdashboard_notification_set_hints(XfdashboardNotification *self, XfdashboardNotificationHints inHints);
+
+gboolean xfdashboard_notification_has_actions(XfdashboardNotification *self);
+GSList* xfdashboard_notification_get_actions(XfdashboardNotification *self);
+gboolean xfdashboard_notification_add_action(XfdashboardNotification *self,
+												const gchar *inID,
+												const gchar *inTitle,
+												XfdashboardImageInfo *inIcon);
+gboolean xfdashboard_notification_emit_action(XfdashboardNotification *self,
+												XfdashboardNotificationAction *inAction);
+
+
+/* Public API (XfdashboardNotificationAction) */
+XfdashboardNotification* xfdashboard_notification_action_get_notification(XfdashboardNotificationAction *self);
+const gchar* xfdashboard_notification_action_get_id(XfdashboardNotificationAction *self);
+const gchar* xfdashboard_notification_action_get_title(XfdashboardNotificationAction *self);
+XfdashboardImageInfo* xfdashboard_notification_action_get_icon(XfdashboardNotificationAction *self);
 
 G_END_DECLS
 

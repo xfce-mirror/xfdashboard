@@ -616,7 +616,8 @@ void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow 
 	/* Call virtual function */
 	if(iface->set_state)
 	{
-		return(iface->set_state(self, inState));
+		iface->set_state(self, inState);
+		return;
 	}
 
 	/* If we get here the virtual function was not overridden */

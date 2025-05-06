@@ -76,7 +76,33 @@
  *
  * Signal handlers to any signal of a notification should be connected before
  * it it send.
- */
+ *
+ * It is possible to set hints for a notification which specify how it should
+ * should be presented. Hints can only be set before a notification was sent.
+ * See #XfdashboardNotificationHints and xfdashboard_notification_set_hints().
+ *
+ * Also actions add be added to nofitications. Actions allow an user to perform
+ * tasks on specific notification as long as it displayed. See
+ * xfdashboard_notification_add_action() for adding actions to a notification
+ * and xfdashboard_notification_get_actions() to retrieve them.
+ *
+ * |[<!-- language="C" -->
+ *   static void on_myaction(XfdashboardNotification *notification,
+ *                           const gchar *inID,
+ *                           gpointer inUserData)
+ *   {
+ *      // Perform the action
+ *   }
+ *
+ *   XfdashboardNotification *notification;
+ *
+ *   notification=xfdashboard_notification_new();
+ *   xfdashboard_notification_set_message(notification, "my message");
+ *   // Set up notification as required
+ *   xfdashboard_notification_add_action(notification, "myaction", "My action title", NULL);
+ *   g_signal_connect(inNotification, "action::myaction", on_myaction, NULL);
+ *   xfdashboard_notification_send(notification);
+ * ]| */
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
@@ -87,6 +113,7 @@
 #include <glib/gi18n-lib.h>
 
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/debug.h>
 
@@ -99,8 +126,11 @@ struct _XfdashboardNotificationPrivate
 	gchar							*message;
 	XfdashboardImageInfo			*icon;
 
+	XfdashboardNotificationHints	hints;
+
 	/* Instance related */
 	gboolean						wasSent;
+	GSList							*actions;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardNotification,
@@ -116,6 +146,8 @@ enum
 	PROP_MESSAGE,
 	PROP_ICON,
 
+	PROP_HINTS,
+
 	PROP_LAST
 };
 
@@ -127,6 +159,7 @@ enum
 	SIGNAL_CHANGED,
 	SIGNAL_CLOSE,
 	SIGNAL_DESTROY,
+	SIGNAL_ACTION,
 
 	SIGNAL_LAST
 };
@@ -134,9 +167,32 @@ enum
 static guint XfdashboardNotificationSignals[SIGNAL_LAST]={ 0, };
 
 
+/* Object declaration (XfdashboardNotificationAction) */
+struct _XfdashboardNotificationAction
+{
+	XfdashboardNotification		*notification;
+	gchar						*id;
+	gchar						*title;
+	XfdashboardImageInfo		*icon;
+};
+
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
+static void _xfdashboard_notification_dispose_free_action(XfdashboardNotificationAction *inAction)
+{
+	g_return_if_fail(inAction);
+
+	/* Free data of action */
+	if(inAction->id) g_free(inAction->id);
+	if(inAction->title) g_free(inAction->title);
+	if(inAction->icon) xfdashboard_image_info_unref(inAction->icon);
+
+	/* Free action data entry */
+	g_free(inAction);
+}
+
 static void _xfdashboard_notification_dispose(GObject *inObject)
 {
 	XfdashboardNotification			*self=XFDASHBOARD_NOTIFICATION(inObject);
@@ -151,6 +207,12 @@ static void _xfdashboard_notification_dispose(GObject *inObject)
 	g_signal_emit(self, XfdashboardNotificationSignals[SIGNAL_DESTROY], 0);
 
 	/* Release allocated resources */
+	if(priv->actions)
+	{
+		g_slist_free_full(priv->actions, (GDestroyNotify)_xfdashboard_notification_dispose_free_action);
+		priv->actions=NULL;
+	}
+
 	if(priv->icon)
 	{
 		xfdashboard_image_info_unref(priv->icon);
@@ -284,6 +346,20 @@ static void xfdashboard_notification_class_init(XfdashboardNotificationClass *kl
 											"The image info for icon of notification",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardNotification:hints:
+	 *
+	 * Specifies hints of type #XfdashboardNotificationHints how the
+	 * notification should be presented.
+	 */
+	XfdashboardNotificationProperties[PROP_HINTS]=
+		g_param_spec_flags("hints",
+							"Hints",
+							"Specifies hints how the notification should be presented",
+							XFDASHBOARD_TYPE_NOTIFICATION_HINTS,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardNotificationProperties);
 
 	/* Define signals */
@@ -340,6 +416,29 @@ static void xfdashboard_notification_class_init(XfdashboardNotificationClass *kl
 						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
 						0);
+
+	/**
+	 * XfdashboardNotification::action:
+	 * @self: The notification sending this signal
+	 * @inID: The ID of action to perform
+	 *
+	 * This signal is emitted by the notification at @self, e.g. by
+	 * xfdashboard_notification_emit_action(), or can be used as action signal
+	 * by any other instance when the installed action identified by its ID
+	 * at @inID should be performed.
+	 */
+	XfdashboardNotificationSignals[SIGNAL_ACTION]=
+		g_signal_new("action",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION | G_SIGNAL_DETAILED,
+						0,
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__STRING,
+						G_TYPE_NONE,
+						1,
+						G_TYPE_STRING);
+
 }
 
 /* Object initialization
@@ -355,11 +454,13 @@ static void xfdashboard_notification_init(XfdashboardNotification *self)
 	priv->subject=g_strdup("");
 	priv->message=g_strdup("");
 	priv->icon=NULL;
+	priv->hints=0;
 	priv->wasSent=FALSE;
+	priv->actions=NULL;
 }
 
 
-/* IMPLEMENTATION: Public API */
+/* IMPLEMENTATION: Public API (XfdashboardNotification) */
 
 /**
  * xfdashboard_notification_new:
@@ -395,7 +496,7 @@ void xfdashboard_notification_send(XfdashboardNotification *self)
 	/* Check if notification was not already sent */
 	if(priv->wasSent)
 	{
-		g_warning("The notification with subject '%s' was sent already.",
+		g_critical("The notification with subject '%s' was sent already.",
 					priv->subject);
 		return;
 	}
@@ -704,4 +805,322 @@ void xfdashboard_notification_set_icon(XfdashboardNotification *self, Xfdashboar
 			g_signal_emit(self, XfdashboardNotificationSignals[SIGNAL_CHANGED], 0);
 		}
 	}
+}
+
+/**
+ * xfdashboard_notification_get_hints:
+ * @self: A #XfdashboardNotification
+ *
+ * Gets the hints set at notification at @self.
+ *
+ * Returns: The hints at notification of type #XfdashboardNotificationHints
+ */
+XfdashboardNotificationHints xfdashboard_notification_get_hints(XfdashboardNotification *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), 0);
+
+	return(self->priv->hints);
+}
+
+/**
+ * xfdashboard_notification_set_hints:
+ * @self: A #XfdashboardNotification
+ * @inHints: The hints of type #XfdashboardNotificationHints to set
+ *
+ * Sets the hints for notification at @self to @inHints. Hints specify how the
+ * notification should be presented.
+ *
+ * The hints can only be set before the notification at @self was sent.
+ */
+void xfdashboard_notification_set_hints(XfdashboardNotification *self, XfdashboardNotificationHints inHints)
+{
+	XfdashboardNotificationPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_NOTIFICATION(self));
+
+	priv=self->priv;
+
+	/* Value can only changed if notification was not sent */
+	if(priv->wasSent)
+	{
+		g_critical("Cannot change hints for notification with subject '%s' as it was sent already.",
+					priv->subject);
+		return;
+	}
+
+	/* Set value if changed */
+	if(priv->hints!=inHints)
+	{
+		/* Set new value */
+		priv->hints=inHints;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardNotificationProperties[PROP_HINTS]);
+	}
+}
+
+/**
+ * xfdashboard_notification_has_actions:
+ * @self: A #XfdashboardNotification
+ *
+ * Retrieves whether any action at notification at @self was added.
+ *
+ * Returns: %TRUE if any action was added or %FALSE if not
+ */
+gboolean xfdashboard_notification_has_actions(XfdashboardNotification *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), TRUE);
+
+	return((self->priv->actions && g_slist_length(self->priv->actions)>0) ? TRUE : FALSE);
+}
+
+/**
+ * xfdashboard_notification_get_actions:
+ * @self: A #XfdashboardNotification
+ *
+ * Returns a list of all actions added to the notification at @self in the order
+ * as they were added.
+ *
+ * This list is owned by the notification at @self and should not be modified
+ * or freed.
+ *
+ * Returns: (element-type XfdashboardNotificationAction) (transfer none):
+ *   A #GSList with entries of type #XfdashboardNotificationAction
+ */
+GSList* xfdashboard_notification_get_actions(XfdashboardNotification *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), NULL);
+
+	return(self->priv->actions);
+}
+
+/**
+ * xfdashboard_notification_add_action:
+ * @self: A #XfdashboardNotification
+ * @inID: The ID of new notification action
+ * @inTitle: The titl of new notification action
+ * @inIcon: (nullable): The optional icon of new notification action
+ *
+ * Add a new action with the ID at @inID, the title at @inTitle and optionally
+ * an icon at @inIcon to the notification at @self to the end of list of actions.
+ *
+ * The ID is used when an action signal is emitted to recognized the action to
+ * perform and therefore must be a valid signal name. Each action must have a
+ * unique ID.
+ *
+ * The title should be used by actors displaying notifications as name or title
+ * for their action actors.
+ *
+ * The icon is optionally and can be used by actors displaying notifications.
+ *
+ * Actions can only be added before the notification at @self was sent.
+ *
+ * Returns: %TRUE if new action could be created and added to notification.
+ *   Otherwise %FALSE will be returned.
+ */
+gboolean xfdashboard_notification_add_action(XfdashboardNotification *self,
+												const gchar *inID,
+												const gchar *inTitle,
+												XfdashboardImageInfo *inIcon)
+{
+	XfdashboardNotificationPrivate		*priv;
+	GSList								*iter;
+	XfdashboardNotificationAction		*action;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), FALSE);
+	g_return_val_if_fail(inID && *inID, FALSE);
+	g_return_val_if_fail(inTitle && *inTitle, FALSE);
+
+	priv=self->priv;
+
+	/* Actions can only added if notification was not sent */
+	if(priv->wasSent)
+	{
+		g_critical("Cannot add action '%s' with ID '%s' to notification with subject '%s' as it was sent already.",
+					inTitle,
+					inID,
+					priv->subject);
+		return(FALSE);
+	}
+
+	/* Check that ID of new action is valid and can be used in signals */
+	if(!g_signal_is_valid_name(inID))
+	{
+		g_critical("Cannot add action '%s' with ID '%s' to notification with subject '%s' as the ID consists of invalid characters.",
+					inTitle,
+					inID,
+					priv->subject);
+		return(FALSE);
+	}
+
+	/* Iterate through current list of actions and check for duplicate ID or
+	 * duplicate title. If a duplicate ID was found, return with FALSE. If a
+	 * duplicate title was found, print warning.
+	 */
+	for(iter=priv->actions; iter; iter=g_slist_next(iter))
+	{
+		/* Get currently iterated action data */
+		action=(XfdashboardNotificationAction*)iter->data;
+		if(!action) continue;
+
+		/* Check if currently iterated action has the same ID as to the one to
+		 * add and return FALSE if a duplicate was found.
+		 */
+		if(g_strcmp0(action->id, inID)==0)
+		{
+			g_critical("Cannot add action '%s' with ID '%s' to notification with subject '%s' as an action with this ID was already added.",
+						inTitle,
+						inID,
+						priv->subject);
+			return(FALSE);
+		}
+
+		/* Check if currently iterated action has the same title as the one to
+		 * add and print just a warning as only the IDs must differ.
+		 */
+		if(g_strcmp0(action->title, inTitle)==0)
+		{
+			g_warning("Found duplicate action with title '%s' with IDs '%s' and '%s' were found at notification with subject '%s'.",
+						inTitle,
+						action->id,
+						inID,
+						priv->subject);
+		}
+	}
+
+	/* Build action data and add to list of actions */
+	action=g_new0(XfdashboardNotificationAction, 1);
+	action->notification=self;
+	action->id=g_strdup(inID);
+	action->title=g_strdup(inTitle);
+	if(inIcon) action->icon=xfdashboard_image_info_ref(inIcon);
+
+	priv->actions=g_slist_append(priv->actions, action);
+
+	/* If we get here, we could add the new action to list of action, so return
+	 * TRUE here.
+	 */
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_notification_emit_action:
+ * @self: A #XfdashboardNotification
+ * @inAction: The #XfdashboardNotificationAction
+ *
+ * Emits the detail signal at the notification at @self to perform the action
+ * at @inAction. The signal will be detailed signal with the ID of action in the
+ * signal name as well as the ID as parameter.
+ *
+ * After the detailed signal of the notification was emitted and handled, the
+ * notification will be closed.
+ *
+ * Returns: %TRUE if the signal for the action could be emitted. Otherwise
+ *   %FALSE will be returned.
+ */
+gboolean xfdashboard_notification_emit_action(XfdashboardNotification *self,
+												XfdashboardNotificationAction *inAction)
+{
+	XfdashboardNotificationPrivate		*priv;
+	GQuark								detail;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_NOTIFICATION(self), FALSE);
+	g_return_val_if_fail(inAction, FALSE);
+
+	priv=self->priv;
+
+	/* Check for valid notification action, i.e. is an action of this
+	 * notification.
+	 */
+	if(!g_slist_find(priv->actions, inAction))
+	{
+		g_critical("Cannot emit signal for action '%s' with ID '%s' as it is not an action of notification with subject '%s'.",
+					inAction->title,
+					inAction->id,
+					priv->subject);
+		return(FALSE);
+	}
+
+	/* We can only emit a signal for an action when the notification was sent */
+	if(!priv->wasSent)
+	{
+		g_critical("Cannot emit signal for action '%s' with ID '%s' for notification with subject '%s' as it was not sent.",
+					inAction->title,
+					inAction->id,
+					priv->subject);
+		return(FALSE);
+	}
+
+	/* Emit signal */
+	detail=g_quark_from_string(inAction->id);
+	g_signal_emit(self, XfdashboardNotificationSignals[SIGNAL_ACTION], detail, inAction->id);
+
+	/* If we get here, we have emitted the signal, so close notification and
+	 * return TRUE here.
+	 */
+	xfdashboard_notification_close(self);
+	return(TRUE);
+}
+
+
+/* IMPLEMENTATION: Public API (XfdashboardNotificationAction) */
+
+/**
+ * xfdashboard_notification_action_get_notification:
+ * @self: A #XfdashboardNotificationAction
+ *
+ * Returns the notification the notification action at @self belongs to.
+ *
+ * Returns: (transfer none): The notification of type #XfdashboardNotification
+ */
+XfdashboardNotification* xfdashboard_notification_action_get_notification(XfdashboardNotificationAction *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->notification);
+}
+
+/**
+ * xfdashboard_notification_action_get_id:
+ * @self: A #XfdashboardNotificationAction
+ *
+ * Returns the ID of notification action at @self.
+ *
+ * Returns: (transfer none): The ID of notification action
+ */
+const gchar* xfdashboard_notification_action_get_id(XfdashboardNotificationAction *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->id);
+}
+
+/**
+ * xfdashboard_notification_action_get_title:
+ * @self: A #XfdashboardNotificationAction
+ *
+ * Returns the title of notification action at @self.
+ *
+ * Returns: (transfer none): The title of notification action
+ */
+const gchar* xfdashboard_notification_action_get_title(XfdashboardNotificationAction *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->title);
+}
+
+/**
+ * xfdashboard_notification_action_get_icon:
+ * @self: A #XfdashboardNotificationAction
+ *
+ * Gets image info for icon used at notification action at @self.
+ *
+ * Returns: The image info of type #XfdashboardImageInfo
+ */
+XfdashboardImageInfo* xfdashboard_notification_action_get_icon(XfdashboardNotificationAction *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->icon);
 }
