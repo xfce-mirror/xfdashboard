@@ -1194,7 +1194,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add
-		 * @inEvent: The #GdkEvent associated to this signal and action
 		 *
 		 * The ::add-classes signal is an action and when emitted it causes the
 		 * actor at @self implementing the #XfdashboardStylable interface to
@@ -1223,7 +1222,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to remove
-		 * @inEvent: The #GdkEvent associated to this signal and action
 		 *
 		 * The ::remove-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to
@@ -1252,7 +1250,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add or remove
-		 * @inEvent: The #GdkEvent associated to this signal and action
 		 *
 		 * The ::toggle-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to
@@ -1283,7 +1280,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add or remove
-		 * @inEvent: The #GdkEvent associated to this signal and action
 		 *
 		 * The ::apply-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to

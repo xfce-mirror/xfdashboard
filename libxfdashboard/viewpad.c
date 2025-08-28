@@ -79,8 +79,10 @@ enum
 {
 	PROP_0,
 
-	PROP_SPACING,
 	PROP_ACTIVE_VIEW,
+
+	PROP_SPACING,
+
 	PROP_HSCROLLBAR_POLICY,
 	PROP_HSCROLLBAR_VISIBLE,
 	PROP_VSCROLLBAR_POLICY,
@@ -381,19 +383,13 @@ static gboolean _xfdashboard_viewpad_needs_scrolling_for_child_in_view(Xfdashboa
 		childBounds=GRAPHENE_RECT_INIT_ZERO;
 	}
 
-	if(graphene_rect_contains_rect(&viewportBounds, &childBounds))
-	{
-		return(FALSE);
-	}
+	if(graphene_rect_contains_rect(&viewportBounds, &childBounds)) return(FALSE);
 
 	/* From this point on we know that scrolling is needed and we can return
 	 * TRUE from this point on. Only perform the next calculations if the caller
 	 * is interested in the scroll positions, otherwise just return TRUE here.
 	 */
-	if(!outScrollX && !outScrollY)
-	{
-		return(TRUE);
-	}
+	if(!outScrollX && !outScrollY) return(TRUE);
 
 	/* Determine corners of child which do not fit into viewport. In addition
 	 * we will also determine the shortest distance of all corners of the child,
@@ -773,9 +769,9 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	XfdashboardViewpad			*self;
 	XfdashboardViewpadPrivate	*priv;
 	XfdashboardViewFitMode		viewFitMode;
-	gint						viewWidth, viewHeight;
-	gint						vScrollbarWidth, vScrollbarHeight;
-	gint						hScrollbarWidth, hScrollbarHeight;
+	GtkRequisition				viewSize;
+	GtkRequisition				vScrollbarSize;
+	GtkRequisition				hScrollbarSize;
 	gboolean					hScrollbarVisible, vScrollbarVisible;
 	GtkAllocation				allocation;
 	GdkRectangle				clip;
@@ -823,8 +819,8 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	/* Initialize largest possible allocation for view in viewpad, i.e. the
 	 * passed width and height when no scrollbars are visible.
 	 */
-	viewWidth=inAllocation->width;
-	viewHeight=inAllocation->height;
+	viewSize.width=inAllocation->width;
+	viewSize.height=inAllocation->height;
 
 	/* Get real size of active view to show. The real size is used to determine
 	 * scroll bar visibility if policy is automatic.
@@ -833,12 +829,12 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	switch(viewFitMode)
 	{
 		case XFDASHBOARD_VIEW_FIT_MODE_BOTH:
-			viewNaturalSize.width=viewWidth;
-			viewNaturalSize.height=viewHeight;
+			viewNaturalSize.width=viewSize.width;
+			viewNaturalSize.height=viewSize.height;
 			break;
 
 		case XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL:
-			viewNaturalSize.width=viewWidth;
+			viewNaturalSize.width=viewSize.width;
 			gtk_widget_measure(GTK_WIDGET(priv->activeView),
 								GTK_ORIENTATION_VERTICAL,
 								viewNaturalSize.width,
@@ -847,7 +843,7 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 			break;
 
 		case XFDASHBOARD_VIEW_FIT_MODE_VERTICAL:
-			viewNaturalSize.height=viewHeight;
+			viewNaturalSize.height=viewSize.height;
 			gtk_widget_measure(GTK_WIDGET(priv->activeView),
 								GTK_ORIENTATION_HORIZONTAL,
 								viewNaturalSize.height,
@@ -863,7 +859,7 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	/* Determine visibility of scroll bars */
 	hScrollbarVisible=FALSE;
 	if(priv->hScrollbarPolicy==GTK_POLICY_ALWAYS ||
-		(priv->hScrollbarPolicy==GTK_POLICY_AUTOMATIC && viewNaturalSize.width>viewWidth))
+		(priv->hScrollbarPolicy==GTK_POLICY_AUTOMATIC && viewNaturalSize.width>viewSize.width))
 	{
 		hScrollbarVisible=TRUE;
 	}
@@ -875,7 +871,7 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 
 	vScrollbarVisible=FALSE;
 	if(priv->vScrollbarPolicy==GTK_POLICY_ALWAYS ||
-		(priv->vScrollbarPolicy==GTK_POLICY_AUTOMATIC && viewNaturalSize.height>viewHeight))
+		(priv->vScrollbarPolicy==GTK_POLICY_AUTOMATIC && viewNaturalSize.height>viewSize.height))
 	{
 		vScrollbarVisible=TRUE;
 	}
@@ -888,58 +884,78 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 	/* Set allocation for visible scroll bars and also update view sizes
 	 * depending on visible scrollbars.
 	 */
-	vScrollbarWidth=0;
-	vScrollbarHeight=viewHeight;
+	vScrollbarSize.width=0;
+	vScrollbarSize.height=viewSize.height;
 	gtk_widget_measure(GTK_WIDGET(priv->vScrollbar),
 						GTK_ORIENTATION_HORIZONTAL,
 						-1,
-						NULL, &vScrollbarWidth,
+						NULL, &vScrollbarSize.width,
 						NULL, NULL);
 
-	hScrollbarWidth=viewWidth;
-	hScrollbarHeight=0;
+	hScrollbarSize.width=viewSize.width;
+	hScrollbarSize.height=0;
 	gtk_widget_measure(GTK_WIDGET(priv->hScrollbar),
 						GTK_ORIENTATION_VERTICAL,
 						-1,
-						NULL, &hScrollbarHeight,
+						NULL, &hScrollbarSize.height,
 						NULL, NULL);
 
 	if(hScrollbarVisible && vScrollbarVisible)
 	{
-		vScrollbarHeight-=hScrollbarHeight;
-		hScrollbarWidth-=vScrollbarWidth;
+		vScrollbarSize.height-=hScrollbarSize.height;
+		hScrollbarSize.width-=vScrollbarSize.width;
 	}
 
 	if(vScrollbarVisible)
 	{
-		allocation.x=inAllocation->x+(viewWidth-vScrollbarWidth);
+		allocation.x=inAllocation->x+(viewSize.width-vScrollbarSize.width);
 		allocation.y=inAllocation->y;
-		allocation.width=vScrollbarWidth;
-		allocation.height=vScrollbarHeight;
+		allocation.width=vScrollbarSize.width;
+		allocation.height=vScrollbarSize.height;
 
 		gtk_widget_size_allocate(priv->vScrollbar, &allocation, inBaseline);
 
 		/* Reduce visible view width (used for clip) by width of vertical
 		 * scrollbar.
 		 */
-		viewWidth-=vScrollbarWidth;
-		viewNaturalSize.width-=vScrollbarWidth;
+		viewSize.width-=vScrollbarSize.width;
+		viewNaturalSize.width-=vScrollbarSize.width;
+
+		// TODO: Explaination
+		if(viewFitMode==XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL)
+		{
+			gtk_widget_measure(GTK_WIDGET(priv->activeView),
+								GTK_ORIENTATION_VERTICAL,
+								viewNaturalSize.width,
+								NULL, &viewNaturalSize.height,
+								NULL, NULL);
+		}
 	}
 
 	if(hScrollbarVisible)
 	{
 		allocation.x=inAllocation->x;
-		allocation.y=inAllocation->y+(viewHeight-hScrollbarHeight);
-		allocation.width=hScrollbarWidth;
-		allocation.height=hScrollbarHeight;
+		allocation.y=inAllocation->y+(viewSize.height-hScrollbarSize.height);
+		allocation.width=hScrollbarSize.width;
+		allocation.height=hScrollbarSize.height;
 
 		gtk_widget_size_allocate(priv->hScrollbar, &allocation, inBaseline);
 
 		/* Reduce visible view height (used for clip) by height of horizontal
 		 * scrollbar.
 		 */
-		viewHeight-=vScrollbarWidth;
-		viewNaturalSize.height-=hScrollbarHeight;
+		viewSize.height-=vScrollbarSize.width;
+		viewNaturalSize.height-=hScrollbarSize.height;
+
+		// TODO: Explaination
+		if(viewFitMode==XFDASHBOARD_VIEW_FIT_MODE_VERTICAL)
+		{
+			gtk_widget_measure(GTK_WIDGET(priv->activeView),
+								GTK_ORIENTATION_HORIZONTAL,
+								viewNaturalSize.height,
+								NULL, &viewNaturalSize.width,
+								NULL, NULL);
+		}
 	}
 
 	/* Update scrollbar ranges before setting allocation of active view */
@@ -961,10 +977,10 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 		allocation.y-=clip.y;
 	}
 
-	clip.width=viewWidth;
+	clip.width=viewSize.width;
 	allocation.width=viewNaturalSize.width;
 
-	clip.height=viewHeight;
+	clip.height=viewSize.height;
 	allocation.height=viewNaturalSize.height;
 
 	clip.x+=inAllocation->x;
@@ -1469,6 +1485,13 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 	actorClass->snapshot_children=_xfdashboard_viewpad_snapshot_children;
 
 	/* Define properties */
+	XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]=
+		g_param_spec_object("active-view",
+								"Active view",
+								"The current active view in viewpad",
+								XFDASHBOARD_TYPE_VIEW,
+								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
 	XfdashboardViewpadProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
@@ -1476,13 +1499,6 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 							0, G_MAXINT,
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]=
-		g_param_spec_object("active-view",
-								"Active view",
-								"The current active view in viewpad",
-								XFDASHBOARD_TYPE_VIEW,
-								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
 	XfdashboardViewpadProperties[PROP_HSCROLLBAR_VISIBLE]=
 		g_param_spec_boolean("horizontal-scrollbar-visible",

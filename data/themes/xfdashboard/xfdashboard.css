@@ -312,16 +312,6 @@ XfdashboardApplicationButton
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
 }
 
-XfdashboardApplicationButton.view-mode-icon
-{
-	show-description: false;
-}
-
-XfdashboardApplicationButton.view-mode-list
-{
-	show-description: true;
-}
-
 XfdashboardApplicationButton.running
 {
 /*
@@ -476,19 +466,23 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 /* Applications view */
 XfdashboardApplicationsView
 {
-	view-mode: list;
 	spacing: 4;
 	parent-menu-icon: "go-up";
-}
-
-XfdashboardApplicationsView,
-XfdashboardApplicationsView XfdashboardApplicationButton
-{
 	format-title-only: "<b>%s</b>";
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
 }
 
-XfdashboardApplicationsView XfdashboardButton.view-mode-icon
+XfdashboardApplicationsView.view-mode-icon XfdashboardApplicationButton
+{
+	show-description: false;
+}
+
+XfdashboardApplicationsView.view-mode-list XfdashboardApplicationButton
+{
+	show-description: true;
+}
+
+XfdashboardApplicationsView.view-mode-icon XfdashboardButton
 {
 	button-style: both;
 	icon-size: 64;
@@ -497,9 +491,10 @@ XfdashboardApplicationsView XfdashboardButton.view-mode-icon
 	icon-position: top;
 	text-justify: center;
 	ellipsize-mode: none;
+	padding: 4;
 }
 
-XfdashboardApplicationsView XfdashboardButton.view-mode-list
+XfdashboardApplicationsView.view-mode-list XfdashboardButton
 {
 	button-style: both;
 	icon-size: 64;

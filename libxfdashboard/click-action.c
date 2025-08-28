@@ -30,7 +30,8 @@
  *
  * #XfdashboardClickAction is an action that recognized a sequence of a single
  * button or touch press as well as a sequence of multiple button or touch
- * presses.
+ * presses. It may be limited to a specific button on creation with
+ * xfdashboard_click_action_new_for_button().
  *
  * To handle this action at a widget, just create an object instance of
  * #XfdashboardClickAction and assign it to the widget.
@@ -73,6 +74,9 @@
 /* Define this class in GObject system */
 struct _XfdashboardClickActionPrivate
 {
+	/* Properties related */
+	guint					limitButton;
+
 	/* Instance related */
 	GtkGesture				*clickAction;
 	gboolean				clickActive;
@@ -91,6 +95,18 @@ struct _XfdashboardClickActionPrivate
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardClickAction,
 							xfdashboard_click_action,
 							XFDASHBOARD_TYPE_ACTION)
+
+/* Properties */
+enum
+{
+	PROP_0,
+
+	PROP_LIMIT_BUTTON,
+
+	PROP_LAST
+};
+
+static GParamSpec* XfdashboardClickActionProperties[PROP_LAST]={ 0, };
 
 /* Signals */
 enum
@@ -388,7 +404,7 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 		priv->clickAction=gtk_gesture_click_new();
 		gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(priv->clickAction), FALSE);
 		gtk_gesture_single_set_exclusive(GTK_GESTURE_SINGLE(priv->clickAction), TRUE);
-		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(priv->clickAction), 0);
+		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(priv->clickAction), priv->limitButton);
 		g_signal_connect_swapped(priv->clickAction, "begin", G_CALLBACK(_xfdashboard_click_action_on_click_begin), self);
 		g_signal_connect_swapped(priv->clickAction, "pressed", G_CALLBACK(_xfdashboard_click_action_on_click_pressed), self);
 		g_signal_connect_swapped(priv->clickAction, "released", G_CALLBACK(_xfdashboard_click_action_on_click_released), self);
@@ -485,6 +501,54 @@ static void _xfdashboard_click_action_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_click_action_parent_class)->dispose(inObject);
 }
 
+/* Set properties */
+static void _xfdashboard_click_action_set_property(GObject *inObject,
+													guint inPropID,
+													const GValue *inValue,
+													GParamSpec *inSpec)
+{
+	XfdashboardClickAction			*self;
+	XfdashboardClickActionPrivate	*priv;
+
+	self=XFDASHBOARD_CLICK_ACTION(inObject);
+	priv=self->priv;
+
+	switch(inPropID)
+	{
+		case PROP_LIMIT_BUTTON:
+			priv->limitButton=g_value_get_uint(inValue);
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
+/* Get properties */
+static void _xfdashboard_click_action_get_property(GObject *inObject,
+													guint inPropID,
+													GValue *outValue,
+													GParamSpec *inSpec)
+{
+	XfdashboardClickAction			*self;
+	XfdashboardClickActionPrivate	*priv;
+
+	self=XFDASHBOARD_CLICK_ACTION(inObject);
+	priv=self->priv;
+
+	switch(inPropID)
+	{
+		case PROP_LIMIT_BUTTON:
+			g_value_set_uint(outValue, priv->limitButton);
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
 /* Class initialization
  * Override functions in parent classes and define properties
  * and signals
@@ -501,6 +565,25 @@ static void xfdashboard_click_action_class_init(XfdashboardClickActionClass *kla
 	actionClass->disable=_xfdashboard_click_action_disable;
 
 	gobjectClass->dispose=_xfdashboard_click_action_dispose;
+	gobjectClass->set_property=_xfdashboard_click_action_set_property;
+	gobjectClass->get_property=_xfdashboard_click_action_get_property;
+
+	/* Define properties */
+	/**
+	* XfdashboardClickAction:limit-button:
+	*
+	* The button this action was limited to on creation. If it is zero, then
+	* all button and touch presses of all buttons are recognized.
+	*/
+	XfdashboardClickActionProperties[PROP_LIMIT_BUTTON]=
+		g_param_spec_uint("limit-button",
+							"Limit button",
+							"The button to limit this action to",
+							0, G_MAXUINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
+
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardClickActionProperties);
 
 	/* Define signals */
 	/**
@@ -555,6 +638,7 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
 	priv=self->priv=xfdashboard_click_action_get_instance_private(self);
 
 	/* Set up default values */
+	priv->limitButton=0;
 	priv->clickAction=NULL;
 	priv->clickActive=FALSE;
 	priv->clickCanEmitSignal=FALSE;
@@ -579,6 +663,48 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
 XfdashboardAction* xfdashboard_click_action_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_CLICK_ACTION, NULL));
+}
+
+/**
+ * xfdashboard_click_action_new_for_button:
+ * @inButton: The button to limit this action to
+ *
+ * Returns a newly created #XfdashboardClickAction that recognizes single and
+ * multiple button of the specified button at @inButton for widget at @inWidget.
+ *
+ * If @inButton is zero, then button presses of all buttons are recognized and
+ * is the same as creating this action with xfdashboard_click_action_new()
+ * including touch presses.
+ *
+ * Returns: (transfer full) a newly #XfdashboardAction
+ */
+XfdashboardAction* xfdashboard_click_action_new_for_button(guint inButton)
+{
+	return(g_object_new(XFDASHBOARD_TYPE_CLICK_ACTION,
+						"limit-button", inButton,
+						NULL));
+}
+
+/**
+ * xfdashboard_click_action_get_limit_button:
+ * @self: A #XfdashboardClickAction
+ *
+ * Returns the button the action at @self was limited to. If it returns zero,
+ * then button and touch presses of all buttons are recognized and the action
+ * was not limited to any button.
+ *
+ * Returns: The button the action was limited to
+ */
+guint xfdashboard_click_action_get_limit_button(XfdashboardClickAction *self)
+{
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), 0);
+
+	priv=self->priv;
+
+	/* Return button this action is limited to */
+	return(priv->limitButton);
 }
 
 /**

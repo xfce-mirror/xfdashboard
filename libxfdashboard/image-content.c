@@ -143,13 +143,13 @@ static guint		_xfdashboard_image_content_core_shutdown_signalID=0;
 static GSList*		_xfdashboard_image_content_scalable_extensions=NULL;
 
 /* Collect scalable file extensions supported by GdkPixbuf */
-static gpointer _xfdashboard_image_content_collect_scalable_formats(void)
+static void _xfdashboard_image_content_collect_scalable_formats(void)
 {
 	GSList					*formats;
 	GSList					*iter;
 
 	/* Do not collect scalable file extensions if we have already a list */
-	if(_xfdashboard_image_content_scalable_extensions) return(NULL);
+	if(_xfdashboard_image_content_scalable_extensions) return;
 
 	/* Get all formats supported by GdkPixbuf, iterate through all formats and
 	 * check if format is scalable. If it is, collect all file extenstion of
@@ -196,9 +196,6 @@ static gpointer _xfdashboard_image_content_collect_scalable_formats(void)
 	}
 
 	g_slist_free(formats);
-
-	/* This function does not return any result, so return NULL */
-	return(NULL);
 }
 
 /* Check if given filename has extension of scalable images */
@@ -901,7 +898,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 	 * If the sized texture entry for loading size is the first one in list,
 	 * set the default texture flag for this icon image content. But remember to
 	 * take extra reference on our image content instance to keep it alive
-	 * during until loaded and callback is called.
+	 * until loaded and callback is called.
 	 */
 	asyncData=g_slice_new0(XfdashboardImageContentThemedIconAsyncCallbackData);
 	asyncData->self=g_object_ref(self);
@@ -985,7 +982,7 @@ static gboolean _xfdashboard_image_content_load_texture_from_loadable_icon(Xfdas
 	}
 
 	/* Begin loading pixbuf asynchronously but remember to take extra reference
-	 * on our image content instance to keep it alive during until loaded and
+	 * on our image content instance to keep it alive until loaded and
 	 * callback is called.
 	 */
 	gdk_pixbuf_new_from_stream_async(stream,

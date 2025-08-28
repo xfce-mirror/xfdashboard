@@ -1618,7 +1618,7 @@ PangoFontDescription* xfdashboard_text_box_get_font(XfdashboardTextBox *self)
 
 /**
  * xfdashboard_label_set_font:
- * @self: A #XfdashboardLabel
+ * @self: A #XfdashboardTextBox
  * @inFontDescription: The font description
  *
  * Set the font of label at @self to the font description at @inFontDescription.
@@ -2056,7 +2056,7 @@ gint xfdashboard_text_box_get_icon_size(XfdashboardTextBox *self)
 
 /**
  * xfdashboard_text_box_set_icon_size:
- * @self: A #XfdashboardLabel
+ * @self: A #XfdashboardTextBox
  * @inIconSize: The size of icons in pixels or -1 to sync with widget height
  *
  * Sets size of icons of text box at @self to @inIconSize pixels.
@@ -2097,7 +2097,8 @@ void xfdashboard_text_box_set_icon_size(XfdashboardTextBox *self, const gint inI
  * 
  * Gets image info of primary icon at @self.
  *
- * Returns: The image info of type #XfdashboardImageInfo of primary icon
+ * Returns: (nullable): The image info of type #XfdashboardImageInfo of primary
+ *   icon or %NULL if no icon should be set.
  */
 XfdashboardImageInfo* xfdashboard_text_box_get_primary_icon(XfdashboardTextBox *self)
 {
@@ -2112,7 +2113,7 @@ XfdashboardImageInfo* xfdashboard_text_box_get_primary_icon(XfdashboardTextBox *
 
 /**
  * xfdashboard_text_box_set_primary_icon:
- * @self: A #XfdashboardLabel
+ * @self: A #XfdashboardTextBox
  * @inImageInfo: A #XfdashboardImageInfo for primary icon
  *
  * Sets the primary icon at @self from image info at @inImageInfo and will
@@ -2177,9 +2178,10 @@ void xfdashboard_text_box_set_primary_icon(XfdashboardTextBox *self,
  * xfdashboard_text_box_get_secondary_icon:
  * @self: A #XfdashboardTextBox
  * 
- * Gets image info of secondary icon @inIconPosition at @self.
+ * Gets image info of secondary icon at @self.
  *
- * Returns: The image info of type #XfdashboardImageInfo of secondary icon
+ * Returns: (nullable): The image info of type #XfdashboardImageInfo of
+ *   secondary icon or %NULL if no icon should be set.
  */
 XfdashboardImageInfo* xfdashboard_text_box_get_secondary_icon(XfdashboardTextBox *self)
 {
@@ -2194,7 +2196,7 @@ XfdashboardImageInfo* xfdashboard_text_box_get_secondary_icon(XfdashboardTextBox
 
 /**
  * xfdashboard_text_box_set_secondary_icon:
- * @self: A #XfdashboardLabel
+ * @self: A #XfdashboardTextBox
  * @inImageInfo: A #XfdashboardImageInfo for secondary icon
  *
  * Sets the secondary icon at @self from image info at @inImageInfo and will

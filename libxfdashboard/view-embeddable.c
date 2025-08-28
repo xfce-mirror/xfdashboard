@@ -302,8 +302,8 @@ void xfdashboard_view_embeddable_scroll_to(XfdashboardViewEmbeddable *self,
  *
  * Determines if scrolling is needed to get the widget at @inChild of view at
  * @inView visible in view embeddable actor at @self. If scrolling is needed,
- * %TRUE will be returned and the position to scroll to is store at @outX and
- * @outY. The widget at @inChild must be a decendant widget of the view a
+ * %TRUE will be returned and the position to scroll to is stored at @outX and
+ * @outY. The widget at @inChild must be a decendant widget of the view at
  * @inView or it will return %FALSE.
  *
  * Returns: %TRUE if scrolling will be needed to get widget visible, otherwise

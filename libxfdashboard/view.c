@@ -28,7 +28,6 @@
 #include <libxfdashboard/view.h>
 
 #include <glib/gi18n-lib.h>
-#include <gtk/gtk.h>
 
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
@@ -796,7 +795,7 @@ void xfdashboard_view_scroll_to(XfdashboardView *self, gint inX, gint inY)
  *
  * Determines if scrolling is needed to get the widget at @inChild of view at
  * @self visible. If scrolling is needed, %TRUE will be returned and the
- * position to scroll to is store at @outX and @outY. The widget at @inChild
+ * position to scroll to is stored at @outX and @outY. The widget at @inChild
  * must be a decendant widget of @self or it will return %FALSE.
  *
  * Returns: %TRUE if scrolling will be needed to get widget visible, otherwise
@@ -816,7 +815,7 @@ gboolean xfdashboard_view_need_scroll_for_child(XfdashboardView *self, GtkWidget
 	if(!viewEmbedder)
 	{
 		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Cannot find the embedder of view %s to determin if scrolling is needed for child of type %s",
+							"Cannot find the embedder of view %s to determine if scrolling is needed for child of type %s",
 							G_OBJECT_TYPE_NAME(self),
 							G_OBJECT_TYPE_NAME(inChild));
 		return(FALSE);

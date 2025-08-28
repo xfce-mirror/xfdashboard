@@ -1,6 +1,6 @@
 <bindings>
 	<!-- Global bindings -->
-<key code="<Ctrl>-q" source="XfdashboardFocusable" target="XfdashboardApplication" when="pressed">exit</key>
+	<key code="<Ctrl>-q" source="XfdashboardFocusable" target="XfdashboardApplication" when="pressed">exit</key>
 
 	<key code="Tab" source="XfdashboardFocusable" target="XfdashboardFocusManager" when="released">focus-move-next</key>
 	<key code="KP_Tab" source="XfdashboardFocusable" target="XfdashboardFocusManager" when="released">focus-move-next</key>
@@ -63,6 +63,8 @@
 	<!-- Applications view -->
 	<key code="<Ctrl>-plus" source="XfdashboardApplicationsView" target="XfdashboardQuicklaunch" when="released">selection-add-favourite</key>
 	<key code="<Ctrl>-KP_Add" source="XfdashboardApplicationsView" target="XfdashboardQuicklaunch" when="released">selection-add-favourite</key>
+	<key code="<Ctrl>-i" source="XfdashboardApplicationsView" when="released">view-mode-activate::icon</key>
+	<key code="<Ctrl>-l" source="XfdashboardApplicationsView" when="released">view-mode-activate::list</key>
 
 	<!-- Quicklaunch -->
 	<key code="<Shift>-BackSpace" source="XfdashboardQuicklaunch" when="released">selection-remove-favourite</key>

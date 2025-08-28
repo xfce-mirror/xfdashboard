@@ -86,6 +86,9 @@ struct _XfdashboardClickActionClass
 GType xfdashboard_click_action_get_type(void) G_GNUC_CONST;
 
 XfdashboardAction* xfdashboard_click_action_new(void);
+XfdashboardAction* xfdashboard_click_action_new_for_button(guint inButton);
+
+guint xfdashboard_click_action_get_limit_button(XfdashboardClickAction *self);
 
 guint xfdashboard_click_action_get_button(XfdashboardClickAction *self);
 guint xfdashboard_click_action_get_press_count(XfdashboardClickAction *self);

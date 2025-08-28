@@ -76,9 +76,6 @@ struct _XfdashboardApplicationsViewClass
 /* Public API */
 GType xfdashboard_applications_view_get_type(void) G_GNUC_CONST;
 
-XfdashboardViewMode xfdashboard_applications_view_get_view_mode(XfdashboardApplicationsView *self);
-void xfdashboard_applications_view_set_view_mode(XfdashboardApplicationsView *self, const XfdashboardViewMode inMode);
-
 gint xfdashboard_applications_view_get_spacing(XfdashboardApplicationsView *self);
 void xfdashboard_applications_view_set_spacing(XfdashboardApplicationsView *self, const gint inSpacing);
 

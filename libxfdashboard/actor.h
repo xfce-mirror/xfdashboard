@@ -90,6 +90,7 @@ struct _XfdashboardActor
  *   actor for the requested height.
  * @get_preferred_height: Called to obtain the minimum and natural height of
  *   actor for the requested width.
+ * @allocate: Called to layout children when no layout manager was set
  * @snapshot_children: Called to snapshot the children of actor after background
  *   content and before foreground content.
  *

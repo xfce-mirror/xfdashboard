@@ -38,19 +38,6 @@ G_BEGIN_DECLS
 
 /* Public definitions */
 /**
- * XfdashboardViewMode:
- * @XFDASHBOARD_VIEW_MODE_LIST: Show items in view as list
- * @XFDASHBOARD_VIEW_MODE_ICON: Show items in view as icons
- *
- * Determines how to display items of a view.
- */
-typedef enum /*< prefix=XFDASHBOARD_VIEW_MODE >*/
-{
-	XFDASHBOARD_VIEW_MODE_LIST=0,
-	XFDASHBOARD_VIEW_MODE_ICON
-} XfdashboardViewMode;
-
-/**
  * XfdashboardViewFitMode:
  * @XFDASHBOARD_VIEW_FIT_MODE_NONE: Do not try to fit view into viewpad.
  * @XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL: Try to fit view into viewpad horizontally.

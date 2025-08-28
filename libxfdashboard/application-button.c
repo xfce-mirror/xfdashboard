@@ -720,7 +720,7 @@ void xfdashboard_application_button_set_show_description(XfdashboardApplicationB
  * Returns the markup format sring used at application button at @self if only
  * the title of the bound application should be displayed.
  *
- * Returns: (transfer none) the markup format string
+ * Returns: (transfer none): The markup format string
  */
 const gchar* xfdashboard_application_button_get_format_title_only(XfdashboardApplicationButton *self)
 {
@@ -768,7 +768,7 @@ void xfdashboard_application_button_set_format_title_only(XfdashboardApplication
  * Returns the markup format sring used at application button at @self if the
  * title and the description of the bound application should be displayed.
  *
- * Returns: (transfer none) the markup format string
+ * Returns: (transfer none): The markup format string
  */
 const gchar* xfdashboard_application_button_get_format_title_description(XfdashboardApplicationButton *self)
 {

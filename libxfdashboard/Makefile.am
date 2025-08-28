@@ -50,9 +50,9 @@ libxfdashboard_la_headers = \
 	desktop-app-info-action.h \
 	drag-action.h \
 	drop-action.h \
+	dynamic-grid-layout.h \
 	focusable.h \
 	focus-manager.h \
-	flow-layout.h \
 	gradient-color.h \
 	image-content.h \
 	image-info.h \
@@ -84,6 +84,7 @@ libxfdashboard_la_headers = \
 	viewpad.h \
 	view-embeddable.h \
 	view-manager.h \
+	view-modable.h \
 	view-selector.h \
 	window-tracker.h \
 	window-tracker-backend.h \
@@ -116,9 +117,9 @@ libxfdashboard_la_SOURCES = \
 	desktop-app-info-action.c \
 	drag-action.c \
 	drop-action.c \
+	dynamic-grid-layout.c \
 	focusable.c \
 	focus-manager.c \
-	flow-layout.c \
 	gradient-color.c \
 	image-content.c \
 	image-info.c \
@@ -149,6 +150,7 @@ libxfdashboard_la_SOURCES = \
 	viewpad.c \
 	view-embeddable.c \
 	view-manager.c \
+	view-modable.c \
 	view-selector.c \
 	window-tracker.c \
 	window-tracker-backend.c \

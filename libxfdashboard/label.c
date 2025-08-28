@@ -523,7 +523,7 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 	XfdashboardLabelRect		centerBox;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(inActor));
-	g_return_if_fail(inAllocation!=NULL);
+	g_return_if_fail(inAllocation);
 	g_return_if_fail(inBaseline>=-1);
 
 	self=XFDASHBOARD_LABEL(inActor);
@@ -774,11 +774,22 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 	if(gtk_widget_get_visible(priv->widgetLabel))
 	{
 		/* Align label horizontal if icon-label orientation is vertical */
-		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL &&
-			(priv->labelAlign==GTK_ALIGN_START || priv->labelAlign==GTK_ALIGN_END))
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL)
 		{
-			if(priv->labelAlign==GTK_ALIGN_START) labelAllocation.x=centerBox.x1;
-				else if(priv->labelAlign==GTK_ALIGN_END) labelAllocation.x=(centerBox.x2-labelAllocation.width);
+			switch(priv->labelAlign)
+			{
+				case GTK_ALIGN_START:
+					labelAllocation.x=centerBox.x1;
+					break;
+
+				case GTK_ALIGN_END:
+					labelAllocation.x=(centerBox.x2-labelAllocation.width);
+					break;
+
+				default:
+					labelAllocation.x=((centerBox.x1+centerBox.x2)/2)-(labelAllocation.width/2);
+					break;
+			}
 		}
 			else labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
 
@@ -786,11 +797,22 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 		labelAllocation.x+=inAllocation->x;
 
 		/* Align label vertically if icon-label orientation is horizontal */
-		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL &&
-			(priv->labelAlign==GTK_ALIGN_START || priv->labelAlign==GTK_ALIGN_END))
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
 		{
-			if(priv->labelAlign==GTK_ALIGN_START) labelAllocation.y=centerBox.y1+inAllocation->y;
-				else if(priv->labelAlign==GTK_ALIGN_END) labelAllocation.y=(centerBox.y2-labelAllocation.height)+inAllocation->y;
+			switch(priv->labelAlign)
+			{
+				case GTK_ALIGN_START:
+					labelAllocation.y=centerBox.y1+inAllocation->y;
+					break;
+					
+				case GTK_ALIGN_END:
+					labelAllocation.y=(centerBox.y2-labelAllocation.height)+inAllocation->y;
+					break;
+
+				default:
+					labelAllocation.y=((centerBox.y1+centerBox.y2)/2)-(labelAllocation.height/2)+inAllocation->y;
+					break;
+			}
 		}
 			else labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
 
@@ -801,11 +823,22 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
 		/* Align icon horizontal if icon-label orientation is vertical */
-		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL &&
-			(priv->iconAlign==GTK_ALIGN_START || priv->iconAlign==GTK_ALIGN_END))
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL)
 		{
-			if(priv->iconAlign==GTK_ALIGN_START) iconAllocation.x=centerBox.x1;
-				else if(priv->iconAlign==GTK_ALIGN_END) iconAllocation.x=(centerBox.x2-iconAllocation.width);
+			switch(priv->iconAlign)
+			{
+				case GTK_ALIGN_START:
+					iconAllocation.x=centerBox.x1;
+					break;
+
+				case GTK_ALIGN_END:
+					iconAllocation.x=(centerBox.x2-iconAllocation.width);
+					break;
+
+				default:
+					iconAllocation.x=((centerBox.x1+centerBox.x2)/2)-(iconAllocation.width/2);
+					break;
+			}
 		}
 			else iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
 
@@ -813,11 +846,22 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 		iconAllocation.x+=inAllocation->x;
 
 		/* Align icon vertically if icon-label orientation is horizontal */
-		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL &&
-			(priv->iconAlign==GTK_ALIGN_START || priv->iconAlign==GTK_ALIGN_END))
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
 		{
-			if(priv->iconAlign==GTK_ALIGN_START) iconAllocation.y=centerBox.y1+inAllocation->y;
-				else if(priv->iconAlign==GTK_ALIGN_END) iconAllocation.y=(centerBox.y2-iconAllocation.height)+inAllocation->y;
+			switch(priv->iconAlign)
+			{
+				case GTK_ALIGN_START:
+					iconAllocation.y=centerBox.y1+inAllocation->y;
+					break;
+
+				case GTK_ALIGN_END:
+					iconAllocation.y=(centerBox.y2-iconAllocation.height)+inAllocation->y;
+					break;
+
+				default:
+					iconAllocation.y=((centerBox.y1+centerBox.y2)/2)-(iconAllocation.height/2)+inAllocation->y;
+					break;
+			}
 		}
 			else iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
 
