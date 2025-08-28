@@ -452,6 +452,7 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), viewIcon);
 		xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
 	}
+
 	entry->widgetClickedSignalID=
 		g_signal_connect_swapped(entry->widget,
 									"clicked",

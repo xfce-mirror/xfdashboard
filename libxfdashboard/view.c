@@ -1,5 +1,5 @@
 /*
- * view: Abstract class for views, optional with scrollbars
+ * view: Abstract class for views
  *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
@@ -19,6 +19,16 @@
  * MA 02110-1301, USA.
  *
  *
+ */
+
+/**
+ * SECTION:view
+ * @short_description: An abstract base class for all views
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * The #XfdashboardView is an abstract class which all views must be a subclass
+ * from. It provides a common framework to manage the state, activation,
+ * properties and signals.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -367,6 +377,11 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 	gobjectClass->dispose=_xfdashboard_view_dispose;
 
 	/* Define properties */
+	/**
+	* XfdashboardView:view-id:
+	*
+	* The unique internal ID of view used for registration and references.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_ID]=
 		g_param_spec_string("view-id",
 							"View ID",
@@ -374,6 +389,11 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 							NULL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
 
+	/**
+	* XfdashboardView:view-name:
+	*
+	* The display name of view.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_NAME]=
 		g_param_spec_string("view-name",
 							"View name",
@@ -382,9 +402,9 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	* XfdashboardView:icon:
+	* XfdashboardView:view-icon:
 	*
-	* The image info used to load and to display as icon of view.
+	* The image info used to load and to display the icon of view.
 	*/
 	XfdashboardViewProperties[PROP_VIEW_ICON]=
 		xfdashboard_param_spec_image_info("view-icon",
@@ -392,18 +412,29 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 											"The image info for the icon of view used to display",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:view-fit-mode:
+	*
+	* Whether the view should be fit into view embedder and in which directions
+	* it should fit.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_FIT_MODE]=
 		g_param_spec_enum("view-fit-mode",
 							"View fit mode",
-							"Defines if view should be fit into viewpad and in which directions it should fit into it",
+							"Whether the view should be fit into view embedder and in which directions it should fit",
 							XFDASHBOARD_TYPE_VIEW_FIT_MODE,
 							XFDASHBOARD_VIEW_FIT_MODE_NONE,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:enabled:
+	*
+	* A flag indicating if view is enabled and activable.
+	*/
 	XfdashboardViewProperties[PROP_ENABLED]=
 		g_param_spec_boolean("enabled",
 								"Enabled",
-								"This flag indicates if is view is enabled and activable",
+								"This flag indicates if view is enabled and activable",
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
@@ -414,6 +445,29 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewProperties[PROP_VIEW_ICON]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardView::activating:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::activated signal is emitted when the view is going to be activated.
+	 */
+	XfdashboardViewSignals[SIGNAL_ACTIVATING]=
+		g_signal_new("activating",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardViewClass, activating),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__VOID,
+						G_TYPE_BOOLEAN,
+						0);
+
+	/**
+	 * XfdashboardView::activated:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::activated signal is emitted when the view was activated.
+	 */
 	XfdashboardViewSignals[SIGNAL_ACTIVATED]=
 		g_signal_new("activated",
 						G_TYPE_FROM_CLASS(klass),
@@ -425,6 +479,30 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_BOOLEAN,
 						0);
 
+	/**
+	 * XfdashboardView::deactivating:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::deactivating signal is emitted when the view is going to be
+	 * deactivated.
+	 */
+	XfdashboardViewSignals[SIGNAL_DEACTIVATING]=
+		g_signal_new("deactivating",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardViewClass, deactivating),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__VOID,
+						G_TYPE_BOOLEAN,
+						0);
+
+	/**
+	 * XfdashboardView::deactivated:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::deactivated signal is emitted when the view was deactivated.
+	 */
 	XfdashboardViewSignals[SIGNAL_DEACTIVATED]=
 		g_signal_new("deactivated",
 						G_TYPE_FROM_CLASS(klass),
@@ -436,6 +514,29 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_BOOLEAN,
 						0);
 
+	/**
+	 * XfdashboardView::enabling:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::enabling signal is emitted when the view is going to be enabled.
+	 */
+	XfdashboardViewSignals[SIGNAL_ENABLING]=
+		g_signal_new("enabling",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardViewClass, enabling),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__VOID,
+						G_TYPE_BOOLEAN,
+						0);
+
+	/**
+	 * XfdashboardView::enabled:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::enabled signal is emitted when the view was enabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_ENABLED]=
 		g_signal_new("enabled",
 						G_TYPE_FROM_CLASS(klass),
@@ -447,6 +548,29 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_BOOLEAN,
 						0);
 
+	/**
+	 * XfdashboardView::disabling:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::disabling signal is emitted when the view is going to be disabled.
+	 */
+	XfdashboardViewSignals[SIGNAL_DISABLING]=
+		g_signal_new("disabling",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardViewClass, disabling),
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__VOID,
+						G_TYPE_BOOLEAN,
+						0);
+
+	/**
+	 * XfdashboardView::disabled:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::disabled signal is emitted when the view was disabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_DISABLED]=
 		g_signal_new("disabled",
 						G_TYPE_FROM_CLASS(klass),
@@ -458,6 +582,15 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_BOOLEAN,
 						0);
 
+	/**
+	 * XfdashboardView::name-changed:
+	 * @self: The #XfdashboardView
+	 * @inOldName: The old name of view
+	 *
+	 * The ::name-changed signal is emitted when the name of view was changed.
+	 * The old name of view is provided at @inOldName and the new name can be
+	 * retrieved by calling xfdashboard_view_get_name().
+	 */
 	XfdashboardViewSignals[SIGNAL_NAME_CHANGED]=
 		g_signal_new("name-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -470,6 +603,15 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						1,
 						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardView::icon-changed:
+	 * @self: The #XfdashboardView
+	 * @inOldIcon: The old icon of view
+	 *
+	 * The ::name-changed signal is emitted when the icon of view was changed.
+	 * The old icon of view is provided at @inOldIcon and the new icon can be
+	 * retrieved by calling xfdashboard_view_get_icon().
+	 */
 	XfdashboardViewSignals[SIGNAL_ICON_CHANGED]=
 		g_signal_new("icon-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -483,6 +625,18 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						XFDASHBOARD_TYPE_IMAGE_INFO);
 
 	/* Define actions */
+	/**
+	 * XfdashboardView::view-activate:
+	 * @self: A #XfdashboardView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::XfdashboardView signal is an action and when emitted it causes the
+	 * view embedder of this view to deactivate its current active view and to
+	 * activate this view.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardViewSignals[ACTION_VIEW_ACTIVATE]=
 		g_signal_new("view-activate",
 						G_TYPE_FROM_CLASS(klass),

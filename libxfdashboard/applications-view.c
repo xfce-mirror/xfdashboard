@@ -1992,10 +1992,6 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	/* Set up view */
 	xfdashboard_view_set_name(XFDASHBOARD_VIEW(self), _("Applications"));
 
-	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home");
-	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), imageInfo);
-	xfdashboard_image_info_unref(imageInfo);
-
 	/* Set up actor */
 	xfdashboard_view_set_view_fit_mode(XFDASHBOARD_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL);
 

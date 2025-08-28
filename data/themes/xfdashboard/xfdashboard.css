@@ -380,24 +380,13 @@ XfdashboardViewModeSelector
 	padding-right: 12;
 }
 
+XfdashboardViewSelector XfdashboardToggleButton,
 XfdashboardViewModeSelector XfdashboardToggleButton
 {
 	background-type: none;
-/*
-	button-style: icon;
-*/
 	sync-icon-size: false;
 	icon-size: 16;
-	text-color: red;
-}
-
-XfdashboardViewSelector XfdashboardToggleButton
-{
-	background-type: none;
-	button-style: icon;
-	sync-icon-size: false;
-	icon-size: 16;
-	text-color: red;
+	text-color: black;
 }
 
 XfdashboardViewSelector XfdashboardToggleButton:checked,
@@ -480,6 +469,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-
 /* Applications view */
 XfdashboardApplicationsView
 {
+	view-icon: "go-home";
 	spacing: 4;
 	parent-menu-icon: "go-up";
 	format-title-only: "<b>%s</b>";

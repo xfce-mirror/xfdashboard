@@ -1,5 +1,5 @@
 /*
- * view: Abstract class for views, optional with scrollbars
+ * view: Abstract class for views
  *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
@@ -39,12 +39,12 @@ G_BEGIN_DECLS
 /* Public definitions */
 /**
  * XfdashboardViewFitMode:
- * @XFDASHBOARD_VIEW_FIT_MODE_NONE: Do not try to fit view into viewpad.
- * @XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL: Try to fit view into viewpad horizontally.
- * @XFDASHBOARD_VIEW_FIT_MODE_VERTICAL: Try to fit view into viewpad vertically.
- * @XFDASHBOARD_VIEW_FIT_MODE_BOTH: Try to fit view into viewpad horizontally and vertically.
+ * @XFDASHBOARD_VIEW_FIT_MODE_NONE: Do not try to fit view into view embedder.
+ * @XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL: Try to fit view into view embedder horizontally.
+ * @XFDASHBOARD_VIEW_FIT_MODE_VERTICAL: Try to fit view into view embedder vertically.
+ * @XFDASHBOARD_VIEW_FIT_MODE_BOTH: Try to fit view into view embedder horizontally and vertically.
  *
- * Determines how a view should fit into a viewpad.
+ * Determines how a view should fit into a view embedder.
  */
 typedef enum /*< prefix=XFDASHBOARD_VIEW_FIT_MODE >*/
 {
