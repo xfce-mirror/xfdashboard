@@ -110,7 +110,7 @@ void xfdashboard_view_embeddable_default_init(XfdashboardViewEmbeddableInterface
 		 * emabeddable actor at @self has changed.
 		 */
 		XfdashboardViewEmbeddableSignals[SIGNAL_ACTIVE_VIEW_CHANGED]=
-			g_signal_new("class-added",
+			g_signal_new("active-view-changed",
 							G_TYPE_FROM_INTERFACE(iface),
 							G_SIGNAL_RUN_LAST,
 							G_STRUCT_OFFSET(XfdashboardViewEmbeddableInterface, active_view_changed),

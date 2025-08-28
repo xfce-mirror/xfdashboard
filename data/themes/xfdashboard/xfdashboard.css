@@ -368,7 +368,8 @@ XfdashboardWorkspaceSelector
 }
 
 /* View selector */
-#view-selector
+XfdashboardViewSelector,
+XfdashboardViewModeSelector
 {
 	spacing: 4;
 	background-type: fill rounded-corners;
@@ -379,15 +380,28 @@ XfdashboardWorkspaceSelector
 	padding-right: 12;
 }
 
-#view-selector XfdashboardToggleButton
+XfdashboardViewModeSelector XfdashboardToggleButton
+{
+	background-type: none;
+/*
+	button-style: icon;
+*/
+	sync-icon-size: false;
+	icon-size: 16;
+	text-color: red;
+}
+
+XfdashboardViewSelector XfdashboardToggleButton
 {
 	background-type: none;
 	button-style: icon;
 	sync-icon-size: false;
 	icon-size: 16;
+	text-color: red;
 }
 
-#view-selector XfdashboardToggleButton:checked
+XfdashboardViewSelector XfdashboardToggleButton:checked,
+XfdashboardViewModeSelector XfdashboardToggleButton:checked
 {
 	background-type: fill outline;
 	background-color: #93c1ffff;
@@ -530,7 +544,8 @@ XfdashboardWindowsView
 
 /* Focus */
 #searchbox.focus,
-#view-selector.focus,
+XfdashboardViewSelector.focus,
+XfdashboardViewModeSelector.focus,
 #quicklaunch.focus,
 #workspace-selector.focus
 {
@@ -546,7 +561,8 @@ XfdashboardWindowsView
 */
 }
 
-#view-selector.focus
+XfdashboardViewSelector.focus,
+XfdashboardViewModeSelector.focus
 {
 	background-type: outline;
 }

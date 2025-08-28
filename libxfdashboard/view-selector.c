@@ -101,6 +101,8 @@ struct _XfdashboardViewSelectorEntry
 
 	GtkWidget					*widget;
 	gulong						widgetClickedSignalID;
+
+	XfdashboardAction			*tooltipAction;
 };
 
 /* Free an entry of a view */
@@ -155,6 +157,10 @@ static void _xfdashboard_view_selector_entry_free(XfdashboardViewSelectorEntry *
 
 	if(inEntry->widget)
 	{
+		/* Remove actions from button */
+		xfdashboard_actor_remove_action(XFDASHBOARD_ACTOR(inEntry->widget), inEntry->tooltipAction);
+		inEntry->tooltipAction=NULL;
+
 		/* Disconnect signal handlers from button */
 		if(inEntry->widgetClickedSignalID)
 		{
@@ -259,7 +265,7 @@ static void _xfdashboard_view_selector_on_view_button_clicked(XfdashboardViewSel
 	XfdashboardViewSelectorEntry		*entry;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
-	g_return_if_fail(XFDASHBOARD_IS_BUTTON(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_TOGGLE_BUTTON(inUserData));
 
 	priv=self->priv;
 	button=XFDASHBOARD_TOGGLE_BUTTON(inUserData);
@@ -299,13 +305,6 @@ static void _xfdashboard_view_selector_on_view_enable_state_changed(XfdashboardV
 	/* If view is enabled then show button, otherwise hide it */
 	if(xfdashboard_view_get_enabled(view)) gtk_widget_set_visible(entry->widget, TRUE);
 		else gtk_widget_set_visible(entry->widget, FALSE);
-
-	XFDASHBOARD_DEBUG(entry->widget, ACTOR,
-						"%s button %s@%p for %s view '%s' at view selector as 'enabled' state changed",
-						xfdashboard_view_get_enabled(view) ? "Show" : "Hide",
-						G_OBJECT_TYPE_NAME(entry->widget), entry->widget,
-						xfdashboard_view_get_enabled(view) ? "enabled" : "disabled",
-						xfdashboard_view_get_id(view));
 }
 
 /* Called when a view was activated */
@@ -330,11 +329,6 @@ static void _xfdashboard_view_selector_on_view_activated(XfdashboardViewSelector
 
 	/* View was activated, so set toggle flag at button */
 	xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(entry->widget), TRUE);
-
-	XFDASHBOARD_DEBUG(entry->widget, ACTOR,
-						"Set toggle state to TRUE at button %s@%p for view '%s' at view selector as view was activated",
-						G_OBJECT_TYPE_NAME(entry->widget), entry->widget,
-						xfdashboard_view_get_id(view));
 }
 
 /* Called when a view was deactivated */
@@ -359,11 +353,6 @@ static void _xfdashboard_view_selector_on_view_deactivated(XfdashboardViewSelect
 
 	/* View was deactivated, so unset toggle flag at button */
 	xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(entry->widget), FALSE);
-
-	XFDASHBOARD_DEBUG(entry->widget, ACTOR,
-						"Set toggle state to FALSE at button %s@%p for view '%s' at view selector as view was deactivated",
-						G_OBJECT_TYPE_NAME(entry->widget), entry->widget,
-						xfdashboard_view_get_id(view));
 }
 
 /* Called when an icon of a view has changed */
@@ -392,24 +381,39 @@ static void _xfdashboard_view_selector_on_view_icon_changed(XfdashboardViewSelec
 
 	/* Set new icon at button */
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), icon);
+	if(icon) xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
+		else xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_TEXT);
 }
 
 /* Called when the name of a view has changed */
-static void _xfdashboard_view_selector_on_view_name_changed(XfdashboardView *inView, const gchar *inOldName, gpointer inUserData)
+static void _xfdashboard_view_selector_on_view_name_changed(XfdashboardViewSelector *self, const gchar *inOldIcon, gpointer inUserData)
 {
-	XfdashboardTooltipAction			*action;
+	XfdashboardView						*view;
+	XfdashboardViewSelectorEntry		*entry;
 	const gchar							*name;
 
-	g_return_if_fail(XFDASHBOARD_IS_VIEW(inView));
-	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(inUserData));
 
-	action=XFDASHBOARD_TOOLTIP_ACTION(inUserData);
+	view=XFDASHBOARD_VIEW(inUserData);
+
+	/* Get entry for view by looking up view */
+	entry=_xfdashboard_view_selector_find_entry_by_view(self, view);
+	if(!entry)
+	{
+		g_warning("Could not find view entry for view '%s' at view selector",
+					xfdashboard_view_get_name(view));
+		return;
+	}
 
 	/* Get new name of view */
-	name=xfdashboard_view_get_name(inView);
+	name=xfdashboard_view_get_name(view);
+
+	/* Set new name at button */
+	xfdashboard_label_set_text(XFDASHBOARD_LABEL(entry->widget), name);
 
 	/* Set new name of view as tooltip text */
-	xfdashboard_tooltip_action_set_text(action, name);
+	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(entry->tooltipAction), name);
 }
 
 /* A new view was added to view-embedding actor */
@@ -418,10 +422,9 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 {
 	XfdashboardViewSelectorPrivate		*priv;
 	XfdashboardViewSelectorEntry		*entry;
-	gchar								*viewName;
+	const gchar							*viewName;
 	XfdashboardImageInfo				*viewIcon;
 	gboolean							isActive;
-	XfdashboardAction					*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW_SELECTOR(self));
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(inView));
@@ -439,13 +442,16 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 	/* Create button for newly added view but hide it if view is disabled,
 	 * otherwise show it.
 	 */
-	viewName=g_markup_printf_escaped("%s", xfdashboard_view_get_name(inView));
+	viewName=xfdashboard_view_get_name(inView);
 	viewIcon=xfdashboard_view_get_icon(inView);
 
 	entry->widget=xfdashboard_toggle_button_new_with_text(viewName);
 	xfdashboard_toggle_button_set_auto_toggle(XFDASHBOARD_TOGGLE_BUTTON(entry->widget), FALSE);
-	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), viewIcon);
-	xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
+	if(viewIcon)
+	{
+		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), viewIcon);
+		xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
+	}
 	entry->widgetClickedSignalID=
 		g_signal_connect_swapped(entry->widget,
 									"clicked",
@@ -490,29 +496,26 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 									self);
 
 	/* Add tooltip to button */
-	action=xfdashboard_tooltip_action_new();
-	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(action), viewName);
-	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(entry->widget), action);
+	entry->tooltipAction=xfdashboard_tooltip_action_new();
+	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(entry->tooltipAction), viewName);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(entry->widget), entry->tooltipAction);
 	entry->viewNameChangedSignalID=
-		g_signal_connect(inView,
-							"name-changed",
-							G_CALLBACK(_xfdashboard_view_selector_on_view_name_changed),
-							action);
+		g_signal_connect_swapped(inView,
+									"name-changed",
+									G_CALLBACK(_xfdashboard_view_selector_on_view_name_changed),
+									self);
 
 	/* Add button as child actor */
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), entry->widget);
 
 	XFDASHBOARD_DEBUG(self, ACTOR,
-						"Added %s button for %s view '%s' to view selector",
+						"Added %s button for added and %s view '%s' to view selector",
 						xfdashboard_view_get_enabled(inView) ? "visible" : "hidden",
 						xfdashboard_view_get_enabled(inView) ? "enabled" : "disabled",
 						xfdashboard_view_get_id(inView));
 
 	/* Add entry for view to list */
 	priv->entries=g_list_prepend(priv->entries, entry);
-
-	/* Release allocated resources */
-	g_free(viewName);
 }
 
 /* A view was removed from view-embedding actor*/
@@ -540,6 +543,9 @@ static void _xfdashboard_view_selector_remove_view(XfdashboardViewSelector *self
 	priv->entries=g_list_remove(priv->entries, entry);
 
 	/* Free entry which will destroy button, clean up signal handlers etc. */
+	XFDASHBOARD_DEBUG(self, ACTOR,
+						"Removed button for removed view '%s' from view selector",
+						xfdashboard_view_get_id(inView));
 	_xfdashboard_view_selector_entry_free(entry);
 }
 
@@ -929,9 +935,7 @@ void xfdashboard_view_selector_set_orientation(XfdashboardViewSelector *self, Gt
 	{
 		/* Set new value */
 		priv->orientation=inOrientation;
-		g_object_set(G_OBJECT(priv->layout),
-						"orientation", priv->orientation,
-						NULL);
+		xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(priv->layout), priv->orientation);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewSelectorProperties[PROP_ORIENTATION]);

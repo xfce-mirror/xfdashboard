@@ -82,6 +82,16 @@
 						</child>
 
 						<child>
+							<object class="XfdashboardViewModeSelector" id="view-mode-selector">
+								<property name="view-embedder" ref="viewpad"></property>
+								<property name="x-align">end</property>
+								<property name="y-align">end</property>
+								<property name="margin-end">16</property>
+								<property name="margin-bottom">16</property>
+							</object>
+						</child>
+
+						<child>
 							<object class="XfdashboardNotificationArea" id="notifications">
 								<property name="x-align">center</property>
 								<property name="y-align">end</property>

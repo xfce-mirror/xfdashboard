@@ -304,8 +304,8 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 		 *
 		 * The ::view-mode-deactivated signal is emitted when the active view
 		 * mode has changed at view at @self. The previous active view mode
-		 * which is deactivated now provided at @inOldViewMode and the new one
-		 * can be retrieved from property or by calling
+		 * which is deactivated now is provided at @inOldViewMode and the new
+		 * one can be retrieved from property or by calling
 		 * xfdashboard_view_modable_get_active_view_mode().
 		 */
 		XfdashboardViewModableSignals[SIGNAL_VIEW_MODE_CHANGED]=
