@@ -43,7 +43,6 @@
 #include <libxfdashboard/box-layout.h>
 #include <libxfdashboard/button.h>
 #include <libxfdashboard/core.h>
-#include <libxfdashboard/flow-layout.h>
 #include <libxfdashboard/label.h>
 
 
