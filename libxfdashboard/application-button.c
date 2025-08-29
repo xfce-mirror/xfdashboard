@@ -533,7 +533,7 @@ static void xfdashboard_application_button_init(XfdashboardApplicationButton *se
  * Creates a new empty application button which cannot launch any application.
  * To bind an application to this button, use xfdashboard_application_button_set_app_info().
  *
- * Returns: (transfer full) a newly #XfdashboardApplicationButton
+ * Returns: (transfer full): A newly #XfdashboardApplicationButton
  */
 GtkWidget* xfdashboard_application_button_new(void)
 {
@@ -550,7 +550,7 @@ GtkWidget* xfdashboard_application_button_new(void)
  * Creates a new application button and bind the application provided at
  * @inAppInfo.
  *
- * Returns: (transfer full) a newly #XfdashboardApplicationButton
+ * Returns: (transfer full): A newly #XfdashboardApplicationButton
  */
 GtkWidget* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo)
 {
@@ -570,7 +570,7 @@ GtkWidget* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo)
  * Returns the #GAppInfo of the application which was bound to the application
  * button at @self.
  *
- * Returns: (transfer none) the #GAppInfo of application bound to this button
+ * Returns: (transfer none): The #GAppInfo of application bound to this button
  */
 GAppInfo* xfdashboard_application_button_get_app_info(XfdashboardApplicationButton *self)
 {
@@ -816,7 +816,7 @@ void xfdashboard_application_button_set_format_title_description(XfdashboardAppl
  * Returns the display name of bound application of application button at @self.
  * This is the title used for display.
  *
- * Returns: (transfer none) the title of application or %NULL if no application
+ * Returns: (transfer none): The title of application or %NULL if no application
  *   is bound to application button
  */
 const gchar* xfdashboard_application_button_get_display_name(XfdashboardApplicationButton *self)

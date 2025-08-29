@@ -1407,7 +1407,7 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
  *
  * Creates a new empty text box.
  *
- * Returns: (transfer full) a newly #XfdashboardTextBox
+ * Returns: (transfer full): A newly #XfdashboardTextBox
  */
 GtkWidget* xfdashboard_text_box_new(void)
 {

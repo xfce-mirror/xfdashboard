@@ -75,25 +75,7 @@ enum
 static guint XfdashboardViewModableSignals[SIGNAL_LAST]={ 0, };
 
 
-/* Define this boxed type in GObject system */
-struct _XfdashboardViewMode
-{
-	gint							refCount;
-	gchar							*id;
-	gchar							*name;
-	XfdashboardImageInfo			*icon;
-	XfdashboardViewModeVfuncs		vfuncs;
-	gpointer						userData;
-	GDestroyNotify					userDataDestroyCallback;
-};
-
-G_DEFINE_BOXED_TYPE(XfdashboardViewMode,
-					xfdashboard_view_mode,
-					xfdashboard_view_mode_ref,
-					xfdashboard_view_mode_unref);
-
-
-/* IMPLEMENTATION: Private variables and methods (XfdashboardViewModable) */
+/* IMPLEMENTATION: Private variables and methods */
 
 /* Quark declarations */
 #define XFDASHBOARD_VIEW_MODABLE_PRIVATE_QUARK		(_xfdashboard_view_modable_private_ref_quark())
@@ -112,7 +94,7 @@ static void _xfdashboard_view_modable_destroy_private(XfdashboardViewModablePriv
 	/* Free data in private data */
 	if(inData->viewModes)
 	{
-		g_list_free_full(inData->viewModes, (GDestroyNotify)xfdashboard_view_mode_unref);
+		g_list_free_full(inData->viewModes, (GDestroyNotify)g_object_unref);
 		inData->viewModes=NULL;
 	}
 
@@ -179,7 +161,7 @@ static gboolean _xfdashboard_view_modable_real_view_mode_activate(XfdashboardVie
 }
 
 
-/* IMPLEMENTATION: GObject (XfdashboardViewMode) */
+/* IMPLEMENTATION: GTypeInterface */
 
 /* Interface initialization
  * Set up default functions
@@ -205,7 +187,7 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 		 * view implementing this interface #XfdashboardViewModable.
 		 */
 		property=
-			g_param_spec_boxed("active-view-mode",
+			g_param_spec_object("active-view-mode",
 								"Active view mode",
 								"The current active view mode in view",
 								XFDASHBOARD_TYPE_VIEW_MODE,
@@ -355,7 +337,7 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 }
 
 
-/* IMPLEMENTATION: Public API (XfdashboardViewMode) */
+/* IMPLEMENTATION: Public API */
 
 /**
  * xfdashboard_view_modable_get_view_modes:
@@ -396,6 +378,7 @@ XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardVie
 	XfdashboardViewModablePrivate		*priv;
 	GList								*iter;
 	XfdashboardViewMode					*viewMode;
+	const gchar							*viewModeID;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self), NULL);
 	g_return_val_if_fail(inID && *inID, NULL);
@@ -408,12 +391,15 @@ XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardVie
 	for(iter=priv->viewModes; iter; iter=g_list_next(iter))
 	{
 		/* Get currently iterated view mode */
-		viewMode=(XfdashboardViewMode*)iter->data;
+		viewMode=XFDASHBOARD_VIEW_MODE(iter->data);
+
+		/* Get ID of currently iterated view mode */
+		viewModeID=xfdashboard_view_mode_get_id(viewMode);
 
 		/* If currently iterated view mode has the same ID as the requested ID,
 		 * return it.
 		 */
-		if(viewMode && g_strcmp0(viewMode->id, inID)==0) return(viewMode);
+		if(g_strcmp0(viewModeID, inID)==0) return(viewMode);
 	}
 
 	/* If we get here, we could not find a matching view mode, so return NULL */
@@ -426,16 +412,9 @@ XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardVie
  * @inID: The ID of new view mode
  * @inName: The naem of new view mode
  * @inIcon: (nullable): A #XfdashboardImageInfo used for new view mode's icon
- * @inVfuncs: Virtual function to managed the new view mode
- * @inUserData: (nullable): An optional pointer to user data for new view mode
- * @inUserDataDestroyCallback: (nullable): An optional callback function to
- *   destroy user data when view mode is removed
  *
- * Creates a view mode with provided ID from @inID, the name from @inName,
- * optionally an icon from @inIcon and the virtual functions to manage the view
- * mode from @inVfuncs. It is also possible to set custom user-data as provided
- * at @inUserData with a custom destroy callback function at
- * @inUserDataDestroyCallback which is called when the view mode is removed.
+ * Creates a view mode with provided ID from @inID, the name from @inName and
+ * optionally an icon from @inIcon.
  *
  * This newly created view mode is added to @self and the signal
  * ::view-mode-added is emitted.
@@ -446,22 +425,18 @@ XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardVie
 XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModable *self,
 															const gchar *inID,
 															const gchar *inName,
-															XfdashboardImageInfo *inIcon,
-															XfdashboardViewModeVfuncs *inVfuncs,
-															gpointer inUserData,
-															GDestroyNotify inUserDataDestroyCallback)
+															XfdashboardImageInfo *inIcon)
 {
 	XfdashboardViewModablePrivate		*priv;
 	XfdashboardViewMode					*viewMode;
-	gboolean							isFirstViewMode;
+	// TODO: gboolean							isFirstViewMode;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self), NULL);
 	g_return_val_if_fail(inID && *inID, NULL);
 	g_return_val_if_fail(inName && *inName, NULL);
-	g_return_val_if_fail(inVfuncs, NULL);
 
 	priv=_xfdashboard_view_modable_get_private(self);
-	isFirstViewMode=FALSE;
+	// TODO: isFirstViewMode=FALSE;
 
 	/* Check for valid ID */
 	if(!xfdashboard_is_valid_id(inID))
@@ -482,20 +457,17 @@ XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModab
 	}
 
 	/* Create view mode */
-	viewMode=g_new0(XfdashboardViewMode, 1);
-
-	viewMode->refCount=1;
-	viewMode->id=g_strdup(inID);
-	viewMode->name=g_strdup(inName);
-	if(inIcon) viewMode->icon=xfdashboard_image_info_ref(inIcon);
-	viewMode->vfuncs=*inVfuncs;
-	viewMode->userData=inUserData;
-	viewMode->userDataDestroyCallback=inUserDataDestroyCallback;
+	viewMode=g_object_new(XFDASHBOARD_TYPE_VIEW_MODE,
+							"view-modable", self,
+							"id", inID,
+							"name", inName,
+							"icon", inIcon,
+							NULL);
 
 	/* Add view mode to list of registered view modes amd determine if it is
 	 * the first view mode added because then we need to activate it.
 	 */
-	if(!priv->viewModes) isFirstViewMode=TRUE;
+	// TODO: if(!priv->viewModes) isFirstViewMode=TRUE;
 	priv->viewModes=g_list_append(priv->viewModes, viewMode);
 
 	/* Emit 'view-mode-added' signal to notify objects about new view mode */
@@ -506,16 +478,16 @@ XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModab
 						xfdashboard_view_mode_get_name(viewMode),
 						G_OBJECT_TYPE_NAME(self));
 
-	/* If this is the first view mode added, activate it */
-	if(isFirstViewMode)
-	{
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Activating view mode with ID '%s' and name '%s' at view %s because it is the first one added",
-							xfdashboard_view_mode_get_id(viewMode),
-							xfdashboard_view_mode_get_name(viewMode),
-							G_OBJECT_TYPE_NAME(self));
-		xfdashboard_view_modable_set_active_view_mode(self, viewMode);
-	}
+	// TODO: /* If this is the first view mode added, activate it */
+	// TODO: if(isFirstViewMode)
+	// TODO: {
+		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
+							// TODO: "Activating view mode with ID '%s' and name '%s' at view %s because it is the first one added",
+							// TODO: xfdashboard_view_mode_get_id(viewMode),
+							// TODO: xfdashboard_view_mode_get_name(viewMode),
+							// TODO: G_OBJECT_TYPE_NAME(self));
+		// TODO: xfdashboard_view_modable_set_active_view_mode(self, viewMode);
+	// TODO: }
 
 	/* Return created view mode */
 	return(viewMode);
@@ -593,7 +565,7 @@ void xfdashboard_view_modable_remove_view_mode(XfdashboardViewModable *self,
 						G_OBJECT_TYPE_NAME(self));
 
 	/* Now release the view mode entry */
-	xfdashboard_view_mode_unref(inViewMode);
+	g_object_unref(inViewMode);
 }
 
 /**
@@ -660,7 +632,7 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 	if(priv->activeViewMode==inViewMode) return;
 
 	/* Deactivate current view mode if any is active */
-	if(priv->activeViewMode && priv->activeViewMode->vfuncs.deactivate)
+	if(priv->activeViewMode)
 	{
 		XFDASHBOARD_DEBUG(self, ACTOR,
 							"Deactivating view mode with ID '%s' and name '%s' at view %s",
@@ -671,21 +643,21 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 		/* Remember the current view mode as the old one deactivated and take
 		 * an extra reference to keep it alive.
 		 */
-		oldViewMode=xfdashboard_view_mode_ref(priv->activeViewMode);
+		oldViewMode=g_object_ref(priv->activeViewMode);
 
 		/* Call deactivate virtual function of currenty active view mode */
-		(priv->activeViewMode->vfuncs.deactivate)(self, priv->activeViewMode);
+		g_signal_emit_by_name(priv->activeViewMode, "deactivate");
 
 		/* Remove view mode CSS class from view */
 		if(XFDASHBOARD_IS_STYLABLE(self))
 		{
-			cssClassName=g_strdup_printf("view-mode-%s", oldViewMode->id);
+			cssClassName=g_strdup_printf("view-mode-%s", xfdashboard_view_mode_get_id(oldViewMode));
 			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), cssClassName);
 			g_free(cssClassName);
 		}
 
 		/* Reset active view mode */
-		xfdashboard_view_mode_unref(priv->activeViewMode);
+		g_object_unref(priv->activeViewMode);
 		priv->activeViewMode=NULL;
 
 		/* Emit 'view-mode-activated' signal to notify objects about the new
@@ -704,21 +676,18 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 							G_OBJECT_TYPE_NAME(self));
 
 		/* Set active view mode */
-		priv->activeViewMode=xfdashboard_view_mode_ref(inViewMode);
+		priv->activeViewMode=g_object_ref(inViewMode);
 
 		/* Add view mode CSS class to view */
 		if(XFDASHBOARD_IS_STYLABLE(self))
 		{
-			cssClassName=g_strdup_printf("view-mode-%s", priv->activeViewMode->id);
+			cssClassName=g_strdup_printf("view-mode-%s", xfdashboard_view_mode_get_id(priv->activeViewMode));
 			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), cssClassName);
 			g_free(cssClassName);
 		}
 
 		/* Call activate virtual function of new active view mode */
-		if(priv->activeViewMode->vfuncs.activate)
-		{
-			(priv->activeViewMode->vfuncs.activate)(self, inViewMode);
-		}
+		g_signal_emit_by_name(inViewMode, "activate");
 
 		/* Emit 'view-mode-activated' signal to notify objects about the new
 		 * active view mode.
@@ -732,7 +701,56 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 	g_signal_emit(self, XfdashboardViewModableSignals[SIGNAL_VIEW_MODE_CHANGED], 0, oldViewMode);
 
 	/* If we got an old view mode, release the extra reference we took */
-	if(oldViewMode) xfdashboard_view_mode_unref(oldViewMode);
+	if(oldViewMode) g_object_unref(oldViewMode);
+}
+
+/**
+ * xfdashboard_view_modable_layout_changed:
+ * @self: A #XfdashboardViewModable
+ *
+ * Tells the active view mode at view at @self to update its layout.
+ */
+void xfdashboard_view_modable_layout_changed(XfdashboardViewModable *self)
+{
+	XfdashboardViewModablePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self));
+
+	priv=_xfdashboard_view_modable_get_private(self);
+
+	/* Call virtual layout-changed function of current active view mode */
+	if(priv->activeViewMode)
+	{
+		g_signal_emit_by_name(priv->activeViewMode, "layout-changed");
+	}
+}
+
+/**
+ * xfdashboard_view_modable_prepare_child:
+ * @self: A #XfdashboardViewModable
+ * @inChild: A #GtkWidget
+ * @inHint: A pointer containing a hint for prepare or %NULL
+ *
+ * Tells the active view mode at view at @self to prepare the child widget at
+ * @inChild. The caller of this function may provide a hint @inHint whose value
+ * is caller dependent or %NULL if no hint was provided.
+ */
+void xfdashboard_view_modable_prepare_child(XfdashboardViewModable *self,
+											GtkWidget *inChild,
+											gpointer inHint)
+{
+	XfdashboardViewModablePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	priv=_xfdashboard_view_modable_get_private(self);
+
+	/* Call virtual prepare-child function of current active view mode */
+	if(priv->activeViewMode)
+	{
+		g_signal_emit_by_name(priv->activeViewMode, "prepare-child", inChild, inHint);
+	}
 }
 
 /**
@@ -766,371 +784,11 @@ GtkWidget* xfdashboard_view_modable_find_child(XfdashboardViewModable *self,
 	child=NULL;
 
 	/* Call virtual find function of current active view mode */
-	if(priv->activeViewMode && priv->activeViewMode->vfuncs.find_child)
+	if(priv->activeViewMode)
 	{
-		/* Call find virtual function of currenty active view mode */
-		child=(priv->activeViewMode->vfuncs.find_child)(self, priv->activeViewMode, inChild, inDirection);
+		g_signal_emit_by_name(priv->activeViewMode, "find-child", inChild, inDirection, &child);
 	}
 
 	/* Return the found child widget */
 	return(child);
-}
-
-/**
- * xfdashboard_view_modable_init_vfuncs:
- * @ioVfuncs: Virtual function table for a view mode to initialize
- *
- * Initializes the provided virtual function table for use with a view mode at
- * @ioVfuncs.
- */
-void xfdashboard_view_modable_init_vfuncs(XfdashboardViewModeVfuncs *ioVfuncs)
-{
-	g_return_if_fail(ioVfuncs);
-
-	/* Clear virtual functions table */
-	memset(ioVfuncs, 0, sizeof(XfdashboardViewModeVfuncs));
-}
-
-/**
- * xfdashboard_view_modable_layout_changed:
- * @self: A #XfdashboardViewModable
- *
- * Tells the active view mode at view at @self to update its layout.
- */
-void xfdashboard_view_modable_layout_changed(XfdashboardViewModable *self)
-{
-	XfdashboardViewModablePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self));
-
-	priv=_xfdashboard_view_modable_get_private(self);
-
-	/* Call virtual layout-changed function of current active view mode */
-	if(priv->activeViewMode && priv->activeViewMode->vfuncs.layout_changed)
-	{
-		(priv->activeViewMode->vfuncs.layout_changed)(self, priv->activeViewMode);
-	}
-}
-
-/**
- * xfdashboard_view_modable_prepare_child:
- * @self: A #XfdashboardViewModable
- * @inChild: A #GtkWidget
- * @inHint: A pointer containing a hint for prepare or %NULL
- *
- * Tells the active view mode at view at @self to prepare the child widget at
- * @inChild. The caller of this function may provide a hint @inHint whose value
- * is caller dependent or %NULL if no hint was provided.
- */
-void xfdashboard_view_modable_prepare_child(XfdashboardViewModable *self,
-											GtkWidget *inChild,
-											gpointer inHint)
-{
-	XfdashboardViewModablePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self));
-	g_return_if_fail(GTK_IS_WIDGET(inChild));
-
-	priv=_xfdashboard_view_modable_get_private(self);
-
-	/* Call virtual prepare-child function of current active view mode */
-	if(priv->activeViewMode && priv->activeViewMode->vfuncs.prepare_child)
-	{
-		(priv->activeViewMode->vfuncs.prepare_child)(self, priv->activeViewMode, inChild, inHint);
-	}
-}
-
-
-/* IMPLEMENTATION: Public API (XfdashboardViewMode) */
-
-/**
- * xfdashboard_view_mode_ref:
- * @self: A #XfdashboardViewMode
- *
- * Increments the reference count on @self.
- *
- * Returns: (transfer full): The #XfdashboardViewMode referenced.
- */
-XfdashboardViewMode* xfdashboard_view_mode_ref(XfdashboardViewMode *self)
-{
-	/* Increase reference counter */
-	self->refCount++;
-
-	/* Return the boxed type with increased reference counter */
-	return(self);
-}
-
-/**
- * xfdashboard_view_mode_unref:
- * @self: A #XfdashboardViewMode
- *
- * Decrements the reference count on @self and frees the memory allocated by
- * @self if reference counter reaches zero.
- */
-void xfdashboard_view_mode_unref(XfdashboardViewMode *self)
-{
-	g_return_if_fail(self);
-
-	/* Decrease reference counter */
-	self->refCount--;
-
-	/* Return here and do not free memory and allocated resources if reference
-	 * counter is above zero.
-	 */
-	if(self->refCount>0) return;
-
-	/* Release memory of boxed type and its allocated resources */
-	if(self->userData)
-	{
-		if(self->userDataDestroyCallback) (self->userDataDestroyCallback)(self->userData);
-	}
-	if(self->icon) xfdashboard_image_info_unref(self->icon);
-	if(self->name) g_free(self->name);
-	if(self->id) g_free(self->id);
-
-	g_free(self);
-}
-
-/**
- * xfdashboard_view_mode_compare:
- * @inLeft: A #XfdashboardViewMode
- * @inRight: A #XfdashboardViewMode
- *
- * Compares the view modes at @inLeft and @inRight and returns 0 if both are
- * equal. If both do not match, a negative value will be returned if @inLeft is
- * the "smaller" one and a positibe value if @inRight is the "smaller" one.
- *
- * Returns: 0 if both view modes are equal, a negative value if @inLeft is
- *   "smaller" and a positive value if @inRight is smaller.
- */
-gint xfdashboard_view_mode_compare(const XfdashboardViewMode *inLeft, const XfdashboardViewMode *inRight)
-{
-	gint								result;
-
-	/* Check if viww modes are provided */
-	if(!inLeft)
-	{
-		return(!inRight ? 0 : -1);
-	}
-
-	if(!inRight) return(1);
-
-	/* Check if both view modes have same ID */
-	result=g_strcmp0(inLeft->id, inRight->id);
-	if(result!=0) return(result);
-
-	/* Check if both view modes have same name */
-	result=g_strcmp0(inLeft->name, inRight->name);
-	if(result!=0) return(result);
-
-	/* Check if both view modes have same image info */
-	result=xfdashboard_image_info_compare(inLeft->icon, inRight->icon);
-	if(result!=0) return(result);
-
-	// TODO: Check vfuncs
-
-	/* If we get here, both view modes are equal, so return 0 */
-	return(0);
-}
-
-/**
- * xfdashboard_view_mode_equal:
- * @inLeft: A #XfdashboardViewMode
- * @inRight: A #XfdashboardViewMode
- *
- * Compares the view modes at @inLeft and @inRight and returns %TRUE if both are
- * equal. If both do not match, %FALSE will be returned.
- *
- * Returns: %TRUE if both view modes are equal, otherwise %FALSE.
- */
-gboolean xfdashboard_view_mode_equal(const XfdashboardViewMode *inLeft, const XfdashboardViewMode *inRight)
-{
-	return(xfdashboard_view_mode_compare(inLeft, inRight)==0 ? TRUE : FALSE);
-}
-
-/**
- * xfdashboard_view_mode_get_id:
- * @self: A #XfdashboardViewMode
- *
- * Gets the ID of view mode at @self.
- *
- * Returns: (transfer none) The ID of view mode
- */
-const gchar* xfdashboard_view_mode_get_id(const XfdashboardViewMode *self)
-{
-	g_return_val_if_fail(self, NULL);
-
-	return(self->id);
-}
-
-/**
- * xfdashboard_view_mode_get_name:
- * @self: A #XfdashboardViewMode
- *
- * Gets the name of view mode at @self.
- *
- * Returns: (transfer none) The name of view mode
- */
-const gchar* xfdashboard_view_mode_get_name(const XfdashboardViewMode *self)
-{
-	g_return_val_if_fail(self, NULL);
-
-	return(self->name);
-}
-
-/**
- * xfdashboard_view_mode_get_icon:
- * @self: A #XfdashboardViewMode
- *
- * Gets image info of view mode's icon at @self.
- *
- * Returns: The image info of type #XfdashboardImageInfo of view mode's icon
- */
-XfdashboardImageInfo* xfdashboard_view_mode_get_icon(const XfdashboardViewMode *self)
-{
-	g_return_val_if_fail(self, NULL);
-
-	return(self->icon);
-}
-
-
-/* IMPLEMENTATION: Private variables and methods (XfdashboardParamSpecViewMode) */
-
-struct _XfdashboardParamSpecViewMode
-{
-	/*< private >*/
-	GParamSpec						parent_instance;
-
-	/*< public >*/
-	XfdashboardViewMode				*defaultValue;
-};
-
-/* Initialize param spec for XfdashboardViewMode */
-static void _xfdashboard_param_spec_view_mode_init(GParamSpec *inParamSpec)
-{
-	XfdashboardParamSpecViewMode	*spec=XFDASHBOARD_PARAM_SPEC_VIEW_MODE(inParamSpec);
-
-	spec->defaultValue=NULL;
-}
-
-/* Finalize param spec for XfdashboardViewMode */
-static void _xfdashboard_param_spec_view_mode_finalize(GParamSpec *inParamSpec)
-{
-	XfdashboardParamSpecViewMode	*spec=XFDASHBOARD_PARAM_SPEC_VIEW_MODE(inParamSpec);
-
-	xfdashboard_view_mode_unref(spec->defaultValue);
-}
-
-/* Set default value of param spec for XfdashboardViewMode at GValue */
-static void _xfdashboard_param_spec_view_mode_set_default(GParamSpec *inParamSpec,
-															GValue *outValue)
-{
-	XfdashboardParamSpecViewMode	*spec=XFDASHBOARD_PARAM_SPEC_VIEW_MODE(inParamSpec);
-
-	xfdashboard_value_set_view_mode(outValue, spec->defaultValue);
-}
-
-/* Compare value of two param specs for XfdashboardViewMode */
-static gint _xfdashboard_param_spec_view_mode_compare(GParamSpec *inParamSpec,
-														const GValue *inLeft,
-														const GValue *inRight)
-{
-	const XfdashboardViewMode		*left=g_value_get_boxed(inLeft);
-	const XfdashboardViewMode		*right=g_value_get_boxed(inRight);
-
-	return(xfdashboard_view_mode_compare(left, right));
-}
-
-
-/* IMPLEMENTATION: Public API (XfdashboardParamSpecViewMode) */
-
-/**
- * xfdashboard_param_spec_view_mode_get_type: (skip)
- *
- * Registers #XfdashboardParamSpecViewMode to param spec type system.
- */
-GType xfdashboard_param_spec_view_mode_get_type(void)
-{
-	static GType					type=0;
-
-	if(G_UNLIKELY(type==0))
-	{
-		const GParamSpecTypeInfo	typeInfo=
-			{
-				sizeof(XfdashboardParamSpecViewMode),
-				16,
-				_xfdashboard_param_spec_view_mode_init,
-				XFDASHBOARD_TYPE_VIEW_MODE,
-				_xfdashboard_param_spec_view_mode_finalize,
-				_xfdashboard_param_spec_view_mode_set_default,
-				NULL,
-				_xfdashboard_param_spec_view_mode_compare,
-			};
-
-		type=g_param_type_register_static(g_intern_static_string("XfdashboardParamSpecViewMode"), &typeInfo);
-	}
-
-	return(type);
-}
-
-/**
- * xfdashboard_param_spec_view_mode: (skip)
- * @inName: Name of property
- * @inNick: Short name
- * @inBlurb: Description (can be translatable)
- * @inDefaultValue: default value
- * @inFlags: Flags for the param spec
- *
- * Creates a #GParamSpec for properties using #XfdashboardViewMode.
- *
- * Return value: the newly created #GParamSpec
- */
-GParamSpec* xfdashboard_param_spec_view_mode(const gchar *inName,
-													const gchar *inNick,
-													const gchar *inBlurb,
-													XfdashboardViewMode *inDefaultValue,
-													GParamFlags inFlags)
-{
-	XfdashboardParamSpecViewMode		*spec;
-
-	spec=g_param_spec_internal(XFDASHBOARD_TYPE_PARAM_SPEC_VIEW_MODE,
-								inName,
-								inNick,
-								inBlurb,
-								inFlags);
-	spec->defaultValue=xfdashboard_view_mode_ref(inDefaultValue);
-
-	return(G_PARAM_SPEC(spec));
-}
-
-
-/* IMPLEMENTATION: Public API (GValue) */
-
-/**
- * xfdashboard_value_set_view_mode:
- * @ioValue: a #GValue initialized to #XFDASHBOARD_TYPE_VIEW_MODE
- * @inViewMode: The view mode to set
- *
- * Sets @ioValue to @inViewMode.
- */
-void xfdashboard_value_set_view_mode(GValue *ioValue, const XfdashboardViewMode *inViewMode)
-{
-	g_return_if_fail(XFDASHBOARD_VALUE_HOLDS_VIEW_MODE(ioValue));
-
-	g_value_set_boxed(ioValue, inViewMode);
-}
-
-/**
- * xfdashboard_value_get_view_mode:
- * @inValue: a #GValue initialized to #XFDASHBOARD_TYPE_VIEW_MODE
- *
- * Gets the #XfdashboardViewMode contained in @inValue.
- *
- * Return value: (transfer none): The view mode inside the passed #GValue
- */
-XfdashboardViewMode* xfdashboard_value_get_view_mode(const GValue *inValue)
-{
-	g_return_val_if_fail(XFDASHBOARD_VALUE_HOLDS_VIEW_MODE(inValue), NULL);
-
-	return(g_value_get_boxed(inValue));
 }

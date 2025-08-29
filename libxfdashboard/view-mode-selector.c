@@ -103,7 +103,10 @@ typedef struct _XfdashboardViewModeSelectorEntry		XfdashboardViewModeSelectorEnt
 struct _XfdashboardViewModeSelectorEntry
 {
 	XfdashboardView				*view;
+
 	XfdashboardViewMode			*viewMode;
+	gulong						viewModeNameChangedSignalID;
+	gulong						viewModeIconChangedSignalID;
 
 	GtkWidget					*widget;
 	gulong						widgetClickedSignalID;
@@ -140,8 +143,21 @@ static void _xfdashboard_view_mode_selector_entry_free(XfdashboardViewModeSelect
 
 	if(inEntry->viewMode)
 	{
+		/* Disconnect signal handlers from view mode */
+		if(inEntry->viewModeNameChangedSignalID)
+		{
+			g_signal_handler_disconnect(inEntry->viewMode, inEntry->viewModeNameChangedSignalID);
+			inEntry->viewModeNameChangedSignalID=0L;
+		}
+
+		if(inEntry->viewModeIconChangedSignalID)
+		{
+			g_signal_handler_disconnect(inEntry->viewMode, inEntry->viewModeIconChangedSignalID);
+			inEntry->viewModeIconChangedSignalID=0L;
+		}
+
 		/* Release view mode */
-		xfdashboard_view_mode_unref(inEntry->viewMode);
+		g_object_unref(inEntry->viewMode);
 		inEntry->viewMode=NULL;
 	}
 
@@ -168,7 +184,7 @@ static XfdashboardViewModeSelectorEntry* _xfdashboard_view_mode_selector_entry_n
 	if(!entry) return(NULL);
 
 	entry->view=g_object_ref(inView);
-	entry->viewMode=xfdashboard_view_mode_ref(inViewMode);
+	entry->viewMode=g_object_ref(inViewMode);
 
 	/* Return newly created entry */
 	return(entry);
@@ -238,6 +254,78 @@ static XfdashboardViewModeSelectorEntry* _xfdashboard_view_mode_selector_find_en
 	return(NULL);
 }
 
+/* Called when the name of a view mode has changed */
+static void _xfdashboard_view_mode_selector_on_view_mode_name_changed(XfdashboardViewModeSelector *self, const gchar *inOldName, gpointer inUserData)
+{
+	XfdashboardViewModeSelectorPrivate		*priv;
+	XfdashboardViewMode						*viewMode;
+	XfdashboardViewModeSelectorEntry		*entry;
+	const gchar								*name;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
+
+	priv=self->priv;
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
+
+	/* Get entry for view mode by looking up view mode */
+	entry=_xfdashboard_view_mode_selector_find_entry_by_view_mode(self, viewMode);
+	if(!entry)
+	{
+		g_warning("Could not find view mode entry for view mode '%s' of view '%s' at view selector",
+					xfdashboard_view_mode_get_id(viewMode),
+					xfdashboard_view_get_id(priv->activeView));
+		return;
+	}
+
+	/* Get new name of view mode */
+	name=xfdashboard_view_mode_get_name(viewMode);
+g_print("%s: NAME CHANGED from %s to %s\n", __FUNCTION__, inOldName, name);
+
+	/* Set new name of view mode at button */
+	xfdashboard_label_set_text(XFDASHBOARD_LABEL(entry->widget), name);
+
+	/* Set new name of view mode as tooltip text */
+	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(entry->tooltipAction), name);
+}
+
+/* Called when an icon of a view mode has changed */
+static void _xfdashboard_view_mode_selector_on_view_mode_icon_changed(XfdashboardViewModeSelector *self, const gchar *inOldIcon, gpointer inUserData)
+{
+	XfdashboardViewModeSelectorPrivate		*priv;
+	XfdashboardViewMode						*viewMode;
+	XfdashboardViewModeSelectorEntry		*entry;
+	XfdashboardImageInfo					*icon;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
+
+	priv=self->priv;
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
+
+	/* Get entry for view mode by looking up view mode */
+	entry=_xfdashboard_view_mode_selector_find_entry_by_view_mode(self, viewMode);
+	if(!entry)
+	{
+		g_warning("Could not find view mode entry for view mode '%s' of view '%s' at view selector",
+					xfdashboard_view_mode_get_id(viewMode),
+					xfdashboard_view_get_id(priv->activeView));
+		return;
+	}
+
+	/* Get new icon of view mode */
+	icon=xfdashboard_view_mode_get_icon(viewMode);
+g_print("%s: ICON CHANGED from %p to %p\n", __FUNCTION__, inOldIcon, icon);
+
+	/* Set new icon of view mode at button */
+	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), icon);
+	if(xfdashboard_label_get_style(XFDASHBOARD_LABEL(entry->widget))!=XFDASHBOARD_LABEL_STYLE_BOTH)
+	{
+		if(icon) xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
+			else xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_TEXT);
+	}
+}
+
 /* A view button was clicked to activate it */
 static void _xfdashboard_view_mode_selector_on_view_mode_button_clicked(XfdashboardViewModeSelector *self, gpointer inUserData)
 {
@@ -276,7 +364,7 @@ static void _xfdashboard_view_mode_selector_add_view_mode(XfdashboardViewModeSel
 
 	priv=self->priv;
 
-	/* Create entry for newly added view */
+	/* Create entry for newly added view mode and connect signals */
 	entry=_xfdashboard_view_mode_selector_entry_new(priv->activeView, inViewMode);
 	if(!entry)
 	{
@@ -286,7 +374,17 @@ static void _xfdashboard_view_mode_selector_add_view_mode(XfdashboardViewModeSel
 		return;
 	}
 
-	entry->view=priv->activeView;
+	entry->viewModeNameChangedSignalID=
+		g_signal_connect_swapped(entry->viewMode,
+									"name-changed",
+									G_CALLBACK(_xfdashboard_view_mode_selector_on_view_mode_name_changed),
+									self);
+
+	entry->viewModeIconChangedSignalID=
+		g_signal_connect_swapped(entry->viewMode,
+									"icon-changed",
+									G_CALLBACK(_xfdashboard_view_mode_selector_on_view_mode_icon_changed),
+									self);
 
 	/* Create button for newly added view mode and connect signals */
 	viewModeName=xfdashboard_view_mode_get_name(inViewMode);

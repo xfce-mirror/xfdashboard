@@ -2041,14 +2041,14 @@ void xfdashboard_stylable_invalidate(XfdashboardStylable *self)
 	{
 		/* Within the loop, we first clear the "invalid" flag because we will
 		 * recompute the style of this stylable object now by calling its
-		 * virtual invalidation function and ssume it will be valid afterwards.
+		 * virtual invalidation function and assume it will be valid afterwards.
 		 * And it is important to clear it before calling the invalidation
 		 * function because some properties might cause this stylable object
 		 * to be invalid again, i.e. setting it invalid in the invalidation
 		 * function! If we would clear the flag after calling the invalidation
 		 * function, any invalidation within the invalidation function would
 		 * not be detected as the flag was cleared althrough it should be
-		 * invalid and no recomputation of the "new" style woul happen.
+		 * invalid and no recomputation of the "new" style would happen.
 		 */
 		priv->isInvalid=FALSE;
 

@@ -658,7 +658,7 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
  * Returns a newly created #XfdashboardClickAction that recognizes single and
  * multiple button or touch presses for widget at @inWidget.
  *
- * Returns: (transfer full) a newly #XfdashboardAction
+ * Returns: (transfer full): A newly #XfdashboardAction
  */
 XfdashboardAction* xfdashboard_click_action_new(void)
 {
@@ -676,7 +676,7 @@ XfdashboardAction* xfdashboard_click_action_new(void)
  * is the same as creating this action with xfdashboard_click_action_new()
  * including touch presses.
  *
- * Returns: (transfer full) a newly #XfdashboardAction
+ * Returns: (transfer full): A newly #XfdashboardAction
  */
 XfdashboardAction* xfdashboard_click_action_new_for_button(guint inButton)
 {

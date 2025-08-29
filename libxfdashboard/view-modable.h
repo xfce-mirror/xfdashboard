@@ -33,61 +33,11 @@
 
 #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/image-info.h>
+#include <libxfdashboard/view-mode.h>
 
 G_BEGIN_DECLS
 
-/* Object declaration (XfdashboardViewMode) */
-#define XFDASHBOARD_TYPE_VIEW_MODE						(xfdashboard_view_mode_get_type())
-
-typedef struct _XfdashboardViewMode						XfdashboardViewMode;
-
-
-/* Public API (XfdashboardViewMode) */
-GType xfdashboard_view_mode_get_type(void) G_GNUC_CONST;
-
-XfdashboardViewMode* xfdashboard_view_mode_ref(XfdashboardViewMode *self);
-void xfdashboard_view_mode_unref(XfdashboardViewMode *self);
-
-gint xfdashboard_view_mode_compare(const XfdashboardViewMode *inLeft, const XfdashboardViewMode *inRight);
-gboolean xfdashboard_view_mode_equal(const XfdashboardViewMode *inLeft, const XfdashboardViewMode *inRight);
-
-const gchar* xfdashboard_view_mode_get_id(const XfdashboardViewMode *self);
-const gchar* xfdashboard_view_mode_get_name(const XfdashboardViewMode *self);
-XfdashboardImageInfo* xfdashboard_view_mode_get_icon(const XfdashboardViewMode *self);
-
-
-/* Object declaration (XfdashboardParamSpecViewMode) */
-#define XFDASHBOARD_TYPE_PARAM_SPEC_VIEW_MODE			(xfdashboard_param_spec_view_mode_get_type())
-#define XFDASHBOARD_PARAM_SPEC_VIEW_MODE(pspec)			(G_TYPE_CHECK_INSTANCE_CAST((pspec), XFDASHBOARD_TYPE_PARAM_SPEC_VIEW_MODE, XfdashboardParamSpecViewMode))
-#define XFDASHBOARD_IS_PARAM_SPEC_VIEW_MODE(pspec)		(G_TYPE_CHECK_INSTANCE_TYPE((pspec), XFDASHBOARD_TYPE_PARAM_SPEC_VIEW_MODE))
-
-typedef struct _XfdashboardParamSpecViewMode			XfdashboardParamSpecViewMode;
-
-
-/* Public API (XfdashboardParamSpecViewMode) */
-GType xfdashboard_param_spec_view_mode_get_type(void);
-
-GParamSpec* xfdashboard_param_spec_view_mode(const gchar *inName,
-												const gchar *inNick,
-												const gchar *inBlurb,
-												XfdashboardViewMode *inDefaultValue,
-												GParamFlags inFlags);
-
-
-/* IMPLEMENTATION: Public API (GValue) */
-/**
- * XFDASHBOARD_VALUE_HOLDS_VIEW_MODE:
- * @x: a #GValue
- *
- * Evaluates to %TRUE if @x holds a #XfdashboardViewMode<!-- -->.
- */
-#define XFDASHBOARD_VALUE_HOLDS_VIEW_MODE(x)			(G_VALUE_HOLDS((x), XFDASHBOARD_TYPE_VIEW_MODE))
-
-void xfdashboard_value_set_view_mode(GValue *ioValue, const XfdashboardViewMode *inViewMode);
-XfdashboardViewMode* xfdashboard_value_get_view_mode(const GValue *inValue);
-
-
-/* Interface declaration (XfdashboardViewModable) */
+/* Interface declaration */
 #define XFDASHBOARD_TYPE_VIEW_MODABLE					(xfdashboard_view_modable_get_type())
 #define XFDASHBOARD_VIEW_MODABLE(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_VIEW_MODABLE, XfdashboardViewModable))
 #define XFDASHBOARD_IS_VIEW_MODABLE(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_VIEW_MODABLE))
@@ -127,60 +77,22 @@ struct _XfdashboardViewModableInterface
 };
 
 
-/* Public declaration */
-/**
- * XfdashboardViewModeVfuncs:
- * @activate: Virtual function called when view mode is activated to set up view
- *   for this view mode
- * @layout_changed: Virtual function called when the view mode should update its
- *   layouting components
- * @deactivate: Virtual function called when view mode is deactivated to clean
- *   up view from this view mode
- * @find_child: Virtual function called to find child in direction of
- *   provided widget in view for view mode
- * @destroy: Virtual function called when view mode is destroyed
- *
- * The #XfdashboardViewModableInterface structure contains callback functions.
- */
-struct _XfdashboardViewModeVfuncs
-{
-	void (*activate)(XfdashboardViewModable *self, XfdashboardViewMode *inViewMode);
-	void (*layout_changed)(XfdashboardViewModable *self, XfdashboardViewMode *inViewMode);
-	void (*deactivate)(XfdashboardViewModable *self, XfdashboardViewMode *inViewMode);
-
-	void (*prepare_child)(XfdashboardViewModable *self,
-							XfdashboardViewMode *inViewMode,
-							GtkWidget *inChild,
-							gpointer inHint);
-	GtkWidget* (*find_child)(XfdashboardViewModable *self,
-								XfdashboardViewMode *inViewMode,
-								GtkWidget *inChild,
-								XfdashboardSelectionTarget inDirection);
-};
-
-typedef struct _XfdashboardViewModeVfuncs	XfdashboardViewModeVfuncs;
-
-
-/* Public API (XfdashboardViewModable) */
+/* Public API */
 GType xfdashboard_view_modable_get_type(void) G_GNUC_CONST;
 
 GList* xfdashboard_view_modable_get_view_modes(XfdashboardViewModable *self);
 XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardViewModable *self,
 																	const gchar *inID);
 XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModable *self,
-															const gchar *inID,
-															const gchar *inName,
-															XfdashboardImageInfo *inIcon,
-															XfdashboardViewModeVfuncs *inVfuncs,
-															gpointer inUserData,
-															GDestroyNotify inUserDataDestroyCallback);
+																const gchar *inID,
+																const gchar *inName,
+																XfdashboardImageInfo *inIcon);
 void xfdashboard_view_modable_remove_view_mode(XfdashboardViewModable *self,
 												XfdashboardViewMode *inViewMode);
 
 XfdashboardViewMode* xfdashboard_view_modable_get_active_view_mode(XfdashboardViewModable *self);
 void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self, XfdashboardViewMode *inViewMode);
 
-void xfdashboard_view_modable_init_vfuncs(XfdashboardViewModeVfuncs *ioVfuncs);
 void xfdashboard_view_modable_layout_changed(XfdashboardViewModable *self);
 void xfdashboard_view_modable_prepare_child(XfdashboardViewModable *self,
 											GtkWidget *inChild,

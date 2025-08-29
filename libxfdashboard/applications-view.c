@@ -465,7 +465,7 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	GList								*iter;
 	XfdashboardDesktopAppInfo			*appInfo;
 	XfdashboardApplicationDatabase		*appDB;
-	XfdashboardAction					*clickAction;
+	// TODO: XfdashboardAction					*clickAction;
 	XfdashboardAction					*dragAction;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
@@ -561,7 +561,7 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 	GtkWidget							*widget;
 	GarconMenuElement					*menuElement;
 	GarconMenu							*parentMenu;
-	XfdashboardAction					*clickAction;
+	// TODO: XfdashboardAction					*clickAction;
 	XfdashboardAction					*dragAction;
 	GAppInfo							*appInfo;
 
@@ -916,13 +916,13 @@ static gint _xfdashboard_applications_view_get_page_size(XfdashboardApplications
 }
 
 /* Prepare view for activated "list" mode */
-static void _xfdashboard_applications_view_list_view_mode_activate(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
+static void _xfdashboard_applications_view_list_view_mode_activate(XfdashboardViewModable *inViewModable, gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
@@ -934,14 +934,31 @@ static void _xfdashboard_applications_view_list_view_mode_activate(XfdashboardVi
 	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), priv->layout);
 }
 
-/* Update view for layout changes in "list" mode */
-static void _xfdashboard_applications_view_list_view_mode_layout_changed(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
+/* Clean up view for deactivated "list" mode */
+static void _xfdashboard_applications_view_list_view_mode_deactivate(XfdashboardViewModable *inViewModable, gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
+
+	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
+	priv=self->priv;
+
+	/* Reset view */
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), NULL);
+	priv->layout=NULL;
+}
+
+/* Update view for layout changes in "list" mode */
+static void _xfdashboard_applications_view_list_view_mode_layout_changed(XfdashboardViewModable *inViewModable, gpointer inUserData)
+{
+	XfdashboardApplicationsView			*self;
+	XfdashboardApplicationsViewPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
@@ -954,40 +971,25 @@ static void _xfdashboard_applications_view_list_view_mode_layout_changed(Xfdashb
 		else _xfdashboard_applications_view_on_filter_changed(self, NULL);
 }
 
-/* Clean up view for deactivated "list" mode */
-static void _xfdashboard_applications_view_list_view_mode_deactivate(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
-{
-	XfdashboardApplicationsView			*self;
-	XfdashboardApplicationsViewPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
-
-	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
-	priv=self->priv;
-
-	/* Reset view */
-	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), NULL);
-	priv->layout=NULL;
-}
-
 /* Prepare the provided child for "list" mode */
 static void _xfdashboard_applications_view_list_view_mode_prepare_child(XfdashboardViewModable *inViewModable,
-																		XfdashboardViewMode *inViewMode,
 																		GtkWidget *inChild,
-																		gpointer inHint)
+																		gpointer inHint,
+																		gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
+	XfdashboardViewMode					*viewMode;
 	XfdashboardStylable					*stylable;
 	gchar								*text;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
 
 	/* Check if widget is stylable */
 	if(XFDASHBOARD_IS_STYLABLE(inChild))
@@ -1046,7 +1048,7 @@ static void _xfdashboard_applications_view_list_view_mode_prepare_child(Xfdashbo
 				else
 				{
 					g_critical("Cannot prepare child for view mode with ID '%s' at %s as the menu item is unknown",
-								xfdashboard_view_mode_get_id(inViewMode),
+								xfdashboard_view_mode_get_id(viewMode),
 								G_OBJECT_TYPE_NAME(self));
 				}
 		}
@@ -1061,19 +1063,21 @@ static void _xfdashboard_applications_view_list_view_mode_prepare_child(Xfdashbo
 
 /* Find next child in target direction in "list" mode */
 static GtkWidget* _xfdashboard_applications_view_list_view_mode_find_child(XfdashboardViewModable *inViewModable,
-																			XfdashboardViewMode *inViewMode,
 																			GtkWidget *inChild,
-																			XfdashboardSelectionTarget inDirection)
+																			XfdashboardSelectionTarget inDirection,
+																			gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
+	XfdashboardViewMode					*viewMode;
 	GtkWidget							*currentChild;
 	GtkWidget							*newChild;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable), NULL);
-	g_return_val_if_fail(inViewMode, NULL);
 	g_return_val_if_fail(GTK_IS_WIDGET(inChild), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData), NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
 	currentChild=inChild;
 	newChild=NULL;
 
@@ -1141,7 +1145,7 @@ static GtkWidget* _xfdashboard_applications_view_list_view_mode_find_child(Xfdas
 				g_critical("Object %s does not handle direction of type %s in view-mode '%s'.",
 							G_OBJECT_TYPE_NAME(self),
 							valueName,
-							xfdashboard_view_mode_get_id(inViewMode));
+							xfdashboard_view_mode_get_id(viewMode));
 				g_free(valueName);
 			}
 			break;
@@ -1161,13 +1165,13 @@ static GtkWidget* _xfdashboard_applications_view_list_view_mode_find_child(Xfdas
 }
 
 /* Prepare view for activated "icon" mode */
-static void _xfdashboard_applications_view_icon_view_mode_activate(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
+static void _xfdashboard_applications_view_icon_view_mode_activate(XfdashboardViewModable *inViewModable, gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
@@ -1180,13 +1184,13 @@ static void _xfdashboard_applications_view_icon_view_mode_activate(XfdashboardVi
 }
 
 /* Update view for layout changes in "icon" mode */
-static void _xfdashboard_applications_view_icon_view_mode_layout_changed(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
+static void _xfdashboard_applications_view_icon_view_mode_layout_changed(XfdashboardViewModable *inViewModable, gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
@@ -1201,13 +1205,13 @@ static void _xfdashboard_applications_view_icon_view_mode_layout_changed(Xfdashb
 }
 
 /* Clean up view for deactivated "icon" mode */
-static void _xfdashboard_applications_view_icon_view_mode_deactivate(XfdashboardViewModable *inViewModable, XfdashboardViewMode *inViewMode)
+static void _xfdashboard_applications_view_icon_view_mode_deactivate(XfdashboardViewModable *inViewModable, gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
@@ -1219,21 +1223,23 @@ static void _xfdashboard_applications_view_icon_view_mode_deactivate(Xfdashboard
 
 /* Prepare the provided child for "icon" mode */
 static void _xfdashboard_applications_view_icon_view_mode_prepare_child(XfdashboardViewModable *inViewModable,
-																		XfdashboardViewMode *inViewMode,
 																		GtkWidget *inChild,
-																		gpointer inHint)
+																		gpointer inHint,
+																		gpointer inUserData)
 {
 	XfdashboardApplicationsView			*self;
 	XfdashboardApplicationsViewPrivate	*priv;
+	XfdashboardViewMode					*viewMode;
 	XfdashboardStylable					*stylable;
 	gchar								*text;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(inViewMode);
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
 
 	/* Check if widget is stylable */
 	if(XFDASHBOARD_IS_STYLABLE(inChild))
@@ -1289,7 +1295,7 @@ static void _xfdashboard_applications_view_icon_view_mode_prepare_child(Xfdashbo
 				else
 				{
 					g_critical("Cannot prepare child for view mode with ID '%s' at %s as the menu item is unknown",
-								xfdashboard_view_mode_get_id(inViewMode),
+								xfdashboard_view_mode_get_id(viewMode),
 								G_OBJECT_TYPE_NAME(self));
 				}
 		}
@@ -1306,22 +1312,24 @@ static void _xfdashboard_applications_view_icon_view_mode_prepare_child(Xfdashbo
 
 /* Find next child in target direction in "icon" mode */
 static GtkWidget* _xfdashboard_applications_view_icon_view_mode_find_child(XfdashboardViewModable *inViewModable,
-																			XfdashboardViewMode *inViewMode,
 																			GtkWidget *inChild,
-																			XfdashboardSelectionTarget inDirection)
+																			XfdashboardSelectionTarget inDirection,
+																			gpointer inUserData)
 {
-	XfdashboardApplicationsView				*self;
-	GtkWidget								*currentChild;
-	GtkWidget								*newChild;
-	GtkWidget								*iter;
+	XfdashboardApplicationsView			*self;
+	XfdashboardViewMode					*viewMode;
+	GtkWidget							*currentChild;
+	GtkWidget							*newChild;
+	GtkWidget							*iter;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable), NULL);
-	g_return_val_if_fail(inViewMode, NULL);
 	g_return_val_if_fail(GTK_IS_WIDGET(inChild), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData), NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	currentChild=inChild;
 	newChild=NULL;
+	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
 
 	/* Find target selection */
 	switch(inDirection)
@@ -1423,7 +1431,7 @@ static GtkWidget* _xfdashboard_applications_view_icon_view_mode_find_child(Xfdas
 				g_critical("Object %s does not handle direction of type %s in view-mode '%s'.",
 							G_OBJECT_TYPE_NAME(self),
 							valueName,
-							xfdashboard_view_mode_get_id(inViewMode));
+							xfdashboard_view_mode_get_id(viewMode));
 				g_free(valueName);
 			}
 			break;
@@ -1789,7 +1797,7 @@ static void _xfdashboard_applications_view_set_property(GObject *inObject,
 	switch(inPropID)
 	{
 		case PROP_ACTIVE_VIEW_MODE:
-			xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), xfdashboard_value_get_view_mode(inValue));
+			xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), g_value_get_object(inValue));
 			break;
 
 		case PROP_SPACING:
@@ -1833,7 +1841,7 @@ static void _xfdashboard_applications_view_get_property(GObject *inObject,
 	switch(inPropID)
 	{
 		case PROP_ACTIVE_VIEW_MODE:
-			xfdashboard_value_set_view_mode(outValue, xfdashboard_view_modable_get_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self)));
+			g_value_set_object(outValue, xfdashboard_view_modable_get_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self)));
 			break;
 
 		case PROP_SPACING:
@@ -1971,9 +1979,7 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	XfdashboardApplicationsViewPrivate	*priv;
 	XfdashboardCore						*core;
 	XfdashboardSettings					*settings;
-	XfdashboardImageInfo				*imageInfo;
-	XfdashboardViewModeVfuncs			viewModeVfuncs;
-	XfdashboardViewMode					*defaultViewMode;
+	XfdashboardViewMode					*viewMode;
 
 	self->priv=priv=xfdashboard_applications_view_get_instance_private(self);
 
@@ -1996,35 +2002,27 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	xfdashboard_view_set_view_fit_mode(XFDASHBOARD_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL);
 
 	/* Initialize default view modes and activate the default one */
-	xfdashboard_view_modable_init_vfuncs(&viewModeVfuncs);
-	viewModeVfuncs.activate=_xfdashboard_applications_view_list_view_mode_activate;
-	viewModeVfuncs.layout_changed=_xfdashboard_applications_view_list_view_mode_layout_changed;
-	viewModeVfuncs.deactivate=_xfdashboard_applications_view_list_view_mode_deactivate;
-	viewModeVfuncs.prepare_child=_xfdashboard_applications_view_list_view_mode_prepare_child;
-	viewModeVfuncs.find_child=_xfdashboard_applications_view_list_view_mode_find_child;
-	defaultViewMode=xfdashboard_view_modable_add_view_mode(XFDASHBOARD_VIEW_MODABLE(self),
-															"list",
-															_("List"),
-															NULL,
-															&viewModeVfuncs,
-															NULL,
-															NULL);
+	viewMode=xfdashboard_view_modable_add_view_mode(XFDASHBOARD_VIEW_MODABLE(self),
+													"list",
+													_("List"),
+													NULL);
+	g_signal_connect_swapped(viewMode, "activate", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_activate), self);
+	g_signal_connect_swapped(viewMode, "deactivate", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_deactivate), self);
+	g_signal_connect_swapped(viewMode, "layout-changed", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_layout_changed), self);
+	g_signal_connect_swapped(viewMode, "prepare-child", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_prepare_child), self);
+	g_signal_connect_swapped(viewMode, "find-child", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_find_child), self);
 
-	xfdashboard_view_modable_init_vfuncs(&viewModeVfuncs);
-	viewModeVfuncs.activate=_xfdashboard_applications_view_icon_view_mode_activate;
-	viewModeVfuncs.layout_changed=_xfdashboard_applications_view_icon_view_mode_layout_changed;
-	viewModeVfuncs.deactivate=_xfdashboard_applications_view_icon_view_mode_deactivate;
-	viewModeVfuncs.prepare_child=_xfdashboard_applications_view_icon_view_mode_prepare_child;
-	viewModeVfuncs.find_child=_xfdashboard_applications_view_icon_view_mode_find_child;
-	xfdashboard_view_modable_add_view_mode(XFDASHBOARD_VIEW_MODABLE(self),
-											"icon",
-											_("Icon"),
-											NULL,
-											&viewModeVfuncs,
-											NULL,
-											NULL);
+	xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), viewMode);
 
-	xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), defaultViewMode);
+	viewMode=xfdashboard_view_modable_add_view_mode(XFDASHBOARD_VIEW_MODABLE(self),
+													"icon",
+													_("Icon"),
+													NULL);
+	g_signal_connect_swapped(viewMode, "activate", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_activate), self);
+	g_signal_connect_swapped(viewMode, "deactivate", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_deactivate), self);
+	g_signal_connect_swapped(viewMode, "layout-changed", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_layout_changed), self);
+	g_signal_connect_swapped(viewMode, "prepare-child", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_prepare_child), self);
+	g_signal_connect_swapped(viewMode, "find-child", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_find_child), self);
 
 	/* Connect signals */
 	g_signal_connect_swapped(priv->appsModel, "filter-changed", G_CALLBACK(_xfdashboard_applications_view_on_filter_changed), self);

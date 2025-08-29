@@ -381,12 +381,15 @@ static void _xfdashboard_view_selector_on_view_icon_changed(XfdashboardViewSelec
 
 	/* Set new icon at button */
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), icon);
-	if(icon) xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
-		else xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_TEXT);
+	if(xfdashboard_label_get_style(XFDASHBOARD_LABEL(entry->widget))!=XFDASHBOARD_LABEL_STYLE_BOTH)
+	{
+		if(icon) xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_ICON);
+			else xfdashboard_label_set_style(XFDASHBOARD_LABEL(entry->widget), XFDASHBOARD_LABEL_STYLE_TEXT);
+	}
 }
 
 /* Called when the name of a view has changed */
-static void _xfdashboard_view_selector_on_view_name_changed(XfdashboardViewSelector *self, const gchar *inOldIcon, gpointer inUserData)
+static void _xfdashboard_view_selector_on_view_name_changed(XfdashboardViewSelector *self, const gchar *inOldName, gpointer inUserData)
 {
 	XfdashboardView						*view;
 	XfdashboardViewSelectorEntry		*entry;

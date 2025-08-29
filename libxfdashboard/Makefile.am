@@ -85,6 +85,7 @@ libxfdashboard_la_headers = \
 	view-embeddable.h \
 	view-manager.h \
 	view-modable.h \
+	view-mode.h \
 	view-mode-selector.h \
 	view-selector.h \
 	window-tracker.h \
@@ -152,6 +153,7 @@ libxfdashboard_la_SOURCES = \
 	view-embeddable.c \
 	view-manager.c \
 	view-modable.c \
+	view-mode.c \
 	view-mode-selector.c \
 	view-selector.c \
 	window-tracker.c \

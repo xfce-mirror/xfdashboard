@@ -386,7 +386,7 @@ static void xfdashboard_binding_init(XfdashboardBinding *self)
  *
  * Creates a new empty and uninitialized binding.
  *
- * Returns: (transfer full) a newly uninitialized #XfdashboardBinding
+ * Returns: (transfer full): A newly uninitialized #XfdashboardBinding
  */
 XfdashboardBinding* xfdashboard_binding_new(void)
 {
@@ -405,7 +405,7 @@ XfdashboardBinding* xfdashboard_binding_new(void)
  * an object if the event type at @inEvent is either #GDK_KEY_PRESS or
  * #GDK_KEY_RELEASE.
  *
- * Returns: (transfer full) a newly initialized #XfdashboardBinding or %NULL
+ * Returns: (transfer full): A newly initialized #XfdashboardBinding or %NULL
  *   if no binding could be created for the event
  */
 XfdashboardBinding* xfdashboard_binding_new_for_event(GtkEventControllerKey *inEvent)

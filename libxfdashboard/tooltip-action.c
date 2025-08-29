@@ -385,7 +385,7 @@ static void xfdashboard_tooltip_action_init(XfdashboardTooltipAction *self)
  *
  * Returns a newly created #XfdashboardTooltipAction that shows a tooltip.
  *
- * Returns: (transfer full) a newly #XfdashboardAction
+ * Returns: (transfer full): A newly #XfdashboardAction
  */
 XfdashboardAction* xfdashboard_tooltip_action_new(void)
 {

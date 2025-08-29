@@ -263,7 +263,7 @@ static void xfdashboard_toggle_button_init(XfdashboardToggleButton *self)
  *
  * See also xfdashboard_label_new().
  *
- * Returns: (transfer full) a newly #XfdashboardToggleButton
+ * Returns: (transfer full): A newly #XfdashboardToggleButton
  */
 GtkWidget* xfdashboard_toggle_button_new(void)
 {
@@ -280,7 +280,7 @@ GtkWidget* xfdashboard_toggle_button_new(void)
  * Creates a new toggle button displaying only the given text at @inText. The
  * text can be marked up with the Pango text markup language.
  *
- * Returns: (transfer full) a newly #XfdashboardToggleButton displaying a label
+ * Returns: (transfer full): A newly #XfdashboardToggleButton displaying a label
  */
 GtkWidget* xfdashboard_toggle_button_new_with_text(const gchar *inText)
 {
@@ -297,7 +297,7 @@ GtkWidget* xfdashboard_toggle_button_new_with_text(const gchar *inText)
  * Creates a new toggle button displaying an icon or image as specified at
  * @inImageInfo.
  *
- * Returns: (transfer full) a newly #XfdashboardToggleButton displaying an icon
+ * Returns: (transfer full): A newly #XfdashboardToggleButton displaying an icon
  */
 GtkWidget* xfdashboard_toggle_button_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {

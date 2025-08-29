@@ -85,9 +85,13 @@ struct _XfdashboardView
 
 /**
  * XfdashboardViewClass:
+ * @activating: Class handler for the #XfdashboardViewClass::activating signal
  * @activated: Class handler for the #XfdashboardViewClass::activated signal
+ * @deactivating: Class handler for the #XfdashboardViewClass::deactivating signal
  * @deactivated: Class handler for the #XfdashboardViewClass::deactivated signal
+ * @enabling: Class handler for the #XfdashboardViewClass::enabling signal
  * @enabled: Class handler for the #XfdashboardViewClass::enabled signal
+ * @disabling: Class handler for the #XfdashboardViewClass::disabling signal
  * @disabled: Class handler for the #XfdashboardViewClass::disabled signal
  * @name_changed: Class handler for the #XfdashboardViewClass::name-changed signal
  * @icon_changed: Class handler for the #XfdashboardViewClass::icon-changed signal
@@ -104,10 +108,14 @@ struct _XfdashboardViewClass
 
 	/*< public >*/
 	/* Virtual functions */
+	gboolean (*activating)(XfdashboardView *self);
 	gboolean (*activated)(XfdashboardView *self);
+	gboolean (*deactivating)(XfdashboardView *self);
 	gboolean (*deactivated)(XfdashboardView *self);
 
+	gboolean (*enabling)(XfdashboardView *self);
 	gboolean (*enabled)(XfdashboardView *self);
+	gboolean (*disabling)(XfdashboardView *self);
 	gboolean (*disabled)(XfdashboardView *self);
 
 	void (*set_view_fit_mode)(XfdashboardView *self, XfdashboardViewFitMode inFitMode);

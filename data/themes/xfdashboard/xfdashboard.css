@@ -367,17 +367,17 @@ XfdashboardWorkspaceSelector
 	secondary-icon: @clear-icon;
 }
 
-/* View selector */
+/* View selector and view mode selector */
 XfdashboardViewSelector,
 XfdashboardViewModeSelector
 {
 	spacing: 4;
 	background-type: fill rounded-corners;
 	corners: all;
-	corners-radius: 24;
+	corners-radius: 40;
 	background-color: #606060;
-	padding-left: 12;
-	padding-right: 12;
+	padding-left: 20;
+	padding-right: 20;
 }
 
 XfdashboardViewSelector XfdashboardToggleButton,
@@ -385,8 +385,10 @@ XfdashboardViewModeSelector XfdashboardToggleButton
 {
 	background-type: none;
 	sync-icon-size: false;
-	icon-size: 16;
+	icon-size: 32;
 	text-color: black;
+	padding-top: 4;
+	padding-bottom: 4;
 }
 
 XfdashboardViewSelector XfdashboardToggleButton:checked,
@@ -474,6 +476,18 @@ XfdashboardApplicationsView
 	parent-menu-icon: "go-up";
 	format-title-only: "<b>%s</b>";
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
+}
+
+XfdashboardApplicationsView XfdashboardViewMode.list
+{
+	name: "List";
+	icon: "format-indent-more";
+}
+
+XfdashboardApplicationsView XfdashboardViewMode.icon
+{
+	name: "Icon";
+	icon: "image";
 }
 
 XfdashboardApplicationsView.view-mode-icon XfdashboardApplicationButton

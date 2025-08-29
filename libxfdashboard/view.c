@@ -82,10 +82,14 @@ static GParamSpec* XfdashboardViewProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
+	SIGNAL_ACTIVATING,
 	SIGNAL_ACTIVATED,
+	SIGNAL_DEACTIVATING,
 	SIGNAL_DEACTIVATED,
 
+	SIGNAL_ENABLING,
 	SIGNAL_ENABLED,
+	SIGNAL_DISABLING,
 	SIGNAL_DISABLED,
 
 	SIGNAL_NAME_CHANGED,
@@ -608,7 +612,7 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 	 * @self: The #XfdashboardView
 	 * @inOldIcon: The old icon of view
 	 *
-	 * The ::name-changed signal is emitted when the icon of view was changed.
+	 * The ::icon-changed signal is emitted when the icon of view was changed.
 	 * The old icon of view is provided at @inOldIcon and the new icon can be
 	 * retrieved by calling xfdashboard_view_get_icon().
 	 */
@@ -801,7 +805,8 @@ void xfdashboard_view_set_icon(XfdashboardView *self, XfdashboardImageInfo *inIc
 		oldIcon=priv->viewIcon;
 
 		/* Set new value */
-		priv->viewIcon=xfdashboard_image_info_ref(inIcon);
+		priv->viewIcon=NULL;
+		if(inIcon) priv->viewIcon=xfdashboard_image_info_ref(inIcon);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_ICON]);

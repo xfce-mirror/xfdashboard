@@ -630,7 +630,7 @@ void xfdashboard_drop_action_init(XfdashboardDropAction *self)
  * Returns a newly created #XfdashboardDropAction that registers the widget, to
  * which this action is bound to, as drop targets for drag actions.
  *
- * Returns: (transfer full) a newly #XfdashboardAction
+ * Returns: (transfer full): A newly #XfdashboardAction
  */
 XfdashboardAction* xfdashboard_drop_action_new(void)
 {
