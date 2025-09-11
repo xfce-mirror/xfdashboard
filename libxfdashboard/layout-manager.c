@@ -200,23 +200,7 @@ static void xfdashboard_layout_manager_class_init(XfdashboardLayoutManagerClass 
 	 * @self: the #XfdashboardLayoutManager that emitted the signal
 	 *
 	 * The ::layout-changed signal is emitted each time a layout manager
-	 * has been changed. Every #XfdashboardContainer using the @self instance
-	 * as a layout manager should connect a handler to the ::layout-changed
-	 * signal and queue a relayout on themselves:
-	 *
-	 * |[
-	 *   static void layout_changed(XfdashboardLayoutManager *inManager,
-	 *                              XfdashboardContainer *self)
-	 *   {
-	 *     gtk_widget_queue_resize(GTK_WIDGET(self));
-	 *   }
-	 *   ...
-	 *   self->manager=g_object_ref_sink(manager);
-	 *   g_signal_connect(self->manager,
-	 *                       "layout-changed",
-	 *                       G_CALLBACK(layout_changed),
-	 *                       self);
-	 * ]|
+	 * has been changed.
 	 *
 	 * Sub-classes of #XfdashboardLayoutManager that implement a layout that
 	 * can be controlled or changed using parameters should emit the

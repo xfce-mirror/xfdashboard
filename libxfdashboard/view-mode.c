@@ -27,7 +27,7 @@
  *   interface
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO:
+ * TODO: tbd
  */
 
 #ifdef HAVE_CONFIG_H

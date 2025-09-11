@@ -862,7 +862,7 @@ void xfdashboard_scrollbar_set_orientation(XfdashboardScrollbar *self, GtkOrient
 				xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "vertical");
 			}
 
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_ORIENTATION]);
@@ -924,7 +924,7 @@ void xfdashboard_scrollbar_set_value(XfdashboardScrollbar *self, gfloat inValue)
 	{
 		/* Set new value */
 		priv->value=inValue;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE]);
@@ -987,7 +987,7 @@ void xfdashboard_scrollbar_set_range(XfdashboardScrollbar *self, gfloat inRange)
 
 		/* Set new value */
 		priv->range=inRange;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_RANGE]);
@@ -1091,7 +1091,7 @@ void xfdashboard_scrollbar_set_spacing(XfdashboardScrollbar *self, gint inSpacin
 	{
 		/* Set new value */
 		priv->spacing=inSpacing;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SPACING]);
@@ -1134,7 +1134,7 @@ void xfdashboard_scrollbar_set_slider_width(XfdashboardScrollbar *self, gint inW
 	{
 		/* Set new value */
 		priv->sliderWidth=inWidth;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]);

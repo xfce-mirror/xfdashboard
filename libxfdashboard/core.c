@@ -46,11 +46,11 @@
 #include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/utils.h>
+#include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/debug.h>
 
 // TODO: #include <libxfdashboard/applications-search-provider.h>
 // TODO: #include <libxfdashboard/search-view.h>
-// TODO: #include <libxfdashboard/windows-view.h>
 
 
 /* Forward declaration */
@@ -359,7 +359,7 @@ static void _xfdashboard_core_gvalue_transform_font_description_to_string(const 
 	PangoFontDescription	*fontDescription;
 	gchar					*text;
 
-	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, GDK_TYPE_RGBA));
+	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, PANGO_TYPE_FONT_DESCRIPTION));
 	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
 
 	text=NULL;
@@ -1278,7 +1278,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	/* Register built-in views (order of registration is important) */
 	priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
 
-	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
+	xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
 

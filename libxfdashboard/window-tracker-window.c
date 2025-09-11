@@ -622,7 +622,6 @@ void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow 
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "set_state");
-	return;
 }
 
 /**
@@ -896,17 +895,20 @@ gboolean xfdashboard_window_tracker_window_is_on_monitor(XfdashboardWindowTracke
  *
  * Retrieves the position of window at @self in @outX and @outY within screen's
  * dimension and its size in @outWidth and @outHeight.
+ *
+ * Returns: %TRUE if the geometry of window could be retrieved, otherwise %FALSE.
  */
-void xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *self,
-													gint *outX,
-													gint *outY,
-													gint *outWidth,
-													gint *outHeight)
+gboolean xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *self,
+														gint *outX,
+														gint *outY,
+														gint *outWidth,
+														gint *outHeight)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
+	gboolean									success;
 	gint										x, y, width, height;
 
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), FALSE);
 
 	iface=XFDASHBOARD_WINDOW_TRACKER_WINDOW_GET_IFACE(self);
 
@@ -914,19 +916,23 @@ void xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWind
 	if(iface->get_geometry)
 	{
 		/* Get geometry */
-		iface->get_geometry(self, &x, &y, &width, &height);
+		success=iface->get_geometry(self, &x, &y, &width, &height);
 
-		/* Set result */
-		if(outX) *outX=x;
-		if(outX) *outY=y;
-		if(outWidth) *outWidth=width;
-		if(outHeight) *outHeight=height;
+		/* Set result on success */
+		if(success)
+		{
+			if(outX) *outX=x;
+			if(outX) *outY=y;
+			if(outWidth) *outWidth=width;
+			if(outHeight) *outHeight=height;
+		}
 
-		return;
+		return(success);
 	}
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_geometry");
+	return(FALSE);
 }
 
 /**
@@ -1049,14 +1055,15 @@ void xfdashboard_window_tracker_window_close(XfdashboardWindowTrackerWindow *sel
 }
 
 /**
- * xfdashboard_window_tracker_window_is_stage:
+ * xfdashboard_window_tracker_window_contains_stage:
  * @self: A #XfdashboardWindowTrackerWindow
  *
- * Determines if the window at @self is the stage window, i.e. the main window.
+ * Determines if the window at @self contains the stage widget, i.e. the window
+ * is the main window.
  *
- * Returns: %TRUE if this window is the stage window, otherwise %FALSE.
+ * Returns: %TRUE if this window contains the stage widget, otherwise %FALSE.
  */
-gboolean xfdashboard_window_tracker_window_is_stage(XfdashboardWindowTrackerWindow *self)
+gboolean xfdashboard_window_tracker_window_contains_stage(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
 
@@ -1065,82 +1072,14 @@ gboolean xfdashboard_window_tracker_window_is_stage(XfdashboardWindowTrackerWind
 	iface=XFDASHBOARD_WINDOW_TRACKER_WINDOW_GET_IFACE(self);
 
 	/* Call virtual function */
-	if(iface->is_stage)
+	if(iface->contains_stage)
 	{
-		return(iface->is_stage(self));
+		return(iface->contains_stage(self));
 	}
 
 	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "is_stage");
-	return(-1);
-}
-
-/**
- * xfdashboard_window_tracker_window_show_stage:
- * @self: A #XfdashboardWindowTrackerWindow
- *
- * Asks the default window tracker backend to set up and show the window @self
- * for use as stage window.
- *
- * This function is the logical equivalent of:
- *
- * |[<!-- language="C" -->
- *   XfdashboardWindowTrackerBackend *backend;
- *
- *   backend=xfdashboard_window_tracker_backend_get_default();
- *   xfdashboard_window_tracker_backend_show_stage_window(backend, self);
- *   g_object_unref(backend);
- * ]|
- */
-void xfdashboard_window_tracker_window_show_stage(XfdashboardWindowTrackerWindow *self)
-{
-	XfdashboardWindowTrackerBackend		*backend;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
-
-	/* Get default window tracker backend */
-	backend=xfdashboard_core_get_window_tracker_backend();
-	if(!backend)
-	{
-		g_critical("Could not get default window tracker backend");
-		return;
-	}
-
-	/* Redirect function to window tracker backend */
-	xfdashboard_window_tracker_backend_show_stage_window(backend, self);
-}
-
-/**
- * xfdashboard_window_tracker_window_hide_stage:
- * @self: A #XfdashboardWindowTrackerWindow
- *
- * Asks the default window tracker backend to hide the stage window @self.
- * This function is the logical equivalent of:
- *
- * |[<!-- language="C" -->
- *   XfdashboardWindowTrackerBackend *backend;
- *
- *   backend=xfdashboard_window_tracker_backend_get_default();
- *   xfdashboard_window_tracker_backend_hide_stage_window(backend, self);
- *   g_object_unref(backend);
- * ]|
- */
-void xfdashboard_window_tracker_window_hide_stage(XfdashboardWindowTrackerWindow *self)
-{
-	XfdashboardWindowTrackerBackend		*backend;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
-
-	/* Get default window tracker backend */
-	backend=xfdashboard_core_get_window_tracker_backend();
-	if(!backend)
-	{
-		g_critical("Could not get default window tracker backend");
-		return;
-	}
-
-	/* Redirect function to window tracker backend */
-	xfdashboard_window_tracker_backend_hide_stage_window(backend, self);
+	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "contains_stage");
+	return(FALSE);
 }
 
 /**
@@ -1170,7 +1109,6 @@ gint xfdashboard_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *s
 	return(-1);
 }
 
-/* Try to determine AppInfo for window */
 /**
  * xfdashboard_window_tracker_window_get_pid:
  * @self: A #XfdashboardWindowTrackerWindow
@@ -1203,21 +1141,21 @@ GAppInfo* xfdashboard_window_tracker_window_get_appinfo(XfdashboardWindowTracker
 /* Get content for this window for use in actors.
  * Caller is responsible to remove reference with g_object_unref().
  */
-// TODO: ClutterContent* xfdashboard_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *self)
-// TODO: {
-	// TODO: XfdashboardWindowTrackerWindowInterface		*iface;
+XfdashboardContent* xfdashboard_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *self)
+{
+	XfdashboardWindowTrackerWindowInterface		*iface;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), NULL);
 
-	// TODO: iface=XFDASHBOARD_WINDOW_TRACKER_WINDOW_GET_IFACE(self);
+	iface=XFDASHBOARD_WINDOW_TRACKER_WINDOW_GET_IFACE(self);
 
-	// TODO: /* Call virtual function */
-	// TODO: if(iface->get_content)
-	// TODO: {
-		// TODO: return(iface->get_content(self));
-	// TODO: }
+	/* Call virtual function */
+	if(iface->get_content)
+	{
+		return(iface->get_content(self));
+	}
 
-	// TODO: /* If we get here the virtual function was not overridden */
-	// TODO: XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_content");
-	// TODO: return(NULL);
-// TODO: }
+	/* If we get here the virtual function was not overridden */
+	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_content");
+	return(NULL);
+}

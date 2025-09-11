@@ -31,6 +31,7 @@
 #include <glib-object.h>
 #include <gdk/gdk.h>
 
+#include <libxfdashboard/content.h>
 #include <libxfdashboard/window-tracker-workspace.h>
 #include <libxfdashboard/window-tracker-monitor.h>
 
@@ -159,7 +160,7 @@ struct _XfdashboardWindowTrackerWindowInterface
 	XfdashboardWindowTrackerMonitor* (*get_monitor)(XfdashboardWindowTrackerWindow *self);
 	gboolean (*is_on_monitor)(XfdashboardWindowTrackerWindow *self, XfdashboardWindowTrackerMonitor *inMonitor);
 
-	void (*get_geometry)(XfdashboardWindowTrackerWindow *self, gint *outX, gint *outY, gint *outWidth, gint *outHeight);
+	gboolean (*get_geometry)(XfdashboardWindowTrackerWindow *self, gint *outX, gint *outY, gint *outWidth, gint *outHeight);
 	void (*set_geometry)(XfdashboardWindowTrackerWindow *self, gint inX, gint inY, gint inWidth, gint inHeight);
 	void (*move)(XfdashboardWindowTrackerWindow *self, gint inX, gint inY);
 	void (*resize)(XfdashboardWindowTrackerWindow *self, gint inWidth, gint inHeight);
@@ -167,11 +168,11 @@ struct _XfdashboardWindowTrackerWindowInterface
 	void (*activate)(XfdashboardWindowTrackerWindow *self);
 	void (*close)(XfdashboardWindowTrackerWindow *self);
 
-	gboolean (*is_stage)(XfdashboardWindowTrackerWindow *self);
+	gboolean (*contains_stage)(XfdashboardWindowTrackerWindow *self);
 	gint (*get_pid)(XfdashboardWindowTrackerWindow *self);
 	GAppInfo* (*get_appinfo)(XfdashboardWindowTrackerWindow *self);
 
-	// TODO: ClutterContent* (*get_content)(XfdashboardWindowTrackerWindow *self);
+	XfdashboardContent* (*get_content)(XfdashboardWindowTrackerWindow *self);
 
 	/* Signals */
 	void (*name_changed)(XfdashboardWindowTrackerWindow *self);
@@ -225,16 +226,16 @@ XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_window_get_monitor(X
 gboolean xfdashboard_window_tracker_window_is_on_monitor(XfdashboardWindowTrackerWindow *self,
 															XfdashboardWindowTrackerMonitor *inMonitor);
 
-void xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *self,
-															gint *outX,
-															gint *outY,
-															gint *outWidth,
-															gint *outHeight);
+gboolean xfdashboard_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *self,
+														gint *outX,
+														gint *outY,
+														gint *outWidth,
+														gint *outHeight);
 void xfdashboard_window_tracker_window_set_geometry(XfdashboardWindowTrackerWindow *self,
-															gint inX,
-															gint inY,
-															gint inWidth,
-															gint inHeight);
+													gint inX,
+													gint inY,
+													gint inWidth,
+													gint inHeight);
 void xfdashboard_window_tracker_window_move(XfdashboardWindowTrackerWindow *self,
 											gint inX,
 											gint inY);
@@ -245,14 +246,11 @@ void xfdashboard_window_tracker_window_resize(XfdashboardWindowTrackerWindow *se
 void xfdashboard_window_tracker_window_activate(XfdashboardWindowTrackerWindow *self);
 void xfdashboard_window_tracker_window_close(XfdashboardWindowTrackerWindow *self);
 
-gboolean xfdashboard_window_tracker_window_is_stage(XfdashboardWindowTrackerWindow *self);
-void xfdashboard_window_tracker_window_show_stage(XfdashboardWindowTrackerWindow *self);
-void xfdashboard_window_tracker_window_hide_stage(XfdashboardWindowTrackerWindow *self);
-
+gboolean xfdashboard_window_tracker_window_contains_stage(XfdashboardWindowTrackerWindow *self);
 gint xfdashboard_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *self);
 GAppInfo* xfdashboard_window_tracker_window_get_appinfo(XfdashboardWindowTrackerWindow *self);
 
-// TODO: ClutterContent* xfdashboard_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *self);
+XfdashboardContent* xfdashboard_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *self);
 
 G_END_DECLS
 

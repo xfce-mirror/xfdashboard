@@ -637,7 +637,7 @@ void xfdashboard_notification_area_set_spacing(XfdashboardNotificationArea *self
 		xfdashboard_box_layout_set_spacing(XFDASHBOARD_BOX_LAYOUT(priv->layout), priv->spacing);
 
 		/* Queue a resize and relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardNotificationAreaProperties[PROP_SPACING]);

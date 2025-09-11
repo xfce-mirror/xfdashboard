@@ -117,8 +117,16 @@ struct _XfdashboardStylableInterface
 GType xfdashboard_stylable_get_type(void) G_GNUC_CONST;
 
 GHashTable* xfdashboard_stylable_get_properties(XfdashboardStylable *self);
-void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inParamSpec);
-void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gchar *inParamName);
+void xfdashboard_stylable_install_property(GObjectClass *klass,
+											GParamSpec *inParamSpec);
+void xfdashboard_stylable_install_property_redirected(GObjectClass *klass,
+														const gchar *inParamName,
+														GParamSpec *inTargetParamSpec);
+void xfdashboard_stylable_install_property_by_name(GObjectClass *klass,
+													const gchar *inParamName);
+void xfdashboard_stylable_install_property_redirected_by_name(GObjectClass *klass,
+																const gchar *inParamName,
+																const gchar *inTargetParamName);
 
 const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self);
 

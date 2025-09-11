@@ -22,13 +22,12 @@
  */
 
 /**
- * SECTION:box-layout
- * @short_description: A layout manager arranging children on a single row or
- *   column
+ * SECTION:overlay-layout
+ * @short_description: A layout manager arranging children in layers
  * @include: libxfdashboard/libxfdashboard.h
  *
  * The #XfdashboardOverlayLayout layout manager is a layout manager arranging
- * children on a single row or column.
+ * children in layers.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -77,7 +76,7 @@ static void _xfdashboard_overlay_layout_get_preferred_width(XfdashboardLayoutMan
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_get_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Get minimum and natural size of currently iterated child */
 		gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinSize, &childNaturalSize, NULL, NULL);
@@ -117,7 +116,7 @@ static void _xfdashboard_overlay_layout_get_preferred_height(XfdashboardLayoutMa
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_get_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Get minimum and natural size of currently iterated child */
 		gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinSize, &childNaturalSize, NULL, NULL);
@@ -151,10 +150,10 @@ static void _xfdashboard_overlay_layout_allocate(XfdashboardLayoutManager *inLay
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_get_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Allocate position and size at currently iterated child */
-		gtk_widget_size_allocate(child, inAllocation, -1);
+		gtk_widget_size_allocate(child, inAllocation, inBaseline);
 	}
 }
 

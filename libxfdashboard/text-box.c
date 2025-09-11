@@ -451,7 +451,7 @@ static gboolean _xfdashboard_text_box_get_preferred_icon_size(XfdashboardTextBox
 	/* Get the preferred size of image content. If it has a preferred size
 	 * and a size was requested, scale the icon size to requested size.
 	 */
-	if(xfdashboard_content_get_preferred_size(content, &w, &h))
+	if(xfdashboard_content_get_preferred_size(content, GTK_WIDGET(inIcon), &w, &h))
 	{
 		/* If icon size is not set to -1, then we have to scale the icon size
 		 * to the requested size but keep the aspect ratio.
@@ -1500,7 +1500,7 @@ void xfdashboard_text_box_set_spacing(XfdashboardTextBox *self, const gint inSpa
 		priv->spacing=inSpacing;
 
 		/* Queue a relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SPACING]);
@@ -2084,7 +2084,7 @@ void xfdashboard_text_box_set_icon_size(XfdashboardTextBox *self, const gint inI
 		priv->iconSize=inIconSize;
 
 		/* Queue a relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_ICON_SIZE]);
@@ -2167,7 +2167,7 @@ void xfdashboard_text_box_set_primary_icon(XfdashboardTextBox *self,
 			else gtk_widget_set_visible(GTK_WIDGET(priv->primaryIcon), FALSE);
 
 		/* Queue a relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_PRIMARY_ICON]);
@@ -2250,7 +2250,7 @@ void xfdashboard_text_box_set_secondary_icon(XfdashboardTextBox *self,
 			else gtk_widget_set_visible(GTK_WIDGET(priv->secondaryIcon), FALSE);
 
 		/* Queue a relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SECONDARY_ICON]);

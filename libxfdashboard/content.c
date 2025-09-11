@@ -67,10 +67,12 @@ static guint XfdashboardContentSignals[SIGNAL_LAST]={ 0, };
 
 /* Default implementation of virtual function "get_preferred_size" */
 static gboolean _xfdashboard_content_real_get_preferred_size(XfdashboardContent *self,
+																GtkWidget *inWidget,
 																gint *outWidth,
 																gint *outHeight)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
+	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	XFDASHBOARD_CONTENT_WARN_NOT_IMPLEMENTED(self, "get_preferred_size");
 
@@ -204,6 +206,7 @@ static void xfdashboard_content_default_init(XfdashboardContentInterface *iface)
 /**
  * xfdashboard_content_get_preferred_size:
  * @self: A #XfdashboardContent
+ * @inWidget: The #GtkWidget requesting get preferred size of this content
  * @outWidth: (out) (nullable): Return location for the natural width of the
  *   content or %NULL
  * @outHeight: (out) (nullable): Return location for the natural height of the
@@ -220,25 +223,27 @@ static void xfdashboard_content_default_init(XfdashboardContentInterface *iface)
  * Returns: %TRUE if the content has a preferred size and %FALSE otherwise
  */
 gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
+												GtkWidget *inWidget,
 												gint *outWidth,
 												gint *outHeight)
 {
 	XfdashboardContentInterface		*iface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
+	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	iface=XFDASHBOARD_CONTENT_GET_IFACE(self);
 
 	/* Call virtual function */
 	if(iface->get_preferred_size)
 	{
-		return(iface->get_preferred_size(self, outWidth, outHeight));
+		return(iface->get_preferred_size(self, inWidget, outWidth, outHeight));
 	}
 
 	/* If we get here the virtual function was not overridden, so we call
 	 * the default one.
 	 */
-	return(_xfdashboard_content_real_get_preferred_size(self, outWidth, outHeight));
+	return(_xfdashboard_content_real_get_preferred_size(self, inWidget, outWidth, outHeight));
 }
 
 /**

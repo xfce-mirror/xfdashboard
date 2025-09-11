@@ -27,7 +27,7 @@
  * @short_description: View modes
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO:
+ * TODO: tbd
  */
 
 #ifdef HAVE_CONFIG_H
@@ -429,14 +429,12 @@ XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModab
 {
 	XfdashboardViewModablePrivate		*priv;
 	XfdashboardViewMode					*viewMode;
-	// TODO: gboolean							isFirstViewMode;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self), NULL);
 	g_return_val_if_fail(inID && *inID, NULL);
 	g_return_val_if_fail(inName && *inName, NULL);
 
 	priv=_xfdashboard_view_modable_get_private(self);
-	// TODO: isFirstViewMode=FALSE;
 
 	/* Check for valid ID */
 	if(!xfdashboard_is_valid_id(inID))
@@ -467,7 +465,6 @@ XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModab
 	/* Add view mode to list of registered view modes amd determine if it is
 	 * the first view mode added because then we need to activate it.
 	 */
-	// TODO: if(!priv->viewModes) isFirstViewMode=TRUE;
 	priv->viewModes=g_list_append(priv->viewModes, viewMode);
 
 	/* Emit 'view-mode-added' signal to notify objects about new view mode */
@@ -477,17 +474,6 @@ XfdashboardViewMode* xfdashboard_view_modable_add_view_mode(XfdashboardViewModab
 						xfdashboard_view_mode_get_id(viewMode),
 						xfdashboard_view_mode_get_name(viewMode),
 						G_OBJECT_TYPE_NAME(self));
-
-	// TODO: /* If this is the first view mode added, activate it */
-	// TODO: if(isFirstViewMode)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Activating view mode with ID '%s' and name '%s' at view %s because it is the first one added",
-							// TODO: xfdashboard_view_mode_get_id(viewMode),
-							// TODO: xfdashboard_view_mode_get_name(viewMode),
-							// TODO: G_OBJECT_TYPE_NAME(self));
-		// TODO: xfdashboard_view_modable_set_active_view_mode(self, viewMode);
-	// TODO: }
 
 	/* Return created view mode */
 	return(viewMode);
@@ -645,7 +631,9 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 		 */
 		oldViewMode=g_object_ref(priv->activeViewMode);
 
-		/* Call deactivate virtual function of currenty active view mode */
+		/* Signal emit "deactive" on current active view mode to call virtual
+		 * function "deactivate" which should clean up view for a new view mode.
+		 */
 		g_signal_emit_by_name(priv->activeViewMode, "deactivate");
 
 		/* Remove view mode CSS class from view */
@@ -660,8 +648,8 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 		g_object_unref(priv->activeViewMode);
 		priv->activeViewMode=NULL;
 
-		/* Emit 'view-mode-activated' signal to notify objects about the new
-		 * active view mode.
+		/* Emit 'view-mode-deactivated' signal to notify objects about the new
+		 * active view mode, i.e. none.
 		 */
 		g_signal_emit(self, XfdashboardViewModableSignals[SIGNAL_VIEW_MODE_DEACTIVATED], 0, oldViewMode);
 	}
@@ -675,19 +663,23 @@ void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self,
 							xfdashboard_view_mode_get_name(inViewMode),
 							G_OBJECT_TYPE_NAME(self));
 
-		/* Set active view mode */
-		priv->activeViewMode=g_object_ref(inViewMode);
-
 		/* Add view mode CSS class to view */
 		if(XFDASHBOARD_IS_STYLABLE(self))
 		{
-			cssClassName=g_strdup_printf("view-mode-%s", xfdashboard_view_mode_get_id(priv->activeViewMode));
+			cssClassName=g_strdup_printf("view-mode-%s", xfdashboard_view_mode_get_id(inViewMode));
 			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), cssClassName);
 			g_free(cssClassName);
 		}
 
-		/* Call activate virtual function of new active view mode */
+		/* Signal emit "activate" on new active view mode to call virtual
+		 * function "activate" which will set up view for new view mode.
+		 */
 		g_signal_emit_by_name(inViewMode, "activate");
+
+		/* View mode was activate and view set up for new view mode, so set
+		 * the new active view mode now.
+		 */
+		priv->activeViewMode=g_object_ref(inViewMode);
 
 		/* Emit 'view-mode-activated' signal to notify objects about the new
 		 * active view mode.

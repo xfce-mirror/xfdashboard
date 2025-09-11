@@ -12,6 +12,12 @@
 	clear-icon: @try_icons("edit-clear-symbolic", "edit-clear", "gtk-clear", @missing-icon);
 }
 
+/* Global default font */
+XfdashboardLabel
+{
+	font: "Sans 12";
+}
+
 /* Stage */
 XfdashboardStageInterface
 {
@@ -60,7 +66,7 @@ XfdashboardNotificationArea .notification .message
 XfdashboardNotificationArea .notification .action-area
 {
 	padding-top: 4;
-	halign: end;
+	x-align: end;
 }
 
 XfdashboardNotificationArea .notification .action-area .action
@@ -181,8 +187,6 @@ XfdashboardQuicklaunch #trash-button.drop-target
 /* Live windows */
 XfdashboardLiveWindow
 {
-	title-padding: 4;
-	close-padding: 4;
 }
 
 XfdashboardLiveWindow .title
@@ -190,6 +194,21 @@ XfdashboardLiveWindow .title
 	button-style: both;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;
+	x-align: center;
+	y-align: end;
+	margin-bottom: 4;
+	padding: 4;
+	spacing: 8;
+}
+
+XfdashboardLiveWindow .close-button,
+XfdashboardLiveWindow .window-number
+{
+	x-align: end;
+	y-align: start;
+	margin-top: 4;
+	margin-right: 4;
+	padding: 4;
 }
 
 XfdashboardLiveWindow .close-button
@@ -541,8 +560,8 @@ XfdashboardApplicationsView XfdashboardButton:hover
 XfdashboardWindowsView
 {
 	spacing: 8;
-	prevent-upscaling: true;
-	view-icon: windows-view.png;
+	allow-upscaling: false;
+	view-icon: "windows-view.png";
 	filter-monitor-windows: true;
 }
 

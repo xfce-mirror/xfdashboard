@@ -119,6 +119,10 @@ struct _XfdashboardActorClass
 
 	void (*snapshot_children)(XfdashboardActor *self,
 								GtkSnapshot *inSnapshot);
+
+	/* Signals */
+	void (*enter)(XfdashboardActor *self);
+	void (*leave)(XfdashboardActor *self);
 };
 
 
@@ -171,6 +175,7 @@ GList* xfdashboard_actor_get_actions(XfdashboardActor *self);
 void xfdashboard_actor_clear_actions(XfdashboardActor *self);
 
 void xfdashboard_actor_queue_redraw(XfdashboardActor *self);
+void xfdashboard_actor_queue_resize(XfdashboardActor *self);
 
 G_END_DECLS
 

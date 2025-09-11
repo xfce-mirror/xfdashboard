@@ -73,6 +73,9 @@ struct _XfdashboardLabelPrivate
 
 	gchar						*markupText;
 	PangoAttrList				*markupAttrs;
+
+	XfdashboardContent			*imageContent;
+	guint						imageContentInvalidateID;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardLabel,
@@ -263,7 +266,7 @@ static gboolean _xfdashboard_label_get_scaled_icon_size(XfdashboardLabel *self,
 	success=FALSE;
 
 	/* If icon widget is visible, get the content set at icon widget */
-	if(gtk_widget_is_visible(priv->widgetIcon))
+	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
 		/* Get (image) content of icon widget to determine its size */
 		content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(priv->widgetIcon));
@@ -278,7 +281,7 @@ static gboolean _xfdashboard_label_get_scaled_icon_size(XfdashboardLabel *self,
 
 	/* If we got a content, get its preferred size and scale it */
 	if(content &&
-		xfdashboard_content_get_preferred_size(content, &w, &h))
+		xfdashboard_content_get_preferred_size(content, priv->widgetIcon, &w, &h))
 	{
 		gfloat					aspect;
 
@@ -335,7 +338,7 @@ static gboolean _xfdashboard_label_get_preferred_icon_size(XfdashboardLabel *sel
 	success=FALSE;
 
 	/* If icon widget is visible, get the content set at icon widget */
-	if(gtk_widget_is_visible(priv->widgetIcon))
+	if(gtk_widget_get_visible(priv->widgetIcon))
 	{
 		/* Get (image) content of icon widget to determine its size */
 		content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(priv->widgetIcon));
@@ -350,7 +353,7 @@ static gboolean _xfdashboard_label_get_preferred_icon_size(XfdashboardLabel *sel
 
 	/* If we got a content, get its preferred size */
 	if(content &&
-		xfdashboard_content_get_preferred_size(content, &w, &h))
+		xfdashboard_content_get_preferred_size(content, priv->widgetIcon, &w, &h))
 	{
 		/* If no icon size synchronisation is turned on and icon size is not set
 		 * to -1, scale size of content to icon size. Otherwise keep determined
@@ -500,6 +503,15 @@ static void _xfdashboard_label_compute_size(XfdashboardLabel *self,
 	if(outNaturalIconSize) *outNaturalIconSize=naturalIconSize;
 }
 
+/* The image content for icon of label was invalidated */
+static void _xfdashboard_label_on_image_content_invalidated(XfdashboardLabel *self, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	/* Queue redraw of label actor */
+	xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+}
+
 
 /* IMPLEMENTATION: XfdashboardActor */
 
@@ -533,8 +545,8 @@ static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
 	 * icon or label is not visible reset spacing to zero.
 	 */
 	spacing=priv->spacing;
-	if(!gtk_widget_is_visible(priv->widgetIcon) ||
-		!gtk_widget_is_visible(priv->widgetLabel))
+	if(!gtk_widget_get_visible(priv->widgetIcon) ||
+		!gtk_widget_get_visible(priv->widgetLabel))
 	{
 		spacing=0;
 	}
@@ -906,8 +918,8 @@ static void _xfdashboard_label_get_preferred_height(XfdashboardActor *inActor,
 	/* Calculate minimum and natural size of this widget. Also add spacing if
 	 * orientation is left or right but only if both icon and label are visible.
 	 */
-	if(!gtk_widget_is_visible(priv->widgetLabel) ||
-		!gtk_widget_is_visible(priv->widgetIcon))
+	if(!gtk_widget_get_visible(priv->widgetLabel) ||
+		!gtk_widget_get_visible(priv->widgetIcon))
 	{
 		spacing=0;
 	}
@@ -967,8 +979,8 @@ static void _xfdashboard_label_get_preferred_width(XfdashboardActor *inActor,
 	/* Calculate minimum and natural size of this widget. Also add spacing if
 	 * orientation is left or right but only if both icon and label are visible.
 	 */
-	if(!gtk_widget_is_visible(priv->widgetLabel) ||
-		!gtk_widget_is_visible(priv->widgetIcon))
+	if(!gtk_widget_get_visible(priv->widgetLabel) ||
+		!gtk_widget_get_visible(priv->widgetIcon))
 	{
 		spacing=0;
 	}
@@ -1036,6 +1048,20 @@ static void _xfdashboard_label_dispose(GObject *inObject)
 	XfdashboardLabelPrivate		*priv=self->priv;
 
 	/* Release our allocated variables */
+	if(priv->imageContent)
+	{
+		if(priv->imageContentInvalidateID)
+		{
+			g_signal_handler_disconnect(priv->imageContent, priv->imageContentInvalidateID);
+			priv->imageContentInvalidateID=0;
+		}
+
+		g_object_unref(priv->imageContent);
+		priv->imageContent=NULL;
+
+		xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), NULL);
+	}
+
 	if(priv->imageInfo)
 	{
 		xfdashboard_image_info_unref(priv->imageInfo);
@@ -1469,6 +1495,8 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 	priv->markupAttrs=NULL;
 	priv->iconAlign=GTK_ALIGN_FILL;
 	priv->labelAlign=GTK_ALIGN_FILL;
+	priv->imageContent=NULL;
+	priv->imageContentInvalidateID=0;
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -1600,7 +1628,7 @@ void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gint inSpacing)
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SPACING]);
@@ -1659,7 +1687,7 @@ void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelS
 		}
 			else gtk_widget_set_visible(priv->widgetIcon, FALSE);
 
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_STYLE]);
@@ -1694,12 +1722,10 @@ XfdashboardImageInfo* xfdashboard_label_get_icon(XfdashboardLabel *self)
 void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo)
 {
 	XfdashboardLabelPrivate		*priv;
-	XfdashboardContent			*content;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	priv=self->priv;
-	content=NULL;
 
 	/* Set value if changed */
 	if(!xfdashboard_image_info_equal(priv->imageInfo, inImageInfo))
@@ -1707,21 +1733,44 @@ void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *in
 		/* Release old values and unset content */
 		if(priv->imageInfo)
 		{
+			/* Release image info */
 			xfdashboard_image_info_unref(priv->imageInfo);
 			priv->imageInfo=NULL;
+		}
 
+		if(priv->imageContent)
+		{
+			/* Release and disconnect signals from image content */
+			if(priv->imageContentInvalidateID)
+			{
+				g_signal_handler_disconnect(priv->imageContent, priv->imageContentInvalidateID);
+				priv->imageContentInvalidateID=0;
+			}
+
+			g_object_unref(priv->imageContent);
+			priv->imageContent=NULL;
+
+			/* Unset content at icon actor */
 			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), NULL);
 		}
 
 		/* Set new value and set up content */
 		if(inImageInfo)
 		{
+			/* Create image info */
 			priv->imageInfo=xfdashboard_image_info_ref(inImageInfo);
-			content=xfdashboard_image_content_new(inImageInfo);
 
-			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), content);
+			/* Create image content and connect signal */
+			priv->imageContent=xfdashboard_image_content_new(inImageInfo);
 
-			g_object_unref(content);
+			priv->imageContentInvalidateID=
+				g_signal_connect_swapped(priv->imageContent,
+											"invalidate",
+											G_CALLBACK(_xfdashboard_label_on_image_content_invalidated),
+											self);
+
+			/* Set content at icon actor */
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), priv->imageContent);
 		}
 
 		/* Notify about property change */
@@ -1767,7 +1816,7 @@ void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize)
 	{
 		/* Set value */
 		priv->iconSize=inSize;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SIZE]);
@@ -1811,7 +1860,7 @@ void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSyn
 	{
 		/* Set value */
 		priv->syncIconSize=inSync;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
@@ -1855,7 +1904,7 @@ void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositi
 		/* Set value */
 		priv->iconPosition=inPosition;
 
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_POSITION]);
@@ -1904,7 +1953,7 @@ void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inA
 		/* Set value */
 		priv->iconAlign=inAlign;
 
-		gtk_widget_queue_draw(GTK_WIDGET(self));
+		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_ALIGN]);
@@ -2177,7 +2226,7 @@ void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEll
 		priv->labelEllipsize=inMode;
 
 		gtk_label_set_ellipsize(GTK_LABEL(priv->widgetLabel), priv->labelEllipsize);
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
@@ -2224,7 +2273,7 @@ void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboole
 		priv->isSingleLineMode=inSingleLineMode;
 
 		gtk_label_set_single_line_mode(GTK_LABEL(priv->widgetLabel), priv->isSingleLineMode);
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
@@ -2273,7 +2322,7 @@ void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJ
 		gtk_label_set_justify(GTK_LABEL(priv->widgetLabel), priv->labelJustification);
 
 		/* Queue resize/relayout */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
@@ -2322,7 +2371,7 @@ void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inA
 		/* Set value */
 		priv->labelAlign=inAlign;
 
-		gtk_widget_queue_draw(GTK_WIDGET(self));
+		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ALIGN]);

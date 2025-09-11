@@ -105,7 +105,6 @@ static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(Xfdashboard
 
 static GParamSpecPool		*_xfdashboard_stylable_properties_pool=NULL;
 
-
 /* Quark declarations */
 static GQuark _xfdashboard_stylable_private_ref_quark(void)
 {
@@ -615,9 +614,6 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	priv=_xfdashboard_stylable_get_private(self);
 	didChange=FALSE;
 
-	/* Only recompute style for non-widgets or mapped widgets */
-	if(GTK_IS_WIDGET(self) && !gtk_widget_get_mapped(GTK_WIDGET(self))) return;
-
 	/* Get theme */
 	theme=xfdashboard_core_get_theme();
 
@@ -708,6 +704,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	{
 		GValue					*propertyValue;
 		GParamSpec				*realParamSpec;
+		const gchar				*realPropertyName;
 		GError					*error;
 
 		error=NULL;
@@ -723,9 +720,11 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 
 		/* Get original referenced parameter specification. It does not need to
 		 * be referenced while converting because it is valid as this value is
-		 * stored in hashtable.
+		 * stored in hashtable and the property name of referenced parameter
+		 * specification.
 		 */
 		realParamSpec=g_param_spec_get_redirect_target(paramSpec);
+		realPropertyName=g_param_spec_get_name(realParamSpec);
 
 		/* Convert style value to type of object property and set value if
 		 * conversion was successful. Otherwise do nothing.
@@ -734,7 +733,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		if(propertyValue &&
 			!g_param_value_validate(realParamSpec, propertyValue))
 		{
-			g_object_set_property(G_OBJECT(self), styleName, propertyValue);
+			g_object_set_property(G_OBJECT(self), realPropertyName, propertyValue);
 			didChange=TRUE;
 #ifdef DEBUG
 			if(doDebug)
@@ -743,10 +742,11 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 
 				valstr=g_strdup_value_contents(propertyValue);
 				XFDASHBOARD_DEBUG(self, STYLE,
-									"Setting style property '%s' of class %s to: %s\n",
+									"Setting style property '%s' of class %s to: %s (source: %s)\n",
 									styleName,
 									G_OBJECT_TYPE_NAME(self),
-									valstr);
+									valstr,
+									xfdashboard_theme_css_value_get_source(styleValue));
 				g_free(valstr);
 			}
 #endif
@@ -780,6 +780,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		{
 			GValue				propertyValue=G_VALUE_INIT;
 			GParamSpec			*realParamSpec;
+			const gchar			*realPropertyName;
 
 			/* Check if key is a valid object property name */
 			if(!g_hash_table_lookup_extended(possibleStyleSet, styleName, NULL, (gpointer*)&paramSpec)) continue;
@@ -789,13 +790,14 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 			 * value is stored in hashtable.
 			 */
 			realParamSpec=g_param_spec_get_redirect_target(paramSpec);
+			realPropertyName=g_param_spec_get_name(realParamSpec);
 
 			/* Initialize property value to its type and default value */
 			g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec));
 			g_param_value_set_default(realParamSpec, &propertyValue);
 
 			/* Set value at object property */
-			g_object_set_property(G_OBJECT(self), styleName, &propertyValue);
+			g_object_set_property(G_OBJECT(self), realPropertyName, &propertyValue);
 			didChange=TRUE;
 #ifdef DEBUG
 			if(doDebug)
@@ -833,9 +835,10 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	g_hash_table_unref(possibleStyleSet);
 
 	/* Force a redraw if stylable object is a widget and any change was made */
-	if(didChange && GTK_IS_WIDGET(self))
+	if(didChange)
 	{
-		gtk_widget_queue_draw(GTK_WIDGET(self));
+		if(XFDASHBOARD_IS_ACTOR(self)) xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+			else if(GTK_IS_WIDGET(self)) gtk_widget_queue_draw(GTK_WIDGET(self));
 	}
 
 	/* All stylable properties are set now. So thaw 'property-changed'
@@ -1395,7 +1398,7 @@ void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inPa
 
 	if(numberInterfaces==0)
 	{
-		g_warning("Class '%s' does not implement interface '%s'",
+		g_warning("Class '%s' does not implement stylable interface '%s'",
 					G_OBJECT_CLASS_NAME(klass),
 					g_type_name(XFDASHBOARD_TYPE_STYLABLE));
 		return;
@@ -1429,6 +1432,71 @@ void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inPa
 }
 
 /**
+ * xfdashboard_stylable_install_property_redirected:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamName: The property's name to register as stylable property
+ * @inParamSpec: The target parameter specification to register
+ *
+ * Registers the property's parameter specification at @inParamSpec of stylable
+ * object class at @klass as stylable property.
+ */
+void xfdashboard_stylable_install_property_redirected(GObjectClass *klass,
+														const gchar *inParamName,
+														GParamSpec *inTargetParamSpec)
+{
+	GParamSpec			*stylableParamSpec;
+	GType				*interfaces;
+	GType				*iter;
+	guint				numberInterfaces;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(inParamName && *inParamName);
+	g_return_if_fail(G_IS_PARAM_SPEC(inTargetParamSpec));
+	g_return_if_fail(inTargetParamSpec->flags & G_PARAM_WRITABLE);
+	g_return_if_fail(!(inTargetParamSpec->flags & G_PARAM_CONSTRUCT_ONLY));
+
+	/* Check if object class implements this interface */
+	iter=interfaces=g_type_interfaces(G_OBJECT_CLASS_TYPE(klass), &numberInterfaces);
+	while(numberInterfaces && *iter!=XFDASHBOARD_TYPE_STYLABLE)
+	{
+		iter++;
+		numberInterfaces--;
+	}
+	g_free(interfaces);
+
+	if(numberInterfaces==0)
+	{
+		g_warning("Class '%s' does not implement stylable interface '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					g_type_name(XFDASHBOARD_TYPE_STYLABLE));
+		return;
+	}
+
+	/* Create pool of themable properties if not available yet */
+	if(!_xfdashboard_stylable_properties_pool)
+	{
+		_xfdashboard_stylable_properties_pool=g_param_spec_pool_new(FALSE);
+	}
+
+	/* Check if a stylable property with this name is already registered */
+	if(g_param_spec_pool_lookup(_xfdashboard_stylable_properties_pool, inParamName, G_OBJECT_CLASS_TYPE(klass), FALSE))
+	{
+		g_warning("Class '%s' already contains a stylable property '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					inParamName);
+		return;
+	}
+
+	/* Add param-spec to pool of themable properties */
+	stylableParamSpec=g_param_spec_override(inParamName, inTargetParamSpec);
+	g_param_spec_pool_insert(_xfdashboard_stylable_properties_pool, stylableParamSpec, G_OBJECT_CLASS_TYPE(klass));
+	XFDASHBOARD_DEBUG(NULL, STYLE,
+						"Registered stylable property '%s' for class '%s'",
+						inParamName,
+						G_OBJECT_CLASS_NAME(klass));
+}
+
+/**
  * xfdashboard_stylable_install_property_by_name:
  * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
  * @inParamName: The property's name to register as stylable property
@@ -1441,7 +1509,7 @@ void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gc
 	GParamSpec			*paramSpec;
 
 	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
-	g_return_if_fail(inParamName && inParamName[0]);
+	g_return_if_fail(inParamName && *inParamName);
 
 	/* Find parameter specification for property name and register it as a
 	 * stylable property.
@@ -1452,6 +1520,41 @@ void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gc
 		{
 			g_warning("Cannot register non-existent property '%s' of class '%s'",
 						inParamName, G_OBJECT_CLASS_NAME(klass));
+		}
+}
+
+/**
+ * xfdashboard_stylable_install_property_redirected_by_name:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamName: The property's name to register as stylable property
+ * @inTargetParamName: The target property of stylable object to lookup
+ *
+ * Registers the property named @inParamName of stylable object class at @klass
+ * and redirects it to the property named @inTargetParamName of stylable object
+ * class.
+ * See xfdashboard_stylable_install_property_redirected().
+ */
+void xfdashboard_stylable_install_property_redirected_by_name(GObjectClass *klass,
+																const gchar *inParamName,
+																const gchar *inTargetParamName)
+{
+	GParamSpec			*paramSpec;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(inParamName && *inParamName);
+	g_return_if_fail(inTargetParamName && *inTargetParamName);
+
+	/* Find parameter specification for property name and register it as a
+	 * stylable property with different property name.
+	 */
+	paramSpec=g_object_class_find_property(klass, inTargetParamName);
+	if(paramSpec) xfdashboard_stylable_install_property_redirected(klass, inParamName, paramSpec);
+		else
+		{
+			g_warning("Cannot register property '%s' of stylable class '%s' because of non-existing target property '%s'",
+						inParamName,
+						G_OBJECT_CLASS_NAME(klass),
+						inTargetParamName);
 		}
 }
 

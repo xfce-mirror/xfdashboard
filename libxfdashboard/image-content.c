@@ -617,6 +617,11 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 	error=NULL;
 	texture=NULL;
 
+	/* Assume loading was successful. If not, this value will be changed before
+	 * property changed notification is sent.
+	 */
+	loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS;
+
 	/* Get pixbuf loaded */
 	pixbuf=gdk_pixbuf_new_from_stream_finish(inResult, &error);
 	if(!pixbuf || error)
@@ -657,7 +662,7 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 				/* Set new texture at sized texture of loaded size */
 				if(asyncData->loadingSizeEntry)
 				{
-					/* Release extra reference take on default texture */
+					/* Release extra reference we took on default texture */
 					if(asyncData->loadingSizeEntry->texture)
 					{
 						g_object_unref(asyncData->loadingSizeEntry->texture);
@@ -670,7 +675,7 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 				/* Set new texture at sized texture of requested size */
 				if(asyncData->requestedSizeEntry)
 				{
-					/* Release extra reference take on default texture */
+					/* Release extra reference we took on default texture */
 					if(asyncData->requestedSizeEntry->texture)
 					{
 						g_object_unref(asyncData->requestedSizeEntry->texture);
@@ -701,6 +706,12 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 	{
 		_xfdashboard_image_content_set_loading_state(asyncData->self, loadingState);
 	}
+	XFDASHBOARD_DEBUG(asyncData->self, IMAGES,
+						"Loading image of themed icon of size %d (requested size %d) for image with key '%s' asynchronously %s",
+						asyncData->loadingSizeEntry ? asyncData->loadingSizeEntry->size : 0,
+						asyncData->requestedSizeEntry ? asyncData->requestedSizeEntry->size : 0,
+						_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+						loadingState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS ? "succeeded" : "failed");
 
 	/* Any texture (loaded or empty) is available now, so invalidate content to
 	 * notify all signal handler that it this image changed and should be drawn.
@@ -729,9 +740,13 @@ static gboolean _xfdashboard_image_content_load_texture_from_pixbuf(XfdashboardI
 	_xfdashboard_image_content_set_texture(self, texture);
 
 	/* As the texture could be set up directly, we can set loading state to
-	 * 'loaded' directly which will emit the 'loaded' signal.
+	 * 'loaded' directly which will emit the 'loaded' signal. And we can and
+	 * should also invalidate the content now to notify all signal handlers that
+	 * this image changed and should be drawn because maybe no other invalidate
+	 * signals for this image may be emitted.
 	 */
 	_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS);
+	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
 
 	/* Set up done successfully, so return TRUE */
 	return(TRUE);
@@ -820,7 +835,14 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 		 * texture entry and also do not invalidate content as all was
 		 * done already, just return TRUE.
 		 */
-		if(loadingSizeEntry->size==inRequestedSize) return(TRUE);
+		if(loadingSizeEntry->size==inRequestedSize)
+		{
+			/* Release allocated resources */
+			if(iconPaintable) g_object_unref(iconPaintable);
+			if(iconFile) g_object_unref(iconFile);
+
+			return(TRUE);
+		}
 
 		/* Create and add sized texture for requested size and reference already
 		 * loaded texture at loading size.
@@ -838,14 +860,14 @@ static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(Xfdashb
 		XFDASHBOARD_DEBUG(self, IMAGES,
 							"Referencing image with key '%s' of type 'icon' with size %d for requested size %d",
 							_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-							asyncData->loadingSizeEntry->size,
+							loadingSizeEntry->size,
 							inRequestedSize);
 
 		/* We could reference an available texture directly, so the texture in
 		 * requested size is available now and we can invalidate content to
 		 * notify all signal handler that it has changed and should be drawn.
 		 */
-		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(asyncData->self));
+		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
 
 		/* Set up done successfully, so return TRUE */
 		return(TRUE);
@@ -1218,6 +1240,7 @@ static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUs
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																			GtkWidget *inWidget,
 																			gint *outWidth,
 																			gint *outHeight)
 {
@@ -1226,6 +1249,7 @@ static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(Xfda
 	gint									w, h;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
+	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
 	priv=self->priv;
@@ -1286,9 +1310,11 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 		{
 			/* Load icon at needed size */
 			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Need to load image with key '%s' with size %d for snapshot",
+								"Need to load icon with key '%s' with size %d for snapshot of %s@%p with size %dx%d",
 								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-								iconSize);
+								iconSize,
+								G_OBJECT_TYPE_NAME(inWidget), inWidget,
+								w, h);
 
 			_xfdashboard_image_content_load_texture_from_themed_icon(self,
 																		G_THEMED_ICON(xfdashboard_image_info_get_icon(priv->imageInfo)),
@@ -1305,6 +1331,12 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 				 * is available which prevents any texture rendered to snapshot.
 				 */
 				texture=entry->texture;
+
+				/* If texture is not available, load it */
+				if(!texture)
+				{
+					_xfdashboard_image_content_load_texture(self);
+				}
 			}
 	}
 		/* For all other image types check if a texture is available and use it
@@ -1318,8 +1350,10 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 			if(!texture)
 			{
 				XFDASHBOARD_DEBUG(self, IMAGES,
-									"Need to load image with key '%s' for snapshot",
-									_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
+									"Need to load image with key '%s' for snapshot of %s with size %dx%d",
+									_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+									G_OBJECT_TYPE_NAME(inWidget),
+									w, h);
 
 				_xfdashboard_image_content_load_texture(self);
 			}

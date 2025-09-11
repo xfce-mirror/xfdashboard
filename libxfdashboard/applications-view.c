@@ -21,6 +21,14 @@
  *
  */
 
+/**
+ * SECTION:applications-view
+ * @short_description: A view showing all installed applications as menu
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -1977,6 +1985,7 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self)
 {
 	XfdashboardApplicationsViewPrivate	*priv;
+	XfdashboardImageInfo				*imageInfo;
 	XfdashboardCore						*core;
 	XfdashboardSettings					*settings;
 	XfdashboardViewMode					*viewMode;
@@ -1996,10 +2005,13 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	priv->settingsShowAllAppsMenuBinding=NULL;
 
 	/* Set up view */
-	xfdashboard_view_set_name(XFDASHBOARD_VIEW(self), _("Applications"));
+	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home");
 
-	/* Set up actor */
+	xfdashboard_view_set_name(XFDASHBOARD_VIEW(self), _("Applications"));
+	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), imageInfo);
 	xfdashboard_view_set_view_fit_mode(XFDASHBOARD_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL);
+
+	xfdashboard_image_info_unref(imageInfo);
 
 	/* Initialize default view modes and activate the default one */
 	viewMode=xfdashboard_view_modable_add_view_mode(XFDASHBOARD_VIEW_MODABLE(self),

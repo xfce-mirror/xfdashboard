@@ -468,6 +468,11 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 	if(xfdashboard_view_get_enabled(inView)) gtk_widget_set_visible(entry->widget, TRUE);
 		else gtk_widget_set_visible(entry->widget, FALSE);
 
+	/* Add tooltip to button */
+	entry->tooltipAction=xfdashboard_tooltip_action_new();
+	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(entry->tooltipAction), viewName);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(entry->widget), entry->tooltipAction);
+
 	/* Connect signals to view to get notified */
 	entry->viewEnabledSignalID=
 		g_signal_connect_swapped(inView,
@@ -499,17 +504,18 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 									G_CALLBACK(_xfdashboard_view_selector_on_view_icon_changed),
 									self);
 
-	/* Add tooltip to button */
-	entry->tooltipAction=xfdashboard_tooltip_action_new();
-	xfdashboard_tooltip_action_set_text(XFDASHBOARD_TOOLTIP_ACTION(entry->tooltipAction), viewName);
-	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(entry->widget), entry->tooltipAction);
 	entry->viewNameChangedSignalID=
 		g_signal_connect_swapped(inView,
 									"name-changed",
 									G_CALLBACK(_xfdashboard_view_selector_on_view_name_changed),
 									self);
 
-	/* Add button as child actor */
+	/* Add entry for view to list */
+	priv->entries=g_list_prepend(priv->entries, entry);
+
+	/* Now the child actor is set up, the signals connected and the list of
+	 * view entries for lookups completed, so now we can add button.
+	 */
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), entry->widget);
 
 	XFDASHBOARD_DEBUG(self, ACTOR,
@@ -517,9 +523,6 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 						xfdashboard_view_get_enabled(inView) ? "visible" : "hidden",
 						xfdashboard_view_get_enabled(inView) ? "enabled" : "disabled",
 						xfdashboard_view_get_id(inView));
-
-	/* Add entry for view to list */
-	priv->entries=g_list_prepend(priv->entries, entry);
 }
 
 /* A view was removed from view-embedding actor*/

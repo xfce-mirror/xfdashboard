@@ -58,6 +58,8 @@ libxfdashboard_la_headers = \
 	image-info.h \
 	label.h \
 	layout-manager.h \
+	live-window.h \
+	live-window-simple.h \
 	model.h \
 	notification.h \
 	notification-area.h \
@@ -66,6 +68,7 @@ libxfdashboard_la_headers = \
 	overlay-layout.h \
 	param-spec-rgba.h \
 	quicklaunch.h \
+	scaled-grid-layout.h \
 	scrollbar.h \
 	selection-controller.h \
 	settings.h \
@@ -88,11 +91,13 @@ libxfdashboard_la_headers = \
 	view-mode.h \
 	view-mode-selector.h \
 	view-selector.h \
+	window-content.h \
 	window-tracker.h \
 	window-tracker-backend.h \
 	window-tracker-monitor.h \
 	window-tracker-window.h \
-	window-tracker-workspace.h
+	window-tracker-workspace.h \
+	windows-view.h
 
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
@@ -127,6 +132,8 @@ libxfdashboard_la_SOURCES = \
 	image-info.c \
 	label.c \
 	layout-manager.c \
+	live-window.c \
+	live-window-simple.c \
 	model.c \
 	notification.c \
 	notification-area.c \
@@ -135,6 +142,7 @@ libxfdashboard_la_SOURCES = \
 	overlay-layout.c \
 	param-spec-rgba.c \
 	quicklaunch.c \
+	scaled-grid-layout.c \
 	scrollbar.c \
 	selection-controller.c \
 	settings.c \
@@ -156,11 +164,13 @@ libxfdashboard_la_SOURCES = \
 	view-mode.c \
 	view-mode-selector.c \
 	view-selector.c \
+	window-content.c \
 	window-tracker.c \
 	window-tracker-backend.c \
 	window-tracker-monitor.c \
 	window-tracker-window.c \
-	window-tracker-workspace.c
+	window-tracker-workspace.c \
+	windows-view.c
 
 libxfdashboard_la_CFLAGS = \
 	$(GTK_CFLAGS) \
@@ -193,6 +203,7 @@ SUBDIRS += \
 	x11/libwnck
 
 x11_headers = \
+	x11/window-content-x11.h \
 	x11/window-tracker-x11.h \
 	x11/window-tracker-backend-x11.h \
 	x11/window-tracker-monitor-x11.h \
@@ -200,6 +211,7 @@ x11_headers = \
 	x11/window-tracker-workspace-x11.h
 
 x11_sources = \
+	x11/window-content-x11.c \
 	x11/window-tracker-x11.c \
 	x11/window-tracker-backend-x11.c \
 	x11/window-tracker-monitor-x11.c \

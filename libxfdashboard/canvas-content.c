@@ -58,7 +58,7 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_canvas_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_canvas_content_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardCanvasContentPrivate
 {
@@ -71,7 +71,7 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardCanvasContent,
 						xfdashboard_canvas_content,
 						G_TYPE_OBJECT,
 						G_ADD_PRIVATE(XfdashboardCanvasContent)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_canvas_content_xfdashboard_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_canvas_content_content_iface_init))
 
 /* Properties */
 enum
@@ -180,14 +180,16 @@ static void _xfdashboard_canvas_content_set_height(XfdashboardCanvasContent *sel
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Get preferred size of content */
-static gboolean _xfdashboard_canvas_content_xfdashboard_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																							gint *outWidth,
-																							gint *outHeight)
+static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																				GtkWidget *inWidget,
+																				gint *outWidth,
+																				gint *outHeight)
 {
 	XfdashboardCanvasContent				*self;
 	XfdashboardCanvasContentPrivate			*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
+	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	self=XFDASHBOARD_CANVAS_CONTENT(inContent);
 	priv=self->priv;
@@ -207,9 +209,9 @@ static gboolean _xfdashboard_canvas_content_xfdashboard_content_iface_get_prefer
 }
 
 /* Draw content */
-static void _xfdashboard_canvas_content_xfdashboard_content_iface_draw(XfdashboardContent *inContent,
-																		GtkWidget *inWidget,
-																		GtkSnapshot *inSnapshot)
+static void _xfdashboard_canvas_content_content_iface_draw(XfdashboardContent *inContent,
+															GtkWidget *inWidget,
+															GtkSnapshot *inSnapshot)
 {
 	XfdashboardCanvasContent				*self;
 	XfdashboardCanvasContentPrivate			*priv;
@@ -240,10 +242,10 @@ static void _xfdashboard_canvas_content_xfdashboard_content_iface_draw(Xfdashboa
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_canvas_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_canvas_content_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->get_preferred_size=_xfdashboard_canvas_content_xfdashboard_content_iface_get_preferred_size;
-	iface->draw=_xfdashboard_canvas_content_xfdashboard_content_iface_draw;
+	iface->get_preferred_size=_xfdashboard_canvas_content_content_iface_get_preferred_size;
+	iface->draw=_xfdashboard_canvas_content_content_iface_draw;
 }
 
 

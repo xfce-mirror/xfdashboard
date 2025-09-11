@@ -280,7 +280,6 @@ static void _xfdashboard_view_mode_selector_on_view_mode_name_changed(Xfdashboar
 
 	/* Get new name of view mode */
 	name=xfdashboard_view_mode_get_name(viewMode);
-g_print("%s: NAME CHANGED from %s to %s\n", __FUNCTION__, inOldName, name);
 
 	/* Set new name of view mode at button */
 	xfdashboard_label_set_text(XFDASHBOARD_LABEL(entry->widget), name);
@@ -315,7 +314,6 @@ static void _xfdashboard_view_mode_selector_on_view_mode_icon_changed(Xfdashboar
 
 	/* Get new icon of view mode */
 	icon=xfdashboard_view_mode_get_icon(viewMode);
-g_print("%s: ICON CHANGED from %p to %p\n", __FUNCTION__, inOldIcon, icon);
 
 	/* Set new icon of view mode at button */
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(entry->widget), icon);
@@ -564,7 +562,15 @@ static void _xfdashboard_view_mode_selector_on_active_view_changed(XfdashboardVi
 	/* Release reference on current active view, disconnect signals and destroy
 	 * all children.
 	 */
-	xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
+	if(priv->entries)
+	{
+		/* Free list and free each list entry which will destroy button, clean
+		 * up signal handlers etc.
+		 */
+		g_list_free_full(priv->entries, (GDestroyNotify)_xfdashboard_view_mode_selector_entry_free);
+		priv->entries=NULL;
+	}
+
 	if(priv->activeView)
 	{
 		if(priv->activeViewModeAddedSignalID)
@@ -682,7 +688,14 @@ static void _xfdashboard_view_mode_selector_set_view_embedder(XfdashboardViewMod
 								G_OBJECT_TYPE_NAME(priv->viewEmbedder));
 
 			/* Destroy all children */
-			xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
+			if(priv->entries)
+			{
+				/* Free list and free each list entry which will destroy button, clean
+				 * up signal handlers etc.
+				 */
+				g_list_free_full(priv->entries, (GDestroyNotify)_xfdashboard_view_mode_selector_entry_free);
+				priv->entries=NULL;
+			}
 
 			/* Release old view-embedding actor */
 			if(priv->activeViewChangedID)

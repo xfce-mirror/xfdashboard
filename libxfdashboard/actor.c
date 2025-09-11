@@ -30,7 +30,6 @@
  * which is as much as possible similar to the API of Clutter which should allow
  * an easier migration to GTK4. It also provides API functions not available in
  * GTK4 (not in this way at least).
-
  */
 
 #ifdef HAVE_CONFIG_H
@@ -74,6 +73,9 @@ struct _XfdashboardActorPrivate
 
 	gboolean							isInSnapshot;
 	guint								queuedRedrawID;
+
+	gboolean							isInAllocation;
+	guint								queuedResizeID;
 
 	GList								*actions;
 
@@ -133,6 +135,17 @@ enum
 
 static GParamSpec* XfdashboardActorProperties[PROP_LAST]={ 0, };
 
+/* Signals */
+enum
+{
+	SIGNAL_ENTER,
+	SIGNAL_LEAVE,
+
+	SIGNAL_LAST
+};
+
+static guint XfdashboardActorSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 
@@ -163,7 +176,32 @@ static gboolean _xfdashboard_actor_queue_redraw_tick_callback(GtkWidget *inWidge
 	/* Clear source ID of this tick callback as queue job is done and we will
 	 * return G_SOURCE_REMOVE to get this callback removed.
 	 */
-	priv->queuedRedrawID=0L;
+	priv->queuedRedrawID=0;
+
+	/* Return G_SOURCE_REMOVE to get this callback removed */
+	return(G_SOURCE_REMOVE);
+}
+
+/* The tick callback to queue a resize of this widget */
+static gboolean _xfdashboard_actor_queue_resize_tick_callback(GtkWidget *inWidget,
+																GdkFrameClock *inFrameClock,
+																gpointer inUserData)
+{
+	XfdashboardActor				*self;
+	XfdashboardActorPrivate			*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inWidget), G_SOURCE_REMOVE);
+
+	self=XFDASHBOARD_ACTOR(inWidget);
+	priv=self->priv;
+
+	/* Queue a resize of this widget to get it redrawn */
+	gtk_widget_queue_resize(inWidget);
+
+	/* Clear source ID of this tick callback as queue job is done and we will
+	 * return G_SOURCE_REMOVE to get this callback removed.
+	 */
+	priv->queuedResizeID=0;
 
 	/* Return G_SOURCE_REMOVE to get this callback removed */
 	return(G_SOURCE_REMOVE);
@@ -186,7 +224,7 @@ static void _xfdashboard_actor_on_layout_changed(XfdashboardActor *self, gpointe
 	/* Queue resize of actor if it is mapped */
 	if(gtk_widget_get_mapped(GTK_WIDGET(self)))
 	{
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 	}
 }
 
@@ -237,7 +275,8 @@ static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
 	/* Add pseudo-class ":hover" because pointer entered actor */
 	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
 
-	// TODO: Emit signal "enter"
+	/* Emit signal "enter" */
+	g_signal_emit(self, XfdashboardActorSignals[SIGNAL_ENTER], 0);
 }
 
 /* Pointer left actor */
@@ -250,7 +289,8 @@ static void _xfdashboard_actor_on_motion_leave(XfdashboardActor *self,
 	/* Remove pseudo-class ":hover" because pointer left actor */
 	xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
 
-	// TODO: Emit signal "leave"
+	/* Emit signal "leave" */
+	g_signal_emit(self, XfdashboardActorSignals[SIGNAL_LEAVE], 0);
 }
 
 /* Set background content features from background type */
@@ -334,7 +374,7 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip hidden widgets */
-		if(!gtk_widget_get_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Get preferred size of widget */
 		gtk_widget_get_preferred_size(child, &childMinSize, &childNaturalSize);
@@ -560,24 +600,18 @@ static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidge
 /* Check if actor can get focus */
 static gboolean _xfdashboard_actor_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
-	XfdashboardActor				*self;
-	XfdashboardActorPrivate			*priv;
-
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inFocusable), FALSE);
 
-	self=XFDASHBOARD_ACTOR(inFocusable);
-	priv=self->priv;
-
 	/* This actor can only be focused if it is mapped, visible and reactive */
-	if(gtk_widget_get_mapped(GTK_WIDGET(self)) &&
-		gtk_widget_is_visible(GTK_WIDGET(self)) &&
-		gtk_widget_get_sensitive(GTK_WIDGET(self)))
+	if(gtk_widget_get_mapped(GTK_WIDGET(inFocusable)) &&
+		gtk_widget_is_visible(GTK_WIDGET(inFocusable)) &&
+		gtk_widget_get_sensitive(GTK_WIDGET(inFocusable)))
 	{
 		return(TRUE);
 	}
 
-	/* If we get here this actor does not fulfill the requirements to get focus */
+	/* If we get here, it does not fulfill the requirements to get focus */
 	return(FALSE);
 }
 
@@ -797,6 +831,9 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	priv=self->priv;
 	klass=XFDASHBOARD_ACTOR_GET_CLASS(self);
 
+	/* Set flag that is widget is going to be allocated now */
+	priv->isInAllocation=TRUE;
+
 	/* Allocation position and size of children within padded area */
 	if(klass->allocate)
 	{
@@ -826,6 +863,9 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 				klass->allocate(self, &allocation, inBaseline);
 			}
 	}
+
+	/* Unset flag that is widget is being allocated as it is done now */
+	priv->isInAllocation=FALSE;
 }
 
 /* Snapshot this widget, i.e. create render nodes for widget */
@@ -865,7 +905,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		gint						contentWidth, contentHeight;
 
 		/* Content must fit into allocation, so calculate scaling of content */
-		if(xfdashboard_content_get_preferred_size(priv->content, &contentWidth, &contentHeight))
+		if(xfdashboard_content_get_preferred_size(priv->content, GTK_WIDGET(self), &contentWidth, &contentHeight))
 		{
 			gint					targetWidth, targetHeight;
 			gdouble					scaleWidth, scaleHeight;
@@ -914,6 +954,19 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 
 /* IMPLEMENTATION: GObject */
 
+/* This object was constructed */
+static void _xfdashboard_actor_constructed(GObject *inObject)
+{
+	/* Chain up to call default constructed function first */
+	G_OBJECT_CLASS(xfdashboard_actor_parent_class)->constructed(inObject);
+
+	/* Invalidate stylable object to ensure private data is created and signals
+	 * are connected.
+	 */
+	xfdashboard_stylable_invalidate(XFDASHBOARD_STYLABLE(inObject));
+}
+
+
 /* Dispose this object */
 static void _xfdashboard_actor_dispose(GObject *inObject)
 {
@@ -931,7 +984,13 @@ static void _xfdashboard_actor_dispose(GObject *inObject)
 	if(priv->queuedRedrawID)
 	{
 		gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
-		priv->queuedRedrawID=0L;
+		priv->queuedRedrawID=0;
+	}
+
+	if(priv->queuedResizeID)
+	{
+		gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedResizeID);
+		priv->queuedResizeID=0;
 	}
 
 	if(priv->content)
@@ -1260,6 +1319,7 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	widgetClass->size_allocate=_xfdashboard_actor_size_allocate;
 	widgetClass->snapshot=_xfdashboard_actor_snapshot;
 
+	gobjectClass->constructed=_xfdashboard_actor_constructed;
 	gobjectClass->dispose=_xfdashboard_actor_dispose;
 	gobjectClass->set_property=_xfdashboard_actor_set_property;
 	gobjectClass->get_property=_xfdashboard_actor_get_property;
@@ -1598,16 +1658,17 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 
 	/* Define stylable properties */
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_X_ALIGN]);
-	xfdashboard_stylable_install_property_by_name(gobjectClass, "halign");
-
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_Y_ALIGN]);
-	xfdashboard_stylable_install_property_by_name(gobjectClass, "valign");
 
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_X_EXPAND]);
-	xfdashboard_stylable_install_property_by_name(gobjectClass, "hexpand");
-
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_Y_EXPAND]);
-	xfdashboard_stylable_install_property_by_name(gobjectClass, "vexpand");
+
+	xfdashboard_stylable_install_property_by_name(gobjectClass, "margin-start");
+	xfdashboard_stylable_install_property_redirected_by_name(gobjectClass, "margin-left", "margin-start");
+	xfdashboard_stylable_install_property_by_name(gobjectClass, "margin-end");
+	xfdashboard_stylable_install_property_redirected_by_name(gobjectClass, "margin-right", "margin-end");
+	xfdashboard_stylable_install_property_by_name(gobjectClass, "margin-top");
+	xfdashboard_stylable_install_property_by_name(gobjectClass, "margin-bottom");
 
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_PADDING_LEFT]);
@@ -1626,6 +1687,42 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_BORDERS]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_CORNERS]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_OUTLINE_CORNERS_RADIUS]);
+
+	/* Define signals */
+	/**
+	 * XfdashboardActor::enter:
+	 * @self: The actor entered
+	 *
+	 * The ::enter signal is emitted when the pointer moved enters the actor
+	 * at @self.
+	 */
+	XfdashboardActorSignals[SIGNAL_ENTER]=
+		g_signal_new("enter",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardActorClass, enter),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
+						0);
+	/**
+	 * XfdashboardActor::leave:
+	 * @self: The actor left
+	 *
+	 * The ::leave signal is emitted when the pointer moved left the actor
+	 * at @self.
+	 */
+	XfdashboardActorSignals[SIGNAL_LEAVE]=
+		g_signal_new("leave",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardActorClass, leave),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
+						0);
 
 	/* Release allocated resources */
 	g_type_default_interface_unref(stylableIface);
@@ -1647,7 +1744,9 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->content=NULL;
 	priv->backgroundType=XFDASHBOARD_ACTOR_BACKGROUND_TYPE_NONE;
 	priv->isInSnapshot=FALSE;
-	priv->queuedRedrawID=0L;
+	priv->isInAllocation=FALSE;
+	priv->queuedRedrawID=0;
+	priv->queuedResizeID=0;
 	priv->actions=NULL;
 	priv->hasClip=FALSE;
 
@@ -1689,6 +1788,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 							"notify::layout-manager",
 							G_CALLBACK(_xfdashboard_actor_on_layout_manager_property_changed),
 							NULL);
+
 }
 
 
@@ -1868,7 +1968,7 @@ void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMo
 		priv->requestMode=inRequestMode;
 
 		/* Force relayout of this actor */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_REQUEST_MODE]);
@@ -2104,7 +2204,7 @@ void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding)
 	}
 
 	/* If any value was changed, force a relayout of this actor */
-	if(changed) gtk_widget_queue_resize(GTK_WIDGET(self));
+	if(changed) xfdashboard_actor_queue_resize(self);
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
@@ -2153,7 +2253,7 @@ void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_LEFT]=inPadding;
 
 		/* Force relayout of this actor */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_LEFT]);
@@ -2203,7 +2303,7 @@ void xfdashboard_actor_set_padding_right(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_RIGHT]=inPadding;
 
 		/* Force relayout of this actor */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_RIGHT]);
@@ -2253,7 +2353,7 @@ void xfdashboard_actor_set_padding_top(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_TOP]=inPadding;
 
 		/* Force relayout of this actor */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_TOP]);
@@ -2303,7 +2403,7 @@ void xfdashboard_actor_set_padding_bottom(XfdashboardActor *self, gint inPadding
 		priv->padding[GTK_POS_BOTTOM]=inPadding;
 
 		/* Force relayout of this actor */
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_BOTTOM]);
@@ -2564,7 +2664,60 @@ void xfdashboard_actor_queue_redraw(XfdashboardActor *self)
 			if(priv->queuedRedrawID)
 			{
 				gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
-				priv->queuedRedrawID=0L;
+				priv->queuedRedrawID=0;
+			}
+		}
+}
+
+/**
+ * xfdashboard_actor_queue_resize:
+ * @self: A #XfdashboardActor
+ *
+ * Ensures that a resize of the widget at @self is scheduled in the paint phase
+ * of next frame.
+ */
+void xfdashboard_actor_queue_resize(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Check if this widget is currently being in allocation. If so queue the
+	 * resize until the next tick of GTK, otherwise the "resize" flag will be
+	 * reset when allocation ends resulting in this widget not being resized
+	 * (or size request is silently ignored).
+	 *
+	 * If this widget is currently not being allocated, queue a resize just as
+	 * usual.
+	 */
+	if(priv->isInAllocation)
+	{
+		/* Check if we are connected to next tick of GTK already for resize */
+		if(!priv->queuedResizeID)
+		{
+			/* Connect to next tick of GTK */
+			priv->queuedResizeID=gtk_widget_add_tick_callback(GTK_WIDGET(self),
+																_xfdashboard_actor_queue_resize_tick_callback,
+																NULL,
+																NULL);
+		}
+	}
+		else
+		{
+			/* This widget is not being snapshotted currently, so queue a draw
+			 * as usual.
+			 */
+			gtk_widget_queue_resize(GTK_WIDGET(self));
+
+			/* If a tick callback was connected, remove it because it is not
+			 * needed anymore.
+			 */
+			if(priv->queuedResizeID)
+			{
+				gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedResizeID);
+				priv->queuedResizeID=0;
 			}
 		}
 }

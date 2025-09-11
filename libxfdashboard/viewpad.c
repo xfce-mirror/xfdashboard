@@ -21,6 +21,14 @@
  * 
  */
 
+/**
+ * SECTION:viewoad
+ * @short_description: A viewpad managing views
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -655,13 +663,6 @@ static void _xfdashboard_viewpad_on_view_unregistered(XfdashboardViewpad *self,
 }
 
 /* Scroll event happened at this actor because it was not handled by any child */
-static void _xfdashboard_viewpad_on_scroll_begin(XfdashboardViewpad *self,
-													GtkEventControllerScroll *inEventController)
-{
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(self));
-	g_return_if_fail(GTK_IS_EVENT_CONTROLLER(inEventController));
-}
-
 static gboolean _xfdashboard_viewpad_on_scroll_event(XfdashboardViewpad *self,
 														gdouble inDeltaX,
 														gdouble inDeltaY,
@@ -749,13 +750,6 @@ static gboolean _xfdashboard_viewpad_on_scroll_event(XfdashboardViewpad *self,
 	}
 
 	return(GDK_EVENT_STOP);
-}
-
-static void _xfdashboard_viewpad_on_scroll_end(XfdashboardViewpad *self,
-													GtkEventControllerScroll *inEventController)
-{
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(self));
-	g_return_if_fail(GTK_IS_EVENT_CONTROLLER(inEventController));
 }
 
 
@@ -921,7 +915,13 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 		viewSize.width-=vScrollbarSize.width;
 		viewNaturalSize.width-=vScrollbarSize.width;
 
-		// TODO: Explaination
+		/* If view schould fit only horizontally, get the new preferred height
+		 * of view as the width has changed because of the scrollbar. It may
+		 * happen that the height shrinks instead of getting higher and fits
+		 * into the viewpad again which should usually cause the vertical
+		 * scrollbar to be hidden as it not neede anymore. But then we would
+		 * stick in a loop, so we ignore this case.
+		 */
 		if(viewFitMode==XFDASHBOARD_VIEW_FIT_MODE_HORIZONTAL)
 		{
 			gtk_widget_measure(GTK_WIDGET(priv->activeView),
@@ -947,7 +947,13 @@ static void _xfdashboard_viewpad_allocate(XfdashboardActor *inActor,
 		viewSize.height-=vScrollbarSize.width;
 		viewNaturalSize.height-=hScrollbarSize.height;
 
-		// TODO: Explaination
+		/* If view schould fit only vertically, get the new preferred width
+		 * of view as the height has changed because of the scrollbar. It may
+		 * happen that the width shrinks instead of getting higher and fits
+		 * into the viewpad again which should usually cause the horizontal
+		 * scrollbar to be hidden as it not neede anymore. But then we would
+		 * stick in a loop, so we ignore this case.
+		 */
 		if(viewFitMode==XFDASHBOARD_VIEW_FIT_MODE_VERTICAL)
 		{
 			gtk_widget_measure(GTK_WIDGET(priv->activeView),
@@ -1400,8 +1406,10 @@ static void _xfdashboard_viewpad_set_property(GObject *inObject,
 												const GValue *inValue,
 												GParamSpec *inSpec)
 {
-	XfdashboardViewpad		*self=XFDASHBOARD_VIEWPAD(inObject);
-	
+	XfdashboardViewpad				*self;
+
+	self=XFDASHBOARD_VIEWPAD(inObject);
+
 	switch(inPropID)
 	{
 		case PROP_SPACING:
@@ -1428,32 +1436,36 @@ static void _xfdashboard_viewpad_get_property(GObject *inObject,
 												GValue *outValue,
 												GParamSpec *inSpec)
 {
-	XfdashboardViewpad		*self=XFDASHBOARD_VIEWPAD(inObject);
+	XfdashboardViewpad				*self;
+	XfdashboardViewpadPrivate		*priv;
+
+	self=XFDASHBOARD_VIEWPAD(inObject);
+	priv=self->priv;
 
 	switch(inPropID)
 	{
 		case PROP_SPACING:
-			g_value_set_int(outValue, self->priv->spacing);
+			g_value_set_int(outValue, priv->spacing);
 			break;
 
 		case PROP_ACTIVE_VIEW:
-			g_value_set_object(outValue, self->priv->activeView);
+			g_value_set_object(outValue, priv->activeView);
 			break;
 
 		case PROP_HSCROLLBAR_POLICY:
-			g_value_set_enum(outValue, self->priv->hScrollbarPolicy);
+			g_value_set_enum(outValue, priv->hScrollbarPolicy);
 			break;
 
 		case PROP_HSCROLLBAR_VISIBLE:
-			g_value_set_boolean(outValue, self->priv->hScrollbarVisible);
+			g_value_set_boolean(outValue, priv->hScrollbarVisible);
 			break;
 
 		case PROP_VSCROLLBAR_POLICY:
-			g_value_set_enum(outValue, self->priv->vScrollbarPolicy);
+			g_value_set_enum(outValue, priv->vScrollbarPolicy);
 			break;
 
 		case PROP_VSCROLLBAR_VISIBLE:
-			g_value_set_boolean(outValue, self->priv->vScrollbarVisible);
+			g_value_set_boolean(outValue, priv->vScrollbarVisible);
 			break;
 
 		default:
@@ -1642,9 +1654,7 @@ static void xfdashboard_viewpad_init(XfdashboardViewpad *self)
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
 	controller=gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
-	g_signal_connect_swapped(controller, "scroll-begin", G_CALLBACK(_xfdashboard_viewpad_on_scroll_begin), self);
 	g_signal_connect_swapped(controller, "scroll", G_CALLBACK(_xfdashboard_viewpad_on_scroll_event), self);
-	g_signal_connect_swapped(controller, "scroll-end", G_CALLBACK(_xfdashboard_viewpad_on_scroll_end), self);
 	gtk_widget_add_controller(GTK_WIDGET(self), controller);
 
 	/* Set up child actors */
@@ -1702,7 +1712,7 @@ void xfdashboard_viewpad_set_spacing(XfdashboardViewpad *self, gint inSpacing)
 	{
 		/* Set new value */
 		priv->spacing=inSpacing;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_SPACING]);
@@ -1862,7 +1872,7 @@ void xfdashboard_viewpad_set_horizontal_scrollbar_policy(XfdashboardViewpad *sel
 	{
 		/* Set new value */
 		priv->hScrollbarPolicy=inPolicy;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_HSCROLLBAR_POLICY]);
@@ -1889,7 +1899,7 @@ void xfdashboard_viewpad_set_vertical_scrollbar_policy(XfdashboardViewpad *self,
 	{
 		/* Set new value */
 		priv->vScrollbarPolicy=inPolicy;
-		gtk_widget_queue_resize(GTK_WIDGET(self));
+		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_VSCROLLBAR_POLICY]);

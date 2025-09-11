@@ -49,7 +49,7 @@
 #include <X11/extensions/Xinerama.h>
 #endif
 
-// TODO: #include <libxfdashboard/x11/window-content-x11.h>
+#include <libxfdashboard/x11/window-content-x11.h>
 #include <libxfdashboard/x11/window-tracker-workspace-x11.h>
 #include <libxfdashboard/x11/window-tracker-x11.h>
 #include <libxfdashboard/window-tracker.h>
@@ -76,8 +76,6 @@ struct _XfdashboardWindowTrackerWindowX11Private
 	gint									lastGeometryY;
 	gint									lastGeometryWidth;
 	gint									lastGeometryHeight;
-
-	// TODO: ClutterContent							*content;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowTrackerWindowX11,
@@ -776,22 +774,6 @@ static void _xfdashboard_window_tracker_window_x11_set_window(XfdashboardWindowT
 	/* Set value if changed */
 	if(priv->window!=inWindow)
 	{
-		/* If we have created a content for this window then remove weak reference
-		 * and reset content variable to NULL. First call to get window content
-		 * will recreate it. Already used contents will not be affected.
-		 */
-		// TODO: if(priv->content)
-		// TODO: {
-			// TODO: XFDASHBOARD_DEBUG(self, WINDOWS,
-								// TODO: "Removing cached content with ref-count %d from %s@%p for wnck-window %p because wnck-window will change to %p",
-								// TODO: G_OBJECT(priv->content)->ref_count,
-								// TODO: G_OBJECT_TYPE_NAME(self), self,
-								// TODO: priv->window,
-								// TODO: inWindow);
-			// TODO: g_object_remove_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-			// TODO: priv->content=NULL;
-		// TODO: }
-
 		/* Disconnect signals to old window (if available) and reset states */
 		if(priv->window)
 		{
@@ -1263,17 +1245,17 @@ static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_is_
 }
 
 /* Get geometry (position and size) of window */
-static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *inWindow,
-																						gint *outX,
-																						gint *outY,
-																						gint *outWidth,
-																						gint *outHeight)
+static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *inWindow,
+																							gint *outX,
+																							gint *outY,
+																							gint *outWidth,
+																							gint *outHeight)
 {
 	XfdashboardWindowTrackerWindowX11			*self;
 	XfdashboardWindowTrackerWindowX11Private	*priv;
 	gint										x, y, width, height;
 
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), FALSE);
 
 	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
 	priv=self->priv;
@@ -1282,7 +1264,7 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geo
 	if(!priv->window)
 	{
 		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
-		return;
+		return(FALSE);
 	}
 
 	/* Get window geometry */
@@ -1293,6 +1275,8 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geo
 	if(outX) *outY=y;
 	if(outWidth) *outWidth=width;
 	if(outHeight) *outHeight=height;
+
+	return(TRUE);
 }
 
 /* Set geometry (position and size) of window */
@@ -1454,6 +1438,74 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_close(X
 	wnck_window_close(priv->window, xfdashboard_window_tracker_x11_get_time());
 }
 
+/* Determine if this window contains the stage widget */
+static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_contains_stage(XfdashboardWindowTrackerWindow *inWindow)
+{
+	XfdashboardWindowTrackerWindowX11			*self;
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	XfdashboardStage							*stage;
+	GtkWidget									*parent;
+	GtkRoot										*root;
+	GdkSurface									*surface;
+	Window										xid;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), -1);
+
+	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
+	priv=self->priv;
+
+	/* A wnck window must be wrapped by this object */
+	if(!priv->window)
+	{
+		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
+		return(FALSE);
+	}
+
+	/* Get stage to iterate through its parents */
+	stage=xfdashboard_core_get_stage();
+	if(!stage)
+	{
+		g_critical("Could not get stage widget to check if window contains stage");
+		return(FALSE);
+	}
+
+	/* Iterate through parents but include the stage itself. At each iteration
+	 * check if the current widget has a root object to retrieve its X11 surface
+	 * and the XID to check if it matches the XID of passed window.
+	 */
+	parent=GTK_WIDGET(stage);
+	while(parent)
+	{
+		/* Skip widgets which do not have a root object */
+		root=gtk_widget_get_root(parent);
+		if(!root) continue;
+
+		/* Skip root objects which do not implement native interface */
+		if(!GTK_IS_NATIVE(root)) continue;
+
+		/* Get surface of root object over its native implementation */
+		surface=gtk_native_get_surface(GTK_NATIVE(root));
+		if(!surface) continue;
+
+		/* Skip non X11 surfaces (which not happen) */
+		if(!GDK_IS_X11_SURFACE(surface)) continue;
+
+		/* Get XID from X11 surface */
+		xid=gdk_x11_surface_get_xid(surface);
+
+		/* Check if XID of surface matches the one of the passed window */
+		if(xid==wnck_window_get_xid(priv->window)) return(TRUE);
+
+		/* If we get here, the iterated widget was not the one we are looking
+		 * for, so try next parent.
+		 */
+		parent=gtk_widget_get_parent(parent);
+	}
+
+	/* If we get here, no iterated widget matches */
+	return(FALSE);
+}
+
 /* Get process ID owning the requested window */
 static gint _xfdashboard_window_tracker_window_x11_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *inWindow)
 {
@@ -1585,50 +1637,30 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 /* Get content for this window for use in actors.
  * Caller is responsible to remove reference with g_object_unref().
  */
-// TODO: static ClutterContent* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *inWindow)
-// TODO: {
-	// TODO: XfdashboardWindowTrackerWindowX11			*self;
-	// TODO: XfdashboardWindowTrackerWindowX11Private	*priv;
+static XfdashboardContent* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *inWindow)
+{
+	XfdashboardWindowTrackerWindowX11			*self;
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	XfdashboardContent							*content;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
 
-	// TODO: self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
-	// TODO: priv=self->priv;
+	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
+	priv=self->priv;
 
-	// TODO: /* A wnck window must be wrapped by this object */
-	// TODO: if(!priv->window)
-	// TODO: {
-		// TODO: XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
-		// TODO: return(NULL);
-	// TODO: }
+	/* A wnck window must be wrapped by this object */
+	if(!priv->window)
+	{
+		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
+		return(NULL);
+	}
 
-	// TODO: /* Create content for window only if no content is already available. If it
-	 // TODO: * is available just return it with taking an extra reference on it.
-	 // TODO: */
-	// TODO: if(!priv->content)
-	// TODO: {
-		// TODO: priv->content=xfdashboard_window_content_x11_new_for_window(self);
-		// TODO: g_object_add_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-		// TODO: XFDASHBOARD_DEBUG(self, WINDOWS,
-							// TODO: "Created content %s@%p for window %s@%p (wnck-window=%p)",
-							// TODO: priv->content ? G_OBJECT_TYPE_NAME(priv->content) : "<unknown>", priv->content,
-							// TODO: G_OBJECT_TYPE_NAME(self), self,
-							// TODO: priv->window);
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: g_object_ref(priv->content);
-			// TODO: XFDASHBOARD_DEBUG(self, WINDOWS,
-								// TODO: "Using cached content %s@%p (ref-count=%d) for window %s@%p (wnck-window=%p)",
-								// TODO: priv->content ? G_OBJECT_TYPE_NAME(priv->content) : "<unknown>", priv->content,
-								// TODO: priv->content ? G_OBJECT(priv->content)->ref_count : 0,
-								// TODO: G_OBJECT_TYPE_NAME(self), self,
-								// TODO: priv->window);
-		// TODO: }
+	/* Create content for window */
+	content=xfdashboard_window_content_x11_new_for_window(self);
 
-	// TODO: /* Return content */
-	// TODO: return(priv->content);
-// TODO: }
+	/* Return content */
+	return(content);
+}
 
 /* Interface initialization
  * Set up default functions
@@ -1662,10 +1694,11 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_iface_i
 	iface->activate=_xfdashboard_window_tracker_window_x11_window_tracker_window_activate;
 	iface->close=_xfdashboard_window_tracker_window_x11_window_tracker_window_close;
 
+	iface->contains_stage=_xfdashboard_window_tracker_window_x11_window_tracker_window_contains_stage;
 	iface->get_pid=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_pid;
 	iface->get_appinfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_appinfo;
 
-	// TODO: iface->get_content=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_content;
+	iface->get_content=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_content;
 }
 
 
@@ -1678,17 +1711,6 @@ static void _xfdashboard_window_tracker_window_x11_dispose(GObject *inObject)
 	XfdashboardWindowTrackerWindowX11Private	*priv=self->priv;
 
 	/* Dispose allocated resources */
-	// TODO: if(priv->content)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, WINDOWS,
-							// TODO: "Removing cached content with ref-count %d from %s@%p for wnck-window %p",
-							// TODO: G_OBJECT(priv->content)->ref_count,
-							// TODO: G_OBJECT_TYPE_NAME(self), self,
-							// TODO: priv->window);
-		// TODO: g_object_remove_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-		// TODO: priv->content=NULL;
-	// TODO: }
-
 	if(priv->window)
 	{
 		/* Remove weak reference at current window */
@@ -1793,7 +1815,6 @@ void xfdashboard_window_tracker_window_x11_init(XfdashboardWindowTrackerWindowX1
 
 	/* Set default values */
 	priv->window=NULL;
-	// TODO: priv->content=NULL;
 }
 
 

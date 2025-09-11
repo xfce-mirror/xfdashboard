@@ -22,6 +22,14 @@
  *
  */
 
+/**
+ * SECTION:application-button
+ * @short_description: A button representing an application
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

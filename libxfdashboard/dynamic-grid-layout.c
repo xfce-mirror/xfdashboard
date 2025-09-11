@@ -125,7 +125,7 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Handle only visible children */
-		if(!gtk_widget_is_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Count visible children */
 		numberChildren++;
@@ -221,7 +221,7 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 	for(i=0, child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Handle only visible children */
-		if(!gtk_widget_is_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Store columns coordinate */
 		g_array_append_val(priv->columnCoords, x);
@@ -255,7 +255,7 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 	for(i=0, child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Handle only visible children */
-		if(!gtk_widget_is_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Get height of currently iterated child for column width */
 		childSize.width=g_array_index(priv->columnCoords, gint, (i % priv->columns)+1);
@@ -383,7 +383,7 @@ static void _xfdashboard_dynamic_grid_layout_allocate(XfdashboardLayoutManager *
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Handle only visible children */
-		if(!gtk_widget_is_visible(child)) continue;
+		if(!gtk_widget_should_layout(child)) continue;
 
 		/* Get column and row for child */
 		column=i % priv->columns;

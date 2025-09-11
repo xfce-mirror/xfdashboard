@@ -80,11 +80,6 @@ const gchar* xfdashboard_window_tracker_backend_get_name(XfdashboardWindowTracke
 
 XfdashboardWindowTracker* xfdashboard_window_tracker_backend_get_window_tracker(XfdashboardWindowTrackerBackend *self);
 
-void xfdashboard_window_tracker_backend_show_stage_window(XfdashboardWindowTrackerBackend *self,
-															XfdashboardWindowTrackerWindow *inWindow);
-void xfdashboard_window_tracker_backend_hide_stage_window(XfdashboardWindowTrackerBackend *self,
-															XfdashboardWindowTrackerWindow *inWindow);
-
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_WINDOW_TRACKER_BACKEND__ */
