@@ -36,7 +36,7 @@
 #include <libxfdashboard/drop-action.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/live-window.h>
-// TODO: #include <libxfdashboard/live-workspace.h>
+#include <libxfdashboard/live-workspace.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/quicklaunch.h>
 #include <libxfdashboard/scaled-grid-layout.h>
@@ -120,32 +120,7 @@ static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsVie
 /* IMPLEMENTATION: Private variables and methods */
 #define DEFAULT_DRAG_HANDLE_SIZE						32
 
-/* Get stage interface a widget is placed on */
-static XfdashboardStageInterface* _xfdashboard_windows_view_get_stage_of_widget(GtkWidget *inWidget)
-{
-	GtkWidget							*parent;
 
-	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), NULL);
-
-	/* Iterate through parent until the stage interface widget is found */
-	parent=gtk_widget_get_parent(inWidget);
-	while(parent)
-	{
-		/* Check if currently iterated parent widget is the stage interface */
-		if(XFDASHBOARD_IS_STAGE_INTERFACE(parent))
-		{
-			return(XFDASHBOARD_STAGE_INTERFACE(parent));
-		}
-
-		/* Get parent of currently iterated parent widget */
-		parent=gtk_widget_get_parent(parent);
-	}
-
-	/* If we get here, return NULL as no parent widget of type stage interface
-	 * as no stage interface was found.
-	 */
-	return(NULL);
-}
 
 /* Stage interface has changed monitor */
 static void _xfdashboard_windows_view_update_on_stage_monitor_changed(XfdashboardWindowsView *self,
@@ -176,7 +151,7 @@ static gboolean _xfdashboard_windows_view_update_stage_and_monitor(XfdashboardWi
 	priv=self->priv;
 
 	/* Get stage interface of this widget */
-	newStageInterface=_xfdashboard_windows_view_get_stage_of_widget(GTK_WIDGET(self));
+	newStageInterface=xfdashboard_get_stage_of_widget(GTK_WIDGET(self));
 
 	/* If stage did not change return immediately */
 	if(newStageInterface==priv->currentStageInterface) return(FALSE);
@@ -519,11 +494,11 @@ static gboolean _xfdashboard_windows_view_on_drop_begin(XfdashboardWindowsView *
 	/* We can handle dragged widget if it is a live window and its source
 	 * is a live workspace
 	 */
-	// TODO: if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
-		// TODO: XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
-	// TODO: {
-		// TODO: canHandle=TRUE;
-	// TODO: }
+	if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
+		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
+	{
+		canHandle=TRUE;
+	}
 
 	/* Return TRUE if we can handle dragged widget in this drop target
 	 * otherwise FALSE
@@ -548,9 +523,6 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
 	priv=self->priv;
-
-// TODO: Remove next line
-g_assert_not_reached();
 
 	/* Get source where dragging started and widget being dragged */
 	dragSource=xfdashboard_drag_action_get_source(inDragAction);
@@ -602,40 +574,40 @@ g_assert_not_reached();
 	}
 
 	/* Handle drop of an window from a live workspace */
-	// TODO: if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
-		// TODO: XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
-	// TODO: {
-		// TODO: XfdashboardLiveWorkspace			*sourceLiveWorkspace;
-		// TODO: XfdashboardWindowTrackerWorkspace*	sourceWorkspace;
-		// TODO: XfdashboardLiveWindowSimple			*liveWindowActor;
-		// TODO: XfdashboardWindowTrackerWindow		*window;
+	if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
+		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
+	{
+		XfdashboardLiveWorkspace			*sourceLiveWorkspace;
+		XfdashboardWindowTrackerWorkspace*	sourceWorkspace;
+		XfdashboardLiveWindowSimple			*liveWindowActor;
+		XfdashboardWindowTrackerWindow		*window;
 
-		// TODO: /* Get source live workspace and its workspace */
-		// TODO: sourceLiveWorkspace=XFDASHBOARD_LIVE_WORKSPACE(dragSource);
-		// TODO: sourceWorkspace=xfdashboard_live_workspace_get_workspace(sourceLiveWorkspace);
+		/* Get source live workspace and its workspace */
+		sourceLiveWorkspace=XFDASHBOARD_LIVE_WORKSPACE(dragSource);
+		sourceWorkspace=xfdashboard_live_workspace_get_workspace(sourceLiveWorkspace);
 
-		// TODO: /* Do nothing if source and destination workspaces are the same as nothing
-		 // TODO: * is to do in this case.
-		 // TODO: */
-		// TODO: if(xfdashboard_window_tracker_workspace_is_equal(sourceWorkspace, priv->workspace))
-		// TODO: {
-			// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-						// TODO: "Will not handle drop of %s at %s because source and target workspaces are the same.",
-						// TODO: G_OBJECT_TYPE_NAME(draggedWidget),
-						// TODO: G_OBJECT_TYPE_NAME(dragSource));
-			// TODO: return;
-		// TODO: }
+		/* Do nothing if source and destination workspaces are the same as nothing
+		 * is to do in this case.
+		 */
+		if(xfdashboard_window_tracker_workspace_is_equal(sourceWorkspace, priv->workspace))
+		{
+			XFDASHBOARD_DEBUG(self, ACTOR,
+						"Will not handle drop of %s at %s because source and target workspaces are the same.",
+						G_OBJECT_TYPE_NAME(draggedWidget),
+						G_OBJECT_TYPE_NAME(dragSource));
+			return;
+		}
 
-		// TODO: /* Get dragged window */
-		// TODO: liveWindowActor=XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedWidget);
-		// TODO: window=xfdashboard_live_window_simple_get_window(liveWindowActor);
+		/* Get dragged window */
+		liveWindowActor=XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedWidget);
+		window=xfdashboard_live_window_simple_get_window(liveWindowActor);
 
-		// TODO: /* Move dragged window to workspace of this window view */
-		// TODO: xfdashboard_window_tracker_window_move_to_workspace(window, priv->workspace);
+		/* Move dragged window to workspace of this window view */
+		xfdashboard_window_tracker_window_move_to_workspace(window, priv->workspace);
 
-		// TODO: /* Drop action handled so return here */
-		// TODO: return;
-	// TODO: }
+		/* Drop action handled so return here */
+		return;
+	}
 
 	/* If we get here we did not handle drop action properly
 	 * and this should never happen.
@@ -911,36 +883,44 @@ static void _xfdashboard_windows_view_on_drag_begin(XfdashboardDragAction *inAct
 													gint inStageY,
 													gpointer inUserData)
 {
-	// TODO: XfdashboardLiveWindowSimple		*liveWindow;
-	// TODO: XfdashboardStage				*stage;
-	// TODO: GtkWidget						*container;
-	// TODO: GtkWidget						*dragHandle;
-	// TODO: GdkPixbuf						*windowIcon;
+	XfdashboardLiveWindowSimple			*liveWindow;
+	XfdashboardWindowTrackerWindow		*window;
+	XfdashboardImageInfo				*imageInfo;
+	GAppInfo							*appInfo;
+	GdkPixbuf							*windowIcon;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
 
-	// TODO: liveWindow=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inWidget);
+	liveWindow=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inWidget);
 
-	// TODO: /* Prevent signal "clicked" from being emitted on dragged icon */
-	// TODO: g_signal_handlers_block_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
+	/* Prevent signal "clicked" from being emitted on dragged icon */
+	g_signal_handlers_block_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
 
-	// TODO: /* Get stage and its container */
-	// TODO: stage=xfdashboard_core_get_stage(NULL);
-	// TODO: container=gtk_bin_get_child(GTK_BIN(stage));
+	/* Get window associated with dragged window */
+	window=xfdashboard_live_window_simple_get_window(liveWindow);
 
-	// TODO: /* Create a application icon for drag handle */
-	// TODO: windowIcon=xfdashboard_window_tracker_window_get_icon(xfdashboard_live_window_simple_get_window(liveWindow));
+	/* Set up drag handle from window being dragged. Try first to retrieve the
+	 * application desktop info for that window and if it fails, fallback to
+	 * window icon.
+	 */
+	appInfo=xfdashboard_window_tracker_window_get_appinfo(window);
+	if(appInfo)
+	{
+		imageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+	}
+		else
+		{
+			windowIcon=xfdashboard_window_tracker_window_get_icon(window);
+			imageInfo=xfdashboard_image_info_new_from_pixbuf(windowIcon);
+		}
 
-	// TODO: dragHandle=xfdashboard_button_new_with_pixbuf(windowIcon);
-	// TODO: xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), DEFAULT_DRAG_HANDLE_SIZE);
-	// TODO: xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(dragHandle), FALSE);
-	// TODO: xfdashboard_label_set_style(XFDASHBOARD_LABEL(dragHandle), XFDASHBOARD_LABEL_STYLE_ICON);
-	// TODO: xfdashboard_container_add(XFDASHBOARD_CONTAINER(container), dragHandle);
-	// TODO: gtk_widget_hide(dragHandle);
+	xfdashboard_drag_action_set_drag_icon(inAction, imageInfo);
+	xfdashboard_drag_action_set_drag_icon_size(inAction, DEFAULT_DRAG_HANDLE_SIZE);
 
-	// TODO: xfdashboard_drag_action_set_drag_handle(inAction, dragHandle);
+	/* Release allocated resources */
+	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
 }
 
 /* Drag of a live window ends */
@@ -950,18 +930,12 @@ static void _xfdashboard_windows_view_on_drag_end(XfdashboardDragAction *inActio
 													gint inStageY,
 													gpointer inUserData)
 {
-	// TODO: GtkWidget						*dragHandle;
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inWidget));
+	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inWidget));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
-
-	// TODO: /* Destroy clone of application icon used as drag handle */
-	// TODO: dragHandle=xfdashboard_drag_action_get_drag_handle(inAction);
-	// TODO: if(dragHandle) gtk_widget_destroy(dragHandle);
-
-	// TODO: /* Allow signal "clicked" from being emitted again */
-	// TODO: g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
+	/* Allow signal "clicked" from being emitted again */
+	g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
 }
 
 /* Create widget for wnck-window and connect signals */
@@ -2040,7 +2014,6 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 	priv->selectedItem=NULL;
 	priv->isWindowsNumberShown=FALSE;
 	priv->isScrollEventChangingWorkspace=FALSE;
-	priv->scrollChangingWorkspaceController=NULL;
 	priv->filterMonitorWindows=FALSE;
 	priv->filterWorkspaceWindows=TRUE;
 	priv->currentStageInterface=NULL;

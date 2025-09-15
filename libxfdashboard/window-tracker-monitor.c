@@ -162,12 +162,15 @@ gboolean xfdashboard_window_tracker_monitor_is_equal(XfdashboardWindowTrackerMon
 {
 	XfdashboardWindowTrackerMonitorInterface		*iface;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inLeft), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inRight), FALSE);
+	g_return_val_if_fail(!inLeft || XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inLeft), FALSE);
+	g_return_val_if_fail(!inRight || XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inRight), FALSE);
 
-	iface=XFDASHBOARD_WINDOW_TRACKER_MONITOR_GET_IFACE(inLeft);
+	/* If any of both monitor objects is NULL, then they cannot be equal */
+	if(!inLeft || !inRight) return(FALSE);
 
 	/* Call virtual function */
+	iface=XFDASHBOARD_WINDOW_TRACKER_MONITOR_GET_IFACE(inLeft);
+
 	if(iface->is_equal)
 	{
 		return(iface->is_equal(inLeft, inRight));

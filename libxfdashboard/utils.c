@@ -642,3 +642,39 @@ if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	/* Return success state */
 	return(success);
 }
+
+/**
+ * xfdashboard_get_stage_of_widget:
+ * @inWidget: The #GtkWidget for which to find the stage interface
+ *
+ * Gets the #XfdashboardStageInterface of the monitor where
+ * @inWidget belongs to.
+ *
+ * Returns: (transfer none): The #XfdashboardStageInterface found or %NULL if
+ *   none was found.
+ */
+XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget)
+{
+	GtkWidget							*parent;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), NULL);
+
+	/* Iterate through parent until the stage interface widget is found */
+	parent=gtk_widget_get_parent(inWidget);
+	while(parent)
+	{
+		/* Check if currently iterated parent widget is the stage interface */
+		if(XFDASHBOARD_IS_STAGE_INTERFACE(parent))
+		{
+			return(XFDASHBOARD_STAGE_INTERFACE(parent));
+		}
+
+		/* Get parent of currently iterated parent widget */
+		parent=gtk_widget_get_parent(parent);
+	}
+
+	/* If we get here, return NULL as no parent widget of type stage interface
+	 * as no stage interface was found.
+	 */
+	return(NULL);
+}

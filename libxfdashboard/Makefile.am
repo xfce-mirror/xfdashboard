@@ -60,6 +60,7 @@ libxfdashboard_la_headers = \
 	layout-manager.h \
 	live-window.h \
 	live-window-simple.h \
+	live-workspace.h \
 	model.h \
 	notification.h \
 	notification-area.h \
@@ -97,7 +98,8 @@ libxfdashboard_la_headers = \
 	window-tracker-monitor.h \
 	window-tracker-window.h \
 	window-tracker-workspace.h \
-	windows-view.h
+	windows-view.h \
+	workspace-selector.h
 
 libxfdashboard_la_SOURCES = \
 	$(libxfdashboard_la_built_sources) \
@@ -134,6 +136,7 @@ libxfdashboard_la_SOURCES = \
 	layout-manager.c \
 	live-window.c \
 	live-window-simple.c \
+	live-workspace.c \
 	model.c \
 	notification.c \
 	notification-area.c \
@@ -170,7 +173,8 @@ libxfdashboard_la_SOURCES = \
 	window-tracker-monitor.c \
 	window-tracker-window.c \
 	window-tracker-workspace.c \
-	windows-view.c
+	windows-view.c \
+	workspace-selector.c
 
 libxfdashboard_la_CFLAGS = \
 	$(GTK_CFLAGS) \

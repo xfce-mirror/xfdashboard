@@ -140,6 +140,9 @@ void xfdashboard_actor_insert_child_after(XfdashboardActor *self,
 void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
 											 GtkWidget *inChild,
 											 GtkWidget *inNextSibling);
+void xfdashboard_actor_insert_child_at_index(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 gint inIndex);
 void xfdashboard_actor_remove_child(XfdashboardActor *self, GtkWidget *inChild);
 void xfdashboard_actor_remove_all_children(XfdashboardActor *self);
 gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inDescendant);

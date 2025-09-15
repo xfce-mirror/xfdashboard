@@ -1997,7 +1997,7 @@ void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild)
  * @inChild: The child of type #GtkWidget to add
  * @inPreviousSibling: (nullable): The new previous sibling of @inChild
  *
- * Inserts @inChild into the child widget list of @self.
+ * Inserts child at @inChild into the child widget list of @self.
  *
  * It will be placed after @inPreviousSibling or at the beginning if
  * @inPreviousSibling is %NULL.
@@ -2026,7 +2026,7 @@ void xfdashboard_actor_insert_child_after(XfdashboardActor *self,
  * @inChild: The child of type #GtkWidget to add
  * @inNextSibling: (nullable): the new next sibling of @widget
  *
- * Inserts @inChild into the child widget list of @self.
+ * Inserts child at @inChild into the child widget list of @self.
  *
  * It will be placed before @inNextSibling or at the end if @inNextSibling is
  * %NULL.
@@ -2047,6 +2047,50 @@ void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
 
 	/* Insert child before sibling */
 	gtk_widget_insert_before(inChild, GTK_WIDGET(self), inNextSibling);
+}
+
+/**
+ * xfdashboard_actor_insert_child_at_index:
+ * @self: A #XfdashboardActor
+ * @inChild: The child of type #GtkWidget to add
+ * @inIndex: The position to insert child at
+ *
+ * Inserts child at @inChild into the child widget list of @self, using the
+ * given postition at @inIndex. If @inIndex is greater than the number of
+ * children in @self, or is less than 0, then the child at @inChild is added
+ * at the end.
+ *
+ * If @self is already set as the parent widget of @inChild, this function can
+ * also be used to reorder @inChild in the child widget list of @self.
+ */
+void xfdashboard_actor_insert_child_at_index(XfdashboardActor *self,
+											 GtkWidget *inChild,
+											 gint inIndex)
+{
+	GtkWidget					*sibling;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	/* Find the child widget to insert the provided child before */
+	if(inIndex>=0)
+	{
+		sibling=gtk_widget_get_first_child(GTK_WIDGET(self));
+		while(sibling && inIndex>0)
+		{
+			/* While index is still more than zero, get next child */
+			sibling=gtk_widget_get_next_sibling(sibling);
+
+			/* Decreate index */
+			inIndex--;
+		}
+	}
+
+	/* Add provided child before the child widget found. If index was to high,
+	 * then it will be NULL and the provided child will be added to end of list
+	 * of children.
+	 */
+	gtk_widget_insert_before(inChild, GTK_WIDGET(self), sibling);
 }
 
 /**

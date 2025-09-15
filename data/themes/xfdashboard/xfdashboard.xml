@@ -105,6 +105,7 @@
 				<child>
 					<object class="XfdashboardCollapseBox" id="workspace-selector-collapse-box">
 						<property name="y-expand">true</property>
+-->
 
 						<child>
 							<object class="XfdashboardWorkspaceSelector" id="workspace-selector">
@@ -112,6 +113,7 @@
 								<property name="show-current-monitor-only">true</property>
 							</object>
 						</child>
+<!--
 					</object>
 				</child>
 -->

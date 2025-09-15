@@ -33,6 +33,7 @@
 #include <gtk/gtk.h>
 
 #include <libxfdashboard/window-tracker-workspace.h>
+#include <libxfdashboard/stage-interface.h>
 
 G_BEGIN_DECLS
 
@@ -60,6 +61,8 @@ gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWi
 gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidget,
 															gint inStageX, gint inStageY,
 															gint *outWidgetX, gint *outWidgetY);
+
+XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget);
 
 #if !GLIB_CHECK_VERSION(2, 80, 0)
 /**

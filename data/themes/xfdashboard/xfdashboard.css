@@ -236,7 +236,7 @@ XfdashboardLiveWindow.window-state-urgent
 */
 }
 
-.drag-actor-XfdashboardLiveWindow:drag-handle
+.drag-source-XfdashboardLiveWindow:drag-handle
 {
 	background-type: outline fill rounded-corners;
 	background-color: #5792e2a0;
@@ -255,7 +255,6 @@ XfdashboardLiveWorkspace
 	outline-color: #404040ff;
 	outline-width: 1.0;
 	show-workspace-name: false;
-	workspace-name-padding: 4;
 }
 
 XfdashboardLiveWorkspace:active
@@ -267,9 +266,10 @@ XfdashboardLiveWorkspace:active
 
 XfdashboardLiveWorkspace .title
 {
-	button-style: text;
+	label-style: text;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;
+	padding-bottom: 4;
 }
 
 /* Scrollbars */
@@ -350,7 +350,6 @@ XfdashboardWorkspaceSelector
 	corners: left;
 	orientation: vertical;
 	max-fraction: 0.20;
-	using-fraction: true;
 	orientation: vertical;
 }
 
@@ -552,7 +551,7 @@ XfdashboardApplicationsView XfdashboardButton:hover
 .drag-source-XfdashboardApplicationsView:drag-handle
 {
 	icon-size: 64;
-	button-style: icon;
+	label-style: icon;
 	sync-icon-size: false;
 }
 
