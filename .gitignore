@@ -75,3 +75,9 @@ po/Makefile.in.in
 po/stamp-it
 po/.intltool-merge-cache
 po/xfdashboard.pot
+
+# Ignore clangd language server files
+.cache/*
+build/*
+compile_commands.json
+
