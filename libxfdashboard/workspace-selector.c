@@ -479,7 +479,7 @@ static void _xfdashboard_workspace_selector_on_workspace_added(XfdashboardWorksp
 
 /* The active workspace has changed */
 static void _xfdashboard_workspace_selector_on_active_workspace_changed(XfdashboardWorkspaceSelector *self,
-																		XfdashboardWindowTrackerWorkspace *inPrevWorkspace,
+																		XfdashboardWindowTrackerWorkspace *inPreviousWorkspace,
 																		gpointer inUserData)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
@@ -491,14 +491,16 @@ static void _xfdashboard_workspace_selector_on_active_workspace_changed(Xfdashbo
 	priv=self->priv;
 
 	/* Unmark previous workspace */
-	if(inPrevWorkspace)
+	if(inPreviousWorkspace)
 	{
-		liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, inPrevWorkspace);
+		/* Remove style from previous workspace */
+		liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, inPreviousWorkspace);
 		if(liveWorkspace)
 		{
 			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(liveWorkspace), "active-workspace");
 		}
 
+		/* Forget previous active workspace */
 		priv->activeWorkspace=NULL;
 	}
 
@@ -506,8 +508,10 @@ static void _xfdashboard_workspace_selector_on_active_workspace_changed(Xfdashbo
 	workspace=xfdashboard_window_tracker_get_active_workspace(priv->windowTracker);
 	if(workspace)
 	{
+		/* Remember new active workspace */
 		priv->activeWorkspace=workspace;
 
+		/* Add style to new workspace */
 		liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, priv->activeWorkspace);
 		if(liveWorkspace)
 		{

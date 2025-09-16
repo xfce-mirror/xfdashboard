@@ -767,29 +767,7 @@ static void _xfdashboard_live_workspace_allocate(XfdashboardActor *inActor,
 	/* Set allocation of title actor */
 	if(priv->titleWidget)
 	{
-		gfloat							left, right, top, bottom;
-		GtkRequisition					titleNatural;
-		gint							maxWidth;
-
-		gtk_widget_get_preferred_size(priv->titleWidget, NULL, &titleNatural);
-
-		maxWidth=inAllocation->width-(2*priv->workspaceNameSpacing);
-		if(titleNatural.width>maxWidth) titleNatural.width=maxWidth;
-
-		left=(inAllocation->width-titleNatural.width)/2;
-		right=left+titleNatural.width;
-		bottom=inAllocation->height-priv->workspaceNameSpacing;
-		top=bottom-titleNatural.height;
-		if(left>right) left=right-1;
-
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-
-		childAllocation.x=inAllocation->x+left;
-		childAllocation.y=inAllocation->y+top;
-		childAllocation.width=right-left;
-		childAllocation.height=bottom-top;
-		gtk_widget_size_allocate(priv->titleWidget, &childAllocation, inBaseline);
+		gtk_widget_size_allocate(priv->titleWidget, inAllocation, inBaseline);
 	}
 
 	/* If we do not handle any workspace, do not set allocation of children */
@@ -1082,6 +1060,8 @@ static void xfdashboard_live_workspace_init(XfdashboardLiveWorkspace *self)
 	priv->titleWidget=xfdashboard_label_new();
 	gtk_widget_set_sensitive(priv->titleWidget, FALSE);
 	gtk_widget_set_visible(priv->titleWidget, FALSE);
+	gtk_widget_set_hexpand(priv->titleWidget, TRUE);
+	gtk_widget_set_vexpand(priv->titleWidget, TRUE);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->titleWidget);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->titleWidget), "title");
 

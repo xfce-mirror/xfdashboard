@@ -191,7 +191,8 @@ XfdashboardLiveWindow
 
 XfdashboardLiveWindow .title
 {
-	button-style: both;
+	label-style: both;
+	text-color: white;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;
 	x-align: center;
@@ -221,7 +222,7 @@ XfdashboardLiveWindow .close-button
 
 XfdashboardLiveWindow .window-number
 {
-	button-style: text;
+	label-style: text;
 	text-justify: center;
 	font: bold;
 	text-color: white;
@@ -254,10 +255,10 @@ XfdashboardLiveWorkspace
 */
 	outline-color: #404040ff;
 	outline-width: 1.0;
-	show-workspace-name: false;
+	show-workspace-name: true;
 }
 
-XfdashboardLiveWorkspace:active
+XfdashboardLiveWorkspace.active-workspace
 {
 	background-type: outline;
 	outline-color: #ffff00ff;
@@ -267,9 +268,13 @@ XfdashboardLiveWorkspace:active
 XfdashboardLiveWorkspace .title
 {
 	label-style: text;
+	text-color: white;
 	background-type: fill rounded-corners;
 	corners-radius: 4.0;
-	padding-bottom: 4;
+	x-align: center;
+	y-align: end;
+	margin-bottom: 4;
+	padding: 4;
 }
 
 /* Scrollbars */
@@ -355,9 +360,8 @@ XfdashboardWorkspaceSelector
 
 #workspace-selector-collapse-box
 {
-	collapsed-size: 200;
+	collapsed-size: 64;
 	expand-direction: left;
-	outline-width: 2;
 }
 
 /* Search text box */

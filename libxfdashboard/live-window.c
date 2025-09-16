@@ -47,6 +47,7 @@
 #include <libxfdashboard/button.h>
 #include <libxfdashboard/click-action.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/overlay-layout.h>
 #include <libxfdashboard/utils.h>
 
 
@@ -1085,10 +1086,11 @@ static void xfdashboard_live_window_init(XfdashboardLiveWindow *self)
 	/* Set up container for controls and add child actors (order is important) */
 	priv->widgetControlLayer=xfdashboard_actor_new();
 	gtk_widget_set_sensitive(priv->widgetControlLayer, TRUE);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(priv->widgetControlLayer), xfdashboard_overlay_layout_new());
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetControlLayer);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetControlLayer), "controls-layer");
 
-	priv->widgetTitle=xfdashboard_button_new();
+	priv->widgetTitle=xfdashboard_label_new();
 	gtk_widget_set_sensitive(priv->widgetTitle, TRUE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->widgetTitle), XFDASHBOARD_LABEL_STYLE_BOTH);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->widgetTitle), TRUE);
