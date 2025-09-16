@@ -1147,7 +1147,7 @@ static void xfdashboard_live_window_init(XfdashboardLiveWindow *self)
  * But this functions creates this widget with no window set. Use function
  * xfdashboard_live_window_simple_set_window() to set window to show.
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWindow widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWindow widget
  */
 GtkWidget* xfdashboard_live_window_new(void)
 {
@@ -1162,7 +1162,7 @@ GtkWidget* xfdashboard_live_window_new(void)
  * optionally with their child windows, the window's title and controls, e.g. to
  * close window.
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWindow widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWindow widget
  */
 GtkWidget* xfdashboard_live_window_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
 {

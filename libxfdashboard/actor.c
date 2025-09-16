@@ -138,6 +138,9 @@ static GParamSpec* XfdashboardActorProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
+	SIGNAL_CHILD_ADDED,
+	SIGNAL_CHILD_REMOVED,
+
 	SIGNAL_ENTER,
 	SIGNAL_LEAVE,
 
@@ -262,6 +265,46 @@ static void _xfdashboard_actor_on_layout_manager_property_changed(GObject* inObj
 	}
 }
 
+/* the parent of an observed child has changed */
+static void _xfdashboard_actor_on_parent_property_changed(GObject* inObject,
+															GParamSpec* inParamSpec,
+															gpointer inUserData)
+{
+	XfdashboardActor			*self;
+	XfdashboardActorPrivate		*priv;
+	GtkWidget					*child;
+	GtkWidget					*parent;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inObject));
+	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
+
+	self=XFDASHBOARD_ACTOR(inObject);
+	priv=self->priv;
+	child=GTK_WIDGET(inUserData);
+
+	/* Get new parent of child whose parent has changed */
+	parent=gtk_widget_get_parent(child);
+
+	/* If child has no parent anymore or a new parent but it is not this actor,
+	 * then the child was removed.
+	 */
+	if(!parent || parent!=GTK_WIDGET(self))
+	{
+		/* First remove this signal handler from child as it is not our child
+		 * anymore.
+		 */
+		g_signal_handlers_disconnect_by_func(child, _xfdashboard_actor_on_parent_property_changed, self);
+
+		/* Emit signal that child was removed */
+		g_signal_emit(self, XfdashboardActorSignals[SIGNAL_CHILD_REMOVED], 0, child);
+	}
+		/* Otherwise the child was added */
+		else
+		{
+			/* Emit signal that child was added */
+			g_signal_emit(self, XfdashboardActorSignals[SIGNAL_CHILD_ADDED], 0, child);
+		}
+}
 
 /* Pointer entered actor */
 static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
@@ -593,6 +636,79 @@ static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidge
 	/* Return request mode set at actor */
 	return(self->priv->requestMode);
 }
+
+/* Add a widget to this actor before the requested sibling (if provided) */
+static void _xfdashboard_actor_insert_widget_before_internal(XfdashboardActor *self,
+																GtkWidget *inChild,
+																GtkWidget *inBeforeSibling)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(!inBeforeSibling || GTK_IS_WIDGET(inBeforeSibling));
+
+	/* Check if sibling is a direct child of actor, if set */
+	if(inBeforeSibling && gtk_widget_get_parent(inBeforeSibling)!=GTK_WIDGET(self))
+	{
+		g_warning("Cannot add widget %s to %s because it should be inserted before %s which is already added to %s",
+					G_OBJECT_TYPE_NAME(inChild),
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(inBeforeSibling),
+					G_OBJECT_TYPE_NAME(gtk_widget_get_parent(inBeforeSibling)));
+		return;
+	}
+
+	/* Connect now to property changed signal to get notified when the parent
+	 * at the child changes. Will be used to emit the signals "child-added" or
+	 * "child-removed" if needed.
+	 */
+	g_signal_connect_swapped(inChild,
+								"notify::parent",
+								G_CALLBACK(_xfdashboard_actor_on_parent_property_changed),
+								self);
+
+	/* Insert the child in widget list now. If the child is new to this actor
+	 * the property changed signal handler for "parent" should be called and
+	 * handle the emission of "child-added" or "child-removed" if needed.
+	 */
+	gtk_widget_insert_before(inChild, GTK_WIDGET(self), inBeforeSibling);
+}
+
+/* Add a widget to this actor after the requested sibling (if provided) */
+static void _xfdashboard_actor_insert_widget_after_internal(XfdashboardActor *self,
+																GtkWidget *inChild,
+																GtkWidget *inAfterSibling)
+{
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_if_fail(!inAfterSibling || GTK_IS_WIDGET(inAfterSibling));
+
+	/* Check if sibling is a direct child of actor, if set */
+	if(inAfterSibling && gtk_widget_get_parent(inAfterSibling)!=GTK_WIDGET(self))
+	{
+		g_warning("Cannot add widget %s to %s because it should be inserted after %s which is already added to %s",
+					G_OBJECT_TYPE_NAME(inChild),
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(inAfterSibling),
+					G_OBJECT_TYPE_NAME(gtk_widget_get_parent(inAfterSibling)));
+		return;
+	}
+
+	/* Connect now to property changed signal to get notified when the parent
+	 * at the child changes. Will be used to emit the signals "child-added" or
+	 * "child-removed" if needed.
+	 */
+	g_signal_connect_swapped(inChild,
+								"notify::parent",
+								G_CALLBACK(_xfdashboard_actor_on_parent_property_changed),
+								self);
+
+	/* Insert the child in widget list now. If the child is new to this actor
+	 * the property changed signal handler for "parent" should be called and
+	 * handle the emission of "child-added" or "child-removed" if needed.
+	 */
+	gtk_widget_insert_after(inChild, GTK_WIDGET(self), inAfterSibling);
+}
+
 
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
@@ -1690,6 +1806,46 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 
 	/* Define signals */
 	/**
+	 * XfdashboardActor::child-added:
+	 * @self: Zhe actor which received the signal
+	 * @inChild: The new child that has been added to @self
+	 *
+	 * The ::child-added signal is emitted each time an actor has been added to
+	 * @self.
+	 */
+	XfdashboardActorSignals[SIGNAL_CHILD_ADDED]=
+		g_signal_new("child-added",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_FIRST,
+						G_STRUCT_OFFSET(XfdashboardActorClass, child_added),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						GTK_TYPE_WIDGET);
+
+	/**
+	 * XfdashboardActor::child-removed:
+	 * @self: The actor which received the signal
+	 * @inChild: The child that has been removed from @self
+	 *
+	 * The ::child-removed signal is emitted each time an actor is removed from
+	 * @self.
+	 */
+	XfdashboardActorSignals[SIGNAL_CHILD_REMOVED]=
+		g_signal_new("child-removed",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_FIRST,
+						G_STRUCT_OFFSET(XfdashboardActorClass, child_removed),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						GTK_TYPE_WIDGET);
+
+	/**
 	 * XfdashboardActor::enter:
 	 * @self: The actor entered
 	 *
@@ -1706,6 +1862,7 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
 						0);
+
 	/**
 	 * XfdashboardActor::leave:
 	 * @self: The actor left
@@ -1735,7 +1892,6 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 {
 	XfdashboardActorPrivate		*priv;
 	GtkEventController			*controller;
-	guint						i;
 
 	priv=self->priv=xfdashboard_actor_get_instance_private(self);
 
@@ -1749,8 +1905,10 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->queuedResizeID=0;
 	priv->actions=NULL;
 	priv->hasClip=FALSE;
-
-	for(i=0; i<4; i++) priv->padding[i]=0;
+	priv->padding[GTK_POS_LEFT]=0;
+	priv->padding[GTK_POS_RIGHT]=0;
+	priv->padding[GTK_POS_TOP]=0;
+	priv->padding[GTK_POS_BOTTOM]=0;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -1988,7 +2146,7 @@ void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild)
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
 	/* Add child to end of list of children */
-	gtk_widget_insert_before(inChild, GTK_WIDGET(self), NULL);
+	_xfdashboard_actor_insert_widget_before_internal(self, inChild, NULL);
 }
 
 /**
@@ -2017,7 +2175,7 @@ void xfdashboard_actor_insert_child_after(XfdashboardActor *self,
 	g_return_if_fail(inPreviousSibling==NULL || GTK_IS_WIDGET(inPreviousSibling));
 
 	/* Insert child after sibling */
-	gtk_widget_insert_after(inChild, GTK_WIDGET(self), inPreviousSibling);
+	_xfdashboard_actor_insert_widget_after_internal(self, inChild, inPreviousSibling);
 }
 
 /**
@@ -2046,7 +2204,7 @@ void xfdashboard_actor_insert_child_before(XfdashboardActor *self,
 	g_return_if_fail(inNextSibling==NULL || GTK_IS_WIDGET(inNextSibling));
 
 	/* Insert child before sibling */
-	gtk_widget_insert_before(inChild, GTK_WIDGET(self), inNextSibling);
+	_xfdashboard_actor_insert_widget_before_internal(self, inChild, inNextSibling);
 }
 
 /**
@@ -2072,6 +2230,8 @@ void xfdashboard_actor_insert_child_at_index(XfdashboardActor *self,
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
+	sibling=NULL;
+
 	/* Find the child widget to insert the provided child before */
 	if(inIndex>=0)
 	{
@@ -2090,7 +2250,7 @@ void xfdashboard_actor_insert_child_at_index(XfdashboardActor *self,
 	 * then it will be NULL and the provided child will be added to end of list
 	 * of children.
 	 */
-	gtk_widget_insert_before(inChild, GTK_WIDGET(self), sibling);
+	_xfdashboard_actor_insert_widget_before_internal(self, inChild, sibling);
 }
 
 /**

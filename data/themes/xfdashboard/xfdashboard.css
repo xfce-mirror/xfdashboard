@@ -355,8 +355,9 @@ XfdashboardWorkspaceSelector
 
 #workspace-selector-collapse-box
 {
-	collapsed-size: 64;
-	collapse-orientation: left;
+	collapsed-size: 200;
+	expand-direction: left;
+	outline-width: 2;
 }
 
 /* Search text box */

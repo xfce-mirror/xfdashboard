@@ -41,6 +41,7 @@ libxfdashboard_la_headers = \
 	button.h \
 	canvas-content.h \
 	click-action.h \
+	collapse-box.h \
 	color-content.h \
 	content.h \
 	core.h \
@@ -117,6 +118,7 @@ libxfdashboard_la_SOURCES = \
 	button.c \
 	canvas-content.c \
 	click-action.c \
+	collapse-box.c \
 	color-content.c \
 	content.c \
 	core.c \

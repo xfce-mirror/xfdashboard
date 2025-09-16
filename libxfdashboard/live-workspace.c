@@ -1125,7 +1125,7 @@ static void xfdashboard_live_workspace_init(XfdashboardLiveWorkspace *self)
  * Creates a new widget to display windows of a workspace with live updates as
  * soon as a workspace is set with xfdashboard_live_workspace_set_workspace().
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWorkspace widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWorkspace widget
  */
 GtkWidget* xfdashboard_live_workspace_new(void)
 {
@@ -1139,7 +1139,7 @@ GtkWidget* xfdashboard_live_workspace_new(void)
  * Creates a new widget to display windows of workspace at @inWorkspace with
  * live updates.
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWorkspace widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWorkspace widget
  */
 GtkWidget* xfdashboard_live_workspace_new_for_workspace(XfdashboardWindowTrackerWorkspace *inWorkspace)
 {

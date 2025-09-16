@@ -666,7 +666,7 @@ static void xfdashboard_live_window_simple_init(XfdashboardLiveWindowSimple *sel
  * creates this widget with no window set. Use function xfdashboard_live_window_simple_set_window()
  * to set window to show.
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWindowSimple widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWindowSimple widget
  */
 GtkWidget* xfdashboard_live_window_simple_new(void)
 {
@@ -679,7 +679,7 @@ GtkWidget* xfdashboard_live_window_simple_new(void)
  *
  * Creates a new widget and sets window @inWindow to display with live updates.
  *
- * Returns: (transfer full): a newly #XfdashboardLiveWindowSimple widget
+ * Returns: (transfer full): A newly #XfdashboardLiveWindowSimple widget
  */
 GtkWidget* xfdashboard_live_window_simple_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
 {

@@ -1058,7 +1058,8 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 		/* Add successfully created child widget to this widget */
 		if(childObjectData->id) g_hash_table_insert(ioIDs, g_strdup(childObjectData->id), child);
-		if(GTK_IS_WIDGET(object)) gtk_widget_insert_before(GTK_WIDGET(child), GTK_WIDGET(object), NULL);
+		if(XFDASHBOARD_IS_ACTOR(object)) xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(object), GTK_WIDGET(child));
+			else if(GTK_IS_WIDGET(object)) gtk_widget_insert_before(GTK_WIDGET(child), GTK_WIDGET(object), NULL);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Created child %s and added to object %s",
 							G_OBJECT_TYPE_NAME(child),

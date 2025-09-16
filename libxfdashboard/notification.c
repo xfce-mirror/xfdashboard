@@ -467,7 +467,7 @@ static void xfdashboard_notification_init(XfdashboardNotification *self)
  *
  * Creates a new empty notification with a default subject.
  *
- * Returns: (transfer full): a newly #XfdashboardNotification
+ * Returns: (transfer full): A newly #XfdashboardNotification
  */
 XfdashboardNotification* xfdashboard_notification_new(void)
 {

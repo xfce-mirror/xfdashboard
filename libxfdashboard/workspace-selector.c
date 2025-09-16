@@ -1458,7 +1458,7 @@ static void xfdashboard_workspace_selector_init(XfdashboardWorkspaceSelector *se
  * Creates a new widget to display workspaces with live updates with default
  * orientation (vertical).
  *
- * Returns: (transfer full): a newly #XfdashboardWorkspaceSelector widget
+ * Returns: (transfer full): A newly #XfdashboardWorkspaceSelector widget
  */
 GtkWidget* xfdashboard_workspace_selector_new(void)
 {
@@ -1472,7 +1472,7 @@ GtkWidget* xfdashboard_workspace_selector_new(void)
  * Creates a new widget to display workspaces with live updates with orientation
  * @inOrientation.
  *
- * Returns: (transfer full): a newly #XfdashboardWorkspaceSelector widget
+ * Returns: (transfer full): A newly #XfdashboardWorkspaceSelector widget
  */
 GtkWidget* xfdashboard_workspace_selector_new_with_orientation(GtkOrientation inOrientation)
 {

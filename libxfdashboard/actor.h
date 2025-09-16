@@ -121,6 +121,9 @@ struct _XfdashboardActorClass
 								GtkSnapshot *inSnapshot);
 
 	/* Signals */
+	void (*child_added)(XfdashboardActor *self, GtkWidget *inChild);
+	void (*child_removed)(XfdashboardActor *self, GtkWidget *inChild);
+
 	void (*enter)(XfdashboardActor *self);
 	void (*leave)(XfdashboardActor *self);
 };
