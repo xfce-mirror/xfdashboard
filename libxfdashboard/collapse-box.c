@@ -22,6 +22,32 @@
  *
  */
 
+/**
+ * SECTION:collapse-box
+ * @short_description: A collapsable actor
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardCollapseBox is a collapsable actor for one child with capability
+ * to collapse and expand. By default the #XfdashboardCollapseBox is collapsed
+ * and expands to the full size of its child if the pointer enters the actor
+ * or a child within this actor got the focus. The expand state can be get with
+ * xfdashboard_collapse_box_get_collapsed() and set with
+ * xfdashboard_collapse_box_set_collapsed().
+ *
+ * The direction in which the collapse box should expand can be retrieved with
+ * xfdashboard_collapse_box_get_collapsed() and set with
+ * xfdashboard_collapse_box_set_collapsed(). The collapsed size can be retrieved
+ * with xfdashboard_collapse_box_get_collapsed_size() ans set with
+ * xfdashboard_collapse_box_set_collapsed_size() and determines the width of the
+ * collapse box in collapsed state if the expand direction is horizontal or the
+ * height of the collapse box in collapsed state if the expand direction is
+ * vertical.
+ *
+ * Although is it possible to add more than one child widgets, it is designed
+ * for only one child widget. Adding more than one will result in unpredictable
+ * results. Also setting a layout manager might not work as expected.
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
