@@ -369,7 +369,7 @@ static void _xfdashboard_live_workspace_on_clicked(XfdashboardLiveWorkspace *sel
 	/* Only emit any of these signals if click was perform with left button 
 	 * or is a short touchscreen touch event.
 	 */
-	if(xfdashboard_click_action_get_button(action)==GDK_BUTTON_PRIMARY)
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit "clicked" signal */
 		g_signal_emit(self, XfdashboardLiveWorkspaceSignals[SIGNAL_CLICKED], 0);

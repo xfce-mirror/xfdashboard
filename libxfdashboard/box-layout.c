@@ -526,8 +526,6 @@ static void _xfdashboard_box_layout_allocate(XfdashboardLayoutManager *inLayoutM
 	gint							childSize;
 	GtkAllocation					childAllocation;
 
-gboolean debug;
-
 	g_return_if_fail(XFDASHBOARD_IS_BOX_LAYOUT(inLayoutManager));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inAllocation);
@@ -535,8 +533,6 @@ gboolean debug;
 
 	self=XFDASHBOARD_BOX_LAYOUT(inLayoutManager);
 	priv=self->priv;
-
-debug=g_strcmp0("XfdashboardViewModeSelector", G_OBJECT_TYPE_NAME(inWidget))==0 ? TRUE : FALSE;
 
 	/* Get number of visible and to-expand children */
 	numberVisibleChildren=0;

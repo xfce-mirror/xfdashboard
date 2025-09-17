@@ -155,8 +155,7 @@ static void _xfdashboard_text_box_on_primary_icon_clicked(XfdashboardTextBox *se
 	/* Only emit any of these signals if click was perform with primary button 
 	 * or is a short touchscreen touch event.
 	 */
-	if(xfdashboard_click_action_get_button(action)==GDK_BUTTON_PRIMARY &&
-		xfdashboard_click_action_get_press_count(action)==1)
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit 'primary-icon-clicked' signal */
 		g_signal_emit(self, XfdashboardTextBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED], 0);
@@ -177,8 +176,7 @@ static void _xfdashboard_text_box_on_secondary_icon_clicked(XfdashboardTextBox *
 	/* Only emit any of these signals if click was perform with primary button 
 	 * or is a short touchscreen touch event.
 	 */
-	if(xfdashboard_click_action_get_button(action)==GDK_BUTTON_PRIMARY &&
-		xfdashboard_click_action_get_press_count(action)==1)
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit 'secondary-icon-clicked' signal */
 		g_signal_emit(self, XfdashboardTextBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED], 0);

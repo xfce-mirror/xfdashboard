@@ -92,8 +92,7 @@ static void _xfdashboard_button_clicked(XfdashboardButton *self,
 	/* Only emit any of these signals if click was perform with primary button 
 	 * or is a short touchscreen touch event.
 	 */
-	if(xfdashboard_click_action_get_button(action)==GDK_BUTTON_PRIMARY &&
-		xfdashboard_click_action_get_press_count(action)==1)
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit 'clicked' signal */
 		g_signal_emit(self, XfdashboardButtonSignals[SIGNAL_CLICKED], 0);

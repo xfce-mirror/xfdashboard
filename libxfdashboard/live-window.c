@@ -353,10 +353,9 @@ static void _xfdashboard_live_window_on_clicked(XfdashboardLiveWindow *self,
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
 
 	/* Only emit any of these signals if click was perform with primary button 
-	* or is a short touchscreen touch event.
-	*/
-	if(xfdashboard_click_action_get_button(action)==GDK_BUTTON_PRIMARY &&
-		xfdashboard_click_action_get_press_count(action)==1)
+	 * or is a short touchscreen touch event.
+	 */
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit "clicked" signal */
 		g_signal_emit(self, XfdashboardLiveWindowSignals[SIGNAL_CLICKED], 0);
