@@ -1,5 +1,5 @@
 /*
- * popup-menu-item-app-info-action: A pop-up menu item for an action of GAppInfo
+ * popup-menu-item-app-action: A pop-up menu item for an action of application
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -26,7 +26,7 @@
  * @short_description: A pop-up menu item for an action of a #GAppInfo
  * @include: libxfdashboard/libxfdashboard.h
  *
- * A #XfdashboardPopupMenuItemAppInfoAction is a label, optionally with an icon,
+ * A #XfdashboardPopupMenuItemAppAction is a label, optionally with an icon,
  * set up to execute an application action as defined in an desktop application
  * info. It can be set up with a #XfdashboardDesktopAppinfo, the preferred way,
  * or with a #GDesktopAppInfo. It will activate the application action when
@@ -37,7 +37,7 @@
 #include "config.h"
 #endif
 
-#include <libxfdashboard/popup-menu-item-app-info-action.h>
+#include <libxfdashboard/popup-menu-item-app-action.h>
 
 #include <glib/gi18n-lib.h>
 #include <gio/gdesktopappinfo.h>
@@ -50,20 +50,20 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_iface_init(XfdashboardPopupMenuItemInterface *iface);
+static void _xfdashboard_popup_menu_item_app_action_popup_menu_item_iface_init(XfdashboardPopupMenuItemInterface *iface);
 
-struct _XfdashboardPopupMenuItemAppInfoActionPrivate
+struct _XfdashboardPopupMenuItemAppActionPrivate
 {
 	/* Properties related */
 	GAppInfo		*appInfo;
 	gchar			*actionName;
 };
 
-G_DEFINE_TYPE_WITH_CODE(XfdashboardPopupMenuItemAppInfoAction,
-						xfdashboard_popup_menu_item_app_info_action,
+G_DEFINE_TYPE_WITH_CODE(XfdashboardPopupMenuItemAppAction,
+						xfdashboard_popup_menu_item_app_action,
 						XFDASHBOARD_TYPE_LABEL,
-						G_ADD_PRIVATE(XfdashboardPopupMenuItemAppInfoAction)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_POPUP_MENU_ITEM, _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_iface_init))
+						G_ADD_PRIVATE(XfdashboardPopupMenuItemAppAction)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_POPUP_MENU_ITEM, _xfdashboard_popup_menu_item_app_action_popup_menu_item_iface_init))
 
 /* Properties */
 enum
@@ -79,18 +79,18 @@ enum
 	PROP_LAST
 };
 
-static GParamSpec* XfdashboardPopupMenuItemAppInfoActionProperties[PROP_LAST]={ 0, };
+static GParamSpec* XfdashboardPopupMenuItemAppActionProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Pop-up menu item was clicked so activate this item */
-static void _xfdashboard_popup_menu_item_app_info_action_on_clicked(XfdashboardPopupMenuItemAppInfoAction *self,
-																	gpointer inUserData)
+static void _xfdashboard_popup_menu_item_app_action_on_clicked(XfdashboardPopupMenuItemAppAction *self,
+																gpointer inUserData)
 {
 	XfdashboardClickAction			*action;
 
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_INFO_ACTION(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_ACTION(self));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
@@ -106,15 +106,15 @@ static void _xfdashboard_popup_menu_item_app_info_action_on_clicked(XfdashboardP
 }
 
 /* Update label text and icon */
-static void _xfdashboard_popup_menu_item_app_info_action_update_label(XfdashboardPopupMenuItemAppInfoAction *self)
+static void _xfdashboard_popup_menu_item_app_action_update_label(XfdashboardPopupMenuItemAppAction *self)
 {
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
-	XfdashboardLabelStyle								style;
-	XfdashboardImageInfo								*imageInfo;
-	const gchar											*displayName;
-	gboolean											valid;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
+	XfdashboardLabelStyle							style;
+	XfdashboardImageInfo							*imageInfo;
+	const gchar										*displayName;
+	gboolean										valid;
 
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_INFO_ACTION(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_ACTION(self));
 
 	priv=self->priv;
 
@@ -137,8 +137,8 @@ static void _xfdashboard_popup_menu_item_app_info_action_update_label(Xfdashboar
 
 	if(XFDASHBOARD_IS_DESKTOP_APP_INFO(priv->appInfo))
 	{
-		const XfdashboardDesktopAppInfoAction			*action;
-		const gchar										*iconName;
+		const XfdashboardDesktopAppInfoAction		*action;
+		const gchar									*iconName;
 
 		action=xfdashboard_desktop_app_info_get_action_by_action_name(XFDASHBOARD_DESKTOP_APP_INFO(priv->appInfo), priv->actionName);
 		if(action)
@@ -192,23 +192,15 @@ static void _xfdashboard_popup_menu_item_app_info_action_update_label(Xfdashboar
 
 	/* Release allocated resources */
 	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
-
-	g_print("%s: app-info=%s@%p (%s), action-name=%s -> valid=%s\n",
-			__FUNCTION__,
-			priv->appInfo ? G_OBJECT_TYPE_NAME(priv->appInfo) : "<nil>",
-			priv->appInfo,
-			priv->appInfo ? g_app_info_get_display_name(priv->appInfo) : "<nil>",
-			priv->actionName,
-			valid ? "yes" : "no");
 }
 
 /* Set application this pop-up menu item refers to */
-static void _xfdashboard_popup_menu_item_app_info_action_set_app_info(XfdashboardPopupMenuItemAppInfoAction *self,
-																		GAppInfo *inAppInfo)
+static void _xfdashboard_popup_menu_item_app_action_set_app_info(XfdashboardPopupMenuItemAppAction *self,
+																	GAppInfo *inAppInfo)
 {
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_INFO_ACTION(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_ACTION(self));
 	g_return_if_fail(G_IS_APP_INFO(inAppInfo));
 
 	priv=self->priv;
@@ -230,21 +222,21 @@ static void _xfdashboard_popup_menu_item_app_info_action_set_app_info(Xfdashboar
 			priv->appInfo=g_object_ref(inAppInfo);
 
 			/* Update menu item label */
-			_xfdashboard_popup_menu_item_app_info_action_update_label(self);
+			_xfdashboard_popup_menu_item_app_action_update_label(self);
 
 			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuItemAppInfoActionProperties[PROP_APP_INFO]);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuItemAppActionProperties[PROP_APP_INFO]);
 		}
 	}
 }
 
 /* Set action name of bound application this pop-up menu item refers to */
-static void _xfdashboard_popup_menu_item_app_info_action_set_action_name(XfdashboardPopupMenuItemAppInfoAction *self,
-																			const gchar *inActionName)
+static void _xfdashboard_popup_menu_item_app_action_set_action_name(XfdashboardPopupMenuItemAppAction *self,
+																	const gchar *inActionName)
 {
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_INFO_ACTION(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_ACTION(self));
 	g_return_if_fail(inActionName && *inActionName);
 
 	priv=self->priv;
@@ -265,10 +257,10 @@ static void _xfdashboard_popup_menu_item_app_info_action_set_action_name(Xfdashb
 			priv->actionName=g_strdup(inActionName);
 
 			/* Update menu item label */
-			_xfdashboard_popup_menu_item_app_info_action_update_label(self);
+			_xfdashboard_popup_menu_item_app_action_update_label(self);
 
 			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuItemAppInfoActionProperties[PROP_ACTION_NAME]);
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuItemAppActionProperties[PROP_ACTION_NAME]);
 		}
 	}
 }
@@ -277,20 +269,20 @@ static void _xfdashboard_popup_menu_item_app_info_action_set_action_name(Xfdashb
 /* IMPLEMENTATION: Interface XfdashboardPopupMenuItem */
 
 /* Pop-up menu item was activated */
-static void _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_activate(XfdashboardPopupMenuItem *inMenuItem)
+static void _xfdashboard_popup_menu_item_app_action_popup_menu_item_activate(XfdashboardPopupMenuItem *inMenuItem)
 {
-	XfdashboardPopupMenuItemAppInfoAction				*self;
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
-	GIcon												*appIcon;
-	const gchar											*actionName;
-	gboolean											success;
-	GError												*error;
-	XfdashboardNotification								*notification;
-	XfdashboardImageInfo								*imageInfo;
+	XfdashboardPopupMenuItemAppAction				*self;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
+	GIcon											*appIcon;
+	const gchar										*actionName;
+	gboolean										success;
+	GError											*error;
+	XfdashboardNotification							*notification;
+	XfdashboardImageInfo							*imageInfo;
 
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_INFO_ACTION(inMenuItem));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_APP_ACTION(inMenuItem));
 
-	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_INFO_ACTION(inMenuItem);
+	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_ACTION(inMenuItem);
 	priv=self->priv;
 	error=NULL;
 
@@ -312,7 +304,7 @@ static void _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_activat
 
 	if(XFDASHBOARD_IS_DESKTOP_APP_INFO(priv->appInfo))
 	{
-		const XfdashboardDesktopAppInfoAction			*action;
+		const XfdashboardDesktopAppInfoAction		*action;
 
 		action=xfdashboard_desktop_app_info_get_action_by_action_name(XFDASHBOARD_DESKTOP_APP_INFO(priv->appInfo), priv->actionName);
 		if(action)
@@ -393,19 +385,19 @@ static void _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_activat
 /* Interface initialization
  * Set up default functions
  */
-void _xfdashboard_popup_menu_item_app_info_action_popup_menu_item_iface_init(XfdashboardPopupMenuItemInterface *iface)
+void _xfdashboard_popup_menu_item_app_action_popup_menu_item_iface_init(XfdashboardPopupMenuItemInterface *iface)
 {
-	iface->activate=_xfdashboard_popup_menu_item_app_info_action_popup_menu_item_activate;
+	iface->activate=_xfdashboard_popup_menu_item_app_action_popup_menu_item_activate;
 }
 
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
-static void _xfdashboard_popup_menu_item_app_info_action_dispose(GObject *inObject)
+static void _xfdashboard_popup_menu_item_app_action_dispose(GObject *inObject)
 {
-	XfdashboardPopupMenuItemAppInfoAction				*self=XFDASHBOARD_POPUP_MENU_ITEM_APP_INFO_ACTION(inObject);
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv=self->priv;
+	XfdashboardPopupMenuItemAppAction				*self=XFDASHBOARD_POPUP_MENU_ITEM_APP_ACTION(inObject);
+	XfdashboardPopupMenuItemAppActionPrivate		*priv=self->priv;
 
 	/* Dispose allocated resources */
 	if(priv->actionName)
@@ -421,27 +413,27 @@ static void _xfdashboard_popup_menu_item_app_info_action_dispose(GObject *inObje
 	}
 
 	/* Call parent's class dispose method */
-	G_OBJECT_CLASS(xfdashboard_popup_menu_item_app_info_action_parent_class)->dispose(inObject);
+	G_OBJECT_CLASS(xfdashboard_popup_menu_item_app_action_parent_class)->dispose(inObject);
 }
 
 /* Set properties */
-static void _xfdashboard_popup_menu_item_app_info_action_set_property(GObject *inObject,
-																		guint inPropID,
-																		const GValue *inValue,
-																		GParamSpec *inSpec)
+static void _xfdashboard_popup_menu_item_app_action_set_property(GObject *inObject,
+																	guint inPropID,
+																	const GValue *inValue,
+																	GParamSpec *inSpec)
 {
-	XfdashboardPopupMenuItemAppInfoAction				*self;
+	XfdashboardPopupMenuItemAppAction				*self;
 
-	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_INFO_ACTION(inObject);
+	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_ACTION(inObject);
 
 	switch(inPropID)
 	{
 		case PROP_APP_INFO:
-			_xfdashboard_popup_menu_item_app_info_action_set_app_info(self, g_value_get_object(inValue));
+			_xfdashboard_popup_menu_item_app_action_set_app_info(self, g_value_get_object(inValue));
 			break;
 
 		case PROP_ACTION_NAME:
-			_xfdashboard_popup_menu_item_app_info_action_set_action_name(self, g_value_get_string(inValue));
+			_xfdashboard_popup_menu_item_app_action_set_action_name(self, g_value_get_string(inValue));
 			break;
 
 		case PROP_ENABLED:
@@ -455,15 +447,15 @@ static void _xfdashboard_popup_menu_item_app_info_action_set_property(GObject *i
 }
 
 /* Get properties */
-static void _xfdashboard_popup_menu_item_app_info_action_get_property(GObject *inObject,
-																		guint inPropID,
-																		GValue *outValue,
-																		GParamSpec *inSpec)
+static void _xfdashboard_popup_menu_item_app_action_get_property(GObject *inObject,
+																	guint inPropID,
+																	GValue *outValue,
+																	GParamSpec *inSpec)
 {
-	XfdashboardPopupMenuItemAppInfoAction				*self;
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
+	XfdashboardPopupMenuItemAppAction				*self;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
 
-	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_INFO_ACTION(inObject);
+	self=XFDASHBOARD_POPUP_MENU_ITEM_APP_ACTION(inObject);
 	priv=self->priv;
 
 	switch(inPropID)
@@ -490,7 +482,7 @@ static void _xfdashboard_popup_menu_item_app_info_action_get_property(GObject *i
  * Override functions in parent classes and define properties
  * and signals
  */
-static void xfdashboard_popup_menu_item_app_info_action_class_init(XfdashboardPopupMenuItemAppInfoActionClass *klass)
+static void xfdashboard_popup_menu_item_app_action_class_init(XfdashboardPopupMenuItemAppActionClass *klass)
 {
 	GObjectClass						*gobjectClass=G_OBJECT_CLASS(klass);
 	XfdashboardPopupMenuItemInterface	*popupMenuItemIface;
@@ -499,17 +491,17 @@ static void xfdashboard_popup_menu_item_app_info_action_class_init(XfdashboardPo
 	popupMenuItemIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_POPUP_MENU_ITEM);
 
 	/* Override functions */
-	gobjectClass->dispose=_xfdashboard_popup_menu_item_app_info_action_dispose;
-	gobjectClass->set_property=_xfdashboard_popup_menu_item_app_info_action_set_property;
-	gobjectClass->get_property=_xfdashboard_popup_menu_item_app_info_action_get_property;
+	gobjectClass->dispose=_xfdashboard_popup_menu_item_app_action_dispose;
+	gobjectClass->set_property=_xfdashboard_popup_menu_item_app_action_set_property;
+	gobjectClass->get_property=_xfdashboard_popup_menu_item_app_action_get_property;
 
 	/* Define properties */
 	/**
-	 * XfdashboardPopupMenuItemAppInfoAction:app-info:
+	 * XfdashboardPopupMenuItemAppAction:app-info:
 	 *
 	 * The #GAppInfo bound to this pop-up menu item.
 	 */
-	XfdashboardPopupMenuItemAppInfoActionProperties[PROP_APP_INFO]=
+	XfdashboardPopupMenuItemAppActionProperties[PROP_APP_INFO]=
 		g_param_spec_object("app-info",
 							"Application information",
 							"The application information whose title and description to display",
@@ -517,11 +509,11 @@ static void xfdashboard_popup_menu_item_app_info_action_class_init(XfdashboardPo
 							G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
 	/**
-	* XfdashboardPopupMenuItemAppInfoAction:action-name:
+	* XfdashboardPopupMenuItemAppAction:action-name:
 	*
 	* The name of action of bound application.
 	*/
-	XfdashboardPopupMenuItemAppInfoActionProperties[PROP_ACTION_NAME]=
+	XfdashboardPopupMenuItemAppActionProperties[PROP_ACTION_NAME]=
 		g_param_spec_string("action-name",
 							"Action name",
 							"The name of action of bound application",
@@ -529,15 +521,15 @@ static void xfdashboard_popup_menu_item_app_info_action_class_init(XfdashboardPo
 							G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardPopupMenuItemAppInfoAction:enabled:
+	 * XfdashboardPopupMenuItemAppAction:enabled:
 	 *
 	 * Whether this menu item is enabled (if %TRUE) or disabled (if %FALSE).
 	 */
-	XfdashboardPopupMenuItemAppInfoActionProperties[PROP_ENABLED]=
+	XfdashboardPopupMenuItemAppActionProperties[PROP_ENABLED]=
 		g_param_spec_override("enabled",
 								g_object_interface_find_property(popupMenuItemIface, "enabled"));
 
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardPopupMenuItemAppInfoActionProperties);
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardPopupMenuItemAppActionProperties);
 
 	/* Release allocated resources */
 	g_type_default_interface_unref(popupMenuItemIface);
@@ -546,12 +538,12 @@ static void xfdashboard_popup_menu_item_app_info_action_class_init(XfdashboardPo
 /* Object initialization
  * Create private structure and set up default values
  */
-static void xfdashboard_popup_menu_item_app_info_action_init(XfdashboardPopupMenuItemAppInfoAction *self)
+static void xfdashboard_popup_menu_item_app_action_init(XfdashboardPopupMenuItemAppAction *self)
 {
-	XfdashboardPopupMenuItemAppInfoActionPrivate		*priv;
-	XfdashboardAction									*action;
+	XfdashboardPopupMenuItemAppActionPrivate		*priv;
+	XfdashboardAction								*action;
 
-	priv=self->priv=xfdashboard_popup_menu_item_app_info_action_get_instance_private(self);
+	priv=self->priv=xfdashboard_popup_menu_item_app_action_get_instance_private(self);
 
 	/* Set default values */
 	priv->appInfo=NULL;
@@ -568,7 +560,7 @@ static void xfdashboard_popup_menu_item_app_info_action_init(XfdashboardPopupMen
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), action);
 	g_signal_connect_swapped(action,
 								"clicked",
-								G_CALLBACK(_xfdashboard_popup_menu_item_app_info_action_on_clicked),
+								G_CALLBACK(_xfdashboard_popup_menu_item_app_action_on_clicked),
 								self);
 }
 
@@ -576,21 +568,21 @@ static void xfdashboard_popup_menu_item_app_info_action_init(XfdashboardPopupMen
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_popup_menu_item_app_info_action_new:
+ * xfdashboard_popup_menu_item_app_action_new:
  * @inAppInfo: The #GAppInfo the action belongs to
  * @inAction: The name of action
  *
  * Creates a new pop-up menu item to display the name of the action at @inAction
  * of the desktop app info at @inAppInfo, optionally with an icon.
  *
- * Returns: (transfer full): A newly #XfdashboardPopupMenuItemAppInfoAction
+ * Returns: (transfer full): A newly #XfdashboardPopupMenuItemAppAction
  */
-GtkWidget* xfdashboard_popup_menu_item_app_info_action_new(GAppInfo *inAppInfo, const gchar *inAction)
+GtkWidget* xfdashboard_popup_menu_item_app_action_new(GAppInfo *inAppInfo, const gchar *inAction)
 {
 	g_return_val_if_fail(G_APP_INFO(inAppInfo), NULL);
 	g_return_val_if_fail(inAction && *inAction, NULL);
 
-	return(g_object_new(XFDASHBOARD_TYPE_POPUP_MENU_ITEM_APP_INFO_ACTION,
+	return(g_object_new(XFDASHBOARD_TYPE_POPUP_MENU_ITEM_APP_ACTION,
 						"app-info", inAppInfo,
 						"action-name", inAction,
 						NULL));

@@ -40,7 +40,7 @@
 
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/desktop-app-info.h>
-#include <libxfdashboard/popup-menu-item-app-info-action.h>
+#include <libxfdashboard/popup-menu-item-app-action.h>
 #include <libxfdashboard/popup-menu-item-separator.h>
 #include <libxfdashboard/popup-menu-item-window.h>
 
@@ -834,7 +834,7 @@ guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(Xfdashboar
 			if(!action) continue;
 
 			/* Create pop-up menu item for currently iterated action */
-			menuItem=xfdashboard_popup_menu_item_app_info_action_new(inAppInfo, xfdashboard_desktop_app_info_action_get_name(action));
+			menuItem=xfdashboard_popup_menu_item_app_action_new(inAppInfo, xfdashboard_desktop_app_info_action_get_name(action));
 			gtk_widget_set_hexpand(menuItem, TRUE);
 			xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
 
@@ -857,7 +857,7 @@ guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(Xfdashboar
 				action=*iter;
 
 				/* Create pop-up menu item for currently iterated action */
-				menuItem=xfdashboard_popup_menu_item_app_info_action_new(inAppInfo, action);
+				menuItem=xfdashboard_popup_menu_item_app_action_new(inAppInfo, action);
 				gtk_widget_set_hexpand(menuItem, TRUE);
 				xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
 

@@ -72,7 +72,7 @@ libxfdashboard_la_headers = \
 	popup-action.h \
 	popup-menu.h \
 	popup-menu-item.h \
-	popup-menu-item-app-info-action.h \
+	popup-menu-item-app-action.h \
 	popup-menu-item-label.h \
 	popup-menu-item-separator.h \
 	popup-menu-item-window.h \
@@ -156,7 +156,7 @@ libxfdashboard_la_SOURCES = \
 	popup-action.c \
 	popup-menu.c \
 	popup-menu-item.c \
-	popup-menu-item-app-info-action.c \
+	popup-menu-item-app-action.c \
 	popup-menu-item-label.c \
 	popup-menu-item-separator.c \
 	popup-menu-item-window.c \
