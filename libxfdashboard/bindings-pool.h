@@ -101,9 +101,9 @@ GType xfdashboard_bindings_pool_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **outError);
 
-const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBindingsPool *self,
-																	GtkWidget *inWidget,
-																	GtkEventControllerKey *inEvent);
+const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
+															GtkWidget *inWidget,
+															XfdashboardBinding *inBinding);
 
 G_END_DECLS
 

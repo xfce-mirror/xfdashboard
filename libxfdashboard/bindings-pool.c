@@ -1146,44 +1146,38 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 }
 
 /**
- * xfdashboard_bindings_pool_find_for_event:
+ * xfdashboard_bindings_pool_find:
  * @self: A #XfdashboardBindingsPool
  * @inWidget: The #GtkWidget where the event happened
- * @inEvent: The #GtkEventControllerKey handling the current key event
+ * @inBinding: The #XfdashboardBinding to lookup
  *
- * Looks up a binding for key event at @inEvent and widget @inWidget in the
- * bindings pool at @self. If a matching binding of type #XfdashboardBinding for
- * the key event at @inEvent is found, it is returned. If no matching binding
- * was found, %NULL will be returned.
+ * Looks up the binding at @inBinding and widget @inWidget in the bindings pool
+ * at @self. If a matching binding of type #XfdashboardBinding for the requested
+ * binding at @inBinding is found, it is returned. If no matching binding was
+ * found, %NULL will be returned.
  *
- * Returns: (transfer none): The #XfdashboardBinding matching the key event or
- *   %NULL if none was found.
+ * Returns: (transfer none): The #XfdashboardBinding matching the requested
+ *   binding or %NULL if none was found.
  */
-const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBindingsPool *self,
-																	GtkWidget *inWidget,
-																	GtkEventControllerKey *inEvent)
+const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
+															GtkWidget *inWidget,
+															XfdashboardBinding *inBinding)
 {
 	XfdashboardBindingsPoolPrivate		*priv;
-	XfdashboardBinding					*lookupBinding;
 	const XfdashboardBinding			*foundBinding;
 	GType								classType;
 	GSList								*interfaces;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_BINDINGS_POOL(self), NULL);
-	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inEvent), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_BINDING(inBinding), NULL);
 
 	priv=self->priv;
 	classType=G_TYPE_FROM_INSTANCE(inWidget);
-	lookupBinding=NULL;
 	foundBinding=NULL;
 	interfaces=NULL;
 
 	/* If no bindings was set then we do not need to check this event */
 	if(!priv->bindings) return(NULL);
-
-	/* Get a binding instance for given event used to lookup registered bindings */
-	lookupBinding=xfdashboard_binding_new_for_event(inEvent);
-	if(!lookupBinding) return(NULL);
 
 	/* Beginning at class of actor, check if we have a binding stored matching
 	 * the binding to lookup. If any matches, return the binding found.
@@ -1200,20 +1194,19 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 		GType							*iter;
 
 		/* Set class name in lookup binding */
-		xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classType));
+		xfdashboard_binding_set_class_name(inBinding, g_type_name(classType));
 
 		/* Check if we have a binding matching lookup binding */
-		if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
+		if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
 		{
 			XFDASHBOARD_DEBUG(self, MISC,
 								"Found binding for class=%s, key=%04x, mods=%04x",
-								xfdashboard_binding_get_class_name(lookupBinding),
-								xfdashboard_binding_get_key(lookupBinding),
-								xfdashboard_binding_get_modifiers(lookupBinding));
+								xfdashboard_binding_get_class_name(inBinding),
+								xfdashboard_binding_get_key(inBinding),
+								xfdashboard_binding_get_modifiers(inBinding));
 
 			/* Found a binding so stop iterating through classes of actor */
 			if(interfaces) g_slist_free(interfaces);
-			if(lookupBinding) g_object_unref(lookupBinding);
 			return(foundBinding);
 		}
 
@@ -1249,20 +1242,19 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 		{
 			/* Get type of interface and set it in lookup binding */
 			classInterface=GPOINTER_TO_TYPE(iter->data);
-			xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classInterface));
+			xfdashboard_binding_set_class_name(inBinding, g_type_name(classInterface));
 
 			/* Check for matching binding */
-			if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
+			if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
 			{
 				XFDASHBOARD_DEBUG(self, MISC,
 									"Found binding for interface=%s for key=%04x, mods=%04x",
-									xfdashboard_binding_get_class_name(lookupBinding),
-									xfdashboard_binding_get_key(lookupBinding),
-									xfdashboard_binding_get_modifiers(lookupBinding));
+									xfdashboard_binding_get_class_name(inBinding),
+									xfdashboard_binding_get_key(inBinding),
+									xfdashboard_binding_get_modifiers(inBinding));
 
 				/* Found a binding so stop iterating through classes of actor */
 				if(interfaces) g_slist_free(interfaces);
-				if(lookupBinding) g_object_unref(lookupBinding);
 				return(foundBinding);
 			}
 		}
@@ -1271,7 +1263,6 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 
 	/* Release allocated resources */
 	if(interfaces) g_slist_free(interfaces);
-	if(lookupBinding) g_object_unref(lookupBinding);
 
 	/* If we get here we did not find a matching binding so return NULL */
 	return(NULL);

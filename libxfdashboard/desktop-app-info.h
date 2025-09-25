@@ -94,8 +94,10 @@ GFile* xfdashboard_desktop_app_info_get_file(XfdashboardDesktopAppInfo *self);
 gboolean xfdashboard_desktop_app_info_reload(XfdashboardDesktopAppInfo *self);
 
 const GList* xfdashboard_desktop_app_info_get_actions(XfdashboardDesktopAppInfo *self);
+const XfdashboardDesktopAppInfoAction* xfdashboard_desktop_app_info_get_action_by_action_name(XfdashboardDesktopAppInfo *self,
+																								const gchar *inActionName);
 gboolean xfdashboard_desktop_app_info_launch_action(XfdashboardDesktopAppInfo *self,
-													XfdashboardDesktopAppInfoAction *inAction,
+													const XfdashboardDesktopAppInfoAction *inAction,
 													GAppLaunchContext *inContext,
 													GError **outError);
 gboolean xfdashboard_desktop_app_info_launch_action_by_name(XfdashboardDesktopAppInfo *self,

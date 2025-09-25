@@ -22,6 +22,14 @@
  *
  */
 
+/**
+ * SECTION:application-database
+ * @short_description: An application database to manage desktop files and menus
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

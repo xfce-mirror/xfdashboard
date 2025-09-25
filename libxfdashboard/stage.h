@@ -30,8 +30,6 @@
 
 #include <gtk/gtk.h>
 
-// TODO: #include <libxfdashboard/types.h>
-
 G_BEGIN_DECLS
 
 /* Object declaration */
@@ -80,9 +78,6 @@ struct _XfdashboardStageClass
 	// TODO: void (*search_started)(XfdashboardStage *self);
 	// TODO: void (*search_changed)(XfdashboardStage *self, gchar *inText);
 	// TODO: void (*search_ended)(XfdashboardStage *self);
-
-	// TODO: void (*show_tooltip)(XfdashboardStage *self, ClutterAction *inAction);
-	// TODO: void (*hide_tooltip)(XfdashboardStage *self, ClutterAction *inAction);
 };
 
 
@@ -100,7 +95,7 @@ GtkWidget* xfdashboard_stage_new(void);
 // TODO: const gchar* xfdashboard_stage_get_switch_to_view(XfdashboardStage *self);
 // TODO: void xfdashboard_stage_set_switch_to_view(XfdashboardStage *self, const gchar *inViewInternalName);
 
-// TODO: void xfdashboard_stage_show_notification(XfdashboardStage *self, const gchar *inIconName, const gchar *inText);
+void xfdashboard_stage_add_to_stage(XfdashboardStage *self, GtkWidget *inWidget);
 
 G_END_DECLS
 

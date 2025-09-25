@@ -36,7 +36,13 @@
 
 #include <libxfdashboard/utils.h>
 
+#include <gio/gdesktopappinfo.h>
+
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/desktop-app-info.h>
+#include <libxfdashboard/popup-menu-item-app-info-action.h>
+#include <libxfdashboard/popup-menu-item-separator.h>
+#include <libxfdashboard/popup-menu-item-window.h>
 
 
 /* IMPLEMENTATION: Public API */
@@ -539,7 +545,8 @@ GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorksp
  * widget at @inSourceWidget to coordinates relative to stage and stores them
  * at @outStageX and @outStageY.
  *
- * In order to perform this operation, both - widget and stage - must be realized.
+ * In order to perform this operation, both - widget and stage - must be
+ * realized.
  *
  * Returns: %FALSE if either widget or stage was not realized. In this case,
  *   nothing is stored in @outStageX and @outStageY. Otherwise %TRUE.
@@ -556,7 +563,6 @@ gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWi
 
 	/* Get stage */
 	stage=xfdashboard_core_get_stage();
-if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	if(!stage) return(FALSE);
 
 	/* Translate coordinates */
@@ -597,7 +603,8 @@ if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
  * coordinates relative to allocation of widget at @inDestWidget and stores
  * them at @outWidgetX and @outWidgetY.
  *
- * In order to perform this operation, both - widget and stage - must be realized.
+ * In order to perform this operation, both - widget and stage - must be
+ * realized.
  *
  * Returns: %FALSE if either widget or stage was not realized. In this case,
  *   nothing is stored in @outWidgetX and @outWidgetY. Otherwise %TRUE.
@@ -614,7 +621,6 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 
 	/* Get stage */
 	stage=xfdashboard_core_get_stage();
-if(!GTK_IS_WIDGET(stage)) g_warning("%s: foo", G_OBJECT_TYPE_NAME(stage));
 	if(!stage) return(FALSE);
 
 	/* Translate coordinates */
@@ -677,4 +683,194 @@ XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget)
 	 * as no stage interface was found.
 	 */
 	return(NULL);
+}
+
+/**
+ * xfdashboard_populate_popup_window_menu_items_for_app_info:
+ * @inMenu: The #XfdashboardPopupMenu to populate menu items at
+ * @inAppInfo: The #GAppInfo for which to populate menu items
+ *
+ * Adds menu items for each open window of application specified at @inAppinfo
+ * to pop-up menu at @inMenu. The menu items added are fully set up and perform
+ * the required action on activation.
+ *
+ * Returns: The number of menu items added
+ */
+guint xfdashboard_populate_popup_window_menu_items_for_app_info(XfdashboardPopupMenu *inMenu,
+																GAppInfo *inAppInfo)
+{
+	XfdashboardApplicationTracker			*appTracker;
+	guint									numberItems;
+	const GList								*windows;
+	const GList								*iter;
+	GList									*sortedList;
+	XfdashboardWindowTracker				*windowTracker;
+	XfdashboardWindowTrackerWindow			*window;
+	XfdashboardWindowTrackerWorkspace		*activeWorkspace;
+	XfdashboardWindowTrackerWorkspace		*windowWorkspace;
+	gboolean								separatorAdded;
+	GtkWidget								*menuItem;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), 0);
+	g_return_val_if_fail(G_IS_APP_INFO(inAppInfo), 0);
+
+	numberItems=0;
+
+	/* Get application tracker to retrieve the list of windows for requested
+	 * application.
+	 */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!appTracker)
+	{
+		g_critical("Could not get application tracker to get list of windows for '%s'",
+					g_app_info_get_display_name(inAppInfo));
+		return(0);
+	}
+
+	windows=xfdashboard_application_tracker_get_window_list_by_app_info(appTracker, inAppInfo);
+	if(!windows) return(0);
+
+	/* Create sorted list of windows. The window is added to begin of list if it
+	 * is on active workspace and to end of list if it is on any other workspace.
+	 */
+	windowTracker=xfdashboard_core_get_window_tracker();
+	activeWorkspace=xfdashboard_window_tracker_get_active_workspace(windowTracker);
+
+	sortedList=NULL;
+	for(iter=windows; iter; iter=g_list_next(iter))
+	{
+		/* Get window currently iterated */
+		if(!iter->data || !XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(iter->data)) continue;
+		window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
+
+		/* Get workspace of window */
+		windowWorkspace=xfdashboard_window_tracker_window_get_workspace(window);
+
+		/* If window is on active workspace add to begin of sorted list,
+		 * otherwise add to end of sorted list.
+		 */
+		if(windowWorkspace==activeWorkspace) sortedList=g_list_prepend(sortedList, window);
+			else sortedList=g_list_append(sortedList, window);
+	}
+
+	/* Now add menu items for each window in sorted list */
+	separatorAdded=FALSE;
+	for(iter=sortedList; iter; iter=g_list_next(iter))
+	{
+		/* Get window currently iterated */
+		window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
+
+		/* Get workspace of window */
+		windowWorkspace=xfdashboard_window_tracker_window_get_workspace(window);
+
+		/* Add separator if currently iterated window is not on active
+		 * workspace then all following windows are not on active workspace
+		 * anymore and a separator is added to split them from the ones
+		 * on active workspace. But add this separator only once.
+		 */
+		if(windowWorkspace!=activeWorkspace &&
+			!separatorAdded)
+		{
+			menuItem=xfdashboard_popup_menu_item_separator_new();
+			gtk_widget_set_hexpand(menuItem, TRUE);
+			xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+			separatorAdded=TRUE;
+		}
+
+		/* Create menu item for window */
+		menuItem=xfdashboard_popup_menu_item_window_new(window);
+		gtk_widget_set_hexpand(menuItem, TRUE);
+
+		/* Add menu item to pop-up menu */
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+		/* Count number of menu items created */
+		numberItems++;
+	}
+
+	/* Release allocated resources */
+	if(sortedList) g_list_free(sortedList);
+
+	/* Return number of menu items added to pop-up menu */
+	return(numberItems);
+}
+
+/**
+ * xfdashboard_populate_popup_window_menu_items_for_desktop_action:
+ * @inMenu: The #XfdashboardPopupMenu to populate menu items at
+ * @inAppInfo: The #GAppInfo for which to populate menu items
+ *
+ * Adds menu items for each action defined for application at @inAppinfo to
+ * pop-up menu at @inMenu. The menu items added are fully set up and perform
+ * the required action on activation.
+ *
+ * Returns: The number of menu items added
+ */
+guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(XfdashboardPopupMenu *inMenu,
+																		GAppInfo *inAppInfo)
+{
+	guint									numberItems;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), 0);
+	g_return_val_if_fail(G_IS_APP_INFO(inAppInfo), 0);
+
+	numberItems=0;
+
+	/* Check if application actions can be retrieved and pppulate pop-up menu */
+	if(XFDASHBOARD_IS_DESKTOP_APP_INFO(inAppInfo))
+	{
+		const GList							*actions;
+		const GList							*iter;
+		XfdashboardDesktopAppInfoAction		*action;
+		GtkWidget							*menuItem;
+
+		/* Get actions and create a menu item for each one */
+		actions=xfdashboard_desktop_app_info_get_actions(XFDASHBOARD_DESKTOP_APP_INFO(inAppInfo));
+		for(iter=actions; iter; iter=g_list_next(iter))
+		{
+			/* Get currently iterated application action */
+			action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION(iter->data);
+			if(!action) continue;
+
+			/* Create pop-up menu item for currently iterated action */
+			menuItem=xfdashboard_popup_menu_item_app_info_action_new(inAppInfo, xfdashboard_desktop_app_info_action_get_name(action));
+			gtk_widget_set_hexpand(menuItem, TRUE);
+			xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+			/* Count number of menu items created */
+			numberItems++;
+		}
+	}
+		else if(G_IS_DESKTOP_APP_INFO(inAppInfo))
+		{
+			const gchar* const				*actions;
+			const gchar* const				*iter;
+			const gchar						*action;
+			GtkWidget						*menuItem;
+
+			/* Get actions and create a menu item for each one */
+			actions=g_desktop_app_info_list_actions(G_DESKTOP_APP_INFO(inAppInfo));
+			for(iter=actions; *iter; iter++)
+			{
+				/* Get currently iterated application action */
+				action=*iter;
+
+				/* Create pop-up menu item for currently iterated action */
+				menuItem=xfdashboard_popup_menu_item_app_info_action_new(inAppInfo, action);
+				gtk_widget_set_hexpand(menuItem, TRUE);
+				xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+				/* Count number of menu items created */
+				numberItems++;
+			}
+		}
+		else
+		{
+			g_warning("Unsupported GAppInfo of type %s to populate pop-up menu",
+						G_OBJECT_TYPE_NAME(inAppInfo));
+		}
+
+	/* Return number of menu items added to pop-up menu */
+	return(numberItems);
 }

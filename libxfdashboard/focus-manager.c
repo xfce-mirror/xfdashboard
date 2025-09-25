@@ -238,7 +238,7 @@ static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFoc
  */
 static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(XfdashboardFocusManager *self,
 																		XfdashboardFocusable *inFocusable,
-																		GtkEventControllerKey *inEvent,
+																		XfdashboardBinding *inBinding,
 																		GSList **outTargets,
 																		const gchar **outAction)
 {
@@ -249,7 +249,7 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 	gboolean						status;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), FALSE);
-	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inEvent), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_BINDING(inBinding), FALSE);
 	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(outTargets && *outTargets==NULL, FALSE);
 	g_return_val_if_fail(outAction && *outAction==NULL, FALSE);
@@ -279,9 +279,9 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 	/* Lookup action for event and emit action if a binding was found
 	 * for this event.
 	 */
-	binding=xfdashboard_bindings_pool_find_for_event(xfdashboard_core_get_bindings_pool(),
-														GTK_WIDGET(inFocusable),
-														inEvent);
+	binding=xfdashboard_bindings_pool_find(xfdashboard_core_get_bindings_pool(),
+											GTK_WIDGET(inFocusable),
+											inBinding);
 	if(binding)
 	{
 		const gchar					*target;
@@ -1313,9 +1313,9 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(Xfdashboa
  * xfdashboard_focus_manager_handle_key_event:
  * @self: A #XfdashboardFocusManager
  * @inFocusable: The focusable widget which should handle the event or %NULL
- * @inEvent: The #GtkEventControllerKey handling the current key event
+ * @inController: The #GtkEventControllerKey handling the current key event
  *
- * Determines the action to perform for the key event at @inEvent with
+ * Determines the action to perform for the key event at @inController with
  * registered source widget @inFocusable at focus manager at @self. If source
  * widget at @inFocusable is %NULL, the widget which has the focus currently
  * will be taken as source widget. The action and the target widget will be
@@ -1326,26 +1326,28 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(Xfdashboa
  * either #GDK_EVENT_PROPAGATE (if it could handle the bound action) or
  * #GDK_EVENT_STOP (if it could not handle the bound action).
  *
- * If no binding was found, the key event at @inEvent is send to the default
- * event handler of the source widget at @inFocusable and its result is returned,
- * which is either #GDK_EVENT_PROPAGATE (if it handled the key event) or
- * #GDK_EVENT_STOP (if it did not handle the key event).
+ * If no binding was found, the key event at @inController is send to the
+ * default event handler of the source widget at @inFocusable and its result is
+ * returned, which is either #GDK_EVENT_PROPAGATE (if it handled the key event)
+ * or #GDK_EVENT_STOP (if it did not handle the key event).
  *
  * Returns: #GDK_EVENT_STOP if event was handled or #GDK_EVENT_PROPAGATE if the
  *   event was not handled
  */
 gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *self,
 													XfdashboardFocusable *inFocusable,
-													GtkEventControllerKey *inEvent)
+													GtkEventControllerKey *inController)
 {
 	XfdashboardFocusManagerPrivate	*priv;
+	GdkEvent						*event;
+	XfdashboardBinding				*lookupBinding;
 	GSList							*targetFocusables;
 	const gchar						*actionFullName;
 	gboolean						handled;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), GDK_EVENT_PROPAGATE);
-	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inEvent), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inController), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
@@ -1360,12 +1362,27 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 		if(!inFocusable) return(GDK_EVENT_PROPAGATE);
 	}
 
+	/* Get a binding instance for event of controller used to lookup registered
+	 * bindings.
+	 */
+	event=gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(inController));
+	if(!event)
+	{
+		g_critical("Cannot build binding for key controller event at %s as no event is handled",
+					G_OBJECT_TYPE_NAME(self));
+
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	lookupBinding=xfdashboard_binding_new_for_event(event);
+	if(!lookupBinding) return(FALSE);
+
 	/* Get targets and action for this event and synthesize event for specified
 	 * focusable widget
 	 */
 	targetFocusables=NULL;
 	actionFullName=NULL;
-	if(_xfdashboard_focus_manager_get_event_targets_and_action(self, inFocusable, inEvent, &targetFocusables, &actionFullName))
+	if(_xfdashboard_focus_manager_get_event_targets_and_action(self, inFocusable, lookupBinding, &targetFocusables, &actionFullName))
 	{
 		gboolean				eventStatus;
 		GSList					*iter;
@@ -1528,13 +1545,19 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 		}
 
 		/* Release allocated resources */
+		g_object_unref(lookupBinding);
+		lookupBinding=NULL;
+
 		g_strfreev(splitAction);
 		g_slist_free_full(targetFocusables, g_object_unref);
 
 		if(eventStatus==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 	}
 
+	/* Release allocated resources */
+	if(lookupBinding) g_object_unref(lookupBinding);
+
 	/* Event was not handled so forward key event to focusable widget */
-	handled=(gtk_event_controller_key_forward(inEvent, GTK_WIDGET(inFocusable)));
+	handled=(gtk_event_controller_key_forward(inController, GTK_WIDGET(inFocusable)));
 	return(handled);
 }

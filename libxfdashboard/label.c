@@ -1545,7 +1545,7 @@ GtkWidget* xfdashboard_label_new(void)
  * Creates a new label displaying only the given text at @inText. The text can
  * be marked up with the Pango text markup language.
  *
- * Returns: (transfer full): A newly #XfdashboardLabel
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying a label
  */
 GtkWidget* xfdashboard_label_new_with_text(const gchar *inText)
 {
@@ -1996,6 +1996,9 @@ void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupTex
 	markupAttrs=NULL;
 	plainText=NULL;
 	error=NULL;
+
+	/* If markup text is NULL, set empty string */
+	if(!inMarkupText) inMarkupText="";
 
 	/* Set value if changed */
 	if(!priv->markupText ||

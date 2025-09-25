@@ -21,6 +21,14 @@
  * 
  */
 
+/**
+ * SECTION:stage-interface
+ * @short_description: A top-level actor for a monitor at stage
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -79,7 +87,7 @@ static void _xfdashboard_stage_interface_on_geometry_changed(XfdashboardStageInt
 {
 	XfdashboardStageInterfacePrivate	*priv;
 	gint								x, y, w, h;
-	GdkRectangle						allocation;
+	// TODO: GtkAllocation						allocation;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
 
@@ -88,11 +96,13 @@ static void _xfdashboard_stage_interface_on_geometry_changed(XfdashboardStageInt
 	/* Resize actor to new monitor */
 	xfdashboard_window_tracker_monitor_get_geometry(priv->monitor, &x, &y, &w, &h);
 
-	allocation.x=x;
-	allocation.y=y;
-	allocation.width=w;
-	allocation.height=h;
-	gtk_widget_size_allocate(GTK_WIDGET(self), &allocation, -1);
+	// TODO: allocation.x=x;
+	// TODO: allocation.y=y;
+	// TODO: allocation.width=w;
+	// TODO: allocation.height=h;
+	// TODO: gtk_widget_size_allocate(GTK_WIDGET(self), &allocation, -1);
+	xfdashboard_actor_set_fixed_position(XFDASHBOARD_ACTOR(self), x, y);
+	// TODO: Reactivate this line: xfdashboard_actor_set_fixed_size(XFDASHBOARD_ACTOR(self), w, h);
 
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Stage interface moved to %d,%d and resized to %dx%d because %s monitor %d changed geometry",
@@ -198,6 +208,22 @@ static void _xfdashboard_stage_interface_get_preferred_height(XfdashboardActor *
 			minHeight=naturalHeight=gtk_widget_get_height(GTK_WIDGET(stage));
 		}
 
+	/* TODO: Remove this block BEGIN */
+	{
+		GtkWidget *parent=gtk_widget_get_parent(GTK_WIDGET(self));
+		gfloat    pw, ph;
+
+		if(parent)
+		{
+			pw=gtk_widget_get_width(parent);
+			ph=gtk_widget_get_height(parent);
+
+			minHeight=(ph/h)*minHeight;
+			naturalHeight=(ph/h)*naturalHeight;
+		}
+	}
+	/* TODO: Remove this block END */
+
 	/* Store sizes computed */
 	if(outMinHeight) *outMinHeight=minHeight;
 	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
@@ -229,6 +255,22 @@ static void _xfdashboard_stage_interface_get_preferred_width(XfdashboardActor *i
 			stage=xfdashboard_actor_get_stage(inActor);
 			minWidth=naturalWidth=gtk_widget_get_width(GTK_WIDGET(stage));
 		}
+
+	/* TODO: Remove this block BEGIN */
+	{
+		GtkWidget *parent=gtk_widget_get_parent(GTK_WIDGET(self));
+		gfloat     pw, ph;
+
+		if(parent)
+		{
+			pw=gtk_widget_get_width(parent);
+			ph=gtk_widget_get_height(parent);
+
+			minWidth=(pw/w)*minWidth;
+			naturalWidth=(pw/w)*naturalWidth;
+		}
+	}
+	/* TODO: Remove this block END */
 
 	/* Store sizes computed */
 	if(outMinWidth) *outMinWidth=minWidth;

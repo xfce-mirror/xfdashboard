@@ -394,8 +394,8 @@ XfdashboardBinding* xfdashboard_binding_new(void)
 }
 
 /**
- * xfdashboard_binding_new:
- * @inEvent: The #GtkEventControllerKey with the key event to create binding for
+ * xfdashboard_binding_new_for_event:
+ * @inEvent: The #GdkEvent with a key event to create binding for
  *
  * Creates a new binding initialized to match the event at @inEvent. This
  * function is mostly used to lookup a binding matching this event in bindings
@@ -408,52 +408,33 @@ XfdashboardBinding* xfdashboard_binding_new(void)
  * Returns: (transfer full): A newly initialized #XfdashboardBinding or %NULL
  *   if no binding could be created for the event
  */
-XfdashboardBinding* xfdashboard_binding_new_for_event(GtkEventControllerKey *inEvent)
+XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent)
 {
 	XfdashboardBinding		*binding;
-	GtkWidget				*widget;
-	GdkEvent				*currentEvent;
 	GdkEventType			eventType;
 	guint					keyval;
 	guint					keycode;
 	GdkModifierType			modifiers;
 	gboolean				isModifier;
 
-	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inEvent), NULL);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), NULL);
 
-	/* Get widget the event controller is bound to */
-	widget=gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(inEvent));
-
-	/* Create instance */
+	/* Create binding instance */
 	binding=XFDASHBOARD_BINDING(g_object_new(XFDASHBOARD_TYPE_BINDING, NULL));
 	if(!binding)
 	{
-		g_warning("Failed to create binding instance for key event controller of %s",
-					widget ? G_OBJECT_TYPE_NAME(widget) : "<unknown>");
-		return(NULL);
-	}
-
-	/* Get current event a binding should be created for */
-	currentEvent=gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(inEvent));
-	if(!currentEvent)
-	{
-		g_critical("Cannot build binding for key event controller of %s as no event is handled",
-					widget ? G_OBJECT_TYPE_NAME(widget) : "<unknown>");
-
-		/* Release allocated resources */
-		g_object_unref(binding);
-
+		g_warning("Failed to create binding instance for key event");
 		return(NULL);
 	}
 
 	/* Check event type as we can only handle key presses an key releases */
-	eventType=gdk_event_get_event_type(currentEvent);
-	if(eventType!=GDK_KEY_PRESS && eventType!=GDK_KEY_RELEASE)
+	eventType=gdk_event_get_event_type(inEvent);
+	if(eventType!=GDK_KEY_PRESS &&
+		eventType!=GDK_KEY_RELEASE)
 	{
 		XFDASHBOARD_DEBUG(binding, MISC,
-							"Cannot create binding instance for unsupported or invalid event type %d of current key event controller event of %s",
-							eventType,
-							widget ? G_OBJECT_TYPE_NAME(widget) : "<unknown>");
+							"Cannot create binding instance for unsupported or invalid event type %d of key event",
+							eventType);
 
 		/* Release allocated resources */
 		g_object_unref(binding);
@@ -462,11 +443,10 @@ XfdashboardBinding* xfdashboard_binding_new_for_event(GtkEventControllerKey *inE
 	}
 
 	/* Set up instance */
-	if(!gdk_key_event_get_match(currentEvent, &keyval, &modifiers))
+	if(!gdk_key_event_get_match(inEvent, &keyval, &modifiers))
 	{
 		XFDASHBOARD_DEBUG(binding, MISC,
-							"Cannot extract key value and modifiers from current key controller event of %s",
-							widget ? G_OBJECT_TYPE_NAME(widget) : "<unknown>");
+							"Cannot extract key value and modifiers from key event");
 
 		/* Release allocated resources */
 		g_object_unref(binding);
@@ -474,8 +454,8 @@ XfdashboardBinding* xfdashboard_binding_new_for_event(GtkEventControllerKey *inE
 		return(NULL);
 	}
 
-	keycode=gdk_key_event_get_keycode(currentEvent);
-	isModifier=gdk_key_event_is_modifier(currentEvent);
+	keycode=gdk_key_event_get_keycode(inEvent);
+	isModifier=gdk_key_event_is_modifier(inEvent);
 
 	switch(eventType)
 	{

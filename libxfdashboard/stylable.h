@@ -63,7 +63,7 @@ typedef struct _XfdashboardStylableInterface	XfdashboardStylableInterface;
  * @toggle_classes: Class handler for the #XfdashboardStylableInterface::toggle-classes action signal
  * @apply_classes: Class handler for the #XfdashboardStylableInterface::apply-classes action signal
  *
- * The #XfdashboardStylableInterface structure contains only private data
+ * Provides an interface implemented by objects for styling purposes.
  */
 struct _XfdashboardStylableInterface
 {

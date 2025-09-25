@@ -33,7 +33,7 @@
 
 #include <libxfdashboard/button.h>
 #include <libxfdashboard/desktop-app-info.h>
-// TODO: #include <libxfdashboard/popup-menu.h>
+#include <libxfdashboard/popup-menu.h>
 
 G_BEGIN_DECLS
 
@@ -106,11 +106,6 @@ void xfdashboard_application_button_set_format_title_description(XfdashboardAppl
 const gchar* xfdashboard_application_button_get_display_name(XfdashboardApplicationButton *self);
 
 gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *self, GAppLaunchContext *inContext);
-
-// TODO: guint xfdashboard_application_button_add_popup_menu_items_for_windows(XfdashboardApplicationButton *self,
-																		// TODO: XfdashboardPopupMenu *inMenu);
-// TODO: guint xfdashboard_application_button_add_popup_menu_items_for_actions(XfdashboardApplicationButton *self,
-																		// TODO: XfdashboardPopupMenu *inMenu);
 
 G_END_DECLS
 

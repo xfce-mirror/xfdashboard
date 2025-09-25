@@ -31,6 +31,7 @@
 
 #include <glib-object.h>
 
+#include <libxfdashboard/binding.h>
 #include <libxfdashboard/focusable.h>
 
 G_BEGIN_DECLS

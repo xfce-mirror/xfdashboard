@@ -75,6 +75,11 @@ struct _XfdashboardActorPrivate
 	guint								queuedRedrawID;
 
 	gboolean							isInAllocation;
+	gint								fixedX;
+	gint								fixedY;
+	gint								fixedWidth;
+	gint								fixedHeight;
+	GtkAllocation						lastAllocation;
 	guint								queuedResizeID;
 
 	GList								*actions;
@@ -401,14 +406,15 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 												const GtkAllocation *inAllocation,
 												gint inBaseline)
 {
-	GtkWidget				*child;
-	GtkAllocation			childAllocation;
-	GtkRequisition			childMinSize, childNaturalSize;
-	gint					baseline;
-	graphene_rect_t			childBounds;
-	gint					marginLeft, marginRight;
-	gint					marginTop, marginBottom;
-	GtkTextDirection		direction;
+	GtkWidget					*child;
+	XfdashboardActor		 	*childActor;
+	GtkAllocation				childAllocation;
+	GtkRequisition				childMinSize, childNaturalSize;
+	gint						baseline;
+	graphene_rect_t				childBounds;
+	gint						marginLeft, marginRight;
+	gint						marginTop, marginBottom;
+	GtkTextDirection			direction;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 	g_return_if_fail(inBaseline>=-1);
@@ -419,7 +425,59 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 		/* Skip hidden widgets */
 		if(!gtk_widget_should_layout(child)) continue;
 
-		/* Get preferred size of widget */
+		/* If widget is an actor then check for fixed position and/or size or
+		 * reuse last allocation.
+		 */
+		childActor=NULL;
+		if(XFDASHBOARD_IS_ACTOR(child)) childActor=XFDASHBOARD_ACTOR(child);
+
+		if(childActor &&
+			(xfdashboard_actor_has_fixed_position(childActor) ||
+				xfdashboard_actor_has_fixed_size(childActor)))
+		{
+			GtkRequisition		naturalSize;
+
+			/* Get last allocation. If no allocation was set yet, reset position
+			 * to upper-left and initialize width and height with it preferred
+			 * size.
+			 */
+			childAllocation=childActor->priv->lastAllocation;
+			if(childAllocation.width<0 && childAllocation.height<0)
+			{
+				gtk_widget_get_preferred_size(child, NULL, &naturalSize);
+
+				childAllocation.x=0;
+				childAllocation.y=0;
+				childAllocation.width=naturalSize.width;
+				childAllocation.height=naturalSize.height;
+			}
+
+			/* If actor has fixed position, copy them */
+			if(xfdashboard_actor_has_fixed_position(childActor))
+			{
+				xfdashboard_actor_get_fixed_position(childActor, &childAllocation.x, &childAllocation.y);
+			}
+
+			/* If actor has fixed size, copy them */
+			if(xfdashboard_actor_has_fixed_size(childActor))
+			{
+				xfdashboard_actor_get_fixed_size(childActor, &childAllocation.width, &childAllocation.height);
+			}
+
+			/* Apply actor's (maybe new) allocation */
+			baseline=gtk_widget_get_baseline(child);
+			gtk_widget_size_allocate(child, &childAllocation, baseline);
+
+			/* Remember (maybe new) allocation as last allocation */
+			childActor->priv->lastAllocation=childAllocation;
+
+			/* Continue with next child */
+			continue;
+		}
+
+		/* Child is not an actor but a usual Gtk+ widget. So handle it beginning
+		 * with getting the preferred size of widget.
+		 */
 		gtk_widget_get_preferred_size(child, &childMinSize, &childNaturalSize);
 
 		/* Get margins of widget */
@@ -501,6 +559,9 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 		childAllocation.height=childBounds.size.height;
 
 		gtk_widget_size_allocate(child, &childAllocation, baseline);
+
+		/* If child is an actor, remember the allocation as last one */
+		if(childActor) childActor->priv->lastAllocation=childAllocation;
 	}
 }
 
@@ -624,19 +685,6 @@ static void _xfdashboard_actor_real_get_preferred_height(XfdashboardActor *self,
 	if(outNaturalHeight) *outNaturalHeight=natural;
 }
 
-/* Implementation of virtual function "get_request_mode" */
-static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidget)
-{
-	XfdashboardActor			*self;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inWidget), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
-
-	self=XFDASHBOARD_ACTOR(inWidget);
-
-	/* Return request mode set at actor */
-	return(self->priv->requestMode);
-}
-
 /* Add a widget to this actor before the requested sibling (if provided) */
 static void _xfdashboard_actor_insert_widget_before_internal(XfdashboardActor *self,
 																GtkWidget *inChild,
@@ -752,6 +800,19 @@ static void _xfdashboard_actor_stylable_iface_init(XfdashboardStylableInterface 
 
 /* IMPLEMENTATION: GtkWidget */
 
+/* Implementation of virtual function "get_request_mode" */
+static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidget)
+{
+	XfdashboardActor			*self;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inWidget), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
+
+	self=XFDASHBOARD_ACTOR(inWidget);
+
+	/* Return request mode set at actor */
+	return(self->priv->requestMode);
+}
+
 /* Implementation of virtual function "measure" which is called only if widget
  * does not use any layout manager.
  */
@@ -806,7 +867,7 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 
 		/* If requested size is lower than the padding to remove, the adjusted
 		 * requested size will be lower than zero and we will not ask for the
-		 * size correctly anymore as value of -1 (and below) will as for an
+		 * size correctly anymore as value of -1 (and below) will ask for an
 		 * unrestricted size. So keep at minimum value of zero.
 		 */
 		inForSize=MAX(inForSize, 0);
@@ -869,14 +930,16 @@ static void _xfdashboard_actor_measure(GtkWidget *inWidget,
 			 * get_preferred_height to retrieve the minimum and natural sizes of
 			 * requested orientation for provided size in opposize orientation.
 			 */
-			if(inOrientation==GTK_ORIENTATION_VERTICAL && klass->get_preferred_height)
+			if(inOrientation==GTK_ORIENTATION_VERTICAL &&
+				klass->get_preferred_height)
 			{
 				klass->get_preferred_height(self,
 											inForSize,
 											&minimum,
 											&natural);
 			}
-				else if(inOrientation==GTK_ORIENTATION_HORIZONTAL && klass->get_preferred_width)
+				else if(inOrientation==GTK_ORIENTATION_HORIZONTAL &&
+						klass->get_preferred_width)
 				{
 					klass->get_preferred_width(self,
 												inForSize,
@@ -1904,6 +1967,11 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->queuedRedrawID=0;
 	priv->queuedResizeID=0;
 	priv->actions=NULL;
+	priv->fixedX=-1;
+	priv->fixedY=-1;
+	priv->fixedWidth=-1;
+	priv->fixedHeight=-1;
+	priv->lastAllocation=(GtkAllocation){-1, -1, -1, -1};
 	priv->hasClip=FALSE;
 	priv->padding[GTK_POS_LEFT]=0;
 	priv->padding[GTK_POS_RIGHT]=0;
@@ -1931,6 +1999,7 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	 * disabled by code.
 	 */
 	controller=gtk_event_controller_motion_new();
+	gtk_event_controller_set_name(GTK_EVENT_CONTROLLER(controller), "enter-leaver-motion-controller");
 	gtk_widget_add_controller(GTK_WIDGET(self), controller);
 	g_signal_connect_swapped(controller,
 								"enter",
@@ -2256,7 +2325,7 @@ void xfdashboard_actor_insert_child_at_index(XfdashboardActor *self,
 /**
  * xfdashboard_actor_remove_child:
  * @self: A #XfdashboardActor
- * @inChild: The child of type #GtkWidget to add
+ * @inChild: The child of type #GtkWidget to remove
  *
  * Removes @inChild from actor at @self.
  *
@@ -2335,6 +2404,145 @@ gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inD
 	 */
 	return(FALSE);
 }
+
+gboolean xfdashboard_actor_has_fixed_position(XfdashboardActor *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
+
+	return(self->priv->fixedX>=0 && self->priv->fixedY>=0);
+}
+
+void xfdashboard_actor_get_fixed_position(XfdashboardActor *self, gint *outX, gint *outY)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Get fixed position is any set */
+	if(outX) *outX=priv->fixedX;
+	if(outY) *outY=priv->fixedY;
+}
+
+void xfdashboard_actor_set_fixed_position(XfdashboardActor *self, gint inX, gint inY)
+{
+	XfdashboardActorPrivate		*priv;
+	gboolean					changed;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail((inX==-1 && inY==-1) || (inX>=0 && inY>=0));
+
+	priv=self->priv;
+	changed=FALSE;
+
+	/* Freeze notification */
+	g_object_freeze_notify(G_OBJECT(self));
+
+	/* Either both (x- and y-coordinate)  are greater or equal to zero to set a
+	 * fixed position or both are -1 to unset fixed position. That was check
+	 * above in g_return_if_fail().
+	 */
+	if(priv->fixedX!=inX)
+	{
+		/* Set value */
+		priv->fixedX=inX;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_X]);
+	}
+
+	if(priv->fixedY!=inY)
+	{
+		/* Set value */
+		priv->fixedY=inY;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_Y]);
+	}
+
+	/* Queue a redraw only as size has not changed */
+	if(changed) xfdashboard_actor_queue_redraw(self);
+
+	/* Thaw notification */
+	g_object_thaw_notify(G_OBJECT(self));
+}
+
+gboolean xfdashboard_actor_has_fixed_size(XfdashboardActor *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
+
+	return(self->priv->fixedWidth>=0 && self->priv->fixedHeight>=0);
+}
+
+void xfdashboard_actor_get_fixed_size(XfdashboardActor *self, gint *outWidth, gint *outHeight)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Get fixed position is any set */
+	if(outWidth) *outWidth=priv->fixedWidth;
+	if(outHeight) *outHeight=priv->fixedHeight;
+}
+
+void xfdashboard_actor_set_fixed_size(XfdashboardActor *self, gint inWidth, gint inHeight)
+{
+	XfdashboardActorPrivate		*priv;
+	gboolean					changed;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail((inWidth==-1 && inHeight==-1) || (inWidth>0 && inHeight>0));
+
+	priv=self->priv;
+	changed=FALSE;
+
+	/* Freeze notification */
+	g_object_freeze_notify(G_OBJECT(self));
+
+	/* Either both (x- and y-coordinate)  are greater than zero to set a fixed
+	 * size or both are -1 to unset fixed size. That was check above in
+	 * g_return_if_fail().
+	 */
+	if(priv->fixedWidth!=inWidth)
+	{
+		/* Set value */
+		priv->fixedWidth=inWidth;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_WIDTH]);
+	}
+
+	if(priv->fixedHeight!=inHeight)
+	{
+		/* Set value */
+		priv->fixedHeight=inHeight;
+
+		/* Set flag that a value was changed */
+		changed=TRUE;
+
+		/* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_HEIGHT]);
+	}
+
+	/* Queue a resize */
+	if(changed) xfdashboard_actor_queue_resize(self);
+
+	/* Thaw notification */
+	g_object_thaw_notify(G_OBJECT(self));
+}
+
 
 /**
  * xfdashboard_actor_set_padding:

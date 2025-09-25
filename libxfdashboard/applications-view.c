@@ -48,6 +48,9 @@
 #include <libxfdashboard/dynamic-grid-layout.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/model.h>
+#include <libxfdashboard/popup-action.h>
+#include <libxfdashboard/popup-menu-item-label.h>
+#include <libxfdashboard/popup-menu-item-separator.h>
 #include <libxfdashboard/selection-controller.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/view-modable.h>
@@ -236,141 +239,152 @@ static void _xfdashboard_applications_view_on_item_clicked(XfdashboardApplicatio
 }
 
 /* User selected to open a new window or to launch that application at pop-up menu */
-// TODO: static void _xfdashboard_applications_view_on_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
-																		// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GAppInfo							*appInfo;
-	// TODO: XfdashboardApplicationTracker		*appTracker;
-	// TODO: GIcon								*gicon;
-	// TODO: const gchar							*iconName;
+static void _xfdashboard_applications_view_on_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
+																		gpointer inUserData)
+{
+	GAppInfo							*appInfo;
+	XfdashboardApplicationTracker		*appTracker;
+	GIcon								*appIcon;
+	XfdashboardNotification				*notification;
+	XfdashboardImageInfo				*imageInfo;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	// TODO: g_return_if_fail(G_IS_APP_INFO(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(G_IS_APP_INFO(inUserData));
 
-	// TODO: appInfo=G_APP_INFO(inUserData);
-	// TODO: iconName=NULL;
+	appInfo=G_APP_INFO(inUserData);
 
-	// TODO: /* Get icon of application */
-	// TODO: gicon=g_app_info_get_icon(appInfo);
-	// TODO: if(gicon) iconName=g_icon_to_string(gicon);
+	/* Get icon of application */
+	appIcon=g_app_info_get_icon(appInfo);
 
-	// TODO: /* Check if we should launch that application or to open a new window */
-	// TODO: appTracker=xfdashboard_core_get_application_tracker(NULL);
-	// TODO: if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
-	// TODO: {
-		// TODO: GAppLaunchContext			*context;
-		// TODO: GError						*error;
+	/* Check if we should launch that application or to open a new window */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
+	{
+		GAppLaunchContext			*context;
+		GError						*error;
 
-		// TODO: /* Create context to start application at */
-		// TODO: context=xfdashboard_create_app_context(NULL);
+		/* Create context to start application at */
+		context=xfdashboard_create_app_context(NULL);
 
-		// TODO: /* Try to launch application */
-		// TODO: error=NULL;
-		// TODO: if(!g_app_info_launch(appInfo, NULL, context, &error))
-		// TODO: {
-			// TODO: /* Show notification about failed application launch */
-			// TODO: xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-								// TODO: iconName,
-								// TODO: _("Launching application '%s' failed: %s"),
-								// TODO: g_app_info_get_display_name(appInfo),
-								// TODO: (error && error->message) ? error->message : _("unknown error"));
-			// TODO: g_warning("Launching application '%s' failed: %s",
-						// TODO: g_app_info_get_display_name(appInfo),
-						// TODO: (error && error->message) ? error->message : "unknown error");
-			// TODO: if(error) g_error_free(error);
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: /* Show notification about successful application launch */
-				// TODO: xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-									// TODO: iconName,
-									// TODO: _("Application '%s' launched"),
-									// TODO: g_app_info_get_display_name(appInfo));
+		/* Try to launch application */
+		error=NULL;
+		if(!g_app_info_launch(appInfo, NULL, context, &error))
+		{
+			/* Send notification about failure */
+			notification=xfdashboard_notification_new();
 
-				// TODO: /* Emit signal for successful application launch */
-				// TODO: g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", appInfo);
+			if(appIcon) imageInfo=xfdashboard_image_info_new_from_gicon(appIcon);
+				else imageInfo=xfdashboard_image_info_new_from_icon_name("dialog-error");
+			xfdashboard_notification_set_icon(notification, imageInfo);
+			xfdashboard_image_info_unref(imageInfo);
 
-				// TODO: /* Quit application */
-				// TODO: xfdashboard_core_quit(NULL);
-			// TODO: }
+			xfdashboard_notification_set_subject_va(notification,
+													"Launching application '%s' failed",
+													g_app_info_get_display_name(appInfo));
+			xfdashboard_notification_set_message(notification,
+													(error && error->message) ? error->message : _("No information available for application"));
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
 
-		// TODO: /* Release allocated resources */
-		// TODO: g_object_unref(context);
-	// TODO: }
+			/* Release allocated resources */
+			if(error) g_error_free(error);
+		}
+			else
+			{
+				/* Show notification about successful application launch */
+				notification=xfdashboard_notification_new();
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_object_unref(appTracker);
-	// TODO: g_object_unref(gicon);
-// TODO: }
+				if(appIcon) imageInfo=xfdashboard_image_info_new_from_gicon(appIcon);
+					else imageInfo=xfdashboard_image_info_new_from_icon_name("dialog-info");
+				xfdashboard_notification_set_icon(notification, imageInfo);
+				xfdashboard_image_info_unref(imageInfo);
 
-/* A right-click might have happened on an application icon */
-// TODO: static void _xfdashboard_applications_view_on_popup_menu(XfdashboardApplicationsView *self,
-															// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardApplicationButton				*button;
-	// TODO: XfdashboardClickAction						*action;
+				xfdashboard_notification_set_subject_va(notification,
+														"Application '%s' launched",
+														g_app_info_get_display_name(appInfo));
+				xfdashboard_notification_send(notification);
+				g_object_unref(notification);
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
+				/* Emit signal for successful application launch */
+				g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", appInfo);
 
-	// TODO: action=XFDASHBOARD_CLICK_ACTION(inUserData);
+				/* Quit application */
+				xfdashboard_core_quit(NULL);
+			}
 
-	// TODO: button=XFDASHBOARD_APPLICATION_BUTTON(inActor); -> button=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(action));
+		/* Release allocated resources */
+		g_object_unref(context);
+	}
+}
 
-	// TODO: /* Check if right button was used when the application button was clicked */
-	// TODO: if(xfdashboard_click_action_get_button(action)==XFDASHBOARD_CLICK_ACTION_RIGHT_BUTTON)
-	// TODO: {
-		// TODO: ClutterActor							*popup;
-		// TODO: ClutterActor							*menuItem;
-		// TODO: GAppInfo								*appInfo;
-		// TODO: XfdashboardApplicationTracker			*appTracker;
+/* Populate pop-up menu */
+static gboolean _xfdashboard_applications_view_on_popup_menu(XfdashboardApplicationsView *self,
+																XfdashboardPopupMenu *inMenu,
+																gpointer inUserData)
+{
+	XfdashboardPopupAction					*action;
+	GtkWidget								*button;
+	GAppInfo								*appInfo;
+	XfdashboardImageInfo					*imageInfo;
+	GtkWidget								*menuItem;
+	XfdashboardApplicationTracker			*appTracker;
 
-		// TODO: /* Get app info for application button as it is needed most the time */
-		// TODO: appInfo=xfdashboard_application_button_get_app_info(button);
-		// TODO: if(!appInfo)
-		// TODO: {
-			// TODO: g_critical("No application information available for clicked application button.");
-			// TODO: return;
-		// TODO: }
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_ACTION(inUserData), FALSE);
 
-		// TODO: /* Create pop-up menu */
-		// TODO: popup=xfdashboard_popup_menu_new_for_source(CLUTTER_ACTOR(self));
-		// TODO: xfdashboard_popup_menu_set_destroy_on_cancel(XFDASHBOARD_POPUP_MENU(popup), TRUE);
-		// TODO: xfdashboard_popup_menu_set_title(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_display_name(appInfo));
-		// TODO: xfdashboard_popup_menu_set_title_gicon(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_icon(appInfo));
+	action=XFDASHBOARD_POPUP_ACTION(inUserData);
 
-		// TODO: /* Add each open window to pop-up of application */
-		// TODO: if(xfdashboard_application_button_add_popup_menu_items_for_windows(button, XFDASHBOARD_POPUP_MENU(popup))>0)
-		// TODO: {
-			// TODO: /* Add a separator to split windows from other actions in pop-up menu */
-			// TODO: menuItem=xfdashboard_popup_menu_item_separator_new();
-			// TODO: clutter_actor_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-		// TODO: }
+	/* Get application button which send the pop-up action */
+	button=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(action));
 
-		// TODO: /* Add menu item to launch application if it is not running */
-		// TODO: appTracker=xfdashboard_core_get_application_tracker(NULL);
-		// TODO: if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
-		// TODO: {
-			// TODO: menuItem=xfdashboard_popup_menu_item_button_new();
-			// TODO: xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
-			// TODO: clutter_actor_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	/* Get app info for application button as it is needed most the time */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(button));
+	if(!appInfo)
+	{
+		g_critical("No application information available for clicked application button.");
+		return(FALSE);
+	}
 
-			// TODO: g_signal_connect(menuItem,
-								// TODO: "activated",
-								// TODO: G_CALLBACK(_xfdashboard_applications_view_on_popup_menu_item_launch),
-								// TODO: appInfo);
-		// TODO: }
-		// TODO: g_object_unref(appTracker);
+	/* Set up pop-up menu */
+	xfdashboard_popup_menu_set_source(inMenu, GTK_WIDGET(self));
 
-		// TODO: /* Add application actions */
-		// TODO: xfdashboard_application_button_add_popup_menu_items_for_actions(button, XFDASHBOARD_POPUP_MENU(popup));
+	xfdashboard_popup_menu_set_title(inMenu, g_app_info_get_display_name(appInfo));
 
-		// TODO: /* Activate pop-up menu */
-		// TODO: xfdashboard_popup_menu_activate(XFDASHBOARD_POPUP_MENU(popup));
-	// TODO: }
-// TODO: }
+	imageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+	xfdashboard_popup_menu_set_title_icon(inMenu, imageInfo);
+	xfdashboard_image_info_unref(imageInfo);
+
+	/* Add each open window to pop-up of application */
+	if(xfdashboard_populate_popup_window_menu_items_for_app_info(inMenu, appInfo)>0)
+	{
+		/* Add a separator to split windows from other actions in pop-up menu */
+		menuItem=xfdashboard_popup_menu_item_separator_new();
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	}
+
+	/* Add menu item to launch application if it is not running */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
+	{
+		menuItem=xfdashboard_popup_menu_item_label_new();
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+		g_signal_connect(menuItem,
+							"activate",
+							G_CALLBACK(_xfdashboard_applications_view_on_popup_menu_item_launch),
+							appInfo);
+	}
+
+	/* Add application actions */
+	xfdashboard_populate_popup_window_menu_items_for_desktop_action(inMenu, appInfo);
+
+	/* Pop-up menu is populated, so show it */
+	return(TRUE);
+}
 
 /* Parent menu of "All applications" was clicked */
 static void _xfdashboard_applications_view_on_all_applications_menu_parent_menu_clicked(XfdashboardApplicationsView *self, gpointer inUserData)
@@ -473,8 +487,7 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	GList								*iter;
 	XfdashboardDesktopAppInfo			*appInfo;
 	XfdashboardApplicationDatabase		*appDB;
-	// TODO: XfdashboardAction					*clickAction;
-	XfdashboardAction					*dragAction;
+	XfdashboardAction					*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
 
@@ -533,9 +546,9 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 		g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_item_clicked), self);
 
 		/* Set up and add pop-up menu click action */
-		// TODO: clickAction=xfdashboard_click_action_new_for_button(GDK_BUTTON_SECONDARY);
-		// TODO: g_signal_connect_swapped(clickAction, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_popup_menu), self);
-		// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), clickAction);
+		action=xfdashboard_popup_action_new();
+		xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+		g_signal_connect_swapped(action, "popup", G_CALLBACK(_xfdashboard_applications_view_on_popup_menu), self);
 
 		/* Add to view and layout */
 		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
@@ -543,10 +556,10 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
 		/* Add drag action to actor */
-		dragAction=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
-		xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), dragAction);
-		g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
-		g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
+		action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
+		xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+		g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
+		g_signal_connect(action, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
 
 		/* If no item was selected (i.e. no "parent menu" item) select this one
 		 * which is usually the first menu item.
@@ -569,8 +582,7 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 	GtkWidget							*widget;
 	GarconMenuElement					*menuElement;
 	GarconMenu							*parentMenu;
-	// TODO: XfdashboardAction					*clickAction;
-	XfdashboardAction					*dragAction;
+	XfdashboardAction					*action;
 	GAppInfo							*appInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
@@ -699,14 +711,14 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 			/* Add pop-up menu click action and drag action to menu item */
 			if(GARCON_IS_MENU_ITEM(menuElement))
 			{
-				// TODO: clickAction=xfdashboard_click_action_new_for_button(GDK_BUTTON_SECONDARY);
-				// TODO: g_signal_connect_swapped(clickAction, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_popup_menu), self);
-				// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), clickAction);
+				action=xfdashboard_popup_action_new();
+				xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+				g_signal_connect_swapped(action, "popup", G_CALLBACK(_xfdashboard_applications_view_on_popup_menu), self);
 
-				dragAction=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
-				xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), dragAction);
-				g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
-				g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
+				action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
+				xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+				g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_applications_view_on_drag_begin), self);
+				g_signal_connect(action, "drag-end", G_CALLBACK(_xfdashboard_applications_view_on_drag_end), self);
 			}
 
 			/* If no item was selected (i.e. no "parent menu" item) select this one

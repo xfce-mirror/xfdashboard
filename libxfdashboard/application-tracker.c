@@ -21,6 +21,14 @@
  *
  */
 
+/**
+ * SECTION:application-tracker
+ * @short_description: Manages and tracks states of applications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

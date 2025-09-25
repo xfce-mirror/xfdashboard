@@ -2452,6 +2452,76 @@ static void _xfdashboard_quicklaunch_get_preferred_opposite_orientation(Xfdashbo
 
 /* IMPLEMENTATION: XfdashboardActor */
 
+/* Get preferred width of widget */
+static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inActor,
+															gint inForHeight,
+															gint *outMinimumWidth,
+															gint *outNaturalWidth)
+{
+	XfdashboardQuicklaunch			*self;
+	XfdashboardQuicklaunchPrivate	*priv;
+	gint							minWidth, naturalWidth;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
+	g_return_if_fail(inForHeight>=-1);
+
+	self=XFDASHBOARD_QUICKLAUNCH(inActor);
+	priv=self->priv;
+
+	/* Set up default values */
+	minWidth=naturalWidth=0;
+
+	/* Determine width for horizontal (same) orientation ... */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
+	}
+		/* ... otherwise determine width for vertical (opposite) orientation */
+		else
+		{
+			_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
+		}
+
+	/* Store sizes computed */
+	if(outMinimumWidth) *outMinimumWidth=minWidth;
+	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
+}
+
+/* Get preferred height of widget */
+static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inActor,
+															gint inForWidth,
+															gint *outMinimumHeight,
+															gint *outNaturalHeight)
+{
+	XfdashboardQuicklaunch			*self;
+	XfdashboardQuicklaunchPrivate	*priv;
+	gint							minHeight, naturalHeight;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
+	g_return_if_fail(inForWidth>=-1);
+
+	self=XFDASHBOARD_QUICKLAUNCH(inActor);
+	priv=self->priv;
+
+	/* Set up default values */
+	minHeight=naturalHeight=0;
+
+	/* Determine height for horizontal orientation ... */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
+	}
+		/* ... otherwise determine width for vertical (opposite) orientation */
+		else
+		{
+			_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
+		}
+
+	/* Store sizes computed */
+	if(outMinimumHeight) *outMinimumHeight=minHeight;
+	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
+}
+
 /* Allocate position and size of widget and its children */
 static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 												const GtkAllocation *inAllocation,
@@ -2556,76 +2626,6 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 				childAllocation.y+=childAllocation.height+priv->spacing;
 			}
 	}
-}
-
-/* Get preferred height of widget */
-static void _xfdashboard_quicklaunch_get_preferred_height(XfdashboardActor *inActor,
-															gint inForWidth,
-															gint *outMinimumHeight,
-															gint *outNaturalHeight)
-{
-	XfdashboardQuicklaunch			*self;
-	XfdashboardQuicklaunchPrivate	*priv;
-	gint							minHeight, naturalHeight;
-
-	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
-	g_return_if_fail(inForWidth>=-1);
-
-	self=XFDASHBOARD_QUICKLAUNCH(inActor);
-	priv=self->priv;
-
-	/* Set up default values */
-	minHeight=naturalHeight=0;
-
-	/* Determine height for horizontal orientation ... */
-	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-	{
-		_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
-	}
-		/* ... otherwise determine width for vertical (opposite) orientation */
-		else
-		{
-			_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
-		}
-
-	/* Store sizes computed */
-	if(outMinimumHeight) *outMinimumHeight=minHeight;
-	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
-}
-
-/* Get preferred width of widget */
-static void _xfdashboard_quicklaunch_get_preferred_width(XfdashboardActor *inActor,
-															gint inForHeight,
-															gint *outMinimumWidth,
-															gint *outNaturalWidth)
-{
-	XfdashboardQuicklaunch			*self;
-	XfdashboardQuicklaunchPrivate	*priv;
-	gint							minWidth, naturalWidth;
-
-	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inActor));
-	g_return_if_fail(inForHeight>=-1);
-
-	self=XFDASHBOARD_QUICKLAUNCH(inActor);
-	priv=self->priv;
-
-	/* Set up default values */
-	minWidth=naturalWidth=0;
-
-	/* Determine width for horizontal (same) orientation ... */
-	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
-	{
-		_xfdashboard_quicklaunch_get_preferred_same_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
-	}
-		/* ... otherwise determine width for vertical (opposite) orientation */
-		else
-		{
-			_xfdashboard_quicklaunch_get_preferred_opposite_orientation(self, priv->orientation, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
-		}
-
-	/* Store sizes computed */
-	if(outMinimumWidth) *outMinimumWidth=minWidth;
-	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
 

@@ -69,6 +69,13 @@ libxfdashboard_la_headers = \
 	outline-content.h \
 	overlay-layout.h \
 	param-spec-rgba.h \
+	popup-action.h \
+	popup-menu.h \
+	popup-menu-item.h \
+	popup-menu-item-app-info-action.h \
+	popup-menu-item-label.h \
+	popup-menu-item-separator.h \
+	popup-menu-item-window.h \
 	quicklaunch.h \
 	scaled-grid-layout.h \
 	scrollbar.h \
@@ -146,6 +153,13 @@ libxfdashboard_la_SOURCES = \
 	outline-content.c \
 	overlay-layout.c \
 	param-spec-rgba.c \
+	popup-action.c \
+	popup-menu.c \
+	popup-menu-item.c \
+	popup-menu-item-app-info-action.c \
+	popup-menu-item-label.c \
+	popup-menu-item-separator.c \
+	popup-menu-item-window.c \
 	quicklaunch.c \
 	scaled-grid-layout.c \
 	scrollbar.c \

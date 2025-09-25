@@ -504,7 +504,6 @@ static void _xfdashboard_collapse_box_dispose(GObject *inObject)
 		/* Unremember child */
 		priv->child=NULL;
 	}
-	g_assert(priv->requestModeSignalID==0);
 
 	if(priv->focusManager)
 	{
@@ -516,9 +515,9 @@ static void _xfdashboard_collapse_box_dispose(GObject *inObject)
 		}
 
 		/* Unremember focus manager */
+		g_object_remove_weak_pointer(G_OBJECT(priv->focusManager), (gpointer)&priv->focusManager);
 		priv->focusManager=NULL;
 	}
-	g_assert(priv->focusChangedSignalID==0);
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_collapse_box_parent_class)->dispose(inObject);
@@ -712,15 +711,20 @@ static void xfdashboard_collapse_box_init(XfdashboardCollapseBox *self)
 	priv->expandProgress=0.0f;
 	priv->child=NULL;
 	priv->requestModeSignalID=0;
-	priv->focusManager=xfdashboard_core_get_focus_manager();
 	priv->focusChangedSignalID=0;
 	priv->expandedBy=XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_NONE;
 
 	/* Set up widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
+	/* Get focus manager and connect signals */
+	priv->focusManager=xfdashboard_core_get_focus_manager();
 	if(priv->focusManager)
 	{
+		/* Add weak reference */
+		g_object_add_weak_pointer(G_OBJECT(priv->focusManager), (gpointer)&priv->focusManager);
+
+		/* Connect signals */
 		priv->focusChangedSignalID=g_signal_connect_swapped(priv->focusManager,
 															"changed",
 															G_CALLBACK(_xfdashboard_collapse_box_on_focus_changed),

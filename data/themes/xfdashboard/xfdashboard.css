@@ -653,7 +653,7 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 }
 
 /* Popup menus */
-.popup-menu
+XfdashboardPopupMenu
 {
 	background-type: fill outline rounded-corners;
 	background-color: @alpha(@background-base-color, 0.7);
@@ -663,39 +663,40 @@ XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selecte
 	corners-radius: 4.0;
 }
 
-.popup-menu-title
+XfdashboardPopupMenu .popup-menu-title
 {
-	font: bold;
+	font: Sans bold 12;
 	background-type: outline;
 	outline-borders: bottom;
 	outline-width: 1.0;
 	outline-color: white;
+	padding: 4;
 }
 
-.popup-menu-item
+XfdashboardPopupMenu .popup-menu-item
 {
-	margin-top: 2.0;
-	margin-bottom: 2.0;
+	margin-top: 2;
+	margin-bottom: 2;
+	padding: 4;
 }
 
-.popup-menu-item:selected,
-.popup-menu-item:hover
+XfdashboardPopupMenu .popup-menu-item:selected,
+XfdashboardPopupMenu .popup-menu-item:hover
 {
 	background-type: fill;
-	background-color: #93c1ffff;
+	background-color: @background-base-color;
 }
 
-.popup-menu.popup-menu-source-XfdashboardQuicklaunch,
-.popup-menu.popup-menu-source-XfdashboardApplicationsView,
-.popup-menu.popup-menu-source-XfdashboardApplicationsSearchProvider
+XfdashboardQuicklaunch .popup-menu,
+XfdashboardApplicationsView .popup-menu,
+XfdashboardApplicationsSearchProvider .popup-menu
 {
 	show-title: true;
-	show-title-icon: true;
 }
 
-.popup-menu.popup-menu-source-XfdashboardQuicklaunch XfdashboardLabel.popup-menu-item,
-.popup-menu.popup-menu-source-XfdashboardApplicationsView XfdashboardLabel.popup-menu-item,
-.popup-menu.popup-menu-source-XfdashboardApplicationsSearchProvider XfdashboardLabel.popup-menu-item
+XfdashboardQuicklaunch XfdashboardLabel.popup-menu-item,
+XfdashboardApplicationsView XfdashboardLabel.popup-menu-item,
+XfdashboardApplicationsSearchProvider XfdashboardLabel.popup-menu-item
 {
 	icon-size: 16;
 	text-justify: left;

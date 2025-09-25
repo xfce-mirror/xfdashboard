@@ -32,6 +32,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION			(xfdashboard_desktop_app_info_action_get_type())
 #define XFDASHBOARD_DESKTOP_APP_INFO_ACTION(obj)			(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION, XfdashboardDesktopAppInfoAction))
 #define XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION))
@@ -61,7 +62,6 @@ struct _XfdashboardDesktopAppInfoAction
 
 /**
  * XfdashboardDesktopAppInfoActionClass:
- * @activate: Class handler for the #XfdashboardDesktopAppInfoActionClass::activate action
  *
  * The #XfdashboardDesktopAppInfoActionClass structure contains only private data
  */
@@ -78,15 +78,15 @@ struct _XfdashboardDesktopAppInfoActionClass
 /* Public API */
 GType xfdashboard_desktop_app_info_action_get_type(void) G_GNUC_CONST;
 
-const gchar* xfdashboard_desktop_app_info_action_get_name(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_name(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_name(XfdashboardDesktopAppInfoAction *self,
 													const gchar *inName);
 
-const gchar* xfdashboard_desktop_app_info_action_get_icon_name(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_icon_name(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_icon_name(XfdashboardDesktopAppInfoAction *self,
 														const gchar *inIconName);
 
-const gchar* xfdashboard_desktop_app_info_action_get_command(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_command(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_command(XfdashboardDesktopAppInfoAction *self,
 														const gchar *inCommand);
 

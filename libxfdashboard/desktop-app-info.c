@@ -1646,6 +1646,40 @@ const GList* xfdashboard_desktop_app_info_get_actions(XfdashboardDesktopAppInfo 
 	return(self->priv->actions);
 }
 
+const XfdashboardDesktopAppInfoAction* xfdashboard_desktop_app_info_get_action_by_action_name(XfdashboardDesktopAppInfo *self,
+																								const gchar *inActionName)
+{
+	XfdashboardDesktopAppInfoPrivate	*priv;
+	GList								*iter;
+	XfdashboardDesktopAppInfoAction		*action;
+	const gchar							*name;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO(self), NULL);
+	g_return_val_if_fail(inActionName && *inActionName, NULL);
+
+	priv=self->priv;
+
+	/* Update list of application actions */
+	_xfdashboard_desktop_app_info_update_actions(self);
+
+	/* Iterate through list of application actions and return the action
+	 * matching the requested name.
+	 */
+	for(iter=priv->actions; iter; iter=g_list_next(iter))
+	{
+		/* Skip invalid entries */
+		if(!XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(iter->data)) continue;
+		action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION(iter->data);
+
+		/* Get name of action */
+		name=xfdashboard_desktop_app_info_action_get_name(action);
+		if(g_strcmp0(name, inActionName)==0) return(action);
+	}
+
+	/* If we get here, we did not find a matching action, so return NULL */
+	return(NULL);
+}
+
 /**
  * xfdashboard_desktop_app_info_launch_action:
  * @self: A #XfdashboardDesktopAppInfo
@@ -1663,7 +1697,7 @@ const GList* xfdashboard_desktop_app_info_get_actions(XfdashboardDesktopAppInfo 
  *   error is stored at @outError.
  */
 gboolean xfdashboard_desktop_app_info_launch_action(XfdashboardDesktopAppInfo *self,
-													XfdashboardDesktopAppInfoAction *inAction,
+													const XfdashboardDesktopAppInfoAction *inAction,
 													GAppLaunchContext *inContext,
 													GError **outError)
 {

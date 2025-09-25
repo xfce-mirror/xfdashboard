@@ -22,6 +22,14 @@
  * 
  */
 
+/**
+ * SECTION:live-workspace
+ * @short_description: An actor showing open windows of a workspace
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

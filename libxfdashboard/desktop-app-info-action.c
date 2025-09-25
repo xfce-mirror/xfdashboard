@@ -28,8 +28,8 @@
  *
  * A #XfdashboardDesktopAppInfoAction provides information about an application
  * command as it is defined at a desktop entry - see #XfdashboardDesktopAppInfo.
- * The information can be used to build so called "Jumplists" or "Quicklists" for
- * an application.
+ * The information can be used to build so called "Jumplists" or "Quicklists"
+ * for an application.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -242,7 +242,7 @@ static void xfdashboard_desktop_app_info_action_init(XfdashboardDesktopAppInfoAc
  *
  * Returns: A string with the name of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_name(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_name(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 
@@ -287,7 +287,7 @@ void xfdashboard_desktop_app_info_action_set_name(XfdashboardDesktopAppInfoActio
  *
  * Returns: A string with the icon name of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_icon_name(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_icon_name(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 
@@ -335,7 +335,7 @@ void xfdashboard_desktop_app_info_action_set_icon_name(XfdashboardDesktopAppInfo
  *
  * Returns: A string with the command of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_command(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_command(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 

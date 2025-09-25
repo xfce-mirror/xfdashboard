@@ -21,6 +21,14 @@
  * 
  */
 
+/**
+ * SECTION:windows-view
+ * @short_description: A view showing open windows
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -1794,7 +1802,7 @@ static void _xfdashboard_windows_view_set_property(GObject *inObject,
 													GParamSpec *inSpec)
 {
 	XfdashboardWindowsView		*self=XFDASHBOARD_WINDOWS_VIEW(inObject);
-	
+
 	switch(inPropID)
 	{
 		case PROP_WORKSPACE:

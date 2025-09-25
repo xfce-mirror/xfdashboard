@@ -98,7 +98,7 @@ struct _XfdashboardBindingClass
 GType xfdashboard_binding_get_type(void) G_GNUC_CONST;
 
 XfdashboardBinding* xfdashboard_binding_new(void);
-XfdashboardBinding* xfdashboard_binding_new_for_event(GtkEventControllerKey *inEvent);
+XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent);
 
 guint xfdashboard_binding_hash(gconstpointer inValue);
 gboolean xfdashboard_binding_compare(gconstpointer inLeft, gconstpointer inRight);

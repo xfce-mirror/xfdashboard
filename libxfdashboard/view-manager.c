@@ -21,6 +21,14 @@
  *
  */
 
+/**
+ * SECTION:view-manager
+ * @short_description: A manager to manage views
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

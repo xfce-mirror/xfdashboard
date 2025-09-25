@@ -825,8 +825,8 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 		priv->lastThemeStyleSet=NULL;
 	}
 
-	/* Remember this set of changed properties for next time to determine properties
-	 * which need to be restored to their default value.
+	/* Remember this set of changed properties for next time to determine the
+	 * properties which need to be restored to their default value.
 	 */
 	priv->lastThemeStyleSet=g_hash_table_ref(themeStyleSet);
 

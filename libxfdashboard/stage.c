@@ -21,6 +21,14 @@
  * 
  */
 
+/**
+ * SECTION:stage
+ * @short_description: Stage widget of xfdashboard
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -29,31 +37,16 @@
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <gdk/gdk.h>
 #include <math.h>
 
+#include <libxfdashboard/actor.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/marshal.h>
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/stage-interface.h>
 #include <libxfdashboard/window-tracker.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
-
-// TODO: #include <libxfdashboard/viewpad.h>
-// TODO: #include <libxfdashboard/view-selector.h>
-// TODO: #include <libxfdashboard/text-box.h>
-// TODO: #include <libxfdashboard/quicklaunch.h>
-// TODO: #include <libxfdashboard/applications-view.h>
-// TODO: #include <libxfdashboard/windows-view.h>
-// TODO: #include <libxfdashboard/search-view.h>
-// TODO: #include <libxfdashboard/toggle-button.h>
-// TODO: #include <libxfdashboard/workspace-selector.h>
-// TODO: #include <libxfdashboard/collapse-box.h>
-// TODO: #include <libxfdashboard/tooltip-action.h>
-// TODO: #include <libxfdashboard/stylable.h>
-// TODO: #include <libxfdashboard/utils.h>
-// TODO: #include <libxfdashboard/enums.h>
-// TODO: #include <libxfdashboard/window-content.h>
-
 
 /* Define this class in GObject system */
 struct _XfdashboardStagePrivate
@@ -64,17 +57,12 @@ struct _XfdashboardStagePrivate
 	// TODO: ClutterColor							*backgroundColor;
 
 	/* Widgets */
+	GtkWidget								*stage;
 	// TODO: ClutterActor							*backgroundImageLayer;
 	// TODO: ClutterActor							*backgroundColorLayer;
 
 	gpointer								primaryInterface;
-	// TODO: gpointer								quicklaunch;
 	// TODO: gpointer								searchbox;
-	// TODO: gpointer								workspaces;
-	// TODO: gpointer								viewpad;
-	// TODO: gpointer								viewSelector;
-	// TODO: gpointer								notification;
-	// TODO: gpointer								tooltip;
 
 	/* Instance related */
 	XfdashboardWindowTracker				*windowTracker;
@@ -85,8 +73,6 @@ struct _XfdashboardStagePrivate
 	// TODO: XfdashboardView							*viewBeforeSearch;
 	// TODO: gchar									*switchToView;
 	gpointer								focusActorOnShow;
-
-	// TODO: guint									notificationTimeoutID;
 
 	XfdashboardFocusManager					*focusManager;
 
@@ -116,6 +102,8 @@ static GParamSpec* XfdashboardStageProperties[PROP_LAST]={ 0, };
 enum
 {
 	SIGNAL_WIDGET_CREATED,
+
+	SIGNAL_RAW_EVENT,
 
 	SIGNAL_SEARCH_STARTED,
 	SIGNAL_SEARCH_CHANGED,
@@ -204,6 +192,35 @@ g_message("%s: Moved focus to widget %s", __FUNCTION__, focusable ? G_OBJECT_TYP
 	}
 }
 
+/* An event occured, so proxy it for other interested components to intercept
+ * this event.
+ */
+static gboolean _xfdashboard_stage_on_raw_event(XfdashboardStage *self,
+												GdkEvent *inEvent,
+												gpointer inUserData)
+{
+	gboolean					handled;
+	GdkEventType				eventType;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_LEGACY(inUserData), GDK_EVENT_PROPAGATE);
+
+	/* Give other components a chance to intercept any event on stage but do
+	 * not proxy key presses and releases as they are handled by the signal
+	 * handler connected to the key event controller.
+	 */
+	handled=GDK_EVENT_PROPAGATE;
+
+	eventType=gdk_event_get_event_type(inEvent);
+	if(eventType!=GDK_KEY_PRESS && eventType!=GDK_KEY_RELEASE)
+	{
+		g_signal_emit(self, XfdashboardStageSignals[SIGNAL_RAW_EVENT], 0, inEvent, &handled);
+	}
+
+	return(handled);
+}
+
 /* A key was pressed or released */
 static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 												guint inKeyval,
@@ -247,13 +264,10 @@ static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 		return(GDK_EVENT_PROPAGATE);
 	}
 
-	g_message("%s [%s]: widget=%s@%p => keyval=%u, keycode=%u, mods=%d",
-				__FUNCTION__,
-				eventType==GDK_KEY_PRESS ? "pressed" : "released",
-				G_OBJECT_TYPE_NAME(self), self,
-				inKeyval,
-				inKeycode,
-				inModifierState);
+	/* Give other components a chance to intercept key events on stage */
+	handled=GDK_EVENT_PROPAGATE;
+	g_signal_emit(self, XfdashboardStageSignals[SIGNAL_RAW_EVENT], 0, event, &handled);
+	if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 
 	/* Check for releases escape key to reset search or suspend core */
 	if(eventType==GDK_KEY_RELEASE &&
@@ -270,7 +284,7 @@ static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 	if(priv->focusManager)
 	{
 		handled=xfdashboard_focus_manager_handle_key_event(priv->focusManager, NULL, controller);
-		g_message("%s: widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+		g_message("%s: [focus-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
 					__FUNCTION__,
 					G_OBJECT_TYPE_NAME(self), self,
 					inKeyval,
@@ -284,7 +298,7 @@ static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 	// TODO: if(priv->searchManager)
 	// TODO: {
 		// TODO: handled=xfdashboard_search_manager_handle_key_event(priv->searchManager, controller);
-		// TODO: g_message("%s: widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+		// TODO: g_message("%s: [search-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
 					// TODO: __FUNCTION__,
 					// TODO: G_OBJECT_TYPE_NAME(self), self,
 					// TODO: inKeyval,
@@ -459,7 +473,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 	 * because they should be set NULL to by calling _xfdashboard_stage_reset_reference_on_destroy
 	 * when stage widget was destroyed.
 	 */
-	child=gtk_widget_get_first_child(GTK_WIDGET(self));
+	child=gtk_widget_get_first_child(GTK_WIDGET(priv->stage));
 	while(child)
 	{
 		GtkWidget 						*nextChild;
@@ -472,7 +486,6 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		/* Destroy child if it is a stage interface */
 		if(XFDASHBOARD_IS_STAGE_INTERFACE(child))
 		{
-			// TODO: g_object_unref(child);
 			gtk_widget_unparent(child);
 		}
 
@@ -491,12 +504,9 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		if(!interface->widget) continue;
 
 		/* Add interface to stage */
-		gtk_widget_insert_before(interface->widget, GTK_WIDGET(self), NULL);
-		// TODO: Should be replaced with: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), interface->widget);
+		xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(priv->stage), interface->widget, NULL);
 
-		/* Only check children, set up pointer variables to quicklaunch,
-		 * searchbox etc. and connect signals for primary monitor.
-		 */
+		/* Only check for single primary interface */
 		monitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->widget));
 		if(!monitor || xfdashboard_window_tracker_monitor_is_primary(monitor))
 		{
@@ -507,139 +517,6 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				g_object_add_weak_pointer(G_OBJECT(priv->primaryInterface), &priv->primaryInterface);
 			}
 				else g_critical("Invalid multiple stage interfaces for primary monitor");
-
-			// TODO: /* Get children from built stage and connect signals */
-			// TODO: priv->viewSelector=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "view-selector");
-			// TODO: if(child && XFDASHBOARD_IS_VIEW_SELECTOR(child))
-			// TODO: {
-				// TODO: priv->viewSelector=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->viewSelector), &priv->viewSelector);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->viewSelector))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->viewSelector));
-				// TODO: }
-			// TODO: }
-
-			// TODO: priv->searchbox=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "searchbox");
-			// TODO: if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			// TODO: {
-				// TODO: priv->searchbox=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->searchbox), &priv->searchbox);
-
-				// TODO: /* If no hint-text was defined, set default one */
-				// TODO: if(!xfdashboard_text_box_is_hint_text_set(XFDASHBOARD_TEXT_BOX(priv->searchbox)))
-				// TODO: {
-					// TODO: xfdashboard_text_box_set_hint_text(XFDASHBOARD_TEXT_BOX(priv->searchbox),
-														// TODO: _("Just type to search..."));
-				// TODO: }
-
-				// TODO: /* Connect signals */
-				// TODO: g_signal_connect_swapped(priv->searchbox,
-											// TODO: "text-changed",
-											// TODO: G_CALLBACK(_xfdashboard_stage_on_searchbox_text_changed),
-											// TODO: self);
-				// TODO: g_signal_connect_swapped(priv->searchbox,
-											// TODO: "secondary-icon-clicked",
-											// TODO: G_CALLBACK(_xfdashboard_stage_on_searchbox_secondary_icon_clicked),
-											// TODO: self);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->searchbox))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->searchbox));
-				// TODO: }
-			// TODO: }
-
-			// TODO: priv->viewpad=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "viewpad");
-			// TODO: if(child && XFDASHBOARD_IS_VIEWPAD(child))
-			// TODO: {
-				// TODO: priv->viewpad=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->viewpad), &priv->viewpad);
-
-				// TODO: /* Connect signals */
-				// TODO: g_signal_connect_swapped(priv->viewpad, "view-activated", G_CALLBACK(_xfdashboard_stage_on_view_activated), self);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->viewpad))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->viewpad));
-
-					// TODO: /* Check if viewpad can be focused to enforce all focusable views
-					 // TODO: * will be registered too. We need to do it now to get all focusable
-					 // TODO: * views registered before first use of any function of focus manager.
-					 // TODO: */
-					// TODO: xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(priv->viewpad));
-				// TODO: }
-			// TODO: }
-
-			// TODO: priv->quicklaunch=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "quicklaunch");
-			// TODO: if(child && XFDASHBOARD_IS_QUICKLAUNCH(child))
-			// TODO: {
-				// TODO: XfdashboardToggleButton		*appsButton;
-
-				// TODO: priv->quicklaunch=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->quicklaunch), &priv->quicklaunch);
-
-				// TODO: /* Connect signals */
-				// TODO: appsButton=xfdashboard_quicklaunch_get_apps_button(XFDASHBOARD_QUICKLAUNCH(priv->quicklaunch));
-				// TODO: if(appsButton)
-				// TODO: {
-					// TODO: g_signal_connect_swapped(appsButton,
-												// TODO: "toggled",
-												// TODO: G_CALLBACK(_xfdashboard_stage_on_quicklaunch_apps_button_toggled),
-												// TODO: self);
-				// TODO: }
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->quicklaunch))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->quicklaunch));
-				// TODO: }
-			// TODO: }
-
-			// TODO: priv->workspaces=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "workspace-selector");
-			// TODO: if(child && XFDASHBOARD_IS_WORKSPACE_SELECTOR(child))
-			// TODO: {
-				// TODO: priv->workspaces=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->workspaces), &priv->workspaces);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->workspaces))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->workspaces));
-				// TODO: }
-			// TODO: }
-
-			// TODO: priv->notification=NULL;
-			// TODO: child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "notification");
-			// TODO: if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			// TODO: {
-				// TODO: priv->notification=child;
-				// TODO: g_object_add_weak_pointer(G_OBJECT(priv->notification), &priv->notification);
-
-				// TODO: /* Register this focusable actor if it is focusable */
-				// TODO: if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->notification))
-				// TODO: {
-					// TODO: xfdashboard_focus_manager_register(priv->focusManager,
-														// TODO: XFDASHBOARD_FOCUSABLE(priv->notification));
-				// TODO: }
-
-				// TODO: /* Hide notification by default */
-				// TODO: clutter_actor_hide(priv->notification);
-				// TODO: clutter_actor_set_reactive(priv->notification, FALSE);
-			// TODO: }
 		}
 
 		/* Register focusable widgets at focus manager */
@@ -710,7 +587,7 @@ g_message("%s: Will move focus to widget %s of interface with ID '%s' any time t
 				 * to focus to move the focus to it as soon as stage is
 				 * visible ...
 				 */
-				else if(!gtk_widget_is_visible(GTK_WIDGET(self)))
+				else if(!gtk_widget_is_visible(GTK_WIDGET(priv->stage)))
 				{
 					priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
 					g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
@@ -773,7 +650,7 @@ static void _xfdashboard_stage_on_primary_monitor_changed(XfdashboardStage *self
 	/* Find stage interface currently using the new primary monitor */
 	oldStageInterface=NULL;
 
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); !oldStageInterface && child; child=gtk_widget_get_next_sibling(child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->stage)); !oldStageInterface && child; child=gtk_widget_get_next_sibling(child))
 	{
 		XfdashboardStageInterface		*interface;
 
@@ -810,6 +687,7 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 												XfdashboardWindowTrackerMonitor *inMonitor,
 												gpointer inUserData)
 {
+	XfdashboardStagePrivate				*priv;
 	GtkWidget							*interface;
 	XfdashboardTheme					*theme;
 	XfdashboardThemeLayout				*themeLayout;
@@ -817,6 +695,8 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inMonitor));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(inUserData));
+
+	priv=self->priv;
 
 	/* Get theme and theme layout */
 	theme=xfdashboard_core_get_theme();
@@ -844,8 +724,7 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 	xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface), inMonitor);
 
 	/* Add interface to stage */
-	gtk_widget_insert_before(interface, GTK_WIDGET(self), NULL);
-	// TODO: Should be replaced with: xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), interface);
+	xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(priv->stage), interface, NULL);
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Added stage interface for new monitor %d",
 						xfdashboard_window_tracker_monitor_get_number(inMonitor));
@@ -879,9 +758,7 @@ static void _xfdashboard_stage_size_allocate(GtkWidget *inWidget,
 												gint inBaseline)
 {
 	XfdashboardStage					*self;
-	GtkWidget							*iter;
-	XfdashboardStageInterface			*child;
-	XfdashboardWindowTrackerMonitor		*monitor;
+	XfdashboardStagePrivate				*priv;
 	GtkAllocation						childAllocation;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(inWidget));
@@ -890,37 +767,18 @@ static void _xfdashboard_stage_size_allocate(GtkWidget *inWidget,
 	g_return_if_fail(inBaseline>=-1);
 
 	self=XFDASHBOARD_STAGE(inWidget);
+	priv=self->priv;
 
 	/* Chain up to call default allocation function first */
 	GTK_WIDGET_CLASS(xfdashboard_stage_parent_class)->size_allocate(inWidget, inWidth, inHeight, inBaseline);
 
-	/* Allocate position and size of each stage interface depending on position
-	 * and size of its assigned monitor.
-	 */
-	for(iter=gtk_widget_get_first_child(GTK_WIDGET(self)); iter; iter=gtk_widget_get_next_sibling(iter))
-	{
-		/* Get currently iterated stage interface */
-		if(!XFDASHBOARD_IS_STAGE_INTERFACE(iter)) continue;
-		child=XFDASHBOARD_STAGE_INTERFACE(iter);
+	/* Allocation position and size of stage actor */
+	childAllocation.x=0;
+	childAllocation.y=0;
+	childAllocation.width=inWidth;
+	childAllocation.height=inHeight;
 
-		/* Get monitor of currently iterated stage interface */
-		monitor=xfdashboard_stage_interface_get_monitor(child);
-		if(!monitor) continue;
-
-		/* Allocate position and size from monitor at stage interface */
-		xfdashboard_window_tracker_monitor_get_geometry(monitor,
-														&childAllocation.x,
-														&childAllocation.y,
-														&childAllocation.width,
-														&childAllocation.height);
-
-		/* TODO: Remove this block as it is for development to create a smaller monitor */
-		childAllocation.width=inWidth;
-		childAllocation.height=inHeight;
-		/* TODO: Remove this block as it is for development to create a smaller monitor - END*/
-
-		gtk_widget_size_allocate(GTK_WIDGET(child), &childAllocation, inBaseline);
-	}
+	gtk_widget_size_allocate(priv->stage, &childAllocation, inBaseline);
 }
 
 
@@ -934,24 +792,11 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 	GtkWidget					*child;
 
 	/* Release allocated resources */
-	// TODO: if(priv->stageWindow)
-	// TODO: {
-		// TODO: g_signal_handlers_disconnect_by_func(priv->stageWindow, G_CALLBACK(_xfdashboard_stage_on_window_closed), self);
-		// TODO: xfdashboard_window_tracker_window_hide_stage(priv->stageWindow);
-		// TODO: priv->stageWindow=NULL;
-	// TODO: }
-
 	if(priv->focusManager)
 	{
 		g_object_unref(priv->focusManager);
 		priv->focusManager=NULL;
 	}
-
-	// TODO: if(priv->notificationTimeoutID)
-	// TODO: {
-		// TODO: g_source_remove(priv->notificationTimeoutID);
-		// TODO: priv->notificationTimeoutID=0;
-	// TODO: }
 
 	if(priv->windowTracker)
 	{
@@ -966,46 +811,10 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		// TODO: priv->backgroundColor=NULL;
 	// TODO: }
 
-	// TODO: if(priv->notification)
-	// TODO: {
-		// TODO: clutter_actor_destroy(CLUTTER_ACTOR(priv->notification));
-		// TODO: priv->notification=NULL;
-	// TODO: }
-
-	// TODO: if(priv->tooltip)
-	// TODO: {
-		// TODO: clutter_actor_destroy(CLUTTER_ACTOR(priv->tooltip));
-		// TODO: priv->tooltip=NULL;
-	// TODO: }
-
-	// TODO: if(priv->quicklaunch)
-	// TODO: {
-		// TODO: clutter_actor_destroy(priv->quicklaunch);
-		// TODO: priv->quicklaunch=NULL;
-	// TODO: }
-
 	// TODO: if(priv->searchbox)
 	// TODO: {
 		// TODO: clutter_actor_destroy(priv->searchbox);
 		// TODO: priv->searchbox=NULL;
-	// TODO: }
-
-	// TODO: if(priv->workspaces)
-	// TODO: {
-		// TODO: clutter_actor_destroy(priv->workspaces);
-		// TODO: priv->workspaces=NULL;
-	// TODO: }
-
-	// TODO: if(priv->viewSelector)
-	// TODO: {
-		// TODO: clutter_actor_destroy(priv->viewSelector);
-		// TODO: priv->viewSelector=NULL;
-	// TODO: }
-
-	// TODO: if(priv->viewpad)
-	// TODO: {
-		// TODO: clutter_actor_destroy(priv->viewpad);
-		// TODO: priv->viewpad=NULL;
 	// TODO: }
 
 	if(priv->primaryInterface)
@@ -1044,11 +853,10 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		priv->settings=NULL;
 	}
 
-	// TODO: Can be removed if XfdashboardStage is not a window but an XfdashboardActor
-	/* Remove all children added to this actor */
-	while((child=gtk_widget_get_first_child(GTK_WIDGET(self))))
+	if(priv->stage)
 	{
-		gtk_widget_unparent(child);
+		gtk_widget_unparent(priv->stage);
+		priv->stage=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -1155,6 +963,28 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 	// TODO: g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardStageProperties);
 
 	/* Define signals */
+	XfdashboardStageSignals[SIGNAL_RAW_EVENT]=
+		g_signal_new("raw-event",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						0,
+						g_signal_accumulator_true_handled,
+						NULL,
+						_xfdashboard_marshal_BOOLEAN__POINTER,
+						G_TYPE_BOOLEAN,
+						1,
+						/* TODO: Correctly the parameter type GDK_TYPE_EVENT
+						 *       must be set instead of G_TYPE_POINTER, but the
+						 *       generic marshaler is not able to extract a
+						 *       pointer as the GValue will not hold a pointer
+						 *       and also not an object, a long etc. Either keep
+						 *       G_TYPE_POINTER or set a special VA marshaler
+						 *       with g_signal_set_va_marshaller(....) which
+						 *       could enforce a pointer. See signal "event"
+						 *       in gtk_event_controller_legacy_class_init().
+						 */
+						G_TYPE_POINTER);
+
 	// TODO: XfdashboardStageSignals[SIGNAL_ACTOR_CREATED]=
 		// TODO: g_signal_new("actor-created",
 						// TODO: G_TYPE_FROM_CLASS(klass),
@@ -1166,40 +996,6 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 						// TODO: G_TYPE_NONE,
 						// TODO: 1,
 						// TODO: CLUTTER_TYPE_ACTOR);
-
-	// TODO: XfdashboardStageSignals[SIGNAL_SEARCH_STARTED]=
-		// TODO: g_signal_new("search-started",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, search_started),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__VOID,
-						// TODO: G_TYPE_NONE,
-						// TODO: 0);
-
-	// TODO: XfdashboardStageSignals[SIGNAL_SEARCH_CHANGED]=
-		// TODO: g_signal_new("search-changed",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, search_changed),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__STRING,
-						// TODO: G_TYPE_NONE,
-						// TODO: 1,
-						// TODO: G_TYPE_STRING);
-
-	// TODO: XfdashboardStageSignals[SIGNAL_SEARCH_ENDED]=
-		// TODO: g_signal_new("search-ended",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, search_ended),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__VOID,
-						// TODO: G_TYPE_NONE,
-						// TODO: 0);
 }
 
 /* Object initialization
@@ -1221,23 +1017,33 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	/* Set default values */
 	// TODO: priv->stageWindow=NULL;
 	priv->primaryInterface=NULL;
-	// TODO: priv->quicklaunch=NULL;
 	// TODO: priv->searchbox=NULL;
-	// TODO: priv->workspaces=NULL;
-	// TODO: priv->viewpad=NULL;
-	// TODO: priv->viewSelector=NULL;
-	// TODO: priv->notification=NULL;
-	// TODO: priv->tooltip=NULL;
 	// TODO: priv->lastSearchTextLength=0;
 	// TODO: priv->viewBeforeSearch=NULL;
 	// TODO: priv->searchActive=FALSE;
-	// TODO: priv->notificationTimeoutID=0;
 	// TODO: priv->backgroundType=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE;
 	// TODO: priv->backgroundColor=NULL;
 	// TODO: priv->backgroundColorLayer=NULL;
 	// TODO: priv->backgroundImageLayer=NULL;
 	// TODO: priv->switchToView=NULL;
 	priv->focusActorOnShow=NULL;
+
+	/* Connect signal to core */
+	core=xfdashboard_core_get_default();
+	// TODO: g_signal_connect_swapped(core,
+								// TODO: "suspend",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_suspend),
+								// TODO: self);
+
+	// TODO: g_signal_connect_swapped(core,
+								// TODO: "resume",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_resume),
+								// TODO: self);
+
+	g_signal_connect_swapped(core,
+								"theme-changed",
+								G_CALLBACK(_xfdashboard_stage_on_application_theme_changed),
+								self);
 
 	/* Get focus manager but take an extra reference because it is saved as
 	 * instance variable.
@@ -1246,16 +1052,35 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	g_object_ref(priv->focusManager);
 
 	/* Get window tracker but take an extra reference because it is saved as
-	 * instance variable.
+	 * instance variable and connect signals.
 	 */
 	priv->windowTracker=xfdashboard_core_get_window_tracker();
 	g_object_ref(priv->windowTracker);
+
+	g_signal_connect_swapped(priv->windowTracker,
+								"monitor-added",
+								G_CALLBACK(_xfdashboard_stage_on_monitor_added),
+								self);
+	// TODO: g_signal_connect_swapped(priv->windowTracker,
+								// TODO: "monitor-removed",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_monitor_removed),
+								// TODO: self);
+	// TODO: g_signal_connect_swapped(priv->windowTracker,
+								// TODO: "primary-monitor-changed",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_primary_monitor_changed),
+								// TODO: self);
 
 	/* Get settings but take an extra reference because it is saved as instance
 	 * variable.
 	 */
 	priv->settings=xfdashboard_core_get_settings();
 	g_object_ref(priv->settings);
+
+	/* Create stage actor which will hold all top-level actors, e.g. stage
+	 * interfaces, pop-up menus etc.
+	 */
+	priv->stage=xfdashboard_actor_new();
+	gtk_widget_insert_before(GTK_WIDGET(priv->stage), GTK_WIDGET(self), NULL);
 
 	/* Create background actors but order of adding background children is important */
 	// TODO: widthConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_WIDTH, 0.0f);
@@ -1282,43 +1107,21 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	// TODO: clutter_stage_set_user_resizable(CLUTTER_STAGE(self), FALSE);
 	// TODO: clutter_stage_set_fullscreen(CLUTTER_STAGE(self), TRUE);
 
-	/* Connect signals to window tracker */
-	g_signal_connect_swapped(priv->windowTracker,
-								"monitor-added",
-								G_CALLBACK(_xfdashboard_stage_on_monitor_added),
-								self);
-	// TODO: g_signal_connect_swapped(priv->windowTracker,
-								// TODO: "monitor-removed",
-								// TODO: G_CALLBACK(_xfdashboard_stage_on_monitor_removed),
-								// TODO: self);
-	// TODO: g_signal_connect_swapped(priv->windowTracker,
-								// TODO: "primary-monitor-changed",
-								// TODO: G_CALLBACK(_xfdashboard_stage_on_primary_monitor_changed),
-								// TODO: self);
-
-	/* Connect signal to core */
-	core=xfdashboard_core_get_default();
-	// TODO: g_signal_connect_swapped(core,
-								// TODO: "suspend",
-								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_suspend),
-								// TODO: self);
-
-	// TODO: g_signal_connect_swapped(core,
-								// TODO: "resume",
-								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_resume),
-								// TODO: self);
-
-	g_signal_connect_swapped(core,
-								"theme-changed",
-								G_CALLBACK(_xfdashboard_stage_on_application_theme_changed),
-								self);
-
 	// TODO: This is maybe only temporary */
 	gtk_window_set_default_size(GTK_WINDOW(self), 1000, 900);
 	gtk_window_set_hide_on_close(GTK_WINDOW(self), TRUE);
 	gtk_window_maximize(GTK_WINDOW(self));
 
 	/* Capture key events */
+	controller=gtk_event_controller_legacy_new();
+	gtk_event_controller_set_propagation_limit(controller, GTK_LIMIT_NONE);
+	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+	g_signal_connect_swapped(controller,
+								"event",
+								G_CALLBACK(_xfdashboard_stage_on_raw_event),
+								self);
+
 	controller=gtk_event_controller_key_new();
 	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
 	gtk_widget_add_controller(GTK_WIDGET(self), controller);
@@ -1490,49 +1293,17 @@ GtkWidget* xfdashboard_stage_new(void)
 	// TODO: }
 // TODO: }
 
-/* Show a notification on stage */
-// TODO: void xfdashboard_stage_show_notification(XfdashboardStage *self, const gchar *inIconName, const gchar *inText)
-// TODO: {
-	// TODO: XfdashboardStagePrivate		*priv;
-	// TODO: gint						interval;
+/* A temporary workaround to add actors to stage as long as XfdashboardStage is
+ * derived from GtkWindow instead of XfdashboardActor.
+ */
+void xfdashboard_stage_add_to_stage(XfdashboardStage *self, GtkWidget *inWidget)
+{
+	XfdashboardStagePrivate		*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Stop current running timeout source because it would hide this
-	 // TODO: * new notification to soon.
-	 // TODO: */
-	// TODO: if(priv->notificationTimeoutID)
-	// TODO: {
-		// TODO: g_source_remove(priv->notificationTimeoutID);
-		// TODO: priv->notificationTimeoutID=0;
-	// TODO: }
-
-	// TODO: /* Only show notification if a notification box is known where the notification
-	 // TODO: * could be shown at.
-	 // TODO: */
-	// TODO: if(!priv->notification)
-	// TODO: {
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR, "Cannot show notification because no notification box is available");
-		// TODO: return;
-	// TODO: }
-
-	// TODO: /* Show notification on stage */
-	// TODO: xfdashboard_text_box_set_text(XFDASHBOARD_TEXT_BOX(priv->notification), inText);
-	// TODO: xfdashboard_text_box_set_primary_icon(XFDASHBOARD_TEXT_BOX(priv->notification), inIconName);
-	// TODO: clutter_actor_show(CLUTTER_ACTOR(priv->notification));
-
-	// TODO: /* Set up timeout source. The timeout interval differs and depends on the length
-	 // TODO: * of the notification text to show but never drops below the minimum timeout configured.
-	 // TODO: * The interval is calculated by one second for 30 characters.
-	 // TODO: */
-	// TODO: interval=xfdashboard_settings_get_notification_timeout(priv->settings);
-	// TODO: interval=MAX((gint)((strlen(inText)/30.0f)*1000.0f), interval);
-
-	// TODO: priv->notificationTimeoutID=clutter_threads_add_timeout_full(G_PRIORITY_DEFAULT,
-																	// TODO: interval,
-																	// TODO: _xfdashboard_stage_on_notification_timeout,
-																	// TODO: self,
-																	// TODO: _xfdashboard_stage_on_notification_timeout_destroyed);
-// TODO: }
+	xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(priv->stage), inWidget, NULL);
+}

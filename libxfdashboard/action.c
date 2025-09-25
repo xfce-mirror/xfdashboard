@@ -280,6 +280,33 @@ static void xfdashboard_action_class_init(XfdashboardActionClass *klass)
 	gobjectClass->set_property=_xfdashboard_action_set_property;
 	gobjectClass->get_property=_xfdashboard_action_get_property;
 
+	/* Define properties */
+	/**
+	* XfdashboardAction:widget:
+	*
+	* The widget receiving the #GdkEvents that this gesture will handle.
+	*/
+	XfdashboardActionProperties[PROP_WIDGET] =
+	  g_param_spec_object("widget",
+							"Widget",
+							"Widget this action relates to",
+							GTK_TYPE_WIDGET,
+							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	* XfdashboardAction:enabled:
+	*
+	* Whether this action is enabled (if %TRUE) or disabled (if %FALSE)
+	*/
+	XfdashboardActionProperties[PROP_ENABLED] =
+	  g_param_spec_boolean("enabled",
+							"Enabled",
+							"Whether this action is enabled",
+							TRUE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardActionProperties);
+
 	/* Define signals */
 	/**
 	 * XfdashboardAction::attached:
@@ -316,31 +343,6 @@ static void xfdashboard_action_class_init(XfdashboardActionClass *klass)
 						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
 						0);
-
-	/* Define properties */
-	/**
-	* XfdashboardAction:widget:
-	*
-	* The widget receiving the #GdkEvents that this gesture will handle.
-	*/
-	XfdashboardActionProperties[PROP_WIDGET] =
-	  g_param_spec_object("widget",
-							"Widget",
-							"Widget this action relates to",
-							GTK_TYPE_WIDGET,
-							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	* XfdashboardAction:enabled:
-	*
-	* Whether this action is enabled (if %TRUE) or disabled (if %FALSE)
-	*/
-	XfdashboardActionProperties[PROP_ENABLED] =
-	  g_param_spec_boolean("enabled",
-							"Enabled",
-							"Whether this action is enabled",
-							TRUE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 }
 
 /* Object initialization

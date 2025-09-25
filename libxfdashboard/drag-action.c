@@ -771,7 +771,7 @@ static gboolean _xfdashboard_drag_action_on_drag_update(XfdashboardDragAction *s
 	gint							thresholdX, thresholdY;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), GDK_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(GDK_IS_SURFACE(inUserData), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;

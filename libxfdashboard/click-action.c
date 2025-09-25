@@ -275,25 +275,6 @@ static void _xfdashboard_click_action_on_click_stopped(XfdashboardClickAction *s
 	priv->clickActive=FALSE;
 }
 
-/* A recognition of button presses and releases has begun at gesture */
-static void _xfdashboard_click_action_on_click_begin(XfdashboardClickAction *self,
-														GdkEventSequence *inSequence,
-														gpointer inUserData)
-{
-	XfdashboardClickActionPrivate	*priv;
-	GtkGestureClick					*gesture;
-	GdkEvent						*event;
-
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
-	g_return_if_fail(GTK_IS_GESTURE_CLICK(inUserData));
-
-	priv=self->priv;
-	gesture=GTK_GESTURE_CLICK(inUserData);
-
-	/* Get last event from gesture which has just begun */
-	event=gtk_gesture_get_last_event(GTK_GESTURE(gesture), inSequence);
-}
-
 
 /* IMPLEMENTATION: XfdashboardAction */
 
@@ -383,7 +364,6 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 		gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(priv->clickAction), FALSE);
 		gtk_gesture_single_set_exclusive(GTK_GESTURE_SINGLE(priv->clickAction), TRUE);
 		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(priv->clickAction), GDK_BUTTON_PRIMARY);
-		g_signal_connect_swapped(priv->clickAction, "begin", G_CALLBACK(_xfdashboard_click_action_on_click_begin), self);
 		g_signal_connect_swapped(priv->clickAction, "pressed", G_CALLBACK(_xfdashboard_click_action_on_click_pressed), self);
 		g_signal_connect_swapped(priv->clickAction, "released", G_CALLBACK(_xfdashboard_click_action_on_click_released), self);
 		g_signal_connect_swapped(priv->clickAction, "stopped", G_CALLBACK(_xfdashboard_click_action_on_click_stopped), self);

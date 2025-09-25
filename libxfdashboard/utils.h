@@ -32,6 +32,7 @@
 #include <glib-object.h>
 #include <gtk/gtk.h>
 
+#include <libxfdashboard/popup-menu.h>
 #include <libxfdashboard/window-tracker-workspace.h>
 #include <libxfdashboard/stage-interface.h>
 
@@ -63,6 +64,11 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 															gint *outWidgetX, gint *outWidgetY);
 
 XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget);
+
+guint xfdashboard_populate_popup_window_menu_items_for_app_info(XfdashboardPopupMenu *inMenu,
+																GAppInfo *inAppInfo);
+guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(XfdashboardPopupMenu *inMenu,
+																		GAppInfo *inAppInfo);
 
 #if !GLIB_CHECK_VERSION(2, 80, 0)
 /**

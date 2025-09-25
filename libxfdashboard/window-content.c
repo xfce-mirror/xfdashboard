@@ -21,6 +21,17 @@
  * 
  */
 
+/**
+ * SECTION:window-content
+ * @short_description: A content to show a window content
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowContent is an abstract all objects showing a live preview
+ * (maybe with fallback) of a window must be a subclass of, e.g.
+ * #XfdashboardWindowContentX11. In addition these objects must implement the
+ * #XfdashboardContent interface to be able to be used as a content.
+ */
+
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
