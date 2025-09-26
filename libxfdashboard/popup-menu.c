@@ -1243,8 +1243,8 @@ GtkWidget* xfdashboard_popup_menu_new(GtkWidget *inSource)
  *
  * Retrieves the source actor which the pop-up menu at @self depends on.
  *
- * Return value: (transfer none): Returns #GtkWidget which the pop-up menu or
- *   %NULL if no source actor is set.
+ * Return value: (transfer none): Returns #GtkWidget which the pop-up menu
+ *   depends on or %NULL if no source actor is set.
  */
 GtkWidget* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self)
 {

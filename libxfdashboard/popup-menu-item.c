@@ -46,6 +46,8 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <libxfdashboard/popup-menu.h>
+
 
 /* Define this interface in GObject system */
 typedef struct _XfdashboardPopupMenuItemPrivate		XfdashboardPopupMenuItemPrivate;
@@ -211,6 +213,74 @@ void xfdashboard_popup_menu_item_default_init(XfdashboardPopupMenuItemInterface 
 }
 
 /* IMPLEMENTATION: Public API */
+
+/**
+ * xfdashboard_popup_menu_item_get_menu:
+ * @self: A #XfdashboardPopupMenuItem
+ *
+ * Retrieves the pop-up menu the pop-up menu item at @self belongs to.
+ *
+ * Return value: (transfer none): Returns #XfdashboardPopupMenu which the pop-up
+ *   pop-up menu item belongs to or %NULL if no pop-up menu was found.
+ */
+GtkWidget* xfdashboard_popup_menu_item_get_menu(XfdashboardPopupMenuItem *self)
+{
+	GtkWidget								*menu;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(self), NULL);
+
+	/* Find pop-up menu for pop-up menu item by iterating through parents of
+	 * pop-up menu item until a pop-up menu was found.
+	 */
+	menu=gtk_widget_get_parent(GTK_WIDGET(self));
+	while(menu && !XFDASHBOARD_IS_POPUP_MENU(menu))
+	{
+		menu=gtk_widget_get_parent(menu);
+	}
+
+	/* Return pop-up menu found which may be NULL if none of the parent was a
+	 * pop-up menu.
+	 */
+	return(menu);
+}
+
+/**
+ * xfdashboard_popup_menu_item_get_source:
+ * @self: A #XfdashboardPopupMenuItem
+ *
+ * Retrieves the source of pop-up menu the pop-up menu item at @self belongs to.
+ *
+ * This function is the logical equivalent of:
+ *
+ * |[<!-- language="C" -->
+ *   XfdashboardPopupMenu  *menu;
+ *   GtkWidget             *source;
+ *
+ *   menu=XFDASHBOARD_POPUP_MENU(xfdashboard_popup_menu_item_get_menu(item));
+ *   source=xfdashboard_popup_menu_get_source(menu);
+ * ]|
+ *
+ * Return value: (transfer none): Returns #GtkWidget which the pop-up menu of
+ *   pop-up menu item depends on or %NULL if no source actor is set.
+ */
+GtkWidget* xfdashboard_popup_menu_item_get_source(XfdashboardPopupMenuItem *self)
+{
+	GtkWidget								*menu;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(self), NULL);
+
+	/* Get pop-menu of this item */
+	menu=xfdashboard_popup_menu_item_get_menu(self);
+	if(!menu)
+	{
+		g_critical("Could not find pop-up menu for pop-up menu item %s",
+					G_OBJECT_TYPE_NAME(self));
+		return(NULL);
+	}
+
+	/* Get source from pop-menu of this item */
+	return(xfdashboard_popup_menu_get_source(XFDASHBOARD_POPUP_MENU(menu)));
+}
 
 /**
  * xfdashboard_popup_menu_item_get_enabled:

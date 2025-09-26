@@ -48,6 +48,9 @@
 #include <libxfdashboard/drop-action.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/popup-action.h>
+#include <libxfdashboard/popup-menu-item-label.h>
+#include <libxfdashboard/popup-menu-item-separator.h>
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/tooltip-action.h>
 #include <libxfdashboard/utils.h>
@@ -370,7 +373,7 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 													"Launching application '%s' failed",
 													xfdashboard_application_button_get_display_name(button));
 			xfdashboard_notification_set_message(notification,
-													_("No information available for application"));
+													_("No information available"));
 
 			xfdashboard_notification_send(notification);
 			g_object_unref(notification);
@@ -378,7 +381,7 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 			/* Print failure */
 			g_warning("Launching application '%s' failed: %s",
 						xfdashboard_application_button_get_display_name(button),
-						"No information available for application");
+						"No information available");
 
 			return;
 		}
@@ -387,23 +390,25 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 		windows=xfdashboard_application_tracker_get_window_list_by_app_info(priv->appTracker, appInfo);
 		if(windows)
 		{
-			/* Get last active window for application which is the first one in list */
+			/* Get last active window for application which is the first one in
+			 * list of windows of application.
+			 */
 			lastActiveWindow=XFDASHBOARD_WINDOW_TRACKER_WINDOW(windows->data);
 
-			/* If last active window for application if available, wwitch to workspace
-			 * where it is placed at and activate it.
+			/* If last active window for application is available, wwitch to
+			 * the workspace where it is placed on and activate it.
 			 */
 			if(lastActiveWindow)
 			{
-				/* Switch to workspace where window is placed at */
+				/* Switch to workspace where window is placed on */
 				lastActiveWorkspace=xfdashboard_window_tracker_window_get_workspace(lastActiveWindow);
 				xfdashboard_window_tracker_workspace_activate(lastActiveWorkspace);
 
 				/* Activate window */
 				xfdashboard_window_tracker_window_activate(lastActiveWindow);
 
-				/* Activating last active window of application seems to be successfully
-				 * so request core to quit.
+				/* Activating last active window of application seems to be
+				 * successfully, so request core to quit.
 				 */
 				xfdashboard_core_quit(NULL);
 
@@ -411,9 +416,9 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 			}
 		}
 
-		/* If we get here we found the application but no active window,
-		 * so check if application is running. If it is display a warning
-		 * message as notification and return from this function. If it
+		/* If we get here we found the application but no active window, so
+		 * check if application is running. If it is running, it will display a
+		 * warning message as notification and return from this function. If it
 		 * is not running, continue to start a new instance.
 		 */
 		if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
@@ -446,7 +451,9 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 	/* Launch a new instance of application whose button was clicked */
 	if(xfdashboard_application_button_execute(button, NULL))
 	{
-		/* Launching application seems to be successfully so request core to quit */
+		/* Launching application seems to be successfully, so request core to
+		 * quit.
+		 */
 		xfdashboard_core_quit(NULL);
 
 		return;
@@ -454,316 +461,334 @@ static void _xfdashboard_quicklaunch_on_application_button_clicked(XfdashboardQu
 }
 
 /* User selected to open a new window or to launch that application at pop-up menu */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
-																			// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: GAppInfo							*appInfo;
-	// TODO: XfdashboardApplicationTracker		*appTracker;
-	// TODO: GIcon								*gicon;
-	// TODO: const gchar							*iconName;
+static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
+																			gpointer inUserData)
+{
+	GAppInfo							*appInfo;
+	XfdashboardApplicationTracker		*appTracker;
+	XfdashboardImageInfo				*icon;
+	XfdashboardNotification				*notification;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	// TODO: g_return_if_fail(G_IS_APP_INFO(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(G_IS_APP_INFO(inUserData));
 
-	// TODO: appInfo=G_APP_INFO(inUserData);
-	// TODO: iconName=NULL;
+	appInfo=G_APP_INFO(inUserData);
 
-	// TODO: /* Get icon of application */
-	// TODO: gicon=g_app_info_get_icon(appInfo);
-	// TODO: if(gicon) iconName=g_icon_to_string(gicon);
+	/* Check if we should launch that application or to open a new window */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
+	{
+		GAppLaunchContext			*context;
+		GError						*error;
 
-	// TODO: /* Check if we should launch that application or to open a new window */
-	// TODO: appTracker=xfdashboard_core_get_application_tracker(NULL);
-	// TODO: if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
-	// TODO: {
-		// TODO: GAppLaunchContext			*context;
-		// TODO: GError						*error;
+		/* Create context to start application at */
+		context=xfdashboard_create_app_context(NULL);
 
-		// TODO: /* Create context to start application at */
-		// TODO: context=xfdashboard_create_app_context(NULL);
+		/* Try to launch application */
+		error=NULL;
+		if(!g_app_info_launch(appInfo, NULL, context, &error))
+		{
+			/* Send notification about failed application launch */
+			notification=xfdashboard_notification_new();
+			xfdashboard_notification_set_subject_va(notification,
+													_("Launching application '%s' failed"),
+													g_app_info_get_display_name(appInfo));
+			xfdashboard_notification_set_message(notification,
+													(error && error->message) ? error->message : _("Unknown error"));
 
-		// TODO: /* Try to launch application */
-		// TODO: error=NULL;
-		// TODO: if(!g_app_info_launch(appInfo, NULL, context, &error))
-		// TODO: {
-			// TODO: /* Show notification about failed application launch */
-			// TODO: xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-								// TODO: iconName,
-								// TODO: _("Launching application '%s' failed: %s"),
-								// TODO: g_app_info_get_display_name(appInfo),
-								// TODO: (error && error->message) ? error->message : _("unknown error"));
-			// TODO: g_warning("Launching application '%s' failed: %s",
-						// TODO: g_app_info_get_display_name(appInfo),
-						// TODO: (error && error->message) ? error->message : "unknown error");
-			// TODO: if(error) g_error_free(error);
-		// TODO: }
-			// TODO: else
-			// TODO: {
-				// TODO: /* Show notification about successful application launch */
-				// TODO: xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-									// TODO: iconName,
-									// TODO: _("Application '%s' launched"),
-									// TODO: g_app_info_get_display_name(appInfo));
+			icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
 
-				// TODO: /* Emit signal for successful application launch */
-				// TODO: g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", appInfo);
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
 
-				// TODO: /* Request core to quit */
-				// TODO: xfdashboard_core_quit(NULL);
-			// TODO: }
+			/* Show warning */
+			g_warning("Launching application '%s' failed: %s",
+						g_app_info_get_display_name(appInfo),
+						error ? error->message : "Unknown error");
+			if(error) g_error_free(error);
+		}
+			else
+			{
+				/* Send notification about successful application launch */
+				notification=xfdashboard_notification_new();
+				xfdashboard_notification_set_subject_va(notification,
+														_("Application '%s' launched"),
+														g_app_info_get_display_name(appInfo));
 
-		// TODO: /* Release allocated resources */
-		// TODO: g_object_unref(context);
-	// TODO: }
+				icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+				xfdashboard_notification_set_icon(notification, icon);
+				xfdashboard_image_info_unref(icon);
 
-	// TODO: /* Release allocated resources */
-	// TODO: g_object_unref(appTracker);
-	// TODO: g_object_unref(gicon);
-// TODO: }
+				xfdashboard_notification_send(notification);
+				g_object_unref(notification);
+
+				/* Emit signal for successful application launch */
+				g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", appInfo);
+
+				/* Request core to quit */
+				xfdashboard_core_quit(NULL);
+			}
+
+		/* Release allocated resources */
+		g_object_unref(context);
+	}
+
+	/* Release allocated resources */
+	g_object_unref(appTracker);
+}
 
 /* User selected to remove application from favourites via pop-up menu */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_remove_from_favourite(XfdashboardPopupMenuItem *inMenuItem,
-																						// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardApplicationButton		*appButton;
-	// TODO: GAppInfo							*appInfo;
-	// TODO: ClutterActor						*widget;
-	// TODO: XfdashboardQuicklaunch				*self;
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
+static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_remove_from_favourite(XfdashboardPopupMenuItem *inMenuItem,
+																						gpointer inUserData)
+{
+	XfdashboardQuicklaunch				*self;
+	XfdashboardQuicklaunchPrivate		*priv;
+	XfdashboardApplicationButton		*appButton;
+	GAppInfo							*appInfo;
+	GtkWidget							*menuSource;
+	XfdashboardNotification				*notification;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
 
-	// TODO: appButton=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
+	appButton=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
 
-	// TODO: /* Find quicklaunch for application button */
-	// TODO: widget=CLUTTER_ACTOR(appButton);
-	// TODO: do
-	// TODO: {
-		// TODO: widget=clutter_widget_get_parent(widget);
-	// TODO: }
-	// TODO: while(widget && !XFDASHBOARD_IS_QUICKLAUNCH(widget));
+	/* Find quicklaunch from source of pop-up menu */
+	menuSource=xfdashboard_popup_menu_item_get_source(inMenuItem);
+	if(!menuSource || !XFDASHBOARD_IS_QUICKLAUNCH(menuSource))
+	{
+		g_critical("Cannot find quicklaunch for application button.");
+		return;
+	}
 
-	// TODO: if(!widget)
-	// TODO: {
-		// TODO: g_critical("Cannot find quicklaunch for application button.");
-		// TODO: return;
-	// TODO: }
+	self=XFDASHBOARD_QUICKLAUNCH(menuSource);
+	priv=self->priv;
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(widget);
-	// TODO: priv=self->priv;
+	/* Send notification about removal of favourite icon */
+	notification=xfdashboard_notification_new();
+	xfdashboard_notification_set_subject_va(notification,
+											_("Favourite '%s' removed"),
+											xfdashboard_application_button_get_display_name(appButton));
+	xfdashboard_notification_set_icon(notification, xfdashboard_label_get_icon(XFDASHBOARD_LABEL(appButton)));
+	xfdashboard_notification_send(notification);
+	g_object_unref(notification);
 
-	// TODO: /* Notify about removal of favourite icon */
-	// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-						// TODO: xfdashboard_application_button_get_icon_name(appButton),
-						// TODO: _("Favourite '%s' removed"),
-						// TODO: xfdashboard_application_button_get_display_name(appButton));
+	/* Emit signal and re-add removed favourite application button as
+	 * dynamically added application button for non-favourites apps when it is
+	 * still running.
+	 */
+	appInfo=xfdashboard_application_button_get_app_info(appButton);
+	if(appInfo)
+	{
+		/* Emit signal */
+		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
 
-	// TODO: /* Emit signal and re-add removed favourite as dynamically added
-	 // TODO: * application button for non-favourites apps when it is still running.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(appButton);
-	// TODO: if(appInfo)
-	// TODO: {
-		// TODO: /* Emit signal */
-		// TODO: g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_REMOVED], 0, appInfo);
+		/* Re-add removed favourite as dynamically added application button
+		 * for non-favourites apps when it is still running.
+		 */
+		if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
+		{
+			GtkWidget					*newAppButton;
 
-		// TODO: /* Re-add removed favourite as dynamically added application button
-		 // TODO: * for non-favourites apps when it is still running.
-		 // TODO: */
-		// TODO: if(xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
-		// TODO: {
-			// TODO: ClutterActor				*newAppButton;
+			newAppButton=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
+			gtk_widget_set_visible(newAppButton, TRUE);
+			xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), newAppButton);
+		}
+	}
 
-			// TODO: newAppButton=_xfdashboard_quicklaunch_create_dynamic_widget(self, appInfo);
-			// TODO: clutter_widget_show(newAppButton);
-			// TODO: clutter_widget_add_child(CLUTTER_ACTOR(self), newAppButton);
-		// TODO: }
-	// TODO: }
+	/* Destroy favourite icon before updating property */
+	gtk_widget_unparent(GTK_WIDGET(appButton));
 
-	// TODO: /* Destroy favourite icon before updating property */
-	// TODO: xfdashboard_widget_destroy(CLUTTER_ACTOR(appButton));
-
-	// TODO: /* Update favourites from icon order */
-	// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
-// TODO: }
+	/* Update favourites from icon order */
+	_xfdashboard_quicklaunch_update_property_from_icons(self);
+}
 
 /* User selected to add application to favourites via pop-up menu */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_add_to_favourite(XfdashboardPopupMenuItem *inMenuItem,
-																					// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardApplicationButton		*appButton;
-	// TODO: GAppInfo							*appInfo;
-	// TODO: ClutterActor						*widget;
-	// TODO: XfdashboardQuicklaunch				*self;
-	// TODO: XfdashboardQuicklaunchPrivate		*priv;
+static void _xfdashboard_quicklaunch_on_favourite_popup_menu_item_add_to_favourite(XfdashboardPopupMenuItem *inMenuItem,
+																					gpointer inUserData)
+{
+	XfdashboardQuicklaunch				*self;
+	XfdashboardQuicklaunchPrivate		*priv;
+	XfdashboardApplicationButton		*appButton;
+	GAppInfo							*appInfo;
+	GtkWidget							*menuSource;
+	XfdashboardNotification				*notification;
+	XfdashboardImageInfo				*icon;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
 
-	// TODO: appButton=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
+	appButton=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
 
-	// TODO: /* Find quicklaunch for application button */
-	// TODO: widget=CLUTTER_ACTOR(appButton);
-	// TODO: do
-	// TODO: {
-		// TODO: widget=clutter_widget_get_parent(widget);
-	// TODO: }
-	// TODO: while(widget && !XFDASHBOARD_IS_QUICKLAUNCH(widget));
+	/* Find quicklaunch from source of pop-up menu */
+	menuSource=xfdashboard_popup_menu_item_get_source(inMenuItem);
+	if(!menuSource || !XFDASHBOARD_IS_QUICKLAUNCH(menuSource))
+	{
+		g_critical("Cannot find quicklaunch for application button.");
+		return;
+	}
 
-	// TODO: if(!widget)
-	// TODO: {
-		// TODO: g_critical("Cannot find quicklaunch for application button.");
-		// TODO: return;
-	// TODO: }
+	self=XFDASHBOARD_QUICKLAUNCH(menuSource);
+	priv=self->priv;
 
-	// TODO: self=XFDASHBOARD_QUICKLAUNCH(widget);
-	// TODO: priv=self->priv;
+	/* Check if application button provides all information needed to add
+	 * favourite and also check for duplicates.
+	 */
+	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(appButton));
+	if(appInfo &&
+		!_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
+	{
+		GtkWidget						*favouriteActor;
 
-	// TODO: /* Check if application button provides all information needed to add favourite
-	 // TODO: * and also check for duplicates.
-	 // TODO: */
-	// TODO: appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(appButton));
-	// TODO: if(appInfo &&
-		// TODO: !_xfdashboard_quicklaunch_has_favourite_appinfo(self, appInfo))
-	// TODO: {
-		// TODO: ClutterActor					*favouriteActor;
+		/* If a widget for current selection to add to favourites already
+		 * exists, destroy and remove it regardless if it is a widget, a
+		 * favourite app or dynamic non-favourite app. It will be re-added.
+		 */
+		favouriteActor=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
+		if(favouriteActor)
+		{
+			/* Remove existing widget from this quicklaunch */
+			gtk_widget_unparent(favouriteActor);
+		}
 
-		// TODO: /* If an widget for current selection to add to favourites already exists,
-		 // TODO: * destroy and remove it regardless if it an widget or a favourite app or
-		 // TODO: * dynamic non-favourite app. It will be re-added later.
-		 // TODO: */
-		// TODO: favouriteActor=_xfdashboard_quicklaunch_get_widget_for_appinfo(self, appInfo);
-		// TODO: if(favouriteActor)
-		// TODO: {
-			// TODO: /* Remove existing widget from this quicklaunch */
-			// TODO: xfdashboard_widget_destroy(favouriteActor);
-		// TODO: }
+		/* Now (re-)add current selection to favourites but hidden as it will
+		 * become visible and properly set up when the update function
+		 *  _xfdashboard_quicklaunch_update_property_from_icons is called.
+		 */
+		favouriteActor=xfdashboard_application_button_new_from_app_info(appInfo);
+		gtk_widget_set_visible(favouriteActor, FALSE);
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(favouriteActor), "favourite-app");
+		xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), favouriteActor, priv->separatorFavouritesToDynamic);
 
-		// TODO: /* Now (re-)add current selection to favourites but hidden as
-		 // TODO: * it will become visible and properly set up when function
-		 // TODO: * _xfdashboard_quicklaunch_update_property_from_icons is called.
-		 // TODO: */
-		// TODO: favouriteActor=xfdashboard_application_button_new_from_app_info(appInfo);
-		// TODO: clutter_widget_hide(favouriteActor);
-		// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(favouriteActor), "favourite-app");
-		// TODO: clutter_widget_insert_child_below(CLUTTER_ACTOR(self), favouriteActor, priv->separatorFavouritesToDynamic);
+		/* Update favourites from icon order */
+		_xfdashboard_quicklaunch_update_property_from_icons(self);
 
-		// TODO: /* Update favourites from icon order */
-		// TODO: _xfdashboard_quicklaunch_update_property_from_icons(self);
+		/* Send notification about newly added favourite icon */
+		notification=xfdashboard_notification_new();
+		xfdashboard_notification_set_subject_va(notification,
+												_("Favourite '%s' added"),
+												g_app_info_get_display_name(appInfo));
 
-		// TODO: /* Notify about new favourite */
-		// TODO: xfdashboard_notify(CLUTTER_ACTOR(self),
-							// TODO: xfdashboard_application_button_get_icon_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteActor)),
-							// TODO: _("Favourite '%s' added"),
-							// TODO: xfdashboard_application_button_get_display_name(XFDASHBOARD_APPLICATION_BUTTON(favouriteActor)));
+		icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
 
-		// TODO: g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
-	// TODO: }
-// TODO: }
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
 
-/* A right-click might have happened on an application icon (favourite) in quicklaunch */
-// TODO: static void _xfdashboard_quicklaunch_on_favourite_popup_menu(XfdashboardQuicklaunch *self,
-																// TODO: ClutterActor *inActor,
-																// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: XfdashboardQuicklaunchPrivate				*priv;
-	// TODO: XfdashboardApplicationButton				*appButton;
-	// TODO: XfdashboardClickAction						*action;
+		/* Notify about new favourite */
+		g_signal_emit(self, XfdashboardQuicklaunchSignals[SIGNAL_FAVOURITE_ADDED], 0, appInfo);
+	}
+}
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inActor));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
+/* A pop-up menu for an application icon (favourite) in quicklaunch will be
+ * shown.
+ */
+static gboolean _xfdashboard_quicklaunch_on_favourite_popup_menu(XfdashboardQuicklaunch *self,
+																	XfdashboardPopupMenu *inMenu,
+																	gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate				*priv;
+	XfdashboardPopupAction						*action;
+	XfdashboardApplicationButton				*appButton;
+	GAppInfo									*appInfo;
+	XfdashboardImageInfo						*imageInfo;
+	GtkWidget									*menuItem;
 
-	// TODO: priv=self->priv;
-	// TODO: appButton=XFDASHBOARD_APPLICATION_BUTTON(inActor);
-	// TODO: action=XFDASHBOARD_CLICK_ACTION(inUserData);
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_ACTION(inUserData), FALSE);
 
-	// TODO: /* Check if right button was used when the application button was clicked */
-	// TODO: if(xfdashboard_click_action_get_button(action)==XFDASHBOARD_CLICK_ACTION_RIGHT_BUTTON)
-	// TODO: {
-		// TODO: ClutterActor							*popup;
-		// TODO: ClutterActor							*menuItem;
-		// TODO: GAppInfo								*appInfo;
+	priv=self->priv;
+	action=XFDASHBOARD_POPUP_ACTION(inUserData);
 
-		// TODO: /* Get app info for application button as it is needed most the time */
-		// TODO: appInfo=xfdashboard_application_button_get_app_info(appButton);
-		// TODO: if(!appInfo)
-		// TODO: {
-			// TODO: g_critical("No application information available for clicked application button.");
-			// TODO: return;
-		// TODO: }
+	/* Get the application button where the pop-up menu was triggered */
+	appButton=XFDASHBOARD_APPLICATION_BUTTON(xfdashboard_action_get_widget(XFDASHBOARD_ACTION(action)));
 
-		// TODO: /* Create pop-up menu */
-		// TODO: popup=xfdashboard_popup_menu_new_for_source(CLUTTER_ACTOR(self));
-		// TODO: xfdashboard_popup_menu_set_destroy_on_cancel(XFDASHBOARD_POPUP_MENU(popup), TRUE);
-		// TODO: xfdashboard_popup_menu_set_title(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_display_name(appInfo));
-		// TODO: xfdashboard_popup_menu_set_title_gicon(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_icon(appInfo));
+	/* Get app info for application button as it is needed most the time */
+	appInfo=xfdashboard_application_button_get_app_info(appButton);
+	if(!appInfo)
+	{
+		g_critical("No application information available for clicked application button.");
+		return(FALSE);
+	}
 
-		// TODO: /* Add each open window to pop-up of application */
-		// TODO: if(xfdashboard_application_button_add_popup_menu_items_for_windows(appButton, XFDASHBOARD_POPUP_MENU(popup))>0)
-		// TODO: {
-			// TODO: /* Add a separator to split windows from other actions in pop-up menu */
-			// TODO: menuItem=xfdashboard_popup_menu_item_separator_new();
-			// TODO: clutter_widget_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-		// TODO: }
+	/* Set up pop-up menu */
+	xfdashboard_popup_menu_set_source(inMenu, GTK_WIDGET(self));
 
-		// TODO: /* Add menu item to launch application if it is not running */
-		// TODO: if(!xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
-		// TODO: {
-			// TODO: menuItem=xfdashboard_popup_menu_item_button_new();
-			// TODO: xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
-			// TODO: clutter_widget_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	xfdashboard_popup_menu_set_title(inMenu, g_app_info_get_display_name(appInfo));
 
-			// TODO: g_signal_connect(menuItem,
-								// TODO: "activated",
-								// TODO: G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_launch),
-								// TODO: appInfo);
-		// TODO: }
+	imageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+	xfdashboard_popup_menu_set_title_icon(inMenu, imageInfo);
+	xfdashboard_image_info_unref(imageInfo);
 
-		// TODO: /* Add application actions */
-		// TODO: if(xfdashboard_application_button_add_popup_menu_items_for_actions(appButton, XFDASHBOARD_POPUP_MENU(popup))>0)
-		// TODO: {
-			// TODO: /* Add a separator to split windows from other actions in pop-up menu */
-			// TODO: menuItem=xfdashboard_popup_menu_item_separator_new();
-			// TODO: clutter_widget_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-		// TODO: }
+	/* Add each open window to pop-up of application */
+	if(xfdashboard_populate_popup_window_menu_items_for_app_info(inMenu, appInfo)>0)
+	{
+		/* Add a separator to split windows from other actions in pop-up menu */
+		menuItem=xfdashboard_popup_menu_item_separator_new();
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	}
 
-		// TODO: /* Add "Remove from favourites" if application button is for a favourite application */
-		// TODO: if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(appButton), "favourite-app"))
-		// TODO: {
-			// TODO: menuItem=xfdashboard_popup_menu_item_button_new();
-			// TODO: xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Remove from favourites"));
-			// TODO: clutter_widget_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	/* Add menu item to launch application if it is not running */
+	if(!xfdashboard_application_tracker_is_running_by_app_info(priv->appTracker, appInfo))
+	{
+		menuItem=xfdashboard_popup_menu_item_label_new();
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
 
-			// TODO: g_signal_connect(menuItem,
-								// TODO: "activated",
-								// TODO: G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_remove_from_favourite),
-								// TODO: appButton);
-		// TODO: }
+		g_signal_connect(menuItem,
+							"activate",
+							G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_launch),
+							appInfo);
+	}
 
-		// TODO: /* Add "Add to favourites" if application button is for a non-favourite application */
-		// TODO: if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(appButton), "dynamic-app"))
-		// TODO: {
-			// TODO: menuItem=xfdashboard_popup_menu_item_button_new();
-			// TODO: xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Add to favourites"));
-			// TODO: clutter_widget_set_x_expand(menuItem, TRUE);
-			// TODO: xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	/* Add application actions */
+	if(xfdashboard_populate_popup_window_menu_items_for_desktop_action(inMenu, appInfo)>0)
+	{
+		/* Add a separator to split windows from other actions in pop-up menu */
+		menuItem=xfdashboard_popup_menu_item_separator_new();
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	}
 
-			// TODO: g_signal_connect(menuItem,
-								// TODO: "activated",
-								// TODO: G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_add_to_favourite),
-								// TODO: appButton);
-		// TODO: }
+	/* Add "Remove favourites" if application button is a favourite */
+	if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(appButton), "favourite-app"))
+	{
+		menuItem=xfdashboard_popup_menu_item_label_new();
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Remove from favourites"));
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
 
-		// TODO: /* Activate pop-up menu */
-		// TODO: xfdashboard_popup_menu_activate(XFDASHBOARD_POPUP_MENU(popup));
-	// TODO: }
-// TODO: }
+		g_signal_connect(menuItem,
+							"activate",
+							G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_remove_from_favourite),
+							appButton);
+	}
+
+	/* Add "Add favourites" if application button is a non-favourite */
+	if(xfdashboard_stylable_has_class(XFDASHBOARD_STYLABLE(appButton), "dynamic-app"))
+	{
+		menuItem=xfdashboard_popup_menu_item_label_new();
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Add to favourites"));
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+		g_signal_connect(menuItem,
+							"activate",
+							G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu_item_add_to_favourite),
+							appButton);
+	}
+
+	/* Pop-up menu is populated, so signal the action that we allow the pop-up
+	 * menu to be shown.
+	 */
+	return(TRUE);
+}
 
 /* Drag of a quicklaunch icon begins */
 static void _xfdashboard_quicklaunch_on_favourite_drag_begin(XfdashboardDragAction *inAction,
@@ -1426,9 +1451,9 @@ static GtkWidget* _xfdashboard_quicklaunch_create_dynamic_widget(XfdashboardQuic
 	g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_application_button_clicked), self);
 
 	/* Set up and add pop-up menu click action */
-	// TODO: action=xfdashboard_click_action_new();
-	// TODO: g_signal_connect_swapped(action, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu), self);
-	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	action=xfdashboard_popup_action_new();
+	g_signal_connect_swapped(action, "popup", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu), self);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add tooltip action */
 	action=xfdashboard_tooltip_action_new();
@@ -1463,9 +1488,9 @@ static GtkWidget* _xfdashboard_quicklaunch_create_favourite_widget(XfdashboardQu
 	g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_application_button_clicked), self);
 
 	/* Set up and add pop-up menu click action */
-	// TODO: action=xfdashboard_click_action_new();
-	// TODO: g_signal_connect_swapped(action, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu), self);
-	// TODO: xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	action=xfdashboard_popup_action_new();
+	g_signal_connect_swapped(action, "popup", G_CALLBACK(_xfdashboard_quicklaunch_on_favourite_popup_menu), self);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 
 	/* Set up and add drag'n'drop action */
 	action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));

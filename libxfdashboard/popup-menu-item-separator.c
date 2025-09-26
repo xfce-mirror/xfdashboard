@@ -81,6 +81,9 @@ enum
 	PROP_LINE_WIDTH,
 	PROP_LINE_COLOR,
 
+	/* Overriden properties of interface: XfdashboardPopupMenuItem */
+	PROP_ENABLED,
+
 	PROP_LAST
 };
 
@@ -334,6 +337,10 @@ static void _xfdashboard_popup_menu_item_separator_set_property(GObject *inObjec
 			xfdashboard_popup_menu_item_separator_set_line_color(self, xfdashboard_value_get_gradient_color(inValue));
 			break;
 
+		case PROP_ENABLED:
+			xfdashboard_popup_menu_item_set_enabled(XFDASHBOARD_POPUP_MENU_ITEM(inObject), g_value_get_boolean(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -375,6 +382,10 @@ static void _xfdashboard_popup_menu_item_separator_get_property(GObject *inObjec
 			xfdashboard_value_set_gradient_color(outValue, priv->lineColor);
 			break;
 
+		case PROP_ENABLED:
+			g_value_set_boolean(outValue, xfdashboard_popup_menu_item_get_enabled(XFDASHBOARD_POPUP_MENU_ITEM(inObject)));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -389,12 +400,16 @@ static void xfdashboard_popup_menu_item_separator_class_init(XfdashboardPopupMen
 {
 	XfdashboardActorClass				*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
 	GObjectClass						*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardPopupMenuItemInterface	*popupMenuItemIface;
 
 	/* Set up default value for param spec */
 	if(G_UNLIKELY(!_xfdashboard_popup_menu_item_separator_default_color))
 	{
 		_xfdashboard_popup_menu_item_separator_default_color=xfdashboard_gradient_color_from_string("solid white");
 	}
+
+	/* Get interface class of XfdashboardStylable */
+	popupMenuItemIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_POPUP_MENU_ITEM);
 
 	/* Override functions */
 	actorClass->get_preferred_width=_xfdashboard_popup_menu_item_separator_get_preferred_width;
@@ -487,6 +502,15 @@ static void xfdashboard_popup_menu_item_separator_class_init(XfdashboardPopupMen
 												_xfdashboard_popup_menu_item_separator_default_color,
 												G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardPopupMenuItemLabel:enabled:
+	 *
+	 * Whether this menu item is enabled (if %TRUE) or disabled (if %FALSE).
+	 */
+	XfdashboardPopupMenuItemSeparatorProperties[PROP_ENABLED]=
+		g_param_spec_override("enabled",
+								g_object_interface_find_property(popupMenuItemIface, "enabled"));
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardPopupMenuItemSeparatorProperties);
 
 	/* Define stylable properties */
@@ -496,6 +520,9 @@ static void xfdashboard_popup_menu_item_separator_class_init(XfdashboardPopupMen
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuItemSeparatorProperties[PROP_LINE_LENGTH]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuItemSeparatorProperties[PROP_LINE_WIDTH]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuItemSeparatorProperties[PROP_LINE_COLOR]);
+
+	/* Release allocated resources */
+	g_type_default_interface_unref(popupMenuItemIface);
 }
 
 /* Object initialization

@@ -28,7 +28,7 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <glib-object.h>
+#include <gtk/gtk.h>
 
 G_BEGIN_DECLS
 
@@ -68,6 +68,9 @@ struct _XfdashboardPopupMenuItemInterface
 
 /* Public API */
 GType xfdashboard_popup_menu_item_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_popup_menu_item_get_menu(XfdashboardPopupMenuItem *self);
+GtkWidget* xfdashboard_popup_menu_item_get_source(XfdashboardPopupMenuItem *self);
 
 gboolean xfdashboard_popup_menu_item_get_enabled(XfdashboardPopupMenuItem *self);
 void xfdashboard_popup_menu_item_set_enabled(XfdashboardPopupMenuItem *self, gboolean inEnabled);

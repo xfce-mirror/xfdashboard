@@ -382,7 +382,9 @@ static gboolean _xfdashboard_applications_view_on_popup_menu(XfdashboardApplicat
 	/* Add application actions */
 	xfdashboard_populate_popup_window_menu_items_for_desktop_action(inMenu, appInfo);
 
-	/* Pop-up menu is populated, so show it */
+	/* Pop-up menu is populated, so signal the action that we allow the pop-up
+	 * menu to be shown.
+	 */
 	return(TRUE);
 }
 
