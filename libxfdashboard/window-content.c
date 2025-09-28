@@ -62,4 +62,5 @@ void xfdashboard_window_content_class_init(XfdashboardWindowContentClass *klass)
  */
 void xfdashboard_window_content_init(XfdashboardWindowContent *self)
 {
+	self->priv=xfdashboard_window_content_get_instance_private(self);
 }

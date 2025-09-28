@@ -61,7 +61,7 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_outline_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_outline_content_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardOutlineContentPrivate
 {
@@ -81,7 +81,7 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardOutlineContent,
 						xfdashboard_outline_content,
 						G_TYPE_OBJECT,
 						G_ADD_PRIVATE(XfdashboardOutlineContent)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_outline_content_xfdashboard_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_outline_content_content_iface_init))
 
 /* Properties */
 enum
@@ -534,32 +534,27 @@ static void _xfdashboard_outline_content_draw_path_gradient(XfdashboardOutlineCo
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Draw content */
-static void _xfdashboard_outline_content_xfdashboard_content_iface_draw(XfdashboardContent *inContent,
-																		GtkWidget *inWidget,
-																		GtkSnapshot *inSnapshot)
+static void _xfdashboard_outline_content_content_iface_draw(XfdashboardContent *inContent,
+															GtkWidget *inWidget,
+															gint inWidth,
+															gint inHeight,
+															GtkSnapshot *inSnapshot)
 {
 	XfdashboardOutlineContent					*self;
 	XfdashboardOutlineContentPrivate			*priv;
-	gint										w, h;
-	cairo_t									*cairoContext;
+	cairo_t										*cairoContext;
 
 	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_OUTLINE_CONTENT(inContent);
 	priv=self->priv;
 
-	/* Do not draw content if width or height of widget is below 1 pixel as it
-	 * does not make sense to draw anything and it may cause trouble (like
-	 * crashes) because neither width or height (or both) must be 0 pixels.
-	 */
-	w=gtk_widget_get_width(inWidget);
-	h=gtk_widget_get_height(inWidget);
-	if(w<1 || h<1) return;
-
 	/* Get cairo context of widget to draw color into */
-	cairoContext=gtk_snapshot_append_cairo(inSnapshot, &GRAPHENE_RECT_INIT(0, 0, w, h));
+	cairoContext=gtk_snapshot_append_cairo(inSnapshot, &GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 
 	/* Depending on color type call draw function */
 	cairo_set_operator(cairoContext, CAIRO_OPERATOR_OVER);
@@ -571,12 +566,12 @@ static void _xfdashboard_outline_content_xfdashboard_content_iface_draw(Xfdashbo
 	{
 		case XFDASHBOARD_GRADIENT_TYPE_SOLID:
 		case XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT:
-			_xfdashboard_outline_content_draw_simple(self, cairoContext, w, h);
+			_xfdashboard_outline_content_draw_simple(self, cairoContext, inWidth, inHeight);
 			break;
 
 		case XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT:
-			if(priv->drawLineWidth<2) _xfdashboard_outline_content_draw_simple(self, cairoContext, w, h);
-				else _xfdashboard_outline_content_draw_path_gradient(self, cairoContext, w, h);
+			if(priv->drawLineWidth<2) _xfdashboard_outline_content_draw_simple(self, cairoContext, inWidth, inHeight);
+				else _xfdashboard_outline_content_draw_path_gradient(self, cairoContext, inWidth, inHeight);
 			break;
 
 		default:
@@ -594,9 +589,9 @@ static void _xfdashboard_outline_content_xfdashboard_content_iface_draw(Xfdashbo
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_outline_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_outline_content_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->draw=_xfdashboard_outline_content_xfdashboard_content_iface_draw;
+	iface->draw=_xfdashboard_outline_content_content_iface_draw;
 }
 
 
@@ -761,7 +756,7 @@ void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klas
 							"Determines which corners are rounded ",
 							XFDASHBOARD_TYPE_CORNERS,
 							XFDASHBOARD_CORNERS_ALL,
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardOutlineContent:corners-radius:
@@ -774,7 +769,7 @@ void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klas
 							"Radius of rounded corners",
 							0.0f, G_MAXFLOAT,
 							0.0f,
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardOutlineContentProperties);
 }

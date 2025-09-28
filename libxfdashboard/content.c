@@ -89,10 +89,14 @@ static gboolean _xfdashboard_content_real_get_preferred_size(XfdashboardContent 
 /* Default implementation of virtual function "draw" */
 static void _xfdashboard_content_real_draw(XfdashboardContent *self,
 											GtkWidget *inWidget,
+											gint inWidth,
+											gint inHeight,
 											GtkSnapshot *inSnapshot)
 {
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	XFDASHBOARD_CONTENT_WARN_NOT_IMPLEMENTED(self, "draw");
@@ -250,19 +254,28 @@ gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
  * xfdashboard_content_draw:
  * @self: A #ClutterContent
  * @inWidget: The #GtkWidget requesting drawing this content
+ * @inWidth: The width of area this content can draw into
+ * @inHeight: The height of area this content can draw into
  * @inSnapshot: The #GtkSnapshot as passed to widget
  *
  * Draws the content of @self into the provided snapshot context at @inSnapshot.
- * @inWidget must be set to the widget requesting the draw of this content.
+ * The width and height of the area the content at @self can draw into has to be
+ * provided at @inWidth and @inHeight, in pixels, whereby both sizes must be
+ * greater than zero. @inWidget must be set to the widget requesting the draw of
+ * this content.
  */
 void xfdashboard_content_draw(XfdashboardContent *self,
 								GtkWidget *inWidget,
+								gint inWidth,
+								gint inHeight,
 								GtkSnapshot *inSnapshot)
 {
 	XfdashboardContentInterface		*iface;
 
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	iface=XFDASHBOARD_CONTENT_GET_IFACE(self);
@@ -270,14 +283,14 @@ void xfdashboard_content_draw(XfdashboardContent *self,
 	/* Call virtual function */
 	if(iface->draw)
 	{
-		iface->draw(self, inWidget, inSnapshot);
+		iface->draw(self, inWidget, inWidth, inHeight, inSnapshot);
 		return;
 	}
 
 	/* If we get here the virtual function was not overridden, so we call
 	 * the default one.
 	 */
-	_xfdashboard_content_real_draw(self, inWidget, inSnapshot);
+	_xfdashboard_content_real_draw(self, inWidget, inWidth, inHeight, inSnapshot);
 }
 
 /**

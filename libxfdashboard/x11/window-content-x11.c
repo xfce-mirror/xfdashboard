@@ -91,7 +91,7 @@ static void _xfdashboard_window_content_x11_release_signals(void);
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_window_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardWindowContentX11Private
 {
@@ -138,7 +138,7 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
 						xfdashboard_window_content_x11,
 						XFDASHBOARD_TYPE_WINDOW_CONTENT,
 						G_ADD_PRIVATE(XfdashboardWindowContentX11)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_xfdashboard_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_x11_content_iface_init))
 
 /* Properties */
 enum
@@ -2064,7 +2064,7 @@ static void _xfdashboard_window_content_x11_release_signals(void)
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Get preferred size of content */
-static gboolean _xfdashboard_window_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
+static gboolean _xfdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
 																				GtkWidget *inWidget,
 																				gint *outWidth,
 																				gint *outHeight)
@@ -2100,25 +2100,24 @@ static gboolean _xfdashboard_window_content_content_iface_get_preferred_size(Xfd
 }
 
 /* Draw content */
-static void _xfdashboard_window_content_content_iface_draw(XfdashboardContent *inContent,
+static void _xfdashboard_window_content_x11_content_iface_draw(XfdashboardContent *inContent,
 															GtkWidget *inWidget,
+															gint inWidth,
+															gint inHeight,
 															GtkSnapshot *inSnapshot)
 {
 	XfdashboardWindowContentX11				*self;
 	XfdashboardWindowContentX11Private		*priv;
-	gint									w, h;
 	// TODO: XfdashboardWindowContentX11AttachedWidget		*entry;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
 	priv=self->priv;
-
-	/* Get width and height of widget for size to draw texture */
-	w=gtk_widget_get_width(inWidget);
-	h=gtk_widget_get_height(inWidget);
 
 	/* Draw fallback texture if window is not mapped */
 	// TODO: if(!priv->isMapped)
@@ -2134,7 +2133,7 @@ g_print("$$ Drawing fallback texture to %s for window '%s'\n",
 		/* Snapshot texture */
 		gtk_snapshot_append_texture(inSnapshot,
 									priv->surfaceFallback,
-									&GRAPHENE_RECT_INIT(0, 0, w, h));
+									&GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 
 		// TODO: return;
 	// TODO: }
@@ -2269,7 +2268,7 @@ g_print("$$ Drawing fallback texture to %s for window '%s'\n",
 }
 
 // TODO: /* A widget was attached */
-// TODO: static void _xfdashboard_window_content_content_iface__attached(XfdashboardContent *inContent, GtkWidget *inWidget)
+// TODO: static void _xfdashboard_window_content_x11_content_iface__attached(XfdashboardContent *inContent, GtkWidget *inWidget)
 // TODO: {
 	// TODO: XfdashboardWindowContentX11					*self;
 	// TODO: XfdashboardWindowContentX11AttachedWidget	*entry;
@@ -2290,7 +2289,7 @@ g_print("$$ Drawing fallback texture to %s for window '%s'\n",
 // TODO: }
 
 // TODO: /* A widget was detached */
-// TODO: static void _xfdashboard_window_content_content_iface__detached(XfdashboardContent *inContent, GtkWidget *inWidget)
+// TODO: static void _xfdashboard_window_content_x11_content_iface__detached(XfdashboardContent *inContent, GtkWidget *inWidget)
 // TODO: {
 	// TODO: XfdashboardWindowContentX11				*self;
 
@@ -2306,12 +2305,12 @@ g_print("$$ Drawing fallback texture to %s for window '%s'\n",
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_window_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->get_preferred_size=_xfdashboard_window_content_content_iface_get_preferred_size;
-	iface->draw=_xfdashboard_window_content_content_iface_draw;
-	// TODO: iface->attached=_xfdashboard_window_content_content_iface__attached;
-	// TODO: iface->detached=_xfdashboard_window_content_content_iface__detached;
+	iface->get_preferred_size=_xfdashboard_window_content_x11_content_iface_get_preferred_size;
+	iface->draw=_xfdashboard_window_content_x11_content_iface_draw;
+	// TODO: iface->attached=_xfdashboard_window_content_x11_content_iface__attached;
+	// TODO: iface->detached=_xfdashboard_window_content_x11_content_iface__detached;
 }
 
 

@@ -276,7 +276,6 @@ static void _xfdashboard_actor_on_parent_property_changed(GObject* inObject,
 															gpointer inUserData)
 {
 	XfdashboardActor			*self;
-	XfdashboardActorPrivate		*priv;
 	GtkWidget					*child;
 	GtkWidget					*parent;
 
@@ -284,7 +283,6 @@ static void _xfdashboard_actor_on_parent_property_changed(GObject* inObject,
 	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
 
 	self=XFDASHBOARD_ACTOR(inObject);
-	priv=self->priv;
 	child=GTK_WIDGET(inUserData);
 
 	/* Get new parent of child whose parent has changed */
@@ -1054,12 +1052,17 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 	XfdashboardActor					*self;
 	XfdashboardActorPrivate				*priv;
 	XfdashboardActorClass				*klass;
+	gint								w, h;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inWidget));
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_ACTOR(inWidget);
 	priv=self->priv;
+
+	/* Get size of widget */
+	w=gtk_widget_get_width(inWidget);
+	h=gtk_widget_get_height(inWidget);
 
 	/* Set flag that is widget is going to be snapshotted now */
 	priv->isInSnapshot=TRUE;
@@ -1072,37 +1075,34 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 
 	/* Snapshot background content first if requested */
 	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL) &&
-		G_LIKELY(priv->background))
+		G_LIKELY(priv->background) &&
+		w>0 && h>0)
 	{
 		/* Create render nodes for background content */
-		xfdashboard_content_draw(priv->background, inWidget, inSnapshot);
+		xfdashboard_content_draw(priv->background, inWidget, w, h, inSnapshot);
 	}
 
 	/* Draw content if set */
-	if(priv->content)
+	if(priv->content &&
+		w>0 && h>0)
 	{
 		gint						contentWidth, contentHeight;
 
 		/* Content must fit into allocation, so calculate scaling of content */
 		if(xfdashboard_content_get_preferred_size(priv->content, GTK_WIDGET(self), &contentWidth, &contentHeight))
 		{
-			gint					targetWidth, targetHeight;
-			gdouble					scaleWidth, scaleHeight;
+			// TODO: gdouble					scaleWidth, scaleHeight;
 
-			/* Get allocation */
-			targetWidth=gtk_widget_get_width(inWidget);
-			targetHeight=gtk_widget_get_height(inWidget);
+			// TODO: /* Calculate scale factors */
+			// TODO: scaleWidth=((gdouble)w)/((gdouble)contentWidth);
+			// TODO: scaleHeight=((gdouble)h)/((gdouble)contentHeight);
 
-			/* Calculate scale factors */
-			scaleWidth=((gdouble)targetWidth)/((gdouble)contentWidth);
-			scaleHeight=((gdouble)targetHeight)/((gdouble)contentHeight);
-
-			/* Set scaling */
+			// TODO: /* Set scaling */
 			// TODO: Not yet implemented
 		}
 
 		/* Draw content */
-		xfdashboard_content_draw(priv->content, GTK_WIDGET(self), inSnapshot);
+		xfdashboard_content_draw(priv->content, GTK_WIDGET(self), w, h, inSnapshot);
 	}
 
 	/* Call virtual function to snapshot the children */
@@ -1114,10 +1114,11 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 
 	/* Snapshot outline content last if requested */
 	if((priv->backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE) &&
-		G_LIKELY(priv->outline))
+		G_LIKELY(priv->outline) &&
+		w>0 && h>0)
 	{
 		/* Create render nodes for background content */
-		xfdashboard_content_draw(priv->outline, inWidget, inSnapshot);
+		xfdashboard_content_draw(priv->outline, inWidget, w, h, inSnapshot);
 	}
 
 	/* If a clip is set, pop snapshot */

@@ -687,6 +687,16 @@ XfdashboardPopupMenu .popup-menu-item:hover
 	background-color: @background-base-color;
 }
 
+XfdashboardPopupMenu XfdashboardPopupMenuItemSeparator.popup-menu-item
+{
+	background-type: outline;
+	outline-color: white;
+	outline-width: 1.0;
+	margin-left: 4;
+	margin-right: 4;
+	padding: 0;
+}
+
 XfdashboardQuicklaunch .popup-menu,
 XfdashboardApplicationsView .popup-menu,
 XfdashboardApplicationsSearchProvider .popup-menu

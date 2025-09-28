@@ -1274,25 +1274,25 @@ static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(Xfda
 /* Draw content */
 static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *inContent,
 															GtkWidget *inWidget,
+															gint inWidth,
+															gint inHeight,
 															GtkSnapshot *inSnapshot)
 {
 	XfdashboardImageContent					*self;
 	XfdashboardImageContentPrivate			*priv;
-	gint									w, h;
 	gint									iconSize;
 	GdkTexture								*texture;
 	XfdashboardImageContentSizedTexture		*entry;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
 	priv=self->priv;
 	texture=NULL;
-
-	/* Get width and height of widget for size to draw texture */
-	w=gtk_widget_get_width(inWidget);
-	h=gtk_widget_get_height(inWidget);
 
 	/* If image type is icon, then we have to handle it special as it depends on
 	 * the allocated size of widget where it has to fit in. We have to get the
@@ -1303,7 +1303,7 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 	if(xfdashboard_image_info_get_image_type(priv->imageInfo)==XFDASHBOARD_IMAGE_INFO_TYPE_ICON)
 	{
 		/* Get sized texture for width or height and use its texture if found */
-		iconSize=MAX(w, h);
+		iconSize=MAX(inWidth, inHeight);
 
 		entry=_xfdashboard_image_content_get_sized_texture(self, iconSize);
 		if(!entry)
@@ -1314,7 +1314,7 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
 								iconSize,
 								G_OBJECT_TYPE_NAME(inWidget), inWidget,
-								w, h);
+								inWidth, inHeight);
 
 			_xfdashboard_image_content_load_texture_from_themed_icon(self,
 																		G_THEMED_ICON(xfdashboard_image_info_get_icon(priv->imageInfo)),
@@ -1353,7 +1353,7 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 									"Need to load image with key '%s' for snapshot of %s with size %dx%d",
 									_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
 									G_OBJECT_TYPE_NAME(inWidget),
-									w, h);
+									inWidth, inHeight);
 
 				_xfdashboard_image_content_load_texture(self);
 			}
@@ -1368,7 +1368,7 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 		/* Snapshot texture */
 		gtk_snapshot_append_texture(inSnapshot,
 									texture,
-									&GRAPHENE_RECT_INIT(0, 0, w, h));
+									&GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 	}
 }
 

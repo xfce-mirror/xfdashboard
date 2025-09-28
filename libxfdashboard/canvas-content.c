@@ -211,22 +211,37 @@ static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(Xfd
 /* Draw content */
 static void _xfdashboard_canvas_content_content_iface_draw(XfdashboardContent *inContent,
 															GtkWidget *inWidget,
+															gint inWidth,
+															gint inHeight,
 															GtkSnapshot *inSnapshot)
 {
 	XfdashboardCanvasContent				*self;
 	XfdashboardCanvasContentPrivate			*priv;
 	cairo_t									*cairoContext;
 	gboolean								result;
+	graphene_rect_t							clip;
+	gboolean								hasClip;
 
 	g_return_if_fail(XFDASHBOARD_IS_CANVAS_CONTENT(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_CANVAS_CONTENT(inContent);
 	priv=self->priv;
+	hasClip=FALSE;
 
 	/* Do not draw content if width or height of content was not set */
 	if(priv->width<=0 || priv->height<=0) return;
+
+	/* If content does not fit into provided size, then clip content */
+	if(priv->width>inWidth || priv->height>inHeight)
+	{
+		graphene_rect_init(&clip, 0, 0, inWidth, inHeight);
+		gtk_snapshot_push_clip(inSnapshot, &clip);
+		hasClip=TRUE;
+	}
 
 	/* Get cairo context of draw into */
 	cairoContext=gtk_snapshot_append_cairo(inSnapshot,
@@ -237,6 +252,9 @@ static void _xfdashboard_canvas_content_content_iface_draw(XfdashboardContent *i
 
 	/* Release allocated resources */
 	cairo_destroy(cairoContext);
+
+	/* If we set a clip, restore snapshot */
+	if(hasClip) gtk_snapshot_pop(inSnapshot);
 }
 
 /* Interface initialization

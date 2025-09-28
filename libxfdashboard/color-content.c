@@ -59,7 +59,7 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_color_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_color_content_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardColorContentPrivate
 {
@@ -73,7 +73,7 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardColorContent,
 						xfdashboard_color_content,
 						G_TYPE_OBJECT,
 						G_ADD_PRIVATE(XfdashboardColorContent)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_color_content_xfdashboard_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_color_content_content_iface_init))
 
 /* Properties */
 enum
@@ -433,34 +433,29 @@ static void _xfdashboard_color_content_draw_path_gradient(XfdashboardColorConten
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Draw content */
-static void _xfdashboard_color_content_xfdashboard_content_iface_draw(XfdashboardContent *inContent,
-																		GtkWidget *inWidget,
-																		GtkSnapshot *inSnapshot)
+static void _xfdashboard_color_content_content_iface_draw(XfdashboardContent *inContent,
+															GtkWidget *inWidget,
+															gint inWidth,
+															gint inHeight,
+															GtkSnapshot *inSnapshot)
 {
 	XfdashboardColorContent					*self;
-	gint									w, h;
 	cairo_t									*cairoContext;
 
 	g_return_if_fail(XFDASHBOARD_IS_COLOR_CONTENT(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
 	self=XFDASHBOARD_COLOR_CONTENT(inContent);
 
-	/* Do not draw content if width or height of widget is below 1 pixel as it
-	 * does not make sense to draw anything and it may cause trouble (like
-	 * crashes) because neither width or height (or both) must be 0 pixels.
-	 */
-	w=gtk_widget_get_width(inWidget);
-	h=gtk_widget_get_height(inWidget);
-	if(w<1 || h<1) return;
-
 	/* Get cairo context of widget to draw color into */
-	cairoContext=gtk_snapshot_append_cairo(inSnapshot, &GRAPHENE_RECT_INIT(0, 0, w, h));
+	cairoContext=gtk_snapshot_append_cairo(inSnapshot, &GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 
 	/* Draw content into provided cairo context */
 	cairo_set_operator(cairoContext, CAIRO_OPERATOR_OVER);
-	xfdashboard_color_content_draw_into_cairo(self, cairoContext, w, h);
+	xfdashboard_color_content_draw_into_cairo(self, cairoContext, inWidth, inHeight);
 
 	/* Release allocated resources */
 	cairo_destroy(cairoContext);
@@ -469,9 +464,9 @@ static void _xfdashboard_color_content_xfdashboard_content_iface_draw(Xfdashboar
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_color_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_color_content_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->draw=_xfdashboard_color_content_xfdashboard_content_iface_draw;
+	iface->draw=_xfdashboard_color_content_content_iface_draw;
 }
 
 
@@ -591,10 +586,10 @@ void xfdashboard_color_content_class_init(XfdashboardColorContentClass *klass)
 	XfdashboardColorContentProperties[PROP_CORNERS]=
 		g_param_spec_flags("corners",
 							"Corners",
-							"Determines which corners are rounded ",
+							"Determines which corners are rounded",
 							XFDASHBOARD_TYPE_CORNERS,
 							XFDASHBOARD_CORNERS_ALL,
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardColorContent:corners-radius:
@@ -607,7 +602,7 @@ void xfdashboard_color_content_class_init(XfdashboardColorContentClass *klass)
 							"Radius of rounded corners",
 							0.0f, G_MAXFLOAT,
 							0.0f,
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardColorContentProperties);
 }

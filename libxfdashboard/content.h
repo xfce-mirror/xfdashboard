@@ -61,7 +61,7 @@ struct _XfdashboardContentInterface
 	/*< public >*/
 	/* Virtual functions */
 	gboolean (*get_preferred_size)(XfdashboardContent *self, GtkWidget *inWidget, gint *outWidth, gint *outHeight);
-	void (*draw)(XfdashboardContent *self, GtkWidget *inWidget, GtkSnapshot *inSnapshot);
+	void (*draw)(XfdashboardContent *self, GtkWidget *inWidget, gint inWidth, gint inHeight, GtkSnapshot *inSnapshot);
 
 	/* Signals */
 	void (*attached)(XfdashboardContent *self, GtkWidget *inWidget);
@@ -79,6 +79,8 @@ gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
 												gint *outHeight);
 void xfdashboard_content_draw(XfdashboardContent *self,
 								GtkWidget *inWidget,
+								gint inWidth,
+								gint inHeight,
 								GtkSnapshot *inSnapshot);
 
 void xfdashboard_content_invalidate(XfdashboardContent *self);
