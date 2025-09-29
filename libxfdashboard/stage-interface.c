@@ -96,13 +96,8 @@ static void _xfdashboard_stage_interface_on_geometry_changed(XfdashboardStageInt
 	/* Resize actor to new monitor */
 	xfdashboard_window_tracker_monitor_get_geometry(priv->monitor, &x, &y, &w, &h);
 
-	// TODO: allocation.x=x;
-	// TODO: allocation.y=y;
-	// TODO: allocation.width=w;
-	// TODO: allocation.height=h;
-	// TODO: gtk_widget_size_allocate(GTK_WIDGET(self), &allocation, -1);
-	xfdashboard_actor_set_fixed_position(XFDASHBOARD_ACTOR(self), x, y);
-	// TODO: Reactivate this line: xfdashboard_actor_set_fixed_size(XFDASHBOARD_ACTOR(self), w, h);
+	xfdashboard_actor_set_fixed_x(XFDASHBOARD_ACTOR(self), x);
+	xfdashboard_actor_set_fixed_y(XFDASHBOARD_ACTOR(self), y);
 
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Stage interface moved to %d,%d and resized to %dx%d because %s monitor %d changed geometry",

@@ -1718,7 +1718,8 @@ void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self,
 	popupY=MAX(inY, monitorY);
 	if((popupY+popupHeight)>=(monitorY+monitorHeight)) popupY=(monitorY+monitorHeight)-popupHeight;
 
-	xfdashboard_actor_set_fixed_position(XFDASHBOARD_ACTOR(self), popupX, popupY);
+	xfdashboard_actor_set_fixed_x(XFDASHBOARD_ACTOR(self), popupX);
+	xfdashboard_actor_set_fixed_y(XFDASHBOARD_ACTOR(self), popupY);
 	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
 
 	/* Add pop-up menu to stage */

@@ -156,13 +156,19 @@ void xfdashboard_actor_set_layout_manager(XfdashboardActor *self, XfdashboardLay
 GtkSizeRequestMode xfdashboard_actor_get_request_mode(XfdashboardActor *self);
 void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMode inRequestMode);
 
-gboolean xfdashboard_actor_has_fixed_position(XfdashboardActor *self);
-void xfdashboard_actor_get_fixed_position(XfdashboardActor *self, gint *outX, gint *outY);
-void xfdashboard_actor_set_fixed_position(XfdashboardActor *self, gint inX, gint inY);
+gboolean xfdashboard_actor_get_fixed_position_set(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_position_set(XfdashboardActor *self, gboolean inSet);
+gint xfdashboard_actor_get_fixed_x(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_x(XfdashboardActor *self, gint inX);
+gint xfdashboard_actor_get_fixed_y(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_y(XfdashboardActor *self, gint inY);
 
-gboolean xfdashboard_actor_has_fixed_size(XfdashboardActor *self);
-void xfdashboard_actor_get_fixed_size(XfdashboardActor *self, gint *outWidth, gint *outHeight);
-void xfdashboard_actor_set_fixed_size(XfdashboardActor *self, gint inWidth, gint inHeight);
+gboolean xfdashboard_actor_get_fixed_size_set(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_size_set(XfdashboardActor *self, gboolean inSet);
+gint xfdashboard_actor_get_fixed_width(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_width(XfdashboardActor *self, gint inWidth);
+gint xfdashboard_actor_get_fixed_height(XfdashboardActor *self);
+void xfdashboard_actor_set_fixed_height(XfdashboardActor *self, gint inHeight);
 
 void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding);
 gint xfdashboard_actor_get_padding_left(XfdashboardActor *self);

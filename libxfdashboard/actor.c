@@ -75,8 +75,10 @@ struct _XfdashboardActorPrivate
 	guint								queuedRedrawID;
 
 	gboolean							isInAllocation;
+	gboolean							fixedPositionSet;
 	gint								fixedX;
 	gint								fixedY;
+	gboolean							fixedSizeSet;
 	gint								fixedWidth;
 	gint								fixedHeight;
 	GtkAllocation						lastAllocation;
@@ -103,6 +105,14 @@ enum
 
 	PROP_LAYOUT_MANAGER,
 	PROP_CONTENT,
+
+	PROP_FIXED_POSITION_SET,
+	PROP_FIXED_X,
+	PROP_FIXED_Y,
+
+	PROP_FIXED_SIZE_SET,
+	PROP_FIXED_WIDTH,
+	PROP_FIXED_HEIGHT,
 
 	PROP_X_ALIGN,
 	PROP_Y_ALIGN,
@@ -427,50 +437,55 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 		 * reuse last allocation.
 		 */
 		childActor=NULL;
-		if(XFDASHBOARD_IS_ACTOR(child)) childActor=XFDASHBOARD_ACTOR(child);
-
-		if(childActor &&
-			(xfdashboard_actor_has_fixed_position(childActor) ||
-				xfdashboard_actor_has_fixed_size(childActor)))
+		if(XFDASHBOARD_IS_ACTOR(child))
 		{
-			GtkRequisition		naturalSize;
+			/* Get child actor */
+			childActor=XFDASHBOARD_ACTOR(child);
 
-			/* Get last allocation. If no allocation was set yet, reset position
-			 * to upper-left and initialize width and height with it preferred
-			 * size.
-			 */
-			childAllocation=childActor->priv->lastAllocation;
-			if(childAllocation.width<0 && childAllocation.height<0)
+			if(childActor->priv->fixedPositionSet ||
+				childActor->priv->fixedSizeSet)
 			{
-				gtk_widget_get_preferred_size(child, NULL, &naturalSize);
+				GtkRequisition		naturalSize;
 
-				childAllocation.x=0;
-				childAllocation.y=0;
-				childAllocation.width=naturalSize.width;
-				childAllocation.height=naturalSize.height;
+				/* Get last allocation. If no allocation was set yet, reset position
+				 * to upper-left and initialize width and height with it preferred
+				 * size.
+				 */
+				childAllocation=childActor->priv->lastAllocation;
+				if(childAllocation.width<0 && childAllocation.height<0)
+				{
+					gtk_widget_get_preferred_size(child, NULL, &naturalSize);
+
+					childAllocation.x=0;
+					childAllocation.y=0;
+					childAllocation.width=naturalSize.width;
+					childAllocation.height=naturalSize.height;
+				}
+
+				/* If actor has fixed position, copy them */
+				if(childActor->priv->fixedPositionSet)
+				{
+					childAllocation.x=childActor->priv->fixedX;
+					childAllocation.y=childActor->priv->fixedY;
+				}
+
+				/* If actor has fixed size, copy them */
+				if(childActor->priv->fixedSizeSet)
+				{
+					childAllocation.width=childActor->priv->fixedWidth;
+					childAllocation.height=childActor->priv->fixedHeight;
+				}
+
+				/* Apply actor's (maybe new) allocation */
+				baseline=gtk_widget_get_baseline(child);
+				gtk_widget_size_allocate(child, &childAllocation, baseline);
+
+				/* Remember (maybe new) allocation as last allocation */
+				childActor->priv->lastAllocation=childAllocation;
+
+				/* Continue with next child */
+				continue;
 			}
-
-			/* If actor has fixed position, copy them */
-			if(xfdashboard_actor_has_fixed_position(childActor))
-			{
-				xfdashboard_actor_get_fixed_position(childActor, &childAllocation.x, &childAllocation.y);
-			}
-
-			/* If actor has fixed size, copy them */
-			if(xfdashboard_actor_has_fixed_size(childActor))
-			{
-				xfdashboard_actor_get_fixed_size(childActor, &childAllocation.width, &childAllocation.height);
-			}
-
-			/* Apply actor's (maybe new) allocation */
-			baseline=gtk_widget_get_baseline(child);
-			gtk_widget_size_allocate(child, &childAllocation, baseline);
-
-			/* Remember (maybe new) allocation as last allocation */
-			childActor->priv->lastAllocation=childAllocation;
-
-			/* Continue with next child */
-			continue;
 		}
 
 		/* Child is not an actor but a usual Gtk+ widget. So handle it beginning
@@ -1534,7 +1549,7 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
 	/**
-	 * XfdashboardContainer:content:
+	 * XfdashboardActor:content:
 	 *
 	 * The #XfdashboardContent implementation that controls the content of the
 	 * widget.
@@ -1544,6 +1559,100 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							"Content",
 							"Delegate object for drawing content of widget",
 							XFDASHBOARD_TYPE_CONTENT,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+
+	/**
+	* XfdashboardActor:fixed-position-set:
+	*
+	* This flag controls whether the #XfdashboardActor:fixed-x and
+	* #XfdashboardActor:fixed-y properties are used
+	*/
+	XfdashboardActorProperties[PROP_FIXED_POSITION_SET] =
+		g_param_spec_boolean("fixed-position-set",
+								"Fixed position set",
+								"Whether to use fixed positioning for the actor",
+								FALSE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+	/**
+	 * XfdashboardActor:fixed-x:
+	 *
+	 * The fixed X position of the actor in pixels.
+	 *
+	 * Sets the X-coordinate of fixed position of this actor. Writing this
+	 * property sets #XfdashboardActor:fixed-position-set property as well, as
+	 * a side effect.
+	 */
+	XfdashboardActorProperties[PROP_FIXED_X] =
+		g_param_spec_int("fixed-x",
+							"Fixed X",
+							"Forced X position of the actor",
+							-G_MAXINT, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+	/**
+	 * XfdashboardActor:fixed-y:
+	 *
+	 * The fixed Y position of the actor in pixels.
+	 *
+	 * Sets the Y-coordinate of fixed position of this actor. Writing this
+	 * property sets #XfdashboardActor:fixed-position-set property as well, as
+	 * a side effect.
+	 */
+	XfdashboardActorProperties[PROP_FIXED_Y] =
+		g_param_spec_int("fixed-y",
+							"Fixed Y",
+							"Forced Y position of the actor",
+							-G_MAXINT, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+
+	/**
+	* XfdashboardActor:fixed-size-set:
+	*
+	* This flag controls whether the #XfdashboardActor:fixed-width and
+	* #XfdashboardActor:fixed-height properties are used
+	*/
+	XfdashboardActorProperties[PROP_FIXED_SIZE_SET] =
+		g_param_spec_boolean("fixed-size-set",
+								"Fixed size set",
+								"Whether to use fixed size for the actor",
+								FALSE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+	/**
+	 * XfdashboardActor:fixed-width:
+	 *
+	 * The fixed width of the actor in pixels.
+	 *
+	 * Sets the width of fixed size of this actor. Writing this property sets
+	 * #XfdashboardActor:fixed-size-set property as well, as a side effect.
+	 */
+	XfdashboardActorProperties[PROP_FIXED_WIDTH] =
+		g_param_spec_int("fixed-width",
+							"Fixed width",
+							"Forced width of the actor",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
+
+	/**
+	 * XfdashboardActor:fixed-height:
+	 *
+	 * The fixed height of the actor in pixels.
+	 *
+	 * Sets the height of fixed size of this actor. Writing this property sets
+	 * #XfdashboardActor:fixed-size-set property as well, as a side effect.
+	 */
+	XfdashboardActorProperties[PROP_FIXED_HEIGHT] =
+		g_param_spec_int("fixed-height",
+							"Fixed height",
+							"Forced height of the actor",
+							0, G_MAXINT,
+							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
 	/**
@@ -1968,10 +2077,12 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->queuedRedrawID=0;
 	priv->queuedResizeID=0;
 	priv->actions=NULL;
-	priv->fixedX=-1;
-	priv->fixedY=-1;
-	priv->fixedWidth=-1;
-	priv->fixedHeight=-1;
+	priv->fixedPositionSet=FALSE;
+	priv->fixedX=0;
+	priv->fixedY=0;
+	priv->fixedSizeSet=FALSE;
+	priv->fixedWidth=0;
+	priv->fixedHeight=0;
 	priv->lastAllocation=(GtkAllocation){-1, -1, -1, -1};
 	priv->hasClip=FALSE;
 	priv->padding[GTK_POS_LEFT]=0;
@@ -2406,14 +2517,35 @@ gboolean xfdashboard_actor_contains_child(XfdashboardActor *self, GtkWidget *inD
 	return(FALSE);
 }
 
-gboolean xfdashboard_actor_has_fixed_position(XfdashboardActor *self)
+/**
+ * xfdashboard_actor_get_fixed_position_set:
+ * @self: A #XfdashboardActor
+ *
+ * Checks whether the actor at @self has a fixed position set.
+ *
+ * Return value: %TRUE if the fixed position is set on the actor and %FALSE if
+ *   no fixed position is set.
+ */
+gboolean xfdashboard_actor_get_fixed_position_set(XfdashboardActor *self)
 {
+	XfdashboardActorPrivate		*priv;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
 
-	return(self->priv->fixedX>=0 && self->priv->fixedY>=0);
+	priv=self->priv;
+
+	/* Return fixed position flag of this actor */
+	return(priv->fixedPositionSet);
 }
 
-void xfdashboard_actor_get_fixed_position(XfdashboardActor *self, gint *outX, gint *outY)
+/**
+ * xfdashboard_actor_set_fixed_position_set:
+ * @self: A #XfdashboardActor
+ * @isSet: Whether to use fixed position
+ *
+ * Sets whether the actor at @self has a fixed position set.
+ */
+void xfdashboard_actor_set_fixed_position_set(XfdashboardActor *self, gboolean inSet)
 {
 	XfdashboardActorPrivate		*priv;
 
@@ -2421,68 +2553,181 @@ void xfdashboard_actor_get_fixed_position(XfdashboardActor *self, gint *outX, gi
 
 	priv=self->priv;
 
-	/* Get fixed position is any set */
-	if(outX) *outX=priv->fixedX;
-	if(outY) *outY=priv->fixedY;
+	/* Set value if changed */
+	if(priv->fixedPositionSet!=inSet)
+	{
+		/* Set flag */
+		priv->fixedPositionSet=inSet;
+
+		/* Queue a redraw only the position has changed */
+		xfdashboard_actor_queue_redraw(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_POSITION_SET]);
+	}
 }
 
-void xfdashboard_actor_set_fixed_position(XfdashboardActor *self, gint inX, gint inY)
+/**
+ * xfdashboard_actor_get_fixed_x:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the X coordinate of actor at @self in pixels relative to its parent.
+ *
+ * @Returns: The fixed X coordinate of actor
+ */
+gint xfdashboard_actor_get_fixed_x(XfdashboardActor *self)
 {
 	XfdashboardActorPrivate		*priv;
-	gboolean					changed;
 
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-	g_return_if_fail((inX==-1 && inY==-1) || (inX>=0 && inY>=0));
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
 
 	priv=self->priv;
-	changed=FALSE;
 
-	/* Freeze notification */
-	g_object_freeze_notify(G_OBJECT(self));
+	/* Return fixed X coordinate of this actor */
+	return(priv->fixedX);
+}
 
-	/* Either both (x- and y-coordinate)  are greater or equal to zero to set a
-	 * fixed position or both are -1 to unset fixed position. That was check
-	 * above in g_return_if_fail().
-	 */
+/**
+ * xfdashboard_actor_set_fixed_x:
+ * @self: A #XfdashboardActor
+ * @inX: The position on the X axis of actor
+ *
+ * Sets the X coordinate to @inX of actor at @self. As a side effect it also
+ * sets the #XfdashboardActor:fixed-position-set property.
+ */
+void xfdashboard_actor_set_fixed_x(XfdashboardActor *self, gint inX)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
 	if(priv->fixedX!=inX)
 	{
-		/* Set value */
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
+
+		/* Set X coordinate */
 		priv->fixedX=inX;
 
-		/* Set flag that a value was changed */
-		changed=TRUE;
-
 		/* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_X]);
-	}
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_X]);
 
+		/* Set fixed position flag if not set already */
+		if(!priv->fixedPositionSet)
+		{
+			/* Set fixed position flag */
+			priv->fixedPositionSet=TRUE;
+
+			/* Notify about property change */
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_POSITION_SET]);
+		}
+
+		/* Queue a redraw as only the position has changed */
+		xfdashboard_actor_queue_redraw(self);
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
+	}
+}
+
+/**
+ * xfdashboard_actor_get_fixed_y:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the Y coordinate of actor at @self in pixels relative to its parent.
+ * 
+ * @Returns: The fixed Y coordinate of actor
+ */
+gint xfdashboard_actor_get_fixed_y(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return fixed Y coordinate of this actor */
+	return(priv->fixedY);
+}
+
+/**
+ * xfdashboard_actor_set_fixed_y:
+ * @self: A #XfdashboardActor
+ * @inY: The position on the Y axis of actor
+ *
+ * Sets the Y coordinate to @inY of actor at @self. As a side effect it also
+ * sets the #XfdashboardActor:fixed-position-set property.
+ */
+void xfdashboard_actor_set_fixed_y(XfdashboardActor *self, gint inY)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
 	if(priv->fixedY!=inY)
 	{
-		/* Set value */
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
+
+		/* Set Y coordinate */
 		priv->fixedY=inY;
 
-		/* Set flag that a value was changed */
-		changed=TRUE;
-
 		/* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_Y]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_Y]);
+
+		/* Set fixed position flag if not set already */
+		if(!priv->fixedPositionSet)
+		{
+			/* Set fixed position flag */
+			priv->fixedPositionSet=TRUE;
+
+			/* Notify about property change */
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_POSITION_SET]);
+		}
+
+		/* Queue a redraw as only the position has changed */
+		xfdashboard_actor_queue_redraw(self);
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
 	}
-
-	/* Queue a redraw only as size has not changed */
-	if(changed) xfdashboard_actor_queue_redraw(self);
-
-	/* Thaw notification */
-	g_object_thaw_notify(G_OBJECT(self));
 }
 
-gboolean xfdashboard_actor_has_fixed_size(XfdashboardActor *self)
+/**
+ * xfdashboard_actor_get_fixed_size_set:
+ * @self: A #XfdashboardActor
+ *
+ * Checks whether the actor at @self has a fixed size set.
+ *
+ * Return value: %TRUE if the fixed size is set on the actor and %FALSE if no
+ *   fixed size is set.
+ */
+gboolean xfdashboard_actor_get_fixed_size_set(XfdashboardActor *self)
 {
+	XfdashboardActorPrivate		*priv;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), FALSE);
 
-	return(self->priv->fixedWidth>=0 && self->priv->fixedHeight>=0);
+	priv=self->priv;
+
+	/* Return fixed position flag of this actor */
+	return(priv->fixedSizeSet);
 }
 
-void xfdashboard_actor_get_fixed_size(XfdashboardActor *self, gint *outWidth, gint *outHeight)
+/**
+ * xfdashboard_actor_set_fixed_size_set:
+ * @self: A #XfdashboardActor
+ * @isSet: Whether to use fixed position
+ *
+ * Sets whether the actor at @self has a fixed size set.
+ */
+void xfdashboard_actor_set_fixed_size_set(XfdashboardActor *self, gboolean inSet)
 {
 	XfdashboardActorPrivate		*priv;
 
@@ -2490,60 +2735,152 @@ void xfdashboard_actor_get_fixed_size(XfdashboardActor *self, gint *outWidth, gi
 
 	priv=self->priv;
 
-	/* Get fixed position is any set */
-	if(outWidth) *outWidth=priv->fixedWidth;
-	if(outHeight) *outHeight=priv->fixedHeight;
+	/* Set value if changed */
+	if(priv->fixedSizeSet!=inSet)
+	{
+		/* Set flag */
+		priv->fixedSizeSet=inSet;
+
+		/* Queue a resize as the size has changed */
+		xfdashboard_actor_queue_resize(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_SIZE_SET]);
+	}
 }
 
-void xfdashboard_actor_set_fixed_size(XfdashboardActor *self, gint inWidth, gint inHeight)
+/**
+ * xfdashboard_actor_get_fixed_width:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the width of actor at @self in pixels.
+ *
+ * @Returns: The fixed width of actor
+ */
+gint xfdashboard_actor_get_fixed_width(XfdashboardActor *self)
 {
 	XfdashboardActorPrivate		*priv;
-	gboolean					changed;
 
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-	g_return_if_fail((inWidth==-1 && inHeight==-1) || (inWidth>0 && inHeight>0));
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
 
 	priv=self->priv;
-	changed=FALSE;
 
-	/* Freeze notification */
-	g_object_freeze_notify(G_OBJECT(self));
+	/* Return fixed width of this actor */
+	return(priv->fixedWidth);
+}
 
-	/* Either both (x- and y-coordinate)  are greater than zero to set a fixed
-	 * size or both are -1 to unset fixed size. That was check above in
-	 * g_return_if_fail().
-	 */
+/**
+ * xfdashboard_actor_set_fixed_width:
+ * @self: A #XfdashboardActor
+ * @inWidth: The width of actor
+ *
+ * Sets the width to @inWidth of actor at @self. As a side effect it also
+ * sets the #XfdashboardActor:fixed-size-set property.
+ */
+void xfdashboard_actor_set_fixed_width(XfdashboardActor *self, gint inWidth)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
 	if(priv->fixedWidth!=inWidth)
 	{
-		/* Set value */
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
+
+		/* Set width */
 		priv->fixedWidth=inWidth;
 
-		/* Set flag that a value was changed */
-		changed=TRUE;
-
 		/* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_WIDTH]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_WIDTH]);
+
+		/* Set fixed size flag if not set already */
+		if(!priv->fixedSizeSet)
+		{
+			/* Set fixed size flag */
+			priv->fixedSizeSet=TRUE;
+
+			/* Notify about property change */
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_SIZE_SET]);
+		}
+
+		/* Queue a resize as the size has changed */
+		xfdashboard_actor_queue_resize(self);
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
 	}
-
-	if(priv->fixedHeight!=inHeight)
-	{
-		/* Set value */
-		priv->fixedHeight=inHeight;
-
-		/* Set flag that a value was changed */
-		changed=TRUE;
-
-		/* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_HEIGHT]);
-	}
-
-	/* Queue a resize */
-	if(changed) xfdashboard_actor_queue_resize(self);
-
-	/* Thaw notification */
-	g_object_thaw_notify(G_OBJECT(self));
 }
 
+/**
+ * xfdashboard_actor_get_fixed_height:
+ * @self: A #XfdashboardActor
+ *
+ * Gets the height of actor at @self in pixels.
+ *
+ * @Returns: The fixed height of actor
+ */
+gint xfdashboard_actor_get_fixed_height(XfdashboardActor *self)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0);
+
+	priv=self->priv;
+
+	/* Return fixed height of this actor */
+	return(priv->fixedHeight);
+}
+
+/**
+ * xfdashboard_actor_set_fixed_height:
+ * @self: A #XfdashboardActor
+ * @inHeight: The height of actor
+ *
+ * Sets the height to @inHeight of actor at @self. As a side effect it also
+ * sets the #XfdashboardActor:fixed-size-set property.
+ */
+void xfdashboard_actor_set_fixed_height(XfdashboardActor *self, gint inHeight)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inHeight>=0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->fixedHeight!=inHeight)
+	{
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
+
+		/* Set height */
+		priv->fixedHeight=inHeight;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_HEIGHT]);
+
+		/* Set fixed size flag if not set already */
+		if(!priv->fixedSizeSet)
+		{
+			/* Set fixed size flag */
+			priv->fixedSizeSet=TRUE;
+
+			/* Notify about property change */
+			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_SIZE_SET]);
+		}
+
+		/* Queue a resize as the size has changed */
+		xfdashboard_actor_queue_resize(self);
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
+	}
+}
 
 /**
  * xfdashboard_actor_set_padding:
