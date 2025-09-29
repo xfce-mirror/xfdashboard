@@ -115,26 +115,6 @@
 				</child>
 			</object>
 		</child>
-
-<!--
-		<child>
-			<object class="XfdashboardTextBox" id="notification">
-				<property name="fixed-position-set">true</property>
-				<property name="z-position">0.1</property>
-				<property name="request-mode">height-for-width</property>
-			</object>
-		</child>
--->
-
-<!--
-		<child>
-			<object class="XfdashboardTextBox" id="tooltip">
-				<property name="fixed-position-set">true</property>
-				<property name="z-position">0.1</property>
-				<property name="request-mode">height-for-width</property>
-			</object>
-		</child>
--->
 	</object>
 
 	<focusables>

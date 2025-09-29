@@ -31,7 +31,12 @@
  * used in a #XfdashboardPopupMenu to group pop-up menu items within a menu. Due
  * to its nature this pop-up menu item is always disabled and cannot be enabled.
  *
- * By default it displays nothing, so it is advised to style it.
+ * The #XfdashboardPopupMenuItemSeparator is just a basic #XfdashboardActor and
+ * due to its nature it displays nothing by default, so it is advised to set an
+ * outline or a background. The only difference to the basic #XfdashboardActor
+ * is, that this pop-up menu item will calculate its preferred size from the
+ * corner radius or line width of an outline or background if any of them is
+ * set.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -67,9 +72,6 @@ enum
 };
 
 static GParamSpec* XfdashboardPopupMenuItemSeparatorProperties[PROP_LAST]={ 0, };
-
-
-/* IMPLEMENTATION: Private variables and methods */
 
 
 /* IMPLEMENTATION: Interface XfdashboardPopupMenuItem */
