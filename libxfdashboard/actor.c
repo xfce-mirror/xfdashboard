@@ -231,7 +231,7 @@ static void _xfdashboard_actor_on_content_invalidated(XfdashboardActor *self, gp
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 
 	/* Queue redraw of actor */
-	xfdashboard_actor_queue_redraw(self);
+	xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 }
 
 /* Layouting of children at actor has changed */
@@ -242,7 +242,7 @@ static void _xfdashboard_actor_on_layout_changed(XfdashboardActor *self, gpointe
 	/* Queue resize of actor if it is mapped */
 	if(gtk_widget_get_mapped(GTK_WIDGET(self)))
 	{
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 	}
 }
 
@@ -368,7 +368,7 @@ static void _xfdashboard_actor_set_background_type(XfdashboardActor *self, Xfdas
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BACKGROUND_TYPE]);
 
 		/* Queue redraw of container */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 	}
 }
 
@@ -430,63 +430,8 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 	/* Iterate through children and set their allocation */
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		/* Skip hidden widgets */
-		if(!gtk_widget_should_layout(child)) continue;
-
-		/* If widget is an actor then check for fixed position and/or size or
-		 * reuse last allocation.
-		 */
-		childActor=NULL;
-		if(XFDASHBOARD_IS_ACTOR(child))
-		{
-			/* Get child actor */
-			childActor=XFDASHBOARD_ACTOR(child);
-
-			if(childActor->priv->fixedPositionSet ||
-				childActor->priv->fixedSizeSet)
-			{
-				GtkRequisition		naturalSize;
-
-				/* Get last allocation. If no allocation was set yet, reset position
-				 * to upper-left and initialize width and height with it preferred
-				 * size.
-				 */
-				childAllocation=childActor->priv->lastAllocation;
-				if(childAllocation.width<0 && childAllocation.height<0)
-				{
-					gtk_widget_get_preferred_size(child, NULL, &naturalSize);
-
-					childAllocation.x=0;
-					childAllocation.y=0;
-					childAllocation.width=naturalSize.width;
-					childAllocation.height=naturalSize.height;
-				}
-
-				/* If actor has fixed position, copy them */
-				if(childActor->priv->fixedPositionSet)
-				{
-					childAllocation.x=childActor->priv->fixedX;
-					childAllocation.y=childActor->priv->fixedY;
-				}
-
-				/* If actor has fixed size, copy them */
-				if(childActor->priv->fixedSizeSet)
-				{
-					childAllocation.width=childActor->priv->fixedWidth;
-					childAllocation.height=childActor->priv->fixedHeight;
-				}
-
-				/* Apply actor's (maybe new) allocation */
-				baseline=gtk_widget_get_baseline(child);
-				gtk_widget_size_allocate(child, &childAllocation, baseline);
-
-				/* Remember (maybe new) allocation as last allocation */
-				childActor->priv->lastAllocation=childAllocation;
-
-				/* Continue with next child */
-				continue;
-			}
-		}
+		/* Skip widgets excluded from measuring and allocation */
+		if(!xfdashboard_actor_should_layout(child)) continue;
 
 		/* Child is not an actor but a usual Gtk+ widget. So handle it beginning
 		 * with getting the preferred size of widget.
@@ -574,7 +519,12 @@ static void _xfdashboard_actor_real_allocate(XfdashboardActor *self,
 		gtk_widget_size_allocate(child, &childAllocation, baseline);
 
 		/* If child is an actor, remember the allocation as last one */
-		if(childActor) childActor->priv->lastAllocation=childAllocation;
+		if(XFDASHBOARD_IS_ACTOR(child))
+		{
+			childActor=XFDASHBOARD_ACTOR(child);
+
+			childActor->priv->lastAllocation=childAllocation;
+		}
 	}
 }
 
@@ -817,10 +767,19 @@ static void _xfdashboard_actor_stylable_iface_init(XfdashboardStylableInterface 
 static GtkSizeRequestMode _xfdashboard_actor_get_request_mode(GtkWidget *inWidget)
 {
 	XfdashboardActor			*self;
+	XfdashboardActorPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inWidget), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
 
 	self=XFDASHBOARD_ACTOR(inWidget);
+	priv=self->priv;
+
+	/* Return constant size if actor has fixed position or size */
+	if(priv->fixedPositionSet ||
+		priv->fixedSizeSet)
+	{
+		return(GTK_SIZE_REQUEST_CONSTANT_SIZE);
+	}
 
 	/* Return request mode set at actor */
 	return(self->priv->requestMode);
@@ -1029,13 +988,19 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 	/* Allocation position and size of children within padded area */
 	if(klass->allocate)
 	{
+		GtkWidget					*child;
+		XfdashboardActor			*childActor;
+		GtkRequisition				childNaturalSize;
+		gint						childBaseline;
+		GtkAllocation				childAllocation;
+
 		/* Set up allocation by adjusting position and size by padding */
 		allocation.x=priv->padding[GTK_POS_LEFT];
 		allocation.y=priv->padding[GTK_POS_TOP];
 		allocation.width=MAX(0, inWidth-priv->padding[GTK_POS_LEFT]-priv->padding[GTK_POS_RIGHT]);
 		allocation.height=MAX(0, inHeight-priv->padding[GTK_POS_TOP]-priv->padding[GTK_POS_BOTTOM]);
 
-		/* Allocation position and size of children */
+		/* Allocation position and size of layoutable children */
 		if(priv->layoutManager)
 		{
 			/* Get layout manager class */
@@ -1054,6 +1019,65 @@ static void _xfdashboard_actor_size_allocate(GtkWidget *inWidget,
 				 */
 				klass->allocate(self, &allocation, inBaseline);
 			}
+
+		/* Now handle the actors with fixed position or fixed sizes */
+		for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Skip children which are not an actor */
+			if(!XFDASHBOARD_IS_ACTOR(child)) continue;
+
+			/* Skip children which should be layouted by GTK and that is the
+			 * reason why we call gtk_widget_should_layout() here instead of
+			 * xfdashboard_actor_should_layout().
+			 */
+			if(!gtk_widget_should_layout(child)) continue;
+
+			/* Get child actor */
+			childActor=XFDASHBOARD_ACTOR(child);
+
+			/* Check if actor has fixed position or size and reuse its last
+			 * allocation.
+			 */
+			if(childActor->priv->fixedPositionSet ||
+				childActor->priv->fixedSizeSet)
+			{
+				/* Get last allocation. If no allocation was set yet, reset
+				 * position to upper-left and initialize width and height with
+				 * it preferred size.
+				 */
+				childAllocation=childActor->priv->lastAllocation;
+				if(childAllocation.width<0 && childAllocation.height<0)
+				{
+					gtk_widget_get_preferred_size(child, NULL, &childNaturalSize);
+
+					childAllocation.x=0;
+					childAllocation.y=0;
+					childAllocation.width=childNaturalSize.width;
+					childAllocation.height=childNaturalSize.height;
+				}
+
+				/* If actor has fixed position, copy them */
+				if(childActor->priv->fixedPositionSet)
+				{
+					childAllocation.x=childActor->priv->fixedX;
+					childAllocation.y=childActor->priv->fixedY;
+				}
+
+				/* If actor has fixed size, copy them */
+				if(childActor->priv->fixedSizeSet)
+				{
+					childAllocation.width=childActor->priv->fixedWidth;
+					childAllocation.height=childActor->priv->fixedHeight;
+				}
+
+				/* Apply actor's (maybe new) allocation */
+				childBaseline=gtk_widget_get_baseline(child);
+				gtk_widget_size_allocate(child, &childAllocation, childBaseline);
+
+				/* Remember (maybe new) allocation as last allocation */
+				childActor->priv->lastAllocation=childAllocation;
+			}
+		}
 	}
 
 	/* Unset flag that is widget is being allocated as it is done now */
@@ -2307,7 +2331,7 @@ void xfdashboard_actor_set_request_mode(XfdashboardActor *self, GtkSizeRequestMo
 		priv->requestMode=inRequestMode;
 
 		/* Force relayout of this actor */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_REQUEST_MODE]);
@@ -2560,7 +2584,7 @@ void xfdashboard_actor_set_fixed_position_set(XfdashboardActor *self, gboolean i
 		priv->fixedPositionSet=inSet;
 
 		/* Queue a redraw only the position has changed */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_POSITION_SET]);
@@ -2626,7 +2650,7 @@ void xfdashboard_actor_set_fixed_x(XfdashboardActor *self, gint inX)
 		}
 
 		/* Queue a redraw as only the position has changed */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Thaw notification */
 		g_object_thaw_notify(G_OBJECT(self));
@@ -2692,7 +2716,7 @@ void xfdashboard_actor_set_fixed_y(XfdashboardActor *self, gint inY)
 		}
 
 		/* Queue a redraw as only the position has changed */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Thaw notification */
 		g_object_thaw_notify(G_OBJECT(self));
@@ -2742,7 +2766,7 @@ void xfdashboard_actor_set_fixed_size_set(XfdashboardActor *self, gboolean inSet
 		priv->fixedSizeSet=inSet;
 
 		/* Queue a resize as the size has changed */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_FIXED_SIZE_SET]);
@@ -2808,7 +2832,7 @@ void xfdashboard_actor_set_fixed_width(XfdashboardActor *self, gint inWidth)
 		}
 
 		/* Queue a resize as the size has changed */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Thaw notification */
 		g_object_thaw_notify(G_OBJECT(self));
@@ -2875,7 +2899,7 @@ void xfdashboard_actor_set_fixed_height(XfdashboardActor *self, gint inHeight)
 		}
 
 		/* Queue a resize as the size has changed */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Thaw notification */
 		g_object_thaw_notify(G_OBJECT(self));
@@ -2954,7 +2978,7 @@ void xfdashboard_actor_set_padding(XfdashboardActor *self, gint inPadding)
 	}
 
 	/* If any value was changed, force a relayout of this actor */
-	if(changed) xfdashboard_actor_queue_resize(self);
+	if(changed) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
@@ -3003,7 +3027,7 @@ void xfdashboard_actor_set_padding_left(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_LEFT]=inPadding;
 
 		/* Force relayout of this actor */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_LEFT]);
@@ -3053,7 +3077,7 @@ void xfdashboard_actor_set_padding_right(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_RIGHT]=inPadding;
 
 		/* Force relayout of this actor */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_RIGHT]);
@@ -3103,7 +3127,7 @@ void xfdashboard_actor_set_padding_top(XfdashboardActor *self, gint inPadding)
 		priv->padding[GTK_POS_TOP]=inPadding;
 
 		/* Force relayout of this actor */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_TOP]);
@@ -3153,7 +3177,7 @@ void xfdashboard_actor_set_padding_bottom(XfdashboardActor *self, gint inPadding
 		priv->padding[GTK_POS_BOTTOM]=inPadding;
 
 		/* Force relayout of this actor */
-		xfdashboard_actor_queue_resize(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_PADDING_BOTTOM]);
@@ -3280,7 +3304,7 @@ void xfdashboard_actor_set_clip(XfdashboardActor *self,
 			}
 
 		/* Force a redraw of this actor because of changed clip */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CLIP]);
@@ -3359,117 +3383,11 @@ void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *i
 		}
 
 		/* Force a redraw of this actor because of changed content */
-		xfdashboard_actor_queue_redraw(self);
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT]);
 	}
-}
-
-/**
- * xfdashboard_actor_queue_redraw:
- * @self: A #XfdashboardActor
- *
- * Ensures that a redraw of the widget at @self is scheduled in the paint phase
- * of next frame.
- */
-void xfdashboard_actor_queue_redraw(XfdashboardActor *self)
-{
-	XfdashboardActorPrivate			*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-
-	priv=self->priv;
-
-	/* Check if this widget is currently being snapshotted. If so queue the
-	 * redraw until the next tick of GTK, otherwise the "redraw" flag will be
-	 * reset when snapshotting ends resulting in this widget not being redrawn.
-	 * We queue a "redraw" not a "draw".
-	 *
-	 * If this widget is currently not being snapshotted, queue a draw just as
-	 * usual.
-	 */
-	if(priv->isInSnapshot)
-	{
-		/* Check if we are connected to the next tick of GTK already */
-		if(!priv->queuedRedrawID)
-		{
-			/* Connect to next tick of GTK */
-			priv->queuedRedrawID=gtk_widget_add_tick_callback(GTK_WIDGET(self),
-																_xfdashboard_actor_queue_redraw_tick_callback,
-																NULL,
-																NULL);
-		}
-	}
-		else
-		{
-			/* This widget is not being snapshotted currently, so queue a draw
-			 * as usual.
-			 */
-			gtk_widget_queue_draw(GTK_WIDGET(self));
-
-			/* If a tick callback was connected, remove it because it is not
-			 * needed anymore.
-			 */
-			if(priv->queuedRedrawID)
-			{
-				gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedRedrawID);
-				priv->queuedRedrawID=0;
-			}
-		}
-}
-
-/**
- * xfdashboard_actor_queue_resize:
- * @self: A #XfdashboardActor
- *
- * Ensures that a resize of the widget at @self is scheduled in the paint phase
- * of next frame.
- */
-void xfdashboard_actor_queue_resize(XfdashboardActor *self)
-{
-	XfdashboardActorPrivate			*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
-
-	priv=self->priv;
-
-	/* Check if this widget is currently being in allocation. If so queue the
-	 * resize until the next tick of GTK, otherwise the "resize" flag will be
-	 * reset when allocation ends resulting in this widget not being resized
-	 * (or size request is silently ignored).
-	 *
-	 * If this widget is currently not being allocated, queue a resize just as
-	 * usual.
-	 */
-	if(priv->isInAllocation)
-	{
-		/* Check if we are connected to next tick of GTK already for resize */
-		if(!priv->queuedResizeID)
-		{
-			/* Connect to next tick of GTK */
-			priv->queuedResizeID=gtk_widget_add_tick_callback(GTK_WIDGET(self),
-																_xfdashboard_actor_queue_resize_tick_callback,
-																NULL,
-																NULL);
-		}
-	}
-		else
-		{
-			/* This widget is not being snapshotted currently, so queue a draw
-			 * as usual.
-			 */
-			gtk_widget_queue_resize(GTK_WIDGET(self));
-
-			/* If a tick callback was connected, remove it because it is not
-			 * needed anymore.
-			 */
-			if(priv->queuedResizeID)
-			{
-				gtk_widget_remove_tick_callback(GTK_WIDGET(self), priv->queuedResizeID);
-				priv->queuedResizeID=0;
-			}
-		}
 }
 
 /**
@@ -3611,4 +3529,183 @@ void xfdashboard_actor_clear_actions(XfdashboardActor *self)
 		g_list_free(priv->actions);
 		priv->actions=NULL;
 	}
+}
+
+/**
+ * xfdashboard_actor_should_layout:
+ * @inWidget: A #GtkWidget
+ *
+ * Returns whether the widget at @inWidget should contribute to the measuring
+ * and allocation of its parent.
+ *
+ * This is %FALSE for invisible children, but also for children that have their
+ * own surface.
+ *
+ * If widget is a #XfdashboardActor, this is also %FALSE for actor with fixed
+ * position or fixed sizes.
+ *
+ * It is safe to use xfdashboard_actor_should_layout() as general replacement
+ * for gtk_widget_should_layout().
+ *
+ * Returns: %TRUE if child should be included in measuring and allocating or
+ *   %FALSE to exlude the child
+ */
+gboolean xfdashboard_actor_should_layout(GtkWidget *inWidget)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inWidget) || XFDASHBOARD_IS_ACTOR(inWidget), FALSE);
+
+	/* Widgets of type GtkWidget as well as widgets of type XfdashboardActor
+	 * are both derived from GtkWidget and can be handled by
+	 * gtk_widget_should_layout().
+	 */
+	if(!gtk_widget_should_layout(inWidget)) return(FALSE);
+
+	/* If we get here, the widget or the actor should be layouted. If widget is
+	 * of type XfdashboardActor, additionally check for fixed position or size.
+	 */
+	if(XFDASHBOARD_IS_ACTOR(inWidget))
+	{
+		priv=XFDASHBOARD_ACTOR(inWidget)->priv;
+
+		if(priv->fixedPositionSet ||
+			priv->fixedSizeSet)
+		{
+			return(FALSE);
+		}
+	}
+
+	/* At last, if we get here, the widget should be layouted */
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_actor_queue_redraw:
+ * @inWidget: A #GtkWidget
+ *
+ * Ensures that a redraw of the widget at @inWidget is scheduled in the paint
+ * phase of next frame.
+ *
+ * If widget is a #XfdashboardActor, the scheduling will be also enforced if
+ * the actor is currently redrawn.
+ *
+ * It is safe to use xfdashboard_actor_queue_redraw() as general replacement
+ * for gtk_widget_queue_draw().
+ */
+void xfdashboard_actor_queue_redraw(GtkWidget *inWidget)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(GTK_IS_WIDGET(inWidget) || XFDASHBOARD_IS_ACTOR(inWidget));
+
+	priv=NULL;
+
+	/* If widget is of type XfdashboardActor, get its private data */
+	if(XFDASHBOARD_IS_ACTOR(inWidget))
+	{
+		priv=XFDASHBOARD_ACTOR(inWidget)->priv;
+	}
+
+	/* Check if this widget is currently being snapshotted. If so queue the
+	 * redraw until the next tick of GTK, otherwise the "redraw" flag will be
+	 * reset when snapshotting ends resulting in this widget not being redrawn.
+	 * We queue a "redraw" not a "draw".
+	 *
+	 * If this widget is currently not being snapshotted, queue a draw just as
+	 * usual.
+	 */
+	if(priv && priv->isInSnapshot)
+	{
+		/* Check if we are connected to the next tick of GTK already */
+		if(!priv->queuedRedrawID)
+		{
+			/* Connect to next tick of GTK */
+			priv->queuedRedrawID=gtk_widget_add_tick_callback(inWidget,
+																_xfdashboard_actor_queue_redraw_tick_callback,
+																NULL,
+																NULL);
+		}
+	}
+		else
+		{
+			/* This widget is not being snapshotted currently, so queue a draw
+			 * as usual.
+			 */
+			gtk_widget_queue_draw(inWidget);
+
+			/* If a tick callback was connected, remove it because it is not
+			 * needed anymore.
+			 */
+			if(priv && priv->queuedRedrawID)
+			{
+				gtk_widget_remove_tick_callback(inWidget, priv->queuedRedrawID);
+				priv->queuedRedrawID=0;
+			}
+		}
+}
+
+/**
+ * xfdashboard_actor_queue_resize:
+ * @self: A #XfdashboardActor
+ *
+ * Ensures that a resize of the widget at @self is scheduled in the paint phase
+ * of next frame.
+ *
+ * If widget is a #XfdashboardActor, the scheduling will be also enforced if
+ * the actor is currently in allocation.
+ *
+ * It is safe to use xfdashboard_actor_queue_resize() as general replacement
+ * for gtk_widget_queue_resize().
+ */
+void xfdashboard_actor_queue_resize(GtkWidget *inWidget)
+{
+	XfdashboardActorPrivate			*priv;
+
+	g_return_if_fail(GTK_IS_WIDGET(inWidget) || XFDASHBOARD_IS_ACTOR(inWidget));
+
+	priv=NULL;
+
+	/* If widget is of type XfdashboardActor, get its private data */
+	if(XFDASHBOARD_IS_ACTOR(inWidget))
+	{
+		priv=XFDASHBOARD_ACTOR(inWidget)->priv;
+	}
+
+	/* Check if this widget is currently being in allocation. If so queue the
+	 * resize until the next tick of GTK, otherwise the "resize" flag will be
+	 * reset when allocation ends resulting in this widget not being resized
+	 * (or size request is silently ignored).
+	 *
+	 * If this widget is currently not being allocated, queue a resize just as
+	 * usual.
+	 */
+	if(priv && priv->isInAllocation)
+	{
+		/* Check if we are connected to next tick of GTK already for resize */
+		if(!priv->queuedResizeID)
+		{
+			/* Connect to next tick of GTK */
+			priv->queuedResizeID=gtk_widget_add_tick_callback(inWidget,
+																_xfdashboard_actor_queue_resize_tick_callback,
+																NULL,
+																NULL);
+		}
+	}
+		else
+		{
+			/* This widget is not being snapshotted currently, so queue a draw
+			 * as usual.
+			 */
+			gtk_widget_queue_resize(inWidget);
+
+			/* If a tick callback was connected, remove it because it is not
+			 * needed anymore.
+			 */
+			if(priv && priv->queuedResizeID)
+			{
+				gtk_widget_remove_tick_callback(inWidget, priv->queuedResizeID);
+				priv->queuedResizeID=0;
+			}
+		}
 }

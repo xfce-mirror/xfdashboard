@@ -52,6 +52,8 @@
 #include <glib/gi18n-lib.h>
 #include <math.h>
 
+#include <libxfdashboard/actor.h>
+
 
 /* Define this class in GObject system */
 struct _XfdashboardScaledGridLayoutPrivate
@@ -118,7 +120,7 @@ static void _xfdashboard_scaled_grid_layout_update_rows_and_columns(XfdashboardS
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Count visible children */
-		if(gtk_widget_should_layout(child)) numberChildren++;
+		if(xfdashboard_actor_should_layout(GTK_WIDGET(child))) numberChildren++;
 	}
 
 	if(numberChildren!=priv->numberChildren)
@@ -347,7 +349,7 @@ static void _xfdashboard_scaled_grid_layout_allocate(XfdashboardLayoutManager *i
 		for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only handle visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get natural size of child and remember the largest one */
 			gtk_widget_get_preferred_size(child, NULL, &childSize);
@@ -371,7 +373,7 @@ static void _xfdashboard_scaled_grid_layout_allocate(XfdashboardLayoutManager *i
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only handle visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get natural size of child */
 		gtk_widget_get_preferred_size(child, NULL, &childSize);

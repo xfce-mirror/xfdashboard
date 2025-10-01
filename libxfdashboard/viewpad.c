@@ -1712,7 +1712,7 @@ void xfdashboard_viewpad_set_spacing(XfdashboardViewpad *self, gint inSpacing)
 	{
 		/* Set new value */
 		priv->spacing=inSpacing;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_SPACING]);
@@ -1872,7 +1872,7 @@ void xfdashboard_viewpad_set_horizontal_scrollbar_policy(XfdashboardViewpad *sel
 	{
 		/* Set new value */
 		priv->hScrollbarPolicy=inPolicy;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_HSCROLLBAR_POLICY]);
@@ -1899,7 +1899,7 @@ void xfdashboard_viewpad_set_vertical_scrollbar_policy(XfdashboardViewpad *self,
 	{
 		/* Set new value */
 		priv->vScrollbarPolicy=inPolicy;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewpadProperties[PROP_VSCROLLBAR_POLICY]);

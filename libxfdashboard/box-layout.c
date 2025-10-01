@@ -125,7 +125,7 @@ static void _xfdashboard_box_layout_count_visible_and_expand_children(Xfdashboar
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip hidden widgets */
-		if(!gtk_widget_should_layout(child)) return;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) return;
 
 		/* Count visible widget */
 		*outVisibleChildren+=1;
@@ -168,7 +168,7 @@ static void _xfdashboard_box_layout_get_preferred_size_for_orientation(Xfdashboa
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Count visible children */
 		numberChildren++;
@@ -230,7 +230,7 @@ static void _xfdashboard_box_layout_get_base_size_for_opposite_orientation(Xfdas
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Count visible children */
 		numberChildren++;
@@ -308,7 +308,7 @@ static void _xfdashboard_box_layout_get_preferred_size_for_opposite_orientation(
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
     {
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get sizes of child in orientation and store at index */
 		gtk_widget_measure(child, priv->orientation, -1, &sizes[i].minimum_size, &sizes[i].natural_size, NULL, NULL);
@@ -347,7 +347,7 @@ static void _xfdashboard_box_layout_get_preferred_size_for_opposite_orientation(
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* If all children should have the same size, then set minimum size to
 		 * extra space to distribute.
@@ -399,7 +399,7 @@ static void _xfdashboard_box_layout_get_preferred_size_for_opposite_orientation(
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get preferred size of child in opposite direction for virtual
 		 * allocated size.
@@ -572,7 +572,7 @@ static void _xfdashboard_box_layout_allocate(XfdashboardLayoutManager *inLayoutM
 	for(i=0, child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get desired size for child */
 		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
@@ -633,7 +633,7 @@ static void _xfdashboard_box_layout_allocate(XfdashboardLayoutManager *inLayoutM
 	for(i=0, child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Assign child's size depending on homogenous state and child should
 		 * be expanded.
@@ -685,7 +685,7 @@ static void _xfdashboard_box_layout_allocate(XfdashboardLayoutManager *inLayoutM
 	for(i=0, child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Use natural size */
 		childSize=sizes[i].natural_size;

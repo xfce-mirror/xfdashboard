@@ -423,7 +423,7 @@ static void _xfdashboard_live_workspace_on_window_geometry_changed(XfdashboardLi
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
 
 	/* Actor's allocation may change because of new geometry so relayout */
-	xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 }
 
 /* Window stacking has changed */
@@ -536,7 +536,7 @@ static void _xfdashboard_live_workspace_on_monitor_geometry_changed(XfdashboardL
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inUserData));
 
 	/* Actor's allocation may change because of new geometry so relayout */
-	xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 }
 
 /* A workspace's name has changed */
@@ -1286,7 +1286,7 @@ void xfdashboard_live_workspace_set_monitor(XfdashboardLiveWorkspace *self, Xfda
 		}
 
 		/* Force a relayout of this widget to update appearance */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWorkspaceProperties[PROP_MONITOR]);

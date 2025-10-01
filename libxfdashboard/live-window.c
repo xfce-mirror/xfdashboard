@@ -585,7 +585,7 @@ static void _xfdashboard_live_window_get_preferred_width(XfdashboardActor *inAct
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get size of child */
 		gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinWidth, &childNaturalWidth, NULL, NULL);
@@ -659,7 +659,7 @@ static void _xfdashboard_live_window_get_preferred_height(XfdashboardActor *inAc
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get size of child */
 		gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinHeight, &childNaturalHeight, NULL, NULL);
@@ -752,7 +752,7 @@ static void _xfdashboard_live_window_allocate(XfdashboardActor *inActor,
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only check visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get size of child */
 			gtk_widget_get_preferred_size(child, NULL, &childNatural);
@@ -782,7 +782,7 @@ static void _xfdashboard_live_window_allocate(XfdashboardActor *inActor,
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only check visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get natural size of sub-window */
 			gtk_widget_get_preferred_size(child, NULL, &childNatural);

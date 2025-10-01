@@ -509,7 +509,7 @@ static void _xfdashboard_label_on_image_content_invalidated(XfdashboardLabel *se
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	/* Queue redraw of label actor */
-	xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+	xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 }
 
 
@@ -1628,7 +1628,7 @@ void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gint inSpacing)
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SPACING]);
@@ -1687,7 +1687,7 @@ void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelS
 		}
 			else gtk_widget_set_visible(priv->widgetIcon, FALSE);
 
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_STYLE]);
@@ -1816,7 +1816,7 @@ void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize)
 	{
 		/* Set value */
 		priv->iconSize=inSize;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SIZE]);
@@ -1860,7 +1860,7 @@ void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSyn
 	{
 		/* Set value */
 		priv->syncIconSize=inSync;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
@@ -1904,7 +1904,7 @@ void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositi
 		/* Set value */
 		priv->iconPosition=inPosition;
 
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_POSITION]);
@@ -1953,7 +1953,7 @@ void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inA
 		/* Set value */
 		priv->iconAlign=inAlign;
 
-		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_ALIGN]);
@@ -2229,7 +2229,7 @@ void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEll
 		priv->labelEllipsize=inMode;
 
 		gtk_label_set_ellipsize(GTK_LABEL(priv->widgetLabel), priv->labelEllipsize);
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
@@ -2276,7 +2276,7 @@ void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboole
 		priv->isSingleLineMode=inSingleLineMode;
 
 		gtk_label_set_single_line_mode(GTK_LABEL(priv->widgetLabel), priv->isSingleLineMode);
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
@@ -2325,7 +2325,7 @@ void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJ
 		gtk_label_set_justify(GTK_LABEL(priv->widgetLabel), priv->labelJustification);
 
 		/* Queue resize/relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
@@ -2374,7 +2374,7 @@ void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inA
 		/* Set value */
 		priv->labelAlign=inAlign;
 
-		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ALIGN]);

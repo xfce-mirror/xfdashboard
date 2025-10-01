@@ -785,7 +785,7 @@ void xfdashboard_collapse_box_set_collapsed(XfdashboardCollapseBox *self, gboole
 		/* Set new value */
 		priv->isCollapsed=inCollapsed;
 		priv->expandProgress=(inCollapsed ? 0.0f : 1.0f);
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_COLLAPSED]);
@@ -831,7 +831,7 @@ void xfdashboard_collapse_box_set_expand_direction(XfdashboardCollapseBox *self,
 	{
 		/* Set new value */
 		priv->expandDirection=inDirection;
-		if(priv->isCollapsed) xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		if(priv->isCollapsed) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_EXPAND_DIRECTION]);
@@ -876,7 +876,7 @@ void xfdashboard_collapse_box_set_collapsed_size(XfdashboardCollapseBox *self, g
 	{
 		/* Set new value */
 		priv->collapsedSize=inCollapsedSize;
-		if(priv->isCollapsed) xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		if(priv->isCollapsed) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_COLLAPSED_SIZE]);
@@ -922,7 +922,7 @@ void xfdashboard_collapse_box_set_expand_progress(XfdashboardCollapseBox *self, 
 	{
 		/* Set new value */
 		priv->expandProgress=inProgress;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_EXPAND_PROGRESS]);

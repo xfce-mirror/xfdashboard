@@ -608,7 +608,7 @@ static void _xfdashboard_workspace_selector_get_preferred_height(XfdashboardActo
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only count visible children */
-			if(gtk_widget_should_layout(child)) numberChildren++;
+			if(xfdashboard_actor_should_layout(GTK_WIDGET(child))) numberChildren++;
 		}
 
 		/* All workspace widgets should have the same size because they
@@ -628,7 +628,7 @@ static void _xfdashboard_workspace_selector_get_preferred_height(XfdashboardActo
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only handle visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get child's size */
 			_xfdashboard_workspace_selector_get_preferred_height_for_child(self,
@@ -664,7 +664,7 @@ static void _xfdashboard_workspace_selector_get_preferred_height(XfdashboardActo
 			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only handle visible children */
-				if(!gtk_widget_should_layout(child)) continue;
+				if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 				/* Get child's size */
 				_xfdashboard_workspace_selector_get_preferred_height_for_child(self,
@@ -726,7 +726,7 @@ static void _xfdashboard_workspace_selector_get_preferred_width(XfdashboardActor
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only handle visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get child's size */
 			_xfdashboard_workspace_selector_get_preferred_width_for_child(self,
@@ -761,7 +761,7 @@ static void _xfdashboard_workspace_selector_get_preferred_width(XfdashboardActor
 			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only check visible children */
-				if(gtk_widget_should_layout(child)) numberChildren++;
+				if(xfdashboard_actor_should_layout(GTK_WIDGET(child))) numberChildren++;
 			}
 
 			/* All workspace widgets should have the same size because they
@@ -781,7 +781,7 @@ static void _xfdashboard_workspace_selector_get_preferred_width(XfdashboardActor
 			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only handle visible children */
-				if(!gtk_widget_should_layout(child)) continue;
+				if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 				/* Get child's size */
 				_xfdashboard_workspace_selector_get_preferred_width_for_child(self,
@@ -837,7 +837,7 @@ static void _xfdashboard_workspace_selector_allocate(XfdashboardActor *inActor,
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Is child visible? */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Calculate new position and size of child */
 		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
@@ -1523,7 +1523,7 @@ void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *se
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWorkspaceSelectorProperties[PROP_SPACING]);
@@ -1574,7 +1574,7 @@ void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector
 		xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), requestMode);
 
 		/* Queue a relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWorkspaceSelectorProperties[PROP_ORIENTATION]);
@@ -1641,7 +1641,7 @@ void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelecto
 	}
 
 	/* Queue a relayout if needed */
-	if(needRelayout) xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	if(needRelayout) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
@@ -1709,7 +1709,7 @@ void xfdashboard_workspace_selector_set_maximum_fraction(XfdashboardWorkspaceSel
 	}
 
 	/* Queue a relayout if needed */
-	if(needRelayout) xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	if(needRelayout) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));

@@ -837,8 +837,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	/* Force a redraw if stylable object is a widget and any change was made */
 	if(didChange)
 	{
-		if(XFDASHBOARD_IS_ACTOR(self)) xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
-			else if(GTK_IS_WIDGET(self)) gtk_widget_queue_draw(GTK_WIDGET(self));
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 	}
 
 	/* All stylable properties are set now. So thaw 'property-changed'

@@ -1737,7 +1737,7 @@ void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self,
 
 	/* Show popup menu */
 	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
-	xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Set flag that this pop-up menu is now active otherwise we cannot focus
 	 * this actor.

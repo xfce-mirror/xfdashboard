@@ -377,7 +377,7 @@ void xfdashboard_toggle_button_set_toggle_state(XfdashboardToggleButton *self, g
 				xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(self), "checked");
 			}
 
-		xfdashboard_actor_queue_redraw(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardToggleButtonProperties[PROP_TOGGLE_STATE]);

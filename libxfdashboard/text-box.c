@@ -1498,7 +1498,7 @@ void xfdashboard_text_box_set_spacing(XfdashboardTextBox *self, const gint inSpa
 		priv->spacing=inSpacing;
 
 		/* Queue a relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SPACING]);
@@ -2082,7 +2082,7 @@ void xfdashboard_text_box_set_icon_size(XfdashboardTextBox *self, const gint inI
 		priv->iconSize=inIconSize;
 
 		/* Queue a relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_ICON_SIZE]);
@@ -2165,7 +2165,7 @@ void xfdashboard_text_box_set_primary_icon(XfdashboardTextBox *self,
 			else gtk_widget_set_visible(GTK_WIDGET(priv->primaryIcon), FALSE);
 
 		/* Queue a relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_PRIMARY_ICON]);
@@ -2248,7 +2248,7 @@ void xfdashboard_text_box_set_secondary_icon(XfdashboardTextBox *self,
 			else gtk_widget_set_visible(GTK_WIDGET(priv->secondaryIcon), FALSE);
 
 		/* Queue a relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SECONDARY_ICON]);

@@ -194,8 +194,9 @@ void xfdashboard_actor_remove_action(XfdashboardActor *self, XfdashboardAction *
 GList* xfdashboard_actor_get_actions(XfdashboardActor *self);
 void xfdashboard_actor_clear_actions(XfdashboardActor *self);
 
-void xfdashboard_actor_queue_redraw(XfdashboardActor *self);
-void xfdashboard_actor_queue_resize(XfdashboardActor *self);
+gboolean xfdashboard_actor_should_layout(GtkWidget *inWidget);
+void xfdashboard_actor_queue_redraw(GtkWidget *inWidget);
+void xfdashboard_actor_queue_resize(GtkWidget *inWidget);
 
 G_END_DECLS
 

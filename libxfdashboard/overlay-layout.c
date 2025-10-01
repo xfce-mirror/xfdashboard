@@ -76,7 +76,7 @@ static void _xfdashboard_overlay_layout_get_preferred_width(XfdashboardLayoutMan
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get minimum and natural size of currently iterated child */
 		gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinSize, &childNaturalSize, NULL, NULL);
@@ -116,7 +116,7 @@ static void _xfdashboard_overlay_layout_get_preferred_height(XfdashboardLayoutMa
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Get minimum and natural size of currently iterated child */
 		gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinSize, &childNaturalSize, NULL, NULL);
@@ -150,7 +150,7 @@ static void _xfdashboard_overlay_layout_allocate(XfdashboardLayoutManager *inLay
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip invisible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Allocate position and size at currently iterated child */
 		gtk_widget_size_allocate(child, inAllocation, inBaseline);

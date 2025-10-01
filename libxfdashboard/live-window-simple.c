@@ -129,7 +129,7 @@ static void _xfdashboard_live_window_simple_on_geometry_changed(XfdashboardLiveW
 	if(window!=priv->window) return;
 
 	/* Actor's allocation may change because of new geometry so relayout */
-	xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Emit "geometry-changed" signal */
 	g_signal_emit(self, XfdashboardLiveWindowSimpleSignals[SIGNAL_GEOMETRY_CHANGED], 0);

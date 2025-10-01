@@ -2310,7 +2310,7 @@ static void _xfdashboard_quicklaunch_get_preferred_same_orientation(XfdashboardQ
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only check visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Skip children being dragged */
 			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -2339,7 +2339,7 @@ static void _xfdashboard_quicklaunch_get_preferred_same_orientation(XfdashboardQ
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Skip children being dragged */
 		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -2413,7 +2413,7 @@ static void _xfdashboard_quicklaunch_get_preferred_opposite_orientation(Xfdashbo
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only check visible children */
-			if(!gtk_widget_should_layout(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Skip children being dragged */
 			if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -2451,7 +2451,7 @@ static void _xfdashboard_quicklaunch_get_preferred_opposite_orientation(Xfdashbo
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Skip children being dragged */
 		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -2577,7 +2577,7 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Skip children being dragged */
 		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -2617,7 +2617,7 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only handle visible children */
-		if(!gtk_widget_should_layout(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Skip children being dragged */
 		if(_xfdashboard_quicklaunch_child_is_dragged(self, child)) continue;
@@ -3512,7 +3512,7 @@ void xfdashboard_quicklaunch_set_unscaled_icon_size(XfdashboardQuicklaunch *self
 		}
 
 		/* Queue a resize and relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_UNSCALED_ICON_SIZE]);
@@ -3557,7 +3557,7 @@ void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gin
 		priv->spacing=inSpacing;
 
 		/* Queue a resize and relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SPACING]);
@@ -3607,7 +3607,7 @@ void xfdashboard_quicklaunch_set_orientation(XfdashboardQuicklaunch *self, GtkOr
 		gtk_widget_set_vexpand(GTK_WIDGET(self), priv->orientation==GTK_ORIENTATION_VERTICAL ? TRUE : FALSE);
 
 		/* Queue a resize and relayout */
-		xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_ORIENTATION]);

@@ -803,7 +803,7 @@ static void _xfdashboard_windows_view_on_window_geometry_changed(XfdashboardWind
 	liveWindow=XFDASHBOARD_LIVE_WINDOW(inUserData);
 
 	/* Force a relayout to reflect new size of window */
-	xfdashboard_actor_queue_resize(XFDASHBOARD_ACTOR(liveWindow));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(liveWindow));
 }
 
 /* A window was hidden or shown */
