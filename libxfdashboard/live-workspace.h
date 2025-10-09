@@ -67,6 +67,7 @@ struct _XfdashboardLiveWorkspace
 
 /**
  * XfdashboardLiveWorkspaceClass:
+ * @clicked: Class handler for the #XfdashboardLiveWorkspaceClass::clicked signal
  *
  * The #XfdashboardLiveWorkspaceClass structure contains only private data
  */

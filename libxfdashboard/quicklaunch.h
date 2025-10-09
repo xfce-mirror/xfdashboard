@@ -66,6 +66,14 @@ struct _XfdashboardQuicklaunch
 
 /**
  * XfdashboardQuicklaunchClass:
+ * @favourite_added: Class handler for the #XfdashboardQuicklaunchClass::favourite-added signal
+ * @favourite_removed: Class handler for the #XfdashboardQuicklaunchClass::favourite-removed signal
+ * @selection_add_favourite: Class handler for the #XfdashboardQuicklaunchClass::selection-add-favourite action signal
+ * @selection_remove_favourite: Class handler for the #XfdashboardQuicklaunchClass::selection-remove-favourite action signal
+ * @favourite_reorder_left: Class handler for the #XfdashboardQuicklaunchClass::reorder-left action signal
+ * @favourite_reorder_right: Class handler for the #XfdashboardQuicklaunchClass::reorder-right action signal
+ * @favourite_reorder_up: Class handler for the #XfdashboardQuicklaunchClass::reorder-up action signal
+ * @favourite_reorder_down: Class handler for the #XfdashboardQuicklaunchClass::reorder-down action signal
  *
  * The #XfdashboardQuicklaunchClass structure contains only private data
  */

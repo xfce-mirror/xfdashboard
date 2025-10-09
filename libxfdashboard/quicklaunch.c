@@ -26,7 +26,14 @@
  * @short_description: Quicklaunch box
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * The #XfdashboardQuicklaunch actor is an actor showing application buttons
+ * for application marked as favourite or are running but not a favourite. The
+ * list of applications marked as favourite is retrieved from the property
+ * #XfdashboardSettings:favourites.
+ *
+ * A #XfdashboardQuicklaunch is usually created in the layout definition of a
+ * theme but it can also be created with the xfdashboard_quicklaunch_new()
+ * function family.
  */
 
 #ifdef HAVE_CONFIG_H
