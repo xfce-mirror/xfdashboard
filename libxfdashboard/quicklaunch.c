@@ -31,6 +31,10 @@
  * list of applications marked as favourite is retrieved from the property
  * #XfdashboardSettings:favourites.
  *
+ * This actor allows to reorder the favourites by drag-and-drop operation and by
+ * action signals (key bindings) as well as to add and remove favourites, and
+ * saves all changes at the property #XfdashboardSettings:favourites.
+ *
  * A #XfdashboardQuicklaunch is usually created in the layout definition of a
  * theme but it can also be created with the xfdashboard_quicklaunch_new()
  * function family.
