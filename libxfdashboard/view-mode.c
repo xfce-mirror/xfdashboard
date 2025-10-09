@@ -37,6 +37,11 @@
  *
  * The view created a view mode can be retrieved from its property
  * #XfdashboardViewMode:view-modable.
+ *
+ * These views should connect to the following signals of #XfdashboardViewMode
+ * at each created view mode: #XfdashboardViewMode::activate,
+ * #XfdashboardViewMode::deactivate, #XfdashboardViewMode::layout-changed,
+ * #XfdashboardViewMode::prepare-child and #XfdashboardViewMode::find-child.
  */
 
 #ifdef HAVE_CONFIG_H
