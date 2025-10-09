@@ -1079,31 +1079,52 @@ const gchar* xfdashboard_window_tracker_get_window_manager_name(XfdashboardWindo
 }
 
 /**
- * xfdashboard_window_tracker_get_root_window:
+ * xfdashboard_window_tracker_get_desktop_windows:
  * @self: A #XfdashboardWindowTracker
  *
- * Retrieves the root window of the desktop environment. The root window is
- * usually the desktop seen at the background of the desktop environment.
+ * Retrieves the list of desktop windows of the desktop environment. The desktop
+ * windows are usually part of the desktop and show the background of the
+ * desktop environment.
  *
- * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerWindow
- *   representing the root window or %NULL if not available. The returned object
- *   is owned by Xfdashboard and it should not be referenced or unreferenced.
+ * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
+ *   A #GList containg a list of #XfdashboardWindowTrackerWindow for each window
+ *   which is part of the desktop environment. Any element in this list should
+ *   not be modified nor freed, as it is owned by Xfdashboard. But the caller
+ *   is responsible to free the list with g_list_free().
  */
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_root_window(XfdashboardWindowTracker *self)
+GList* xfdashboard_window_tracker_get_desktop_windows(XfdashboardWindowTracker *self)
 {
 	XfdashboardWindowTrackerInterface		*iface;
+	GList									*windows;
+	GList									*iter;
+	XfdashboardWindowTrackerWindow			*window;
+	XfdashboardWindowTrackerWindowState		state;
+	GList									*desktops;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self), NULL);
 
 	iface=XFDASHBOARD_WINDOW_TRACKER_GET_IFACE(self);
 
-	/* Call virtual function */
-	if(iface->get_root_window)
+	/* Iterate through list of windows and filter them by the "desktop" state */
+	if(!iface->get_windows)
 	{
-		return(iface->get_root_window(self));
+		XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_windows");
+		return(NULL);
 	}
 
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_root_window");
-	return(NULL);
+	windows=iface->get_windows(self);
+	desktops=NULL;
+	for(iter=windows; iter; iter=g_list_next(iter))
+	{
+		/* Check if the currently iterated window is part of desktop */
+		window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
+		state=xfdashboard_window_tracker_window_get_state(window);
+		if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP)
+		{
+			desktops=g_list_prepend(desktops, window);
+		}
+	}
+
+	/* Return the list of desktop windows */
+	return(desktops);
 }

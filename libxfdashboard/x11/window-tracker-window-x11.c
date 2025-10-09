@@ -480,6 +480,11 @@ static void _xfdashboard_window_tracker_window_x11_update_state(XfdashboardWindo
 			 * the viewport. So we have to ask wnck if it is pinned.
 			 */
 			if(wnck_window_is_pinned(priv->window)) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED;
+
+			/* Check if window is part of the desktop environment, i.e. the
+			 * window has the window type "desktop".
+			 */
+			if(wnck_window_get_window_type(priv->window) & WNCK_WINDOW_DESKTOP) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP;
 		}
 
 	/* Set value if changed */
@@ -1595,7 +1600,7 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 			actualFormat==8 &&
 			numberItems>0)
 		{
-			// TODO: appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, (gchar*)data);
+			appInfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(self, (gchar*)data);
 		}
 
 		/* Release allocated resources */

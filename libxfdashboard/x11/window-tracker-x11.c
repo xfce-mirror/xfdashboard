@@ -1485,82 +1485,6 @@ static const gchar* _xfdashboard_window_tracker_x11_window_tracker_get_window_ma
 
 }
 
-/* Get root (desktop) window */
-static XfdashboardWindowTrackerWindow* _xfdashboard_window_tracker_x11_window_tracker_get_root_window(XfdashboardWindowTracker *inWindowTracker)
-{
-	XfdashboardWindowTrackerX11				*self;
-	XfdashboardWindowTrackerX11Private		*priv;
-	gulong									backgroundWindowID;
-	GList									*windows;
-	XfdashboardWindowTrackerWindowX11		*window;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_X11(inWindowTracker), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
-	priv=self->priv;
-
-	/* Find and return root window (the desktop) by known ID */
-	backgroundWindowID=wnck_screen_get_background_pixmap(priv->screen);
-	if(backgroundWindowID)
-	{
-		WnckWindow							*backgroundWindow;
-
-		backgroundWindow=wnck_handle_get_window(priv->handle, backgroundWindowID);
-		if(backgroundWindow)
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Found desktop window %s@%p by known background pixmap ID",
-								G_OBJECT_TYPE_NAME(backgroundWindow), backgroundWindow);
-
-			/* Get or create window object for wnck background window */
-			window=_xfdashboard_window_tracker_x11_create_window_for_wnck(self, backgroundWindow);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Resolved desktop window %s@%p to window object %s@%p",
-								G_OBJECT_TYPE_NAME(backgroundWindow), backgroundWindow,
-								G_OBJECT_TYPE_NAME(window), window);
-
-			/* Return window object found or created */
-			return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(window));
-		}
-	}
-
-	/* Either there was no known ID for the root window or the root window
-	 * could not be found (happened a lot when running in daemon mode).
-	 * So iterate through list of all known windows and lookup window of
-	 * type 'desktop'.
-	 */
-	for(windows=wnck_screen_get_windows(priv->screen); windows; windows=g_list_next(windows))
-	{
-		WnckWindow					*wnckWindow;
-		WnckWindowType				wnckWindowType;
-
-		wnckWindow=(WnckWindow*)windows->data;
-		wnckWindowType=wnck_window_get_window_type(wnckWindow);
-		if(wnckWindowType==WNCK_WINDOW_DESKTOP)
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Desktop window %s@%p found while iterating through window list",
-								G_OBJECT_TYPE_NAME(wnckWindow), wnckWindow);
-
-			/* Get or create window object for wnck background window */
-			window=_xfdashboard_window_tracker_x11_create_window_for_wnck(self, wnckWindow);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Resolved desktop window %s@%p to window object %s@%p",
-								G_OBJECT_TYPE_NAME(wnckWindow), wnckWindow,
-								G_OBJECT_TYPE_NAME(window), window);
-
-			/* Return window object found or created */
-			return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(window));
-		}
-	}
-
-	/* If we get here either desktop window does not exist or is not known
-	 * in window list. So return NULL here.
-	 */
-	XFDASHBOARD_DEBUG(self, WINDOWS, "Desktop window could not be found");
-	return(NULL);
-}
-
 /* Interface initialization
  * Set up default functions
  */
@@ -1585,8 +1509,6 @@ static void _xfdashboard_window_tracker_x11_window_tracker_iface_init(Xfdashboar
 	iface->get_screen_size=_xfdashboard_window_tracker_x11_window_tracker_get_screen_size;
 
 	iface->get_window_manager_name=_xfdashboard_window_tracker_x11_window_tracker_get_window_manager_name;
-
-	iface->get_root_window=_xfdashboard_window_tracker_x11_window_tracker_get_root_window;
 }
 
 

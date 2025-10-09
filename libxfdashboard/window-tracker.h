@@ -126,8 +126,6 @@ struct _XfdashboardWindowTrackerInterface
 
 	const gchar* (*get_window_manager_name)(XfdashboardWindowTracker *self);
 
-	XfdashboardWindowTrackerWindow* (*get_root_window)(XfdashboardWindowTracker *self);
-
 	/* Signals */
 	void (*window_stacking_changed)(XfdashboardWindowTracker *self);
 
@@ -198,7 +196,7 @@ void xfdashboard_window_tracker_get_screen_size(XfdashboardWindowTracker *self,
 
 const gchar* xfdashboard_window_tracker_get_window_manager_name(XfdashboardWindowTracker *self);
 
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_root_window(XfdashboardWindowTracker *self);
+GList* xfdashboard_window_tracker_get_desktop_windows(XfdashboardWindowTracker *self);
 
 G_END_DECLS
 

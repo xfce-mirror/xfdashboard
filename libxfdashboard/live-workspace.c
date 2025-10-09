@@ -560,28 +560,28 @@ static void _xfdashboard_live_workspace_on_desktop_window_opened(XfdashboardLive
 																	XfdashboardWindowTrackerWindow *inWindow,
 																	gpointer inUserData)
 {
-	XfdashboardLiveWorkspacePrivate		*priv;
-	XfdashboardWindowTrackerWindow		*desktopWindow;
+	// TODO: XfdashboardLiveWorkspacePrivate		*priv;
+	// TODO: XfdashboardWindowTrackerWindow		*desktopWindow;
 
-	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Get desktop background window and check if it is the new window opened */
-	desktopWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
-	if(desktopWindow)
-	{
-		xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), desktopWindow);
-		gtk_widget_set_visible(priv->backgroundImageLayer, TRUE);
+	// TODO: /* Get desktop background window and check if it is the new window opened */
+	// TODO: desktopWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
+	// TODO: if(desktopWindow)
+	// TODO: {
+		// TODO: xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), desktopWindow);
+		// TODO: gtk_widget_set_visible(priv->backgroundImageLayer, TRUE);
 
-		g_signal_handlers_disconnect_by_func(priv->windowTracker,
-												G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
-												self);
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Found desktop window for workspace '%s' with signal 'window-opened', so disconnecting signal handler",
-							xfdashboard_window_tracker_workspace_get_name(priv->workspace));
-	}
+		// TODO: g_signal_handlers_disconnect_by_func(priv->windowTracker,
+												// TODO: G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
+												// TODO: self);
+		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
+							// TODO: "Found desktop window for workspace '%s' with signal 'window-opened', so disconnecting signal handler",
+							// TODO: xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+	// TODO: }
 }
 
 
