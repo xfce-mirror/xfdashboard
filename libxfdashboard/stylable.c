@@ -835,7 +835,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	g_hash_table_unref(possibleStyleSet);
 
 	/* Force a redraw if stylable object is a widget and any change was made */
-	if(didChange)
+	if(didChange && GTK_IS_WIDGET(self))
 	{
 		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 	}
