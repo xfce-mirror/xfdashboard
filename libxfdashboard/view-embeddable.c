@@ -27,8 +27,8 @@
  * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardViewEmbeddable is an interface which all actors should implement
- * displaying an managing views of type #XfdashboardView like the provided actor
- * of type #XfdashboardViewpad.
+ * displaying and managing views of type #XfdashboardView like the provided
+ * actor of type #XfdashboardViewpad.
  */
 
 #ifdef HAVE_CONFIG_H

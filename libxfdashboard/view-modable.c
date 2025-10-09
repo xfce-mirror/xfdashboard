@@ -201,7 +201,7 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 		 * @inViewMode: The #XfdashnoardViewMode added
 		 *
 		 * The ::view-mode-added signal is emitted when a new view mode was
-		 * was added to view at @self. The view mode added is provided at
+		 * added to view at @self. The view mode added is provided at
 		 * @inViewMode.
 		 */
 		XfdashboardViewModableSignals[SIGNAL_VIEW_MODE_ADDED]=
@@ -222,7 +222,7 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 		 * @inViewMode: The #XfdashnoardViewMode removed
 		 *
 		 * The ::view-mode-removed signal is emitted when a view mode was
-		 * removed to view at @self. The view mode removed is provided at
+		 * removed from view at @self. The view mode removed is provided at
 		 * @inViewMode.
 		 */
 		XfdashboardViewModableSignals[SIGNAL_VIEW_MODE_REMOVED]=

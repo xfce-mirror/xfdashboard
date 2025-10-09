@@ -26,7 +26,8 @@
  * @short_description: A viewpad managing views
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardViewpad is an actor to manage and show all registered views at
+ * #XfdashboardViewManager.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -1497,6 +1498,11 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 	actorClass->snapshot_children=_xfdashboard_viewpad_snapshot_children;
 
 	/* Define properties */
+	/**
+	 * XfdashboardViewpad:active-view:
+	 *
+	 * The current active view mode of type #XfdashnoardView.
+	 */
 	XfdashboardViewpadProperties[PROP_ACTIVE_VIEW]=
 		g_param_spec_object("active-view",
 								"Active view",
@@ -1504,6 +1510,11 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 								XFDASHBOARD_TYPE_VIEW,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardViewpad:spacing:
+	 *
+	 * The space in pixels between the active view and the scrollbars.
+	 */
 	XfdashboardViewpadProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
@@ -1512,32 +1523,52 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardViewpad:horizontal-scrollbar-visible:
+	 *
+	 * Whether the horizontal scrollbar is visible.
+	 */
 	XfdashboardViewpadProperties[PROP_HSCROLLBAR_VISIBLE]=
 		g_param_spec_boolean("horizontal-scrollbar-visible",
 								"Horizontal scrollbar visibility",
-								"This flag indicates if horizontal scrollbar is visible",
+								"Whether the horizontal scrollbar is visible",
 								FALSE,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardViewpad:horizontal-scrollbar-policy:
+	 *
+	 * The scrollbar policy for the horizontal scrollbar.
+	 */
 	XfdashboardViewpadProperties[PROP_HSCROLLBAR_POLICY]=
 		g_param_spec_enum("horizontal-scrollbar-policy",
 							"Horizontal scrollbar policy",
-							"The policy for horizontal scrollbar controlling when it is displayed",
+							"The policy for horizontal scrollbar controlling when it is visible",
 							GTK_TYPE_POLICY_TYPE,
 							GTK_POLICY_AUTOMATIC,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardViewpad:vertical-scrollbar-visible:
+	 *
+	 * Whether the vertical scrollbar is visible.
+	 */
 	XfdashboardViewpadProperties[PROP_VSCROLLBAR_VISIBLE]=
 		g_param_spec_boolean("vertical-scrollbar-visible",
 								"Vertical scrollbar visibility",
-								"This flag indicates if vertical scrollbar is visible",
+								"Whether the vertical scrollbar is visible",
 								FALSE,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardViewpad:vertical-scrollbar-policy:
+	 *
+	 * The scrollbar policy for the vertical scrollbar.
+	 */
 	XfdashboardViewpadProperties[PROP_VSCROLLBAR_POLICY]=
 		g_param_spec_enum("vertical-scrollbar-policy",
 							"Vertical scrollbar policy",
-							"The policy for vertical scrollbar controlling when it is displayed",
+							"The policy for vertical scrollbar controlling when it is visible",
 							GTK_TYPE_POLICY_TYPE,
 							GTK_POLICY_AUTOMATIC,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
@@ -1550,6 +1581,14 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewpadProperties[PROP_VSCROLLBAR_POLICY]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardViewpad::view-added:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView added
+	 *
+	 * The ::view-added signal is emitted when a new view was added to viewpad
+	 * at @self. The view added is provided at @inView.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_ADDED]=
 		g_signal_new("view-added",
 						G_TYPE_FROM_CLASS(klass),
@@ -1562,6 +1601,14 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 						1,
 						XFDASHBOARD_TYPE_VIEW);
 
+	/**
+	 * XfdashboardViewpad::view-removed:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView removed
+	 *
+	 * The ::view-removed signal is emitted when a view was removed from viewpad
+	 * at @self. The view removed is provided at @inView.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_REMOVED]=
 		g_signal_new("view-removed",
 						G_TYPE_FROM_CLASS(klass),
@@ -1574,6 +1621,16 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 						1,
 						XFDASHBOARD_TYPE_VIEW);
 
+	/**
+	 * XfdashboardViewpad::view-activating:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView going to be activated
+	 *
+	 * The ::view-activating signal is emitted when the view at @inView is going
+	 * to be activated at viewpad at @self but is not yet the active view. This
+	 * signal can be used to perform additional set up tasks before it is the
+	 * active view.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_ACTIVATING]=
 		g_signal_new("view-activating",
 						G_TYPE_FROM_CLASS(klass),
@@ -1586,6 +1643,14 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 						1,
 						XFDASHBOARD_TYPE_VIEW);
 
+	/**
+	 * XfdashboardViewpad::view-activated:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView activated
+	 *
+	 * The ::view-activated signal is emitted when the view at @inView was
+	 * activated at viewpad at @self and is now the active view.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_ACTIVATED]=
 		g_signal_new("view-activated",
 						G_TYPE_FROM_CLASS(klass),
@@ -1598,6 +1663,16 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 						1,
 						XFDASHBOARD_TYPE_VIEW);
 
+	/**
+	 * XfdashboardViewpad::view-deactivating:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView going to be deactivated
+	 *
+	 * The ::view-deactivating signal is emitted when the view at @inView is
+	 * going to be deactivated at viewpad at @self but is still the active view.
+	 * This signal can be used to perform additional clean up tasks before it is
+	 * not the active view anymore.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_DEACTIVATING]=
 		g_signal_new("view-deactivating",
 						G_TYPE_FROM_CLASS(klass),
@@ -1610,6 +1685,14 @@ static void xfdashboard_viewpad_class_init(XfdashboardViewpadClass *klass)
 						1,
 						XFDASHBOARD_TYPE_VIEW);
 
+	/**
+	 * XfdashboardViewpad::view-deactivated:
+	 * @self: A #XfdashboardViewpad
+	 * @inView: The #XfdashnoardView deactivated
+	 *
+	 * The ::view-deactivated signal is emitted when the view at @inView was
+	 * deactivated at viewpad at @self and is now not the active view anymore.
+	 */
 	XfdashboardViewpadSignals[SIGNAL_VIEW_DEACTIVATED]=
 		g_signal_new("view-deactivated",
 						G_TYPE_FROM_CLASS(klass),
@@ -1684,13 +1767,26 @@ static void xfdashboard_viewpad_init(XfdashboardViewpad *self)
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance */
+/**
+ * xfdashboard_viewpad_new:
+ *
+ * Creates a new viewpad actor.
+ *
+ * Returns: (transfer full): A newly #XfdashboardViewpad
+ */
 GtkWidget* xfdashboard_viewpad_new(void)
 {
 	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_VIEWPAD, NULL)));
 }
 
-/* Get/set spacing */
+/**
+ * xfdashboard_viewpad_get_spacing:
+ * @self: A #XfdashboardViewpad
+ *
+ * Determines the space between the children layouted by @self.
+ *
+ * Returns: The space between view and scrollbars
+ */
 gint xfdashboard_viewpad_get_spacing(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), 0);
@@ -1698,6 +1794,14 @@ gint xfdashboard_viewpad_get_spacing(XfdashboardViewpad *self)
 	return(self->priv->spacing);
 }
 
+/**
+ * xfdashboard_applications_view_set_spacing:
+ * @self: A #XfdashboardViewpad
+ * @inSpacing: The spacing to apply between view and scrollbars
+ *
+ * Sets how much spacing as provided at @inSpacing to put between the active
+ * view and the scrollbars at @self.
+ */
 void xfdashboard_viewpad_set_spacing(XfdashboardViewpad *self, gint inSpacing)
 {
 	XfdashboardViewpadPrivate	*priv;
@@ -1719,7 +1823,18 @@ void xfdashboard_viewpad_set_spacing(XfdashboardViewpad *self, gint inSpacing)
 	}
 }
 
-/* Get list of views */
+/**
+ * xfdashboard_viewpad_get_views:
+ * @self: A #XfdashboardViewpad
+ *
+ * Returns a list of all registered views of type #XfdashboardView at @self.
+ * The list is owned by caller but the objects in this list are owned by
+ * Xfdashboard and should neither be modified nor freed. The caller is
+ * responsible to free this list, e.g. with g_list_free(list)
+ *
+ * Returns: (element-type XfdashboardView*) (transfer full):
+ *   A newly created #GList with entries of type #XfdashboardView
+ */
 GList* xfdashboard_viewpad_get_views(XfdashboardViewpad *self)
 {
 	GtkWidget					*child;
@@ -1740,7 +1855,15 @@ GList* xfdashboard_viewpad_get_views(XfdashboardViewpad *self)
 	return(list);
 }
 
-/* Determine if viewpad contains requested view */
+/**
+ * xfdashboard_viewpad_has_view:
+ * @self: A #XfdashboardViewpad
+ * @inView: The #XfdashboardView to check
+ *
+ * Determines if the view actor at @inView exists in viewpad at @self.
+ *
+ * Returns: %TRUE if view is exists or %FALSE if not
+ */
 gboolean xfdashboard_viewpad_has_view(XfdashboardViewpad *self, XfdashboardView *inView)
 {
 	GtkWidget					*child;
@@ -1764,7 +1887,17 @@ gboolean xfdashboard_viewpad_has_view(XfdashboardViewpad *self, XfdashboardView 
 	return(FALSE);
 }
 
-/* Find view by type */
+/**
+ * xfdashboard_viewpad_find_view_by_type:
+ * @self: A #XfdashboardViewpad
+ * @inID: The #GType of view to lookup
+ *
+ * Returns the view matching the type at @inType of all registered views at
+ * @self.
+ *
+ * Returns: (transfer none): The matching #XfdashboardView if found or %NULL
+ *   if not found.
+ */
 XfdashboardView* xfdashboard_viewpad_find_view_by_type(XfdashboardViewpad *self, GType inType)
 {
 	GtkWidget					*child;
@@ -1789,7 +1922,16 @@ XfdashboardView* xfdashboard_viewpad_find_view_by_type(XfdashboardViewpad *self,
 	return(view);
 }
 
-/* Find view by ID */
+/**
+ * xfdashboard_viewpad_find_view_by_id:
+ * @self: A #XfdashboardViewpad
+ * @inID: The ID of view to lookup
+ *
+ * Returns the view matching the ID at @inID of all registered views at @self.
+ *
+ * Returns: (transfer none): The matching #XfdashboardView if found or %NULL
+ *   if not found.
+ */
 XfdashboardView* xfdashboard_viewpad_find_view_by_id(XfdashboardViewpad *self, const gchar *inID)
 {
 	GtkWidget					*child;
@@ -1815,7 +1957,16 @@ XfdashboardView* xfdashboard_viewpad_find_view_by_id(XfdashboardViewpad *self, c
 	return(view);
 }
 
-/* Get/set active view */
+/**
+ * xfdashboard_viewpad_get_active_view:
+ * @self: A #XfdashboardViewpad
+ *
+ * Determine the currently active view of type #XfdashboardView at the viewpad
+ * at @self.
+ *
+ * Returns: (transfer none): The currently active view of type #XfdashboardView
+ *   or %NULL if no view is active
+ */
 XfdashboardView* xfdashboard_viewpad_get_active_view(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), NULL);
@@ -1823,6 +1974,14 @@ XfdashboardView* xfdashboard_viewpad_get_active_view(XfdashboardViewpad *self)
 	return(self->priv->activeView);
 }
 
+/**
+ * xfdashboard_viewpad_set_active_view:
+ * @self: A #XfdashboardViewpad
+ * @inView: A #XfdashboardView
+ *
+ * Set the active view at viewpad at @self to view at @inView. The view at
+ * @inView must be a child of @self.
+ */
 void xfdashboard_viewpad_set_active_view(XfdashboardViewpad *self, XfdashboardView *inView)
 {
 	XfdashboardViewpadPrivate	*priv;
@@ -1836,7 +1995,14 @@ void xfdashboard_viewpad_set_active_view(XfdashboardViewpad *self, XfdashboardVi
 	if(priv->activeView!=inView) _xfdashboard_viewpad_activate_view(self, inView);
 }
 
-/* Get/set scroll bar visibility */
+/**
+ * xfdashboard_viewpad_get_horizontal_scrollbar_visible:
+ * @self: A #XfdashboardViewpad
+ *
+ * Retrieves wbether the horizontal scrollbar is currently visible.
+ *
+ * Returns: The current visibility of horizontal scrollbar
+ */
 gboolean xfdashboard_viewpad_get_horizontal_scrollbar_visible(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), FALSE);
@@ -1844,6 +2010,14 @@ gboolean xfdashboard_viewpad_get_horizontal_scrollbar_visible(XfdashboardViewpad
 	return(self->priv->hScrollbarVisible);
 }
 
+/**
+ * xfdashboard_viewpad_get_vertical_scrollbar_visible:
+ * @self: A #XfdashboardViewpad
+ *
+ * Retrieves wbether the vertical scrollbar is currently visible.
+ *
+ * Returns: The current visibility of vertical scrollbar
+ */
 gboolean xfdashboard_viewpad_get_vertical_scrollbar_visible(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), FALSE);
@@ -1851,7 +2025,14 @@ gboolean xfdashboard_viewpad_get_vertical_scrollbar_visible(XfdashboardViewpad *
 	return(self->priv->vScrollbarVisible);
 }
 
-/* Get/set scroll bar policy */
+/**
+ * xfdashboard_viewpad_get_horizontal_scrollbar_policy:
+ * @self: A #XfdashboardViewpad
+ *
+ * Retrieves the current policy for the horizontal scrollbar.
+ *
+ * Returns: The policy of horizontal scrollbar
+ */
 GtkPolicyType xfdashboard_viewpad_get_horizontal_scrollbar_policy(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), GTK_POLICY_AUTOMATIC);
@@ -1859,6 +2040,19 @@ GtkPolicyType xfdashboard_viewpad_get_horizontal_scrollbar_policy(XfdashboardVie
 	return(self->priv->hScrollbarPolicy);
 }
 
+/**
+ * xfdashboard_viewpad_set_horizontal_scrollbar_policy:
+ * @self: A #XfdashboardViewpad
+ * @inPolicy: The policy for scrollbar
+ *
+ * Sets the scrollbar policy for the horizontal scrollbar.
+ *
+ * The policy determines when the scrollbar should appear. If the policy at
+ * @inPolicy is set to %GTK_POLICY_ALWAYS, the scrollbar is always present. If
+ * it is set to %GTK_POLICY_NEVER, the scrollbar is never present. If it is set
+ * to %GTK_POLICY_AUTOMATIC, the scrollbar is present only if needed, i.e. if
+ * the display is larger than the page size.
+ */
 void xfdashboard_viewpad_set_horizontal_scrollbar_policy(XfdashboardViewpad *self, GtkPolicyType inPolicy)
 {
 	XfdashboardViewpadPrivate	*priv;
@@ -1879,6 +2073,14 @@ void xfdashboard_viewpad_set_horizontal_scrollbar_policy(XfdashboardViewpad *sel
 	}
 }
 
+/**
+ * xfdashboard_viewpad_get_vertical_scrollbar_policy:
+ * @self: A #XfdashboardViewpad
+ *
+ * Retrieves the current policy for the vertical scrollbar.
+ *
+ * Returns: The policy of vertical scrollbar
+ */
 GtkPolicyType xfdashboard_viewpad_get_vertical_scrollbar_policy(XfdashboardViewpad *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEWPAD(self), GTK_POLICY_AUTOMATIC);
@@ -1886,6 +2088,19 @@ GtkPolicyType xfdashboard_viewpad_get_vertical_scrollbar_policy(XfdashboardViewp
 	return(self->priv->vScrollbarPolicy);
 }
 
+/**
+ * xfdashboard_viewpad_set_vertical_scrollbar_policy:
+ * @self: A #XfdashboardViewpad
+ * @inPolicy: The policy for scrollbar
+ *
+ * Sets the scrollbar policy for the vertical scrollbar.
+ *
+ * The policy determines when the scrollbar should appear. If the policy at
+ * @inPolicy is set to %GTK_POLICY_ALWAYS, the scrollbar is always present. If
+ * it is set to %GTK_POLICY_NEVER, the scrollbar is never present. If it is set
+ * to %GTK_POLICY_AUTOMATIC, the scrollbar is present only if needed, i.e. if
+ * the display is larger than the page size.
+ */
 void xfdashboard_viewpad_set_vertical_scrollbar_policy(XfdashboardViewpad *self, GtkPolicyType inPolicy)
 {
 	XfdashboardViewpadPrivate	*priv;

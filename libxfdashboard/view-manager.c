@@ -318,7 +318,7 @@ gboolean xfdashboard_view_manager_register(XfdashboardViewManager *self, const g
 	}
 
 	priv->registeredViews=g_list_append(priv->registeredViews, data);
-	g_signal_emit(self, XfdashboardViewManagerSignals[SIGNAL_REGISTERED], 0, data->ID);
+	g_signal_emit(self, XfdashboardViewManagerSignals[SIGNAL_REGISTERED], 0, data->ID, data->gtype);
 
 	/* View was registered successfully so return TRUE here */
 	return(TRUE);
@@ -363,7 +363,7 @@ gboolean xfdashboard_view_manager_unregister(XfdashboardViewManager *self, const
 						g_type_name(data->gtype));
 
 	priv->registeredViews=g_list_remove_link(priv->registeredViews, iter);
-	g_signal_emit(self, XfdashboardViewManagerSignals[SIGNAL_UNREGISTERED], 0, data->ID);
+	g_signal_emit(self, XfdashboardViewManagerSignals[SIGNAL_UNREGISTERED], 0, data->ID, data->gtype);
 
 	/* Free data entry and list element at iterator */
 	_xfdashboard_view_manager_entry_free(data);
