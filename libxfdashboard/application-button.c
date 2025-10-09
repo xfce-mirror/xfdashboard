@@ -27,7 +27,20 @@
  * @short_description: A button representing an application
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardApplicationButton is a button actor representing an application.
+ * It uses the application icon as icon of button and uses the application name
+ * as title of button. It can also show the application description in addition
+ * to its name as title as button. This behaviour can be managed with
+ * xfdashboard_application_button_set_show_description().
+ *
+ * It is also possible to format the title of button with markup format string
+ * with xfdashboard_application_button_set_format_title_only(), if only the
+ * name of application should be shown, and
+ * xfdashboard_application_button_set_format_title_description(), if both the
+ * name and description of application.
+ *
+ * To launch the associated application with this actor, use
+ * xfdashboard_application_button_execute(), e.g. when the actor was clicked.
  */
 
 #ifdef HAVE_CONFIG_H
