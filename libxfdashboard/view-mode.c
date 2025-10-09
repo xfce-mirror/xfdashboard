@@ -27,7 +27,16 @@
  *   interface
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * The #XfdashboardViewMode is an object holding the information aboud a view
+ * mode like its ID, name and the icon. View modes are used to switch between
+ * different apperances of a view implementing the #XfdashboardViewModable
+ * interface.
+ *
+ * A view mode has to be created by the view implementing the interface
+ * #XfdashboardViewModable by calling xfdashboard_view_modable_add_view_mode().
+ *
+ * The view created a view mode can be retrieved from its property
+ * #XfdashboardViewMode:view-modable.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -404,8 +413,8 @@ static void xfdashboard_view_mode_class_init(XfdashboardViewModeClass *klass)
 	/**
 	* XfdashboardViewMode:view-modable:
 	*
-	* The view implementing the view modable interface which created and is
-	* using this view mode.
+	* The view implementing the view modable interface which created this view
+	* mode and to which is refers to.
 	*/
 	XfdashboardViewModeProperties[PROP_VIEW_MODABLE]=
 		g_param_spec_object("view-modable",
