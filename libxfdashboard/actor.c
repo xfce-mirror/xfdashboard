@@ -26,10 +26,49 @@
  * @short_description: The base widget class for all other widgets
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardActor is an abstract basic GTK+ widget class, providing an API
- * which is as much as possible similar to the API of Clutter which should allow
- * an easier migration to GTK4. It also provides API functions not available in
- * GTK4 (not in this way at least).
+ * #XfdashboardActor is a basic GTK widget class, providing an API which is as
+ * much as possible similar to the API of Clutter which should allow an easier
+ * migration to GTK4. It also provides API functions not available in GTK4
+ * (not in this way at least).
+ *
+ * Like a #GtkWidget in GTK also a #XfdashboardActor can act like a container
+ * with children. Also the common #GtkWidget functions to manage adding and
+ * removing other #GtkWidget as children to this actor, it is advise to use
+ * the functions of #XfdashboardActor like xfdashboard_actor_add_child() to add
+ * a widget to this actor and xfdashboard_actor_remove_child() to removed a
+ * child from this actor, as these ones ensure that the signals ::child-added
+ * and ::child-removed are emitted. It is also possible to add a child widget at
+ * a given or before or after a widget.
+ *
+ * To iterate over all children of a #XfdashboardActor use the GTK functions,
+ * i.e. gtk_widget_get_first() etc.
+ *
+ * All actors (or widgets) subclassed from #XfdashboardActor will have a
+ * background and an outline which can be enabled and disabled as well as
+ * modified in their visual appearance by setting their corresponding
+ * properties.
+ *
+ * Also each actor can have a #XfdashboardContent. A #XfdashboardContent is a
+ * delegate object that takes over the painting operations of these actors it is
+ * attached to. The #XfdashboardContent painting will be performed on top of the
+ * background of #XfdashboardActor and before calling the actor's virutual
+ * function #XfdashboardActor.snapshot_children() to paint its children, so the
+ * children are always above the content.
+ *
+ * The position of an actor can be set explicitly by using the functions
+ * xfdashboard_actor_set_fixed_x() and xfdashboard_actor_set_fixed_y() whereby
+ * the coordinates are relative to the origin of the parent of this actor. Also
+ * the size of an actor can be set explicitly by using the functions
+ * xfdashboard_actor_set_fixed_width() and xfdashboard_actor_set_fixed_height().
+ * If at least one, the position or the size, is set explicitly the actor will
+ * not be measured or allocated by a layout manager, see
+ * #XfdashboardLayoutManager and xfdashboard_actor_should_layout() will return
+ * %FALSE.
+ *
+ * When subclassing #Xfdashboard to create a new custom actor, only the virtual
+ * functions of #XfdashboardActor should be overwritten and the virtual
+ * functions of #GtkWidget should be left untouched or they have to be chained
+ * up.
  */
 
 #ifdef HAVE_CONFIG_H

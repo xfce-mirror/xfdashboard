@@ -470,8 +470,8 @@ static void _xfdashboard_window_tracker_window_x11_update_state(XfdashboardWindo
 				}
 
 			if(wnckState & WNCK_WINDOW_STATE_FULLSCREEN) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_FULLSCREEN;
-			if(wnckState & WNCK_WINDOW_STATE_SKIP_PAGER) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER;
-			if(wnckState & WNCK_WINDOW_STATE_SKIP_TASKLIST) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST;
+			if(wnckState & WNCK_WINDOW_STATE_SKIP_PAGER) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP;
+			if(wnckState & WNCK_WINDOW_STATE_SKIP_TASKLIST) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP;
 			if(wnckState & WNCK_WINDOW_STATE_DEMANDS_ATTENTION) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT;
 			if(wnckState & WNCK_WINDOW_STATE_URGENT) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT;
 
@@ -1015,16 +1015,18 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_set_sta
 				else wnck_window_set_fullscreen(priv->window, FALSE);
 		}
 
-		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 		{
-			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER) wnck_window_set_skip_pager(priv->window, TRUE);
-				else wnck_window_set_skip_pager(priv->window, FALSE);
-		}
-
-		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-		{
-			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST) wnck_window_set_skip_tasklist(priv->window, TRUE);
-				else wnck_window_set_skip_tasklist(priv->window, FALSE);
+			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
+			{
+				wnck_window_set_skip_pager(priv->window, TRUE);
+				wnck_window_set_skip_tasklist(priv->window, TRUE);
+			}
+				else
+				{
+					wnck_window_set_skip_pager(priv->window, FALSE);
+					wnck_window_set_skip_tasklist(priv->window, FALSE);
+				}
 		}
 
 		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED)

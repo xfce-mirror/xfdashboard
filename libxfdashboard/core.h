@@ -85,7 +85,7 @@ struct _XfdashboardCore
  * @shutdown_final: Class handler for the #XfdashboardCoreClass::shutdown_final signal
  * @theme_changed: Class handler for the #XfdashboardCoreClass::theme_changed signal
  * @application_launched: Class handler for the #XfdashboardCoreClass::application_launched signal
- // TODO: * @exit: Class handler for the #XfdashboardCoreClass::exit signal
+ // TODO: * @exit: Class handler for the #XfdashboardCoreClass::exit action signal
  *
  * The #XfdashboardCoreClass structure contains only private data
  */

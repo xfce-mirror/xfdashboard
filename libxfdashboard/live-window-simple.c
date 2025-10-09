@@ -102,8 +102,7 @@ static gboolean _xfdashboard_live_window_simple_is_visible_window(XfdashboardLiv
 
 	/* Determine if windows should be shown depending on its state */
 	state=xfdashboard_window_tracker_window_get_state(inWindow);
-	if((state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER) ||
-		(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST))
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		return(FALSE);
 	}

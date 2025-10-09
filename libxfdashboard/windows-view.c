@@ -215,12 +215,7 @@ static gboolean _xfdashboard_windows_view_is_visible_window(XfdashboardWindowsVi
 	/* Determine if windows should be shown depending on its state, size,
 	 * position, filter options etc.
 	 */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
-	{
-		return(FALSE);
-	}
-
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		return(FALSE);
 	}

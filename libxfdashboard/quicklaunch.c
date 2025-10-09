@@ -3613,11 +3613,3 @@ void xfdashboard_quicklaunch_set_orientation(XfdashboardQuicklaunch *self, GtkOr
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_ORIENTATION]);
 	}
 }
-
-/* Get apps button */
-// TODO: XfdashboardToggleButton* xfdashboard_quicklaunch_get_apps_button(XfdashboardQuicklaunch *self)
-// TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), NULL);
-
-	// TODO: return(XFDASHBOARD_TOGGLE_BUTTON(self->priv->appsButton));
-// TODO: }

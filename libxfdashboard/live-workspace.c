@@ -113,18 +113,10 @@ static gboolean _xfdashboard_live_workspace_is_visible_window(XfdashboardLiveWor
 
 	/* Check if window should be shown at workspace depending on its state */
 	state=xfdashboard_window_tracker_window_get_state(inWindow);
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Window '%s' is invisible due to 'skip-pager' window state",
-							xfdashboard_window_tracker_window_get_name(inWindow));
-		return(FALSE);
-	}
-
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-	{
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Window '%s' is invisible due to 'skip-tasklist' window state",
+							"Window '%s' is invisible because it should be skipped",
 							xfdashboard_window_tracker_window_get_name(inWindow));
 		return(FALSE);
 	}

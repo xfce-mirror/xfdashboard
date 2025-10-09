@@ -45,12 +45,13 @@ typedef struct _XfdashboardViewEmbeddableInterface		XfdashboardViewEmbeddableInt
 
 /**
  * XfdashboardViewEmbeddableInterface:
- * @get_views: Virtual function to get list of views in view-embeddable actor
- * @has_view: Virtual function to determine if a specific view exists in view-embeddable actor
- * @get_active_view: Virtual function to get current active view in view-embeddable actor
- * @set_active_view: Virtual function to set current active view in view-embeddable actor
- * @scroll_to: Virtual function to set scrolling offset at view-embeddable actor
- * @child_ensure_visible: Virtual function to ensure a child is visible by scrolling in view-embeddable actor
+ * @get_views: Virtual function to get list of views of a view-embeddable actor
+ * @has_view: Virtual function to determine if a specific view exists at a view-embeddable actor
+ * @get_active_view: Virtual function to get current active view of a view-embeddable actor
+ * @set_active_view: Virtual function to set current active view at a view-embeddable actor
+ * @scroll_to: Virtual function to set scrolling offset at a view-embeddable actor
+ * @need_scroll_for_child: Virtual function to determine if a scrolling offset is needed for a child of a view-embeddable actor
+ * @child_ensure_visible: Virtual function to ensure a child is visible by scrolling at a view-embeddable actor
  * @views_changed: Class handler for the #XfdashboardViewEmbeddableInterface::views-changed signal
  * @active_view_changed: Class handler for the #XfdashboardViewEmbeddableInterface::active-view-changed signal
  *

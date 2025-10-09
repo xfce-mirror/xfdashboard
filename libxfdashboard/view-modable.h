@@ -48,6 +48,12 @@ typedef struct _XfdashboardViewModableInterface			XfdashboardViewModableInterfac
 
 /**
  * XfdashboardViewModableInterface:
+ * @view_mode_added: Class handler for the #XfdashboardViewModableInterface::view-mode-added signal
+ * @view_mode_removed: Class handler for the #XfdashboardViewModableInterface::view-mode-removed signal
+ * @view_mode_activated: Class handler for the #XfdashboardViewModableInterface::view-mode-activated signal
+ * @view_mode_deactivated: Class handler for the #XfdashboardViewModableInterface::view-mode-deactived signal
+ * @view_mode_changed: Class handler for the #XfdashboardViewModableInterface::view-mode-changed signal
+ * @view_mode_activate: Class handler for the #XfdashboardViewModableInterface::view-mode-activate action signal
  *
  * The #XfdashboardViewModableInterface structure contains only private data
  */

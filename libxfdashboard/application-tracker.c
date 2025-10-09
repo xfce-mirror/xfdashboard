@@ -582,22 +582,13 @@ static void _xfdashboard_application_tracker_on_window_opened(XfdashboardApplica
 
 	/* Check if window is "visible" and we should try to find the application
 	 * it belongs to. To be "visible" means here that the window should not be
-	 * skipped in any tasklist or pager. But hidden or minimized window are
-	 * "visible" when looking up running application is meant.
+	 * skipped. But hidden or minimized window are "visible" when looking up
+	 * running application is meant.
 	 */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Do not resolve window '%s' as it has skip-pager set.",
-							xfdashboard_window_tracker_window_get_name(inWindow));
-
-		return;
-	}
-
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-	{
-		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Do not resolve window '%s' as it has skip-tasklist set.",
+							"Do not resolve window '%s' as it should be skipped.",
 							xfdashboard_window_tracker_window_get_name(inWindow));
 
 		return;
