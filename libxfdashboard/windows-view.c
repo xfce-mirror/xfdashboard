@@ -26,7 +26,12 @@
  * @short_description: A view showing open windows
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * A view showing all current windows of the windowing system. The windows to
+ * show can be filtered by active workspace or the monitor this view and the
+ * window is placed on.
+ *
+ * It also allows to change the active workspace by scrolling with the mouse
+ * wheel, if enabled.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -1890,6 +1895,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 	klass->windows_activate_window=_xfdashboard_windows_view_windows_activate_window;
 
 	/* Define properties */
+	/**
+	 * XfdashboardWindowsView:workspace:
+	 *
+	 * The current workspace whose windows are shown by this view.
+	 */
 	XfdashboardWindowsViewProperties[PROP_WORKSPACE]=
 		g_param_spec_object("workspace",
 							"Current workspace",
@@ -1897,6 +1907,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE,
 							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWindowsView:spacing:
+	 *
+	 * The space in pixels between the children layouted by this view.
+	 */
 	XfdashboardWindowsViewProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
@@ -1905,6 +1920,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:allow-upscaling:
+	*
+	* Whether this view is allowed to upscale any window beyond its real size.
+	*/
 	XfdashboardWindowsViewProperties[PROP_ALLOW_UPSCALING]=
 		g_param_spec_boolean("allow-upscaling",
 								"Allow upscaling",
@@ -1912,6 +1932,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:scroll-event-changes-workspace:
+	*
+	* Whether this view should change active workspace on scroll events.
+	*/
 	XfdashboardWindowsViewProperties[PROP_SCROLL_EVENT_CHANGES_WORKSPACE]=
 		g_param_spec_boolean("scroll-event-changes-workspace",
 								"Scroll event changes workspace",
@@ -1919,6 +1944,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:filter-monitor-windows:
+	*
+	* Whether this view should only show windows of monitor where it placed at.
+	*/
 	XfdashboardWindowsViewProperties[PROP_FILTER_MONITOR_WINDOWS]=
 		g_param_spec_boolean("filter-monitor-windows",
 								"Filter monitor windows",
@@ -1926,6 +1956,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:filter-workspace-windows:
+	*
+	* Whether this view should only show windows of active workspace.
+	*/
 	XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]=
 		g_param_spec_boolean("filter-workspace-windows",
 								"Filter workspace windows",
@@ -1942,6 +1977,17 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]);
 
 	/* Define actions */
+	/**
+	 * XfdashboardWindowsView::window-close:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-close signal is an action and when emitted it causes the
+	 * currently selected window at view at @self to be closed.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOW_CLOSE]=
 		g_signal_new("window-close",
 						G_TYPE_FROM_CLASS(klass),
@@ -1955,6 +2001,20 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						XFDASHBOARD_TYPE_FOCUSABLE,
 						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardWindowsView::window-show-numbers:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-show-numbers signal is an action and when emitted it causes
+	 * the close button to be changed to numbers for the first ten windows at
+	 * view at @self. These numbers are references to these first ten windows
+	 * which are used in the ::windows-activate-window action signal to activate
+	 * the referenced window.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOWS_SHOW_NUMBERS]=
 		g_signal_new("windows-show-numbers",
 						G_TYPE_FROM_CLASS(klass),
@@ -1968,6 +2028,18 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						XFDASHBOARD_TYPE_FOCUSABLE,
 						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardWindowsView::window-hide-numbers:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-hide-numbers signal is an action and when emitted it causes
+	 * the close button to shown again at all windows of view at @self. This
+	 * is the revert action of ::window-show-numbers.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOWS_HIDE_NUMBERS]=
 		g_signal_new("windows-hide-numbers",
 						G_TYPE_FROM_CLASS(klass),
@@ -1981,6 +2053,19 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						XFDASHBOARD_TYPE_FOCUSABLE,
 						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardWindowsView::window-close:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 * @inDetail: The number of the window to activate
+	 *
+	 * The ::windows-activate-window signal is an action and when emitted it
+	 * causes the view at @self to activate the referenced window.
+	 * The window referenced is a number passed as a string at @inDetails.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW]=
 		g_signal_new("windows-activate-window",
 						G_TYPE_FROM_CLASS(klass),
@@ -2094,7 +2179,14 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 
 /* IMPLEMENTATION: Public API */
 
-/* Get/set spacing between elements */
+/**
+ * xfdashboard_windows_view_get_spacing:
+ * @self: A #XfdashboardWindowsView
+ *
+ * Gets the spacing in pixels at @self between each window.
+ *
+ * Returns: The spacing between windows
+ */
 gint xfdashboard_windows_view_get_spacing(XfdashboardWindowsView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), 0);
@@ -2102,6 +2194,13 @@ gint xfdashboard_windows_view_get_spacing(XfdashboardWindowsView *self)
 	return(self->priv->spacing);
 }
 
+/**
+ * xfdashboard_windows_view_set_spacing:
+ * @self: A #XfdashboardWindowsView
+ * @inSpacing: The spacing between windows in pixels
+ *
+ * Sets the spacing @inSpacing in pixels at @self used between windows.
+ */
 void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gint inSpacing)
 {
 	XfdashboardWindowsViewPrivate		*priv;
@@ -2128,7 +2227,16 @@ void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gi
 	}
 }
 
-/* Get/set if layout manager should prevent to size any child larger than its real size */
+/**
+ * xfdashboard_windows_view_get_allow_upscaling:
+ * @self: A #XfdashboardWindowsView
+ *
+ * Determine if the layout manager at @self is allowed to allocate a larger area
+ * for a window than its real size.
+ *
+ * Returns: %TRUE if the layout manager is allowed to upscale a window actor,
+ *   otherwise %FALSE
+ */
 gboolean xfdashboard_windows_view_get_allow_upscaling(XfdashboardWindowsView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), FALSE);
@@ -2136,6 +2244,20 @@ gboolean xfdashboard_windows_view_get_allow_upscaling(XfdashboardWindowsView *se
 	return(self->priv->allowUpscaling);
 }
 
+/**
+ * xfdashboard_windows_view_set_allow_upscaling:
+ * @self: A #XfdashboardWindowsView
+ * @inAllowUpscaling: %TRUE to allow upscaling or %FALSE to prevent it
+ *
+ * Sets whether the layout manager at @self is allowed to allocate a larger area
+ * for a window than its real size.
+ *
+ * If @inAllowUpscaling is set to %TRUE the layout manager is allowed to upscale
+ * a window beyond its real size.
+ *
+ * If @inAllowUpscaling is set to %FALSE, it will be prevented and the layout
+ * manager will not set an allocation larger than its real size.
+ */
 void xfdashboard_windows_view_set_allow_upscaling(XfdashboardWindowsView *self, gboolean inAllowUpscaling)
 {
 	XfdashboardWindowsViewPrivate		*priv;

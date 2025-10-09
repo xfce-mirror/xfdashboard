@@ -304,13 +304,13 @@ void xfdashboard_view_modable_default_init(XfdashboardViewModableInterface *ifac
 
 		/* Define actions */
 		/**
-		 * XfdashboardViewModable::view-mode-activates:
+		 * XfdashboardViewModable::view-mode-activate:
 		 * @self: A #XfdashboardViewModable
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
-		 * @inDetail: A comma-separated list of classes to add
+		 * @inDetail: The ID of view mode to activate
 		 *
-		 * The ::view-mode-activates signal is an action and when emitted it
+		 * The ::view-mode-activate signal is an action and when emitted it
 		 * causes the view at @self implementing the #XfdashboardViewModable
 		 * interface to switch the current active view mode to view mode whose
 		 * ID matches the string at @inDetail.
