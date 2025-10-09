@@ -26,7 +26,16 @@
  * @short_description: A view showing all installed applications as menu
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * A view showing all installed applications grouped in categories. It can
+ * optionally add a sub-menu showing all installed applications at once and
+ * ungrouped.
+ *
+ * The view uses #XfdashboardApplicationButton for each menu item and can
+ * therefore show either only the name of the application or its name and its
+ * description depending on the active view mode. The appearance of name and
+ * description can be formatted with
+ * xfdashboard_applications_view_set_format_title_only() and
+ * xfdashboard_applications_view_set_format_title_description().
  */
 
 #ifdef HAVE_CONFIG_H
