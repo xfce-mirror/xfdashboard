@@ -63,8 +63,8 @@ typedef struct _XfdashboardCorePrivate			XfdashboardCorePrivate;
 /**
  * XfdashboardCore:
  *
- * The #XfdashboardCore structure contains only private data and
- * should be accessed using the provided API
+ * The #XfdashboardCore structure contains only private data and should be
+ * accessed using the provided API
  */
 struct _XfdashboardCore
 {

@@ -119,7 +119,7 @@ static GParamSpec* XfdashboardWorkspaceSelectorProperties[PROP_LAST]={ 0, };
 static gint _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardWorkspaceSelector *self)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	XfdashboardStageInterface				*stageInterface;
+	XfdashboardScene						*scene;
 	GtkRequisition							stageSize;
 	gint									size;
 	gfloat									fraction;
@@ -128,14 +128,14 @@ static gint _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardWor
 
 	priv=self->priv;
 
-	/* Get size of monitor of stage interface where this widget is shown at
-	 * to determine maximum size by fraction or to update maximum size or
-	 * fraction and send notifications.
+	/* Get size of monitor of scene where this widget is shown at to determine
+	 * maximum size by fraction or to update maximum size or fraction and send
+	 * notifications.
 	 */
-	stageInterface=xfdashboard_get_stage_of_widget(GTK_WIDGET(self));
-	if(!stageInterface) return(0);
+	scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
+	if(!scene) return(0);
 
-	gtk_widget_get_preferred_size(GTK_WIDGET(stageInterface), NULL, &stageSize);
+	gtk_widget_get_preferred_size(GTK_WIDGET(scene), NULL, &stageSize);
 
 	/* If fraction should be used to determine maximum size, get width or height
 	 * of stage depending on orientation and calculate size by fraction
@@ -455,15 +455,15 @@ static void _xfdashboard_workspace_selector_on_workspace_added(XfdashboardWorksp
 	widget=xfdashboard_live_workspace_new_for_workspace(inWorkspace);
 	if(priv->showCurrentMonitorOnly)
 	{
-		XfdashboardStageInterface			*stageInterface;
+		XfdashboardScene					*scene;
 		XfdashboardWindowTrackerMonitor		*monitor;
 
-		/* Get parent stage interface */
-		stageInterface=xfdashboard_get_stage_of_widget(GTK_WIDGET(self));
+		/* Get parent scene */
+		scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
-		/* Get monitor of stage interface if available */
+		/* Get monitor of scene if available */
 		monitor=NULL;
-		if(stageInterface) monitor=xfdashboard_stage_interface_get_monitor(stageInterface);
+		if(scene) monitor=xfdashboard_scene_get_monitor(scene);
 
 		/* Set monitor at newly created live workspace widget */
 		xfdashboard_live_workspace_set_monitor(XFDASHBOARD_LIVE_WORKSPACE(widget), monitor);
@@ -1765,7 +1765,7 @@ void xfdashboard_workspace_selector_set_show_current_monitor_only(XfdashboardWor
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
 	GtkWidget								*child;
-	XfdashboardStageInterface				*stageInterface;
+	XfdashboardScene						*scene;
 	XfdashboardWindowTrackerMonitor			*monitor;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
@@ -1778,14 +1778,14 @@ void xfdashboard_workspace_selector_set_show_current_monitor_only(XfdashboardWor
 		/* Set value */
 		priv->showCurrentMonitorOnly=inShowCurrentMonitorOnly;
 
-		/* Get parent stage interface */
-		stageInterface=xfdashboard_get_stage_of_widget(GTK_WIDGET(self));
+		/* Get parent scene */
+		scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
-		/* Get monitor of stage interface if available and if only windows
-		 * of current monitor should be shown.
+		/* Get monitor of scene, if available, and if only windows of current
+		 * monitor should be shown.
 		 */
 		monitor=NULL;
-		if(stageInterface && priv->showCurrentMonitorOnly) monitor=xfdashboard_stage_interface_get_monitor(stageInterface);
+		if(scene && priv->showCurrentMonitorOnly) monitor=xfdashboard_scene_get_monitor(scene);
 
 		/* Iterate through workspace widgets and update monitor */
 		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))

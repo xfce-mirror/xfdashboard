@@ -42,8 +42,8 @@
 #include <libxfdashboard/actor.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/scene.h>
 #include <libxfdashboard/settings.h>
-#include <libxfdashboard/stage-interface.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
@@ -61,7 +61,7 @@ struct _XfdashboardStagePrivate
 	// TODO: ClutterActor							*backgroundImageLayer;
 	// TODO: ClutterActor							*backgroundColorLayer;
 
-	gpointer								primaryInterface;
+	gpointer								primaryScene;
 	// TODO: gpointer								searchbox;
 
 	/* Instance related */
@@ -371,12 +371,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					return;
 				}
 
-				if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
+				if(!XFDASHBOARD_IS_SCENE(interface->widget))
 				{
 					g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 								XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 								xfdashboard_theme_get_theme_name(inTheme),
-								g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+								g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 					/* Release allocated resources */
 					_xfdashboard_stage_theme_interface_data_free(interface);
@@ -398,15 +398,15 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 																				-1);
 					if(!interface->widget)
 					{
-						interface->widget=xfdashboard_stage_interface_new();
+						interface->widget=xfdashboard_scene_new();
 					}
 
-					if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
+					if(!XFDASHBOARD_IS_SCENE(interface->widget))
 					{
 						g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 									XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 									xfdashboard_theme_get_theme_name(inTheme),
-									g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+									g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 						/* Release allocated resources */
 						_xfdashboard_stage_theme_interface_data_free(interface);
@@ -417,7 +417,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				}
 
 			/* Set monitor at interface */
-			xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->widget), monitor);
+			xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(interface->widget), monitor);
 
 			/* Add interface to list of interfaces */
 			interfaces=g_list_prepend(interfaces, interface);
@@ -448,12 +448,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				return;
 			}
 
-			if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->widget))
+			if(!XFDASHBOARD_IS_SCENE(interface->widget))
 			{
 				g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 							XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 							xfdashboard_theme_get_theme_name(inTheme),
-							g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+							g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 				/* Release allocated resources */
 				_xfdashboard_stage_theme_interface_data_free(interface);
@@ -484,7 +484,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		nextChild=gtk_widget_get_next_sibling(child);
 
 		/* Destroy child if it is a stage interface */
-		if(XFDASHBOARD_IS_STAGE_INTERFACE(child))
+		if(XFDASHBOARD_IS_SCENE(child))
 		{
 			gtk_widget_unparent(child);
 		}
@@ -506,15 +506,15 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		/* Add interface to stage */
 		xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(priv->stage), interface->widget, NULL);
 
-		/* Only check for single primary interface */
-		monitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->widget));
+		/* Only check for single primary scene */
+		monitor=xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(interface->widget));
 		if(!monitor || xfdashboard_window_tracker_monitor_is_primary(monitor))
 		{
 			/* Remember primary interface */
-			if(!priv->primaryInterface)
+			if(!priv->primaryScene)
 			{
-				priv->primaryInterface=interface->widget;
-				g_object_add_weak_pointer(G_OBJECT(priv->primaryInterface), &priv->primaryInterface);
+				priv->primaryScene=interface->widget;
+				g_object_add_weak_pointer(G_OBJECT(priv->primaryScene), &priv->primaryScene);
 			}
 				else g_critical("Invalid multiple stage interfaces for primary monitor");
 		}
@@ -629,8 +629,8 @@ static void _xfdashboard_stage_on_primary_monitor_changed(XfdashboardStage *self
 															gpointer inUserData)
 {
 	XfdashboardStagePrivate				*priv;
-	XfdashboardStageInterface			*oldStageInterface;
-	XfdashboardWindowTrackerMonitor		*oldPrimaryStageInterfaceMonitor;
+	XfdashboardScene					*oldScene;
+	XfdashboardWindowTrackerMonitor		*oldMonitor;
 	GtkWidget							*child;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
@@ -641,44 +641,44 @@ static void _xfdashboard_stage_on_primary_monitor_changed(XfdashboardStage *self
 	priv=self->priv;
 
 	/* If we do not have a primary stage interface yet do nothing */
-	if(!priv->primaryInterface) return;
+	if(!priv->primaryScene) return;
 
 	/* If primary stage interface has already new monitor set do nothing */
-	oldPrimaryStageInterfaceMonitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(priv->primaryInterface));
-	if(oldPrimaryStageInterfaceMonitor==inNewMonitor) return;
+	oldMonitor=xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(priv->primaryScene));
+	if(oldMonitor==inNewMonitor) return;
 
 	/* Find stage interface currently using the new primary monitor */
-	oldStageInterface=NULL;
+	oldScene=NULL;
 
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->stage)); !oldStageInterface && child; child=gtk_widget_get_next_sibling(child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->stage)); !oldScene && child; child=gtk_widget_get_next_sibling(child))
 	{
-		XfdashboardStageInterface		*interface;
+		XfdashboardScene				*scene;
 
-		/* Check for stage interface */
-		if(!XFDASHBOARD_IS_STAGE_INTERFACE(child)) continue;
+		/* Check for scene */
+		if(!XFDASHBOARD_IS_SCENE(child)) continue;
 
-		/* Get stage interface */
-		interface=XFDASHBOARD_STAGE_INTERFACE(child);
+		/* Get scene */
+		scene=XFDASHBOARD_SCENE(child);
 
-		/* Check if stage interface is using new primary monitor then remember it */
-		if(xfdashboard_stage_interface_get_monitor(interface)==inNewMonitor)
+		/* Check if scene is using new primary monitor then remember it */
+		if(xfdashboard_scene_get_monitor(scene)==inNewMonitor)
 		{
-			oldStageInterface=interface;
+			oldScene=scene;
 		}
 	}
 
-	/* Set old primary monitor at stage interface which is using new primary monitor */
-	if(oldStageInterface)
+	/* Set old primary monitor at scene which is using new primary monitor */
+	if(oldScene)
 	{
 		/* Set old monitor at found stage interface */
-		xfdashboard_stage_interface_set_monitor(oldStageInterface, oldPrimaryStageInterfaceMonitor);
+		xfdashboard_scene_set_monitor(oldScene, oldMonitor);
 	}
 
 	/* Set new primary monitor at primary stage interface */
-	xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(priv->primaryInterface), inNewMonitor);
+	xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(priv->primaryScene), inNewMonitor);
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Primary monitor changed from %d to %d",
-						xfdashboard_window_tracker_monitor_get_number(oldPrimaryStageInterfaceMonitor),
+						xfdashboard_window_tracker_monitor_get_number(oldMonitor),
 						xfdashboard_window_tracker_monitor_get_number(inNewMonitor));
 }
 
@@ -708,20 +708,20 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 	interface=xfdashboard_theme_layout_build_interface(themeLayout, XFDASHBOARD_THEME_LAYOUT_SECONDARY);
 	if(!interface)
 	{
-		interface=xfdashboard_stage_interface_new();
+		interface=xfdashboard_scene_new();
 	}
 
-	if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface))
+	if(!XFDASHBOARD_IS_SCENE(interface))
 	{
 		g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
 					XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 					xfdashboard_theme_get_theme_name(theme),
-					g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+					g_type_name(XFDASHBOARD_TYPE_SCENE));
 		return;
 	}
 
 	/* Set monitor at interface */
-	xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface), inMonitor);
+	xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(interface), inMonitor);
 
 	/* Add interface to stage */
 	xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(priv->stage), interface, NULL);
@@ -817,10 +817,10 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		// TODO: priv->searchbox=NULL;
 	// TODO: }
 
-	if(priv->primaryInterface)
+	if(priv->primaryScene)
 	{
-		gtk_widget_unparent(priv->primaryInterface);
-		priv->primaryInterface=NULL;
+		gtk_widget_unparent(priv->primaryScene);
+		priv->primaryScene=NULL;
 	}
 
 	// TODO: if(priv->viewBeforeSearch)
@@ -1016,7 +1016,7 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 
 	/* Set default values */
 	// TODO: priv->stageWindow=NULL;
-	priv->primaryInterface=NULL;
+	priv->primaryScene=NULL;
 	// TODO: priv->searchbox=NULL;
 	// TODO: priv->lastSearchTextLength=0;
 	// TODO: priv->viewBeforeSearch=NULL;

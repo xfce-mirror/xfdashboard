@@ -1,5 +1,5 @@
 <interface>
-	<object class="XfdashboardStageInterface" id="secondary">
+	<object class="XfdashboardScene" id="secondary">
 		<child>
 			<object class="XfdashboardActor">
 				<property name="x-expand">true</property>

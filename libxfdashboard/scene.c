@@ -1,5 +1,5 @@
 /*
- * stage-interface: A top-level actor for a monitor at stage
+ * scene: A top-level actor for a monitor at stage
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -22,7 +22,7 @@
  */
 
 /**
- * SECTION:stage-interface
+ * SECTION:scene
  * @short_description: A top-level actor for a monitor at stage
  * @include: libxfdashboard/libxfdashboard.h
  *
@@ -33,7 +33,7 @@
 #include "config.h"
 #endif
 
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/scene.h>
 
 #include <glib/gi18n-lib.h>
 
@@ -44,7 +44,7 @@
 
 
 /* Define this class in GObject system */
-struct _XfdashboardStageInterfacePrivate
+struct _XfdashboardScenePrivate
 {
 	/* Properties related */
 	XfdashboardWindowTrackerMonitor			*monitor;
@@ -60,8 +60,8 @@ struct _XfdashboardStageInterfacePrivate
 	guint									primaryChangedID;
 };
 
-G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardStageInterface,
-							xfdashboard_stage_interface,
+G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardScene,
+							xfdashboard_scene,
 							XFDASHBOARD_TYPE_ACTOR)
 
 /* Properties */
@@ -77,19 +77,19 @@ enum
 	PROP_LAST
 };
 
-static GParamSpec* XfdashboardStageInterfaceProperties[PROP_LAST]={ 0, };
+static GParamSpec* XfdashboardSceneProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Monitor size changed */
-static void _xfdashboard_stage_interface_on_geometry_changed(XfdashboardStageInterface *self, gpointer inUserData)
+static void _xfdashboard_scene_on_geometry_changed(XfdashboardScene *self, gpointer inUserData)
 {
-	XfdashboardStageInterfacePrivate	*priv;
-	gint								x, y, w, h;
+	XfdashboardScenePrivate		*priv;
+	gint						x, y, w, h;
 	// TODO: GtkAllocation						allocation;
 
-	g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
+	g_return_if_fail(XFDASHBOARD_IS_SCENE(self));
 
 	priv=self->priv;
 
@@ -108,12 +108,12 @@ static void _xfdashboard_stage_interface_on_geometry_changed(XfdashboardStageInt
 }
 
 /* Monitor changed primary state */
-static void _xfdashboard_stage_interface_on_primary_changed(XfdashboardStageInterface *self, gpointer inUserData)
+static void _xfdashboard_scene_on_primary_changed(XfdashboardScene *self, gpointer inUserData)
 {
-	XfdashboardStageInterfacePrivate	*priv;
-	gboolean							isPrimary;
+	XfdashboardScenePrivate		*priv;
+	gboolean					isPrimary;
 
-	g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
+	g_return_if_fail(XFDASHBOARD_IS_SCENE(self));
 
 	priv=self->priv;
 
@@ -131,17 +131,17 @@ static void _xfdashboard_stage_interface_on_primary_changed(XfdashboardStageInte
 }
 
 /* Actor was (re)parented */
-static void _xfdashboard_stage_interface_on_parent_changed(GObject *inObject,
-															GParamSpec *inSpec,
-															gpointer inUserData)
+static void _xfdashboard_scene_on_parent_changed(GObject *inObject,
+													GParamSpec *inSpec,
+													gpointer inUserData)
 {
-	XfdashboardStageInterface			*self;
-	XfdashboardStageInterfacePrivate	*priv;
-	GtkWidget							*newParent;
+	XfdashboardScene			*self;
+	XfdashboardScenePrivate		*priv;
+	GtkWidget					*newParent;
 
-	g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(inObject));
+	g_return_if_fail(XFDASHBOARD_IS_SCENE(inObject));
 
-	self=XFDASHBOARD_STAGE_INTERFACE(inObject);
+	self=XFDASHBOARD_SCENE(inObject);
 	priv=self->priv;
 
 	/* Set up property bindings to new parent actor */
@@ -177,16 +177,16 @@ static void _xfdashboard_stage_interface_on_parent_changed(GObject *inObject,
 /* IMPLEMENTATION: XfdashboardActor */
 
 /* Get preferred height */
-static void _xfdashboard_stage_interface_get_preferred_height(XfdashboardActor *inActor,
-																gint inForWidth,
-																gint *outMinHeight,
-																gint *outNaturalHeight)
+static void _xfdashboard_scene_get_preferred_height(XfdashboardActor *inActor,
+													gint inForWidth,
+													gint *outMinHeight,
+													gint *outNaturalHeight)
 {
-	XfdashboardStageInterface			*self=XFDASHBOARD_STAGE_INTERFACE(inActor);
-	XfdashboardStageInterfacePrivate	*priv=self->priv;
-	gfloat								minHeight, naturalHeight;
-	gint								h;
-	XfdashboardStage					*stage;
+	XfdashboardScene			*self=XFDASHBOARD_SCENE(inActor);
+	XfdashboardScenePrivate		*priv=self->priv;
+	gfloat						minHeight, naturalHeight;
+	gint						h;
+	XfdashboardStage			*stage;
 
 	/* Set up default values */
 	minHeight=naturalHeight=0.0f;
@@ -225,16 +225,16 @@ static void _xfdashboard_stage_interface_get_preferred_height(XfdashboardActor *
 }
 
 /* Get preferred width */
-static void _xfdashboard_stage_interface_get_preferred_width(XfdashboardActor *inActor,
-																gint inForHeight,
-																gint *outMinWidth,
-																gint *outNaturalWidth)
+static void _xfdashboard_scene_get_preferred_width(XfdashboardActor *inActor,
+													gint inForHeight,
+													gint *outMinWidth,
+													gint *outNaturalWidth)
 {
-	XfdashboardStageInterface			*self=XFDASHBOARD_STAGE_INTERFACE(inActor);
-	XfdashboardStageInterfacePrivate	*priv=self->priv;
-	gfloat								minWidth, naturalWidth;
-	gint								w;
-	XfdashboardStage					*stage;
+	XfdashboardScene			*self=XFDASHBOARD_SCENE(inActor);
+	XfdashboardScenePrivate		*priv=self->priv;
+	gfloat						minWidth, naturalWidth;
+	gint						w;
+	XfdashboardStage			*stage;
 
 	/* Set up default values */
 	minWidth=naturalWidth=0.0f;
@@ -276,10 +276,10 @@ static void _xfdashboard_stage_interface_get_preferred_width(XfdashboardActor *i
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
-static void _xfdashboard_stage_interface_dispose(GObject *inObject)
+static void _xfdashboard_scene_dispose(GObject *inObject)
 {
-	XfdashboardStageInterface			*self=XFDASHBOARD_STAGE_INTERFACE(inObject);
-	XfdashboardStageInterfacePrivate	*priv=self->priv;
+	XfdashboardScene			*self=XFDASHBOARD_SCENE(inObject);
+	XfdashboardScenePrivate		*priv=self->priv;
 
 	/* Release allocated resources */
 	if(priv->bindingBackgroundImageType)
@@ -319,29 +319,29 @@ static void _xfdashboard_stage_interface_dispose(GObject *inObject)
 	// TODO: }
 
 	/* Call parent's class dispose method */
-	G_OBJECT_CLASS(xfdashboard_stage_interface_parent_class)->dispose(inObject);
+	G_OBJECT_CLASS(xfdashboard_scene_parent_class)->dispose(inObject);
 }
 
 /* Set properties */
-static void _xfdashboard_stage_interface_set_property(GObject *inObject,
-														guint inPropID,
-														const GValue *inValue,
-														GParamSpec *inSpec)
+static void _xfdashboard_scene_set_property(GObject *inObject,
+											guint inPropID,
+											const GValue *inValue,
+											GParamSpec *inSpec)
 {
-	XfdashboardStageInterface			*self=XFDASHBOARD_STAGE_INTERFACE(inObject);
+	XfdashboardScene			*self=XFDASHBOARD_SCENE(inObject);
 
 	switch(inPropID)
 	{
 		case PROP_MONITOR:
-			xfdashboard_stage_interface_set_monitor(self, XFDASHBOARD_WINDOW_TRACKER_MONITOR(g_value_get_object(inValue)));
+			xfdashboard_scene_set_monitor(self, XFDASHBOARD_WINDOW_TRACKER_MONITOR(g_value_get_object(inValue)));
 			break;
 
 		// TODO: case PROP_BACKGROUND_IMAGE_TYPE:
-			// TODO: xfdashboard_stage_interface_set_background_image_type(self, g_value_get_enum(inValue));
+			// TODO: xfdashboard_scene_set_background_image_type(self, g_value_get_enum(inValue));
 			// TODO: break;
 
 		// TODO: case PROP_BACKGROUND_COLOR:
-			// TODO: xfdashboard_stage_interface_set_background_color(self, clutter_value_get_color(inValue));
+			// TODO: xfdashboard_scene_set_background_color(self, clutter_value_get_color(inValue));
 			// TODO: break;
 
 		default:
@@ -351,13 +351,13 @@ static void _xfdashboard_stage_interface_set_property(GObject *inObject,
 }
 
 /* Get properties */
-static void _xfdashboard_stage_interface_get_property(GObject *inObject,
-														guint inPropID,
-														GValue *outValue,
-														GParamSpec *inSpec)
+static void _xfdashboard_scene_get_property(GObject *inObject,
+											guint inPropID,
+											GValue *outValue,
+											GParamSpec *inSpec)
 {
-	XfdashboardStageInterface			*self=XFDASHBOARD_STAGE_INTERFACE(inObject);
-	XfdashboardStageInterfacePrivate	*priv=self->priv;
+	XfdashboardScene			*self=XFDASHBOARD_SCENE(inObject);
+	XfdashboardScenePrivate		*priv=self->priv;
 
 	switch(inPropID)
 	{
@@ -383,34 +383,34 @@ static void _xfdashboard_stage_interface_get_property(GObject *inObject,
  * Override functions in parent classes and define properties
  * and signals
  */
-static void xfdashboard_stage_interface_class_init(XfdashboardStageInterfaceClass *klass)
+static void xfdashboard_scene_class_init(XfdashboardSceneClass *klass)
 {
 	XfdashboardActorClass			*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	actorClass->get_preferred_width=_xfdashboard_stage_interface_get_preferred_width;
-	actorClass->get_preferred_height=_xfdashboard_stage_interface_get_preferred_height;
+	actorClass->get_preferred_width=_xfdashboard_scene_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_scene_get_preferred_height;
 
-	gobjectClass->dispose=_xfdashboard_stage_interface_dispose;
-	gobjectClass->set_property=_xfdashboard_stage_interface_set_property;
-	gobjectClass->get_property=_xfdashboard_stage_interface_get_property;
+	gobjectClass->dispose=_xfdashboard_scene_dispose;
+	gobjectClass->set_property=_xfdashboard_scene_set_property;
+	gobjectClass->get_property=_xfdashboard_scene_get_property;
 
 	/* Define properties */
 	/**
-	 * XfdashboardStageInterface:monitor:
+	 * XfdashboardScene:monitor:
 	 *
 	 * The #XfdashboardWindowTrackerMonitor this stage interface handles and is
 	 * placed on.
 	 */
-	XfdashboardStageInterfaceProperties[PROP_MONITOR]=
+	XfdashboardSceneProperties[PROP_MONITOR]=
 		g_param_spec_object("monitor",
 							"Monitor",
 							"The monitor where this stage interface is connected to",
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	// TODO: XfdashboardStageInterfaceProperties[PROP_BACKGROUND_IMAGE_TYPE]=
+	// TODO: XfdashboardSceneProperties[PROP_BACKGROUND_IMAGE_TYPE]=
 		// TODO: g_param_spec_enum("background-image-type",
 							// TODO: "Background image type",
 							// TODO: "Background image type",
@@ -418,28 +418,28 @@ static void xfdashboard_stage_interface_class_init(XfdashboardStageInterfaceClas
 							// TODO: XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE,
 							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	// TODO: XfdashboardStageInterfaceProperties[PROP_BACKGROUND_COLOR]=
+	// TODO: XfdashboardSceneProperties[PROP_BACKGROUND_COLOR]=
 		// TODO: clutter_param_spec_color("background-color",
 									// TODO: "Background color",
 									// TODO: "Color of stage's background",
 									// TODO: NULL,
 									// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardStageInterfaceProperties);
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardSceneProperties);
 
 	/* Define stylable properties */
-	// TODO: xfdashboard_actor_install_stylable_property(actorClass, XfdashboardStageInterfaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
-	// TODO: xfdashboard_actor_install_stylable_property(actorClass, XfdashboardStageInterfaceProperties[PROP_BACKGROUND_COLOR]);
+	// TODO: xfdashboard_actor_install_stylable_property(actorClass, XfdashboardSceneProperties[PROP_BACKGROUND_IMAGE_TYPE]);
+	// TODO: xfdashboard_actor_install_stylable_property(actorClass, XfdashboardSceneProperties[PROP_BACKGROUND_COLOR]);
 }
 
 /* Object initialization
  * Create private structure and set up default values
  */
-static void xfdashboard_stage_interface_init(XfdashboardStageInterface *self)
+static void xfdashboard_scene_init(XfdashboardScene *self)
 {
-	XfdashboardStageInterfacePrivate	*priv;
+	XfdashboardScenePrivate		*priv;
 
-	priv=self->priv=xfdashboard_stage_interface_get_instance_private(self);
+	priv=self->priv=xfdashboard_scene_get_instance_private(self);
 
 	/* Set default values */
 	priv->monitor=NULL;
@@ -453,53 +453,53 @@ static void xfdashboard_stage_interface_init(XfdashboardStageInterface *self)
 	/* Connect to notification when property "parent" of widget has changed to
 	 * update this actor for new parent.
 	 */
-	g_signal_connect(self, "notify::parent", G_CALLBACK(_xfdashboard_stage_interface_on_parent_changed), NULL);
+	g_signal_connect(self, "notify::parent", G_CALLBACK(_xfdashboard_scene_on_parent_changed), NULL);
 }
 
 
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_stage_interface_new:
+ * xfdashboard_scene_new:
  *
  * Creates a new stage interface widget.
  *
- * Returns: (transfer full): A newly #XfdashboardStageInterface
+ * Returns: (transfer full): A newly #XfdashboardScene
  */
-GtkWidget* xfdashboard_stage_interface_new(void)
+GtkWidget* xfdashboard_scene_new(void)
 {
-	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_STAGE_INTERFACE, NULL)));
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_SCENE, NULL)));
 }
 
 /**
- * xfdashboard_stage_interface_get_monitor:
- * @self: A #XfdashboardStageInterface
+ * xfdashboard_scene_get_monitor:
+ * @self: A #XfdashboardScene
  *
  * Gets the monitor of type #XfdashboardWindowTrackerMonitor the widget at @self
  * handles and is placed on.
  *
  * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerMonitor
  */
-XfdashboardWindowTrackerMonitor* xfdashboard_stage_interface_get_monitor(XfdashboardStageInterface *self)
+XfdashboardWindowTrackerMonitor* xfdashboard_scene_get_monitor(XfdashboardScene *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_SCENE(self), NULL);
 
 	return(self->priv->monitor);
 }
 
 /**
- * xfdashboard_stage_interface_set_monitor:
- * @self: A #XfdashboardStageInterface
+ * xfdashboard_scene_set_monitor:
+ * @self: A #XfdashboardScene
  * @inMonitor: A #XfdashboardWindowTrackerMonitor
  *
  * Sets the monitor to handle at @self to @inMonitor and places the widget on
  * this monitor.
  */
-void xfdashboard_stage_interface_set_monitor(XfdashboardStageInterface *self, XfdashboardWindowTrackerMonitor *inMonitor)
+void xfdashboard_scene_set_monitor(XfdashboardScene *self, XfdashboardWindowTrackerMonitor *inMonitor)
 {
-	XfdashboardStageInterfacePrivate	*priv;
+	XfdashboardScenePrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
+	g_return_if_fail(XFDASHBOARD_IS_SCENE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inMonitor));
 
 	priv=self->priv;
@@ -531,37 +531,37 @@ void xfdashboard_stage_interface_set_monitor(XfdashboardStageInterface *self, Xf
 		/* Connect signals */
 		priv->geometryChangedID=g_signal_connect_swapped(priv->monitor,
 															"geometry-changed",
-															G_CALLBACK(_xfdashboard_stage_interface_on_geometry_changed),
+															G_CALLBACK(_xfdashboard_scene_on_geometry_changed),
 															self);
 		priv->primaryChangedID=g_signal_connect_swapped(priv->monitor,
 															"primary-changed",
-															G_CALLBACK(_xfdashboard_stage_interface_on_primary_changed),
+															G_CALLBACK(_xfdashboard_scene_on_primary_changed),
 															self);
 
 		/* Resize actor to new monitor */
-		_xfdashboard_stage_interface_on_geometry_changed(self, priv->monitor);
+		_xfdashboard_scene_on_geometry_changed(self, priv->monitor);
 
 		/* Update actor from primary state */
-		_xfdashboard_stage_interface_on_primary_changed(self, priv->monitor);
+		_xfdashboard_scene_on_primary_changed(self, priv->monitor);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageInterfaceProperties[PROP_MONITOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSceneProperties[PROP_MONITOR]);
 	}
 }
 
 // TODO: /* Get/set background type */
-// TODO: XfdashboardStageBackgroundImageType xfdashboard_stage_interface_get_background_image_type(XfdashboardStageInterface *self)
+// TODO: XfdashboardStageBackgroundImageType xfdashboard_scene_get_background_image_type(XfdashboardScene *self)
 // TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SCENE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
 
 	// TODO: return(self->priv->backgroundType);
 // TODO: }
 
-// TODO: void xfdashboard_stage_interface_set_background_image_type(XfdashboardStageInterface *self, XfdashboardStageBackgroundImageType inType)
+// TODO: void xfdashboard_scene_set_background_image_type(XfdashboardScene *self, XfdashboardStageBackgroundImageType inType)
 // TODO: {
-	// TODO: XfdashboardStageInterfacePrivate	*priv;
+	// TODO: XfdashboardScenePrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SCENE(self));
 	// TODO: g_return_if_fail(inType<=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP);
 
 	// TODO: priv=self->priv;
@@ -573,23 +573,23 @@ void xfdashboard_stage_interface_set_monitor(XfdashboardStageInterface *self, Xf
 		// TODO: priv->backgroundType=inType;
 
 		// TODO: /* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageInterfaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSceneProperties[PROP_BACKGROUND_IMAGE_TYPE]);
 	// TODO: }
 // TODO: }
 
 // TODO: /* Get/set background color */
-// TODO: ClutterColor* xfdashboard_stage_interface_get_background_color(XfdashboardStageInterface *self)
+// TODO: ClutterColor* xfdashboard_scene_get_background_color(XfdashboardScene *self)
 // TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SCENE(self), NULL);
 
 	// TODO: return(self->priv->backgroundColor);
 // TODO: }
 
-// TODO: void xfdashboard_stage_interface_set_background_color(XfdashboardStageInterface *self, const ClutterColor *inColor)
+// TODO: void xfdashboard_scene_set_background_color(XfdashboardScene *self, const ClutterColor *inColor)
 // TODO: {
-	// TODO: XfdashboardStageInterfacePrivate	*priv;
+	// TODO: XfdashboardScenePrivate	*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_STAGE_INTERFACE(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SCENE(self));
 
 	// TODO: priv=self->priv;
 
@@ -609,6 +609,6 @@ void xfdashboard_stage_interface_set_monitor(XfdashboardStageInterface *self, Xf
 		// TODO: if(inColor) priv->backgroundColor=clutter_color_copy(inColor);
 
 		// TODO: /* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageInterfaceProperties[PROP_BACKGROUND_COLOR]);
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSceneProperties[PROP_BACKGROUND_COLOR]);
 	// TODO: }
 // TODO: }

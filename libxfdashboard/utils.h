@@ -34,7 +34,7 @@
 
 #include <libxfdashboard/popup-menu.h>
 #include <libxfdashboard/window-tracker-workspace.h>
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/scene.h>
 
 G_BEGIN_DECLS
 
@@ -63,7 +63,7 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 															gint inStageX, gint inStageY,
 															gint *outWidgetX, gint *outWidgetY);
 
-XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget);
+XfdashboardScene* xfdashboard_get_scene_of_widget(GtkWidget *inWidget);
 
 guint xfdashboard_populate_popup_window_menu_items_for_app_info(XfdashboardPopupMenu *inMenu,
 																GAppInfo *inAppInfo);

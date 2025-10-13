@@ -78,11 +78,11 @@ libxfdashboard_la_headers = \
 	popup-menu-item-window.h \
 	quicklaunch.h \
 	scaled-grid-layout.h \
+	scene.h \
 	scrollbar.h \
 	selection-controller.h \
 	settings.h \
 	stage.h \
-	stage-interface.h \
 	stylable.h \
 	text-box.h \
 	theme.h \
@@ -162,11 +162,11 @@ libxfdashboard_la_SOURCES = \
 	popup-menu-item-window.c \
 	quicklaunch.c \
 	scaled-grid-layout.c \
+	scene.c \
 	scrollbar.c \
 	selection-controller.c \
 	settings.c \
 	stage.c \
-	stage-interface.c \
 	stylable.c \
 	text-box.c \
 	theme.c \

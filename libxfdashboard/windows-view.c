@@ -53,7 +53,7 @@
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/quicklaunch.h>
 #include <libxfdashboard/scaled-grid-layout.h>
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/scene.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/debug.h>
@@ -82,9 +82,9 @@ struct _XfdashboardWindowsViewPrivate
 
 	gboolean							filterMonitorWindows;
 	gboolean							filterWorkspaceWindows;
-	XfdashboardStageInterface			*currentStageInterface;
+	XfdashboardScene					*currentScene;
 	XfdashboardWindowTrackerMonitor		*currentMonitor;
-	guint								currentStageInterfaceMonitorBindingID;
+	guint								currentSceneMonitorBindingID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowsView,
@@ -135,7 +135,7 @@ static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsVie
 
 
 
-/* Stage interface has changed monitor */
+/* Scene has changed monitor */
 static void _xfdashboard_windows_view_update_on_stage_monitor_changed(XfdashboardWindowsView *self,
 																		GParamSpec *inSpec,
 																		gpointer inUserData)
@@ -147,55 +147,55 @@ static void _xfdashboard_windows_view_update_on_stage_monitor_changed(Xfdashboar
 	priv=self->priv;
 
 	/* Get new reference to new monitor of stage */
-	priv->currentMonitor=xfdashboard_stage_interface_get_monitor(priv->currentStageInterface);
+	priv->currentMonitor=xfdashboard_scene_get_monitor(priv->currentScene);
 
 	/* Recreate all window widgets */
 	_xfdashboard_windows_view_recreate_window_widgets(self);
 }
 
-/* Update reference to stage interface and monitor where this view is on */
+/* Update reference to scene and monitor where this view is on */
 static gboolean _xfdashboard_windows_view_update_stage_and_monitor(XfdashboardWindowsView *self)
 {
 	XfdashboardWindowsViewPrivate		*priv;
-	XfdashboardStageInterface			*newStageInterface;
+	XfdashboardScene					*newScene;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), FALSE);
 
 	priv=self->priv;
 
-	/* Get stage interface of this widget */
-	newStageInterface=xfdashboard_get_stage_of_widget(GTK_WIDGET(self));
+	/* Get scene of this widget */
+	newScene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
 	/* If stage did not change return immediately */
-	if(newStageInterface==priv->currentStageInterface) return(FALSE);
+	if(newScene==priv->currentScene) return(FALSE);
 
 	/* Release old references to stage and monitor */
 	priv->currentMonitor=NULL;
 
-	if(priv->currentStageInterface)
+	if(priv->currentScene)
 	{
-		if(priv->currentStageInterfaceMonitorBindingID)
+		if(priv->currentSceneMonitorBindingID)
 		{
-			g_signal_handler_disconnect(priv->currentStageInterface, priv->currentStageInterfaceMonitorBindingID);
-			priv->currentStageInterfaceMonitorBindingID=0;
+			g_signal_handler_disconnect(priv->currentScene, priv->currentSceneMonitorBindingID);
+			priv->currentSceneMonitorBindingID=0;
 		}
 
-		priv->currentStageInterface=NULL;
+		priv->currentScene=NULL;
 	}
 
 	/* Get new references to new stage and monitor and connect signal to get notified
 	 * if stage changes monitor.
 	 */
-	if(newStageInterface)
+	if(newScene)
 	{
-		priv->currentStageInterface=newStageInterface;
-		priv->currentStageInterfaceMonitorBindingID=g_signal_connect_swapped(priv->currentStageInterface,
+		priv->currentScene=newScene;
+		priv->currentSceneMonitorBindingID=g_signal_connect_swapped(priv->currentScene,
 																	"notify::monitor",
 																	G_CALLBACK(_xfdashboard_windows_view_update_on_stage_monitor_changed),
 																	self);
 
 		/* Get new reference to current monitor of new stage */
-		priv->currentMonitor=xfdashboard_stage_interface_get_monitor(priv->currentStageInterface);
+		priv->currentMonitor=xfdashboard_scene_get_monitor(priv->currentScene);
 	}
 
 	/* Stage and monitor changed and references were renewed and setup */
@@ -649,9 +649,8 @@ static void _xfdashboard_windows_view_on_window_opened(XfdashboardWindowsView *s
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
 
-	/* Check if parent stage interface changed. If not just add window widget.
-	 * Otherwise recreate all window widgets for changed stage interface and
-	 * monitor.
+	/* Check if parent scene changed. If not just add window widget. Otherwise
+	 * recreate all window widgets for changed stage interface and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self))
 	{
@@ -672,7 +671,7 @@ static void _xfdashboard_windows_view_on_window_opened(XfdashboardWindowsView *s
 	}
 		else
 		{
-			/* Recreate all window widgets because parent stage interface changed */
+			/* Recreate all window widgets because parent scene changed */
 			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
@@ -694,10 +693,9 @@ static void _xfdashboard_windows_view_on_window_monitor_changed(XfdashboardWindo
 
 	priv=self->priv;
 
-	/* Check if parent stage interface changed. If not check if window has
-	 * moved away from this view and destroy it or it has moved to this view
-	 * and create it. Otherwise recreate all window widgets for changed stage
-	 * interface and monitor.
+	/* Check if parent scene changed. If not check if window has moved away from
+	 * this view and destroy it or it has moved to this view and create it.
+	 * Otherwise recreate all window widgets for changed scene and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self) &&
 		G_LIKELY(!inOldMonitor) &&
@@ -735,7 +733,7 @@ static void _xfdashboard_windows_view_on_window_monitor_changed(XfdashboardWindo
 	}
 		else
 		{
-			/* Recreate all window widgets because parent stage interface changed */
+			/* Recreate all window widgets because parent scene changed */
 			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
@@ -840,10 +838,9 @@ static void _xfdashboard_windows_view_on_window_workspace_changed(XfdashboardWin
 
 	priv=self->priv;
 
-	/* Check if parent stage interface changed. If not check if window has
-	 * moved away from this view and destroy it or it has moved to this view
-	 * and create it. Otherwise recreate all window widgets for changed stage
-	 * interface and monitor.
+	/* Check if parent scene changed. If not check if window has moved away from
+	 * this view and destroy it or it has moved to this view and create it.
+	 * Otherwise recreate all window widgets for changed scene and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self))
 	{
@@ -879,7 +876,7 @@ static void _xfdashboard_windows_view_on_window_workspace_changed(XfdashboardWin
 	}
 		else
 		{
-			/* Recreate all window widgets because parent stage interface changed */
+			/* Recreate all window widgets because parent scene changed */
 			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
@@ -993,8 +990,8 @@ static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsVie
 
 	priv=XFDASHBOARD_WINDOWS_VIEW(self)->priv;
 
-	/* Check if parent stage interface or workspace changed. If both have not
-	 * changed do nothing and return immediately.
+	/* Check if parent scene or workspace changed. If both have not changed do
+	 * nothing and return immediately.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self) &&
 		inWorkspace==priv->workspace)
@@ -1773,15 +1770,15 @@ static void _xfdashboard_windows_view_dispose(GObject *inObject)
 		priv->currentMonitor=NULL;
 	}
 
-	if(priv->currentStageInterface)
+	if(priv->currentScene)
 	{
-		if(priv->currentStageInterfaceMonitorBindingID)
+		if(priv->currentSceneMonitorBindingID)
 		{
-			g_signal_handler_disconnect(priv->currentStageInterface, priv->currentStageInterfaceMonitorBindingID);
-			priv->currentStageInterfaceMonitorBindingID=0;
+			g_signal_handler_disconnect(priv->currentScene, priv->currentSceneMonitorBindingID);
+			priv->currentSceneMonitorBindingID=0;
 		}
 
-		priv->currentStageInterface=NULL;
+		priv->currentScene=NULL;
 	}
 
 	if(priv->windowTracker)
@@ -2104,9 +2101,9 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 	priv->isScrollEventChangingWorkspace=FALSE;
 	priv->filterMonitorWindows=FALSE;
 	priv->filterWorkspaceWindows=TRUE;
-	priv->currentStageInterface=NULL;
+	priv->currentScene=NULL;
 	priv->currentMonitor=NULL;
-	priv->currentStageInterfaceMonitorBindingID=0;
+	priv->currentSceneMonitorBindingID=0;
 
 	/* Set up view */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("view-fullscreen");

@@ -650,16 +650,14 @@ gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidg
 }
 
 /**
- * xfdashboard_get_stage_of_widget:
- * @inWidget: The #GtkWidget for which to find the stage interface
+ * xfdashboard_get_scene_of_widget:
+ * @inWidget: The #GtkWidget for which to find the scene
  *
- * Gets the #XfdashboardStageInterface of the monitor where
- * @inWidget belongs to.
+ * Gets the #XfdashboardScene of the monitor where @inWidget belongs to.
  *
- * Returns: (transfer none): The #XfdashboardStageInterface found or %NULL if
- *   none was found.
+ * Returns: (transfer none): The #XfdashboardScene found or %NULL if none found.
  */
-XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget)
+XfdashboardScene* xfdashboard_get_scene_of_widget(GtkWidget *inWidget)
 {
 	GtkWidget							*parent;
 
@@ -670,9 +668,9 @@ XfdashboardStageInterface* xfdashboard_get_stage_of_widget(GtkWidget *inWidget)
 	while(parent)
 	{
 		/* Check if currently iterated parent widget is the stage interface */
-		if(XFDASHBOARD_IS_STAGE_INTERFACE(parent))
+		if(XFDASHBOARD_IS_SCENE(parent))
 		{
-			return(XFDASHBOARD_STAGE_INTERFACE(parent));
+			return(XFDASHBOARD_SCENE(parent));
 		}
 
 		/* Get parent of currently iterated parent widget */
