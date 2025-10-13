@@ -33,9 +33,9 @@
  *
  * The #XfdashboardPopupMenuItemSeparator is just a basic #XfdashboardActor and
  * due to its nature it displays nothing by default, so it is advised to set an
- * outline or a background. The only difference to the basic #XfdashboardActor
+ * border or a background. The only difference to the basic #XfdashboardActor
  * is, that this pop-up menu item will calculate its preferred size from the
- * corner radius or line width of an outline or background if any of them is
+ * corner radius or line width of an border or background if any of them is
  * set.
  */
 
@@ -122,27 +122,27 @@ static void _xfdashboard_popup_menu_item_separator_get_preferred_width(Xfdashboa
 	XfdashboardActorBackgroundType		backgroundType;
 	XfdashboardCorners					backgroundCorners;
 	gfloat								backgroundCornerRadius;
-	gfloat								outlineWidth;
-	XfdashboardCorners					outlineCorners;
-	gfloat								outlineCornerRadius;
+	gfloat								borderWidth;
+	XfdashboardCorners					borderCorners;
+	gfloat								borderCornerRadius;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_SEPARATOR(inActor));
 
 	/* Initialize minimum and natural width with 1 pixel */
 	size=1;
 
-	/* The minimum and natural width is calculated from background and outline
+	/* The minimum and natural width is calculated from background and border
 	 * content, if any is used. From background content, if used, we will only
-	 * take the corner radius into account and from outline content, if used, we
+	 * take the corner radius into account and from border content, if used, we
 	 * use larger one from corner radius and line width.
 	 */
 	g_object_get(inActor,
 					"background-type", &backgroundType,
 					"background-corners", &backgroundCorners,
 					"background-corners-radius", &backgroundCornerRadius,
-					"outline-width", &outlineWidth,
-					"outline-corners", &outlineCorners,
-					"outline-corners-radius", &outlineCornerRadius,
+					"border-width", &borderWidth,
+					"border-corners", &borderCorners,
+					"border-corners-radius", &borderCornerRadius,
 					NULL);
 
 	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL)
@@ -157,20 +157,20 @@ static void _xfdashboard_popup_menu_item_separator_get_preferred_width(Xfdashboa
 		size=MAX(size, backgroundSize);
 	}
 
-	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE)
+	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_BORDER)
 	{
-		gfloat							outlineSize;
-		gfloat							outlineSizeIncrement;
+		gfloat							borderSize;
+		gfloat							borderSizeIncrement;
 
-		/* Determine the larger size of outline */
-		outlineSizeIncrement=MAX(outlineWidth, outlineCornerRadius);
+		/* Determine the larger size of border */
+		borderSizeIncrement=MAX(borderWidth, borderCornerRadius);
 
-		/* Get outline size */
-		outlineSize=0.0f;
-		if(outlineCorners & XFDASHBOARD_CORNERS_LEFT) outlineSize+=outlineSizeIncrement;
-		if(outlineCorners & XFDASHBOARD_CORNERS_RIGHT) outlineSize+=outlineSizeIncrement;
+		/* Get border size */
+		borderSize=0.0f;
+		if(borderCorners & XFDASHBOARD_CORNERS_LEFT) borderSize+=borderSizeIncrement;
+		if(borderCorners & XFDASHBOARD_CORNERS_RIGHT) borderSize+=borderSizeIncrement;
 
-		size=MAX(size, outlineSize);
+		size=MAX(size, borderSize);
 	}
 
 	/* Store sizes computed */
@@ -188,27 +188,27 @@ static void _xfdashboard_popup_menu_item_separator_get_preferred_height(Xfdashbo
 	XfdashboardActorBackgroundType		backgroundType;
 	XfdashboardCorners					backgroundCorners;
 	gfloat								backgroundCornerRadius;
-	gfloat								outlineWidth;
-	XfdashboardCorners					outlineCorners;
-	gfloat								outlineCornerRadius;
+	gfloat								borderWidth;
+	XfdashboardCorners					borderCorners;
+	gfloat								borderCornerRadius;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_SEPARATOR(inActor));
 
 	/* Initialize minimum and natural height with 1 pixel */
 	size=1;
 
-	/* The minimum and natural height is calculated from background and outline
+	/* The minimum and natural height is calculated from background and border
 	 * content, if any is used. From background content, if used, we will only
-	 * take the corner radius into account and from outline content, if used, we
+	 * take the corner radius into account and from border content, if used, we
 	 * use larger one from corner radius and line width.
 	 */
 	g_object_get(inActor,
 					"background-type", &backgroundType,
 					"background-corners", &backgroundCorners,
 					"background-corners-radius", &backgroundCornerRadius,
-					"outline-width", &outlineWidth,
-					"outline-corners", &outlineCorners,
-					"outline-corners-radius", &outlineCornerRadius,
+					"border-width", &borderWidth,
+					"border-corners", &borderCorners,
+					"border-corners-radius", &borderCornerRadius,
 					NULL);
 
 	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_FILL)
@@ -223,20 +223,20 @@ static void _xfdashboard_popup_menu_item_separator_get_preferred_height(Xfdashbo
 		size=MAX(size, backgroundSize);
 	}
 
-	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_OUTLINE)
+	if(backgroundType & XFDASHBOARD_ACTOR_BACKGROUND_TYPE_BORDER)
 	{
-		gfloat							outlineSize;
-		gfloat							outlineSizeIncrement;
+		gfloat							borderSize;
+		gfloat							borderSizeIncrement;
 
-		/* Determine the larger size of outline */
-		outlineSizeIncrement=MAX(outlineWidth, outlineCornerRadius);
+		/* Determine the larger size of border */
+		borderSizeIncrement=MAX(borderWidth, borderCornerRadius);
 
-		/* Get outline size */
-		outlineSize=0.0f;
-		if(outlineCorners & XFDASHBOARD_CORNERS_TOP) outlineSize+=outlineSizeIncrement;
-		if(outlineCorners & XFDASHBOARD_CORNERS_BOTTOM) outlineSize+=outlineSizeIncrement;
+		/* Get border size */
+		borderSize=0.0f;
+		if(borderCorners & XFDASHBOARD_CORNERS_TOP) borderSize+=borderSizeIncrement;
+		if(borderCorners & XFDASHBOARD_CORNERS_BOTTOM) borderSize+=borderSizeIncrement;
 
-		size=MAX(size, outlineSizeIncrement);
+		size=MAX(size, borderSize);
 	}
 
 	/* Store sizes computed */

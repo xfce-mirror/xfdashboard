@@ -37,6 +37,7 @@ libxfdashboard_la_headers = \
 	applications-view.h \
 	binding.h \
 	bindings-pool.h \
+	border-content.h \
 	box-layout.h \
 	button.h \
 	canvas-content.h \
@@ -66,7 +67,6 @@ libxfdashboard_la_headers = \
 	notification.h \
 	notification-area.h \
 	notification-manager.h \
-	outline-content.h \
 	overlay-layout.h \
 	param-spec-rgba.h \
 	popup-action.h \
@@ -121,6 +121,7 @@ libxfdashboard_la_SOURCES = \
 	applications-view.c \
 	binding.c \
 	bindings-pool.c \
+	border-content.c \
 	box-layout.c \
 	button.c \
 	canvas-content.c \
@@ -150,7 +151,6 @@ libxfdashboard_la_SOURCES = \
 	notification.c \
 	notification-area.c \
 	notification-manager.c \
-	outline-content.c \
 	overlay-layout.c \
 	param-spec-rgba.c \
 	popup-action.c \

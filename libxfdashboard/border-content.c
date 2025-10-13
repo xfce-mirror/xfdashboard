@@ -1,5 +1,5 @@
 /*
- * outline-content: A content to draw outlines with gradient colors optionally
+ * border-content: A content to draw borders with gradient colors optionally
  *                  with rounded corners
  * 
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
@@ -23,28 +23,28 @@
  */
 
 /**
- * SECTION:outline-content
- * @short_description: A content to display an outline
+ * SECTION:border-content
+ * @short_description: A content to display an border
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardOutlineContent is a #XfdashboardContent to delegate painting
- * a solid or gradient outline along the borders of the area convered by the
+ * #XfdashboardBorderContent is a #XfdashboardContent to delegate painting
+ * a solid or gradient border along the borders of the area convered by the
  * widget this content is attached to. Optionally the sides to draw can be
  * specified as well as the corners which should be drawn rounded.
  *
  * The color of this content is a #XfdashboardGradientColor and can be set with
- * xfdashboard_outline_content_set_color(). For rounded corners the corners,
+ * xfdashboard_border_content_set_color(). For rounded corners the corners,
  * which should be drawn rounded, must be set with
- * xfdashboard_outline_content_set_corners() and also the radius for these
- * corners must be set with xfdashboard_outline_content_set_corners_radius().
- * To specify which sides of the outline should be drawn, set the sides with
- * xfdashboard_outline_content_set_borders(). The line width of outline can be
- * set with xfdashboard_outline_content_set_width().
+ * xfdashboard_border_content_set_corners() and also the radius for these
+ * corners must be set with xfdashboard_border_content_set_corners_radius().
+ * To specify which sides of the border should be drawn, set the sides with
+ * xfdashboard_border_content_set_borders(). The line width of border can be
+ * set with xfdashboard_border_content_set_width().
  *
  * To get the current settings of this content use the
- * xfdashboard_outline_content_get_*() function family.
+ * xfdashboard_border_content_get_*() function family.
  *
- * Multiple widgets can use the same #XfdashboardOutlineContent instance,
+ * Multiple widgets can use the same #XfdashboardBorderContent instance,
  * in order to share resources.
  */
 
@@ -52,7 +52,7 @@
 #include "config.h"
 #endif
 
-#include <libxfdashboard/outline-content.h>
+#include <libxfdashboard/border-content.h>
 
 #include <math.h>
 
@@ -61,9 +61,9 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_outline_content_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_border_content_content_iface_init(XfdashboardContentInterface *iface);
 
-struct _XfdashboardOutlineContentPrivate
+struct _XfdashboardBorderContentPrivate
 {
 	/* Properties related */
 	XfdashboardGradientColor			*color;
@@ -77,11 +77,11 @@ struct _XfdashboardOutlineContentPrivate
 	gfloat								drawRadius;
 };
 
-G_DEFINE_TYPE_WITH_CODE(XfdashboardOutlineContent,
-						xfdashboard_outline_content,
+G_DEFINE_TYPE_WITH_CODE(XfdashboardBorderContent,
+						xfdashboard_border_content,
 						G_TYPE_OBJECT,
-						G_ADD_PRIVATE(XfdashboardOutlineContent)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_outline_content_content_iface_init))
+						G_ADD_PRIVATE(XfdashboardBorderContent)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_border_content_content_iface_init))
 
 /* Properties */
 enum
@@ -97,24 +97,24 @@ enum
 	PROP_LAST
 };
 
-static GParamSpec* XfdashboardOutlineContentProperties[PROP_LAST]={ 0, };
+static GParamSpec* XfdashboardBorderContentProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
-static XfdashboardGradientColor	*_xfdashboard_outline_content_default_color=NULL;
+static XfdashboardGradientColor	*_xfdashboard_border_content_default_color=NULL;
 
-/* Create pattern for simple outline drawing function */
-static cairo_pattern_t* _xfdashboard_outline_content_create_pattern(XfdashboardOutlineContent *self,
+/* Create pattern for simple border drawing function */
+static cairo_pattern_t* _xfdashboard_border_content_create_pattern(XfdashboardBorderContent *self,
 																	cairo_t *inContext,
 																	int inWidth,
 																	int inHeight)
 {
-	XfdashboardOutlineContentPrivate		*priv;
+	XfdashboardBorderContentPrivate		*priv;
 	XfdashboardGradientType					type;
 	cairo_pattern_t							*pattern;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), NULL);
 
 	priv=self->priv;
 	pattern=NULL;
@@ -257,7 +257,7 @@ static cairo_pattern_t* _xfdashboard_outline_content_create_pattern(XfdashboardO
 	}
 
 	/* Create solid pattern if gradient is a path gradient as this should only
-	 * happen if using the complex drawing function for outline with path gradients
+	 * happen if using the complex drawing function for border with path gradients
 	 * will not match and that's the line width is too small usually. Because of
 	 * this small line width we will draw a single line with the end color of
 	 * the path gradient.
@@ -279,18 +279,18 @@ static cairo_pattern_t* _xfdashboard_outline_content_create_pattern(XfdashboardO
 	return(pattern);
 }
 
-/* Draw a single outline with current cairo context (line width, pattern etc.) */
-static void _xfdashboard_outline_content_draw_intern(XfdashboardOutlineContent *self,
+/* Draw a single border with current cairo context (line width, pattern etc.) */
+static void _xfdashboard_border_content_draw_intern(XfdashboardBorderContent *self,
 														cairo_t *inContext,
 														gint inWidth,
 														gint inHeight,
 														gfloat inOffset,
 														gboolean inIsGradient)
 {
-	XfdashboardOutlineContentPrivate		*priv;
+	XfdashboardBorderContentPrivate		*priv;
 	gfloat									penOffset;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(inOffset>=0.0f && inOffset<=self->priv->drawLineWidth);
@@ -447,16 +447,16 @@ static void _xfdashboard_outline_content_draw_intern(XfdashboardOutlineContent *
 		}
 }
 
-/* Simple draw outline function which can use a cairo pattern */
-static void _xfdashboard_outline_content_draw_simple(XfdashboardOutlineContent *self,
+/* Simple draw border function which can use a cairo pattern */
+static void _xfdashboard_border_content_draw_simple(XfdashboardBorderContent *self,
 														cairo_t *inContext,
 														gint inWidth,
 														gint inHeight)
 {
-	XfdashboardOutlineContentPrivate		*priv;
+	XfdashboardBorderContentPrivate		*priv;
 	cairo_pattern_t							*pattern;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 
@@ -466,31 +466,31 @@ static void _xfdashboard_outline_content_draw_simple(XfdashboardOutlineContent *
 	cairo_set_line_width(inContext, priv->drawLineWidth);
 
 	/* Create pattern for line color or gradient */
-	pattern=_xfdashboard_outline_content_create_pattern(self, inContext, inWidth, inHeight);
+	pattern=_xfdashboard_border_content_create_pattern(self, inContext, inWidth, inHeight);
 
 	/* Set line pattern */
 	if(pattern) cairo_set_source(inContext, pattern);
 
-	/* Draw outline */
+	/* Draw border */
 	cairo_set_operator(inContext, CAIRO_OPERATOR_OVER);
-	_xfdashboard_outline_content_draw_intern(self, inContext, inWidth, inHeight, 0.0f, FALSE);
+	_xfdashboard_border_content_draw_intern(self, inContext, inWidth, inHeight, 0.0f, FALSE);
 
 	/* Release allocated resources */
 	if(pattern) cairo_pattern_destroy(pattern);
 }
 
-/* More complex drawing outline function for path gradient colors */
-static void _xfdashboard_outline_content_draw_path_gradient(XfdashboardOutlineContent *self,
+/* More complex drawing border function for path gradient colors */
+static void _xfdashboard_border_content_draw_path_gradient(XfdashboardBorderContent *self,
 															cairo_t *inContext,
 															gint inWidth,
 															gint inHeight)
 {
-	XfdashboardOutlineContentPrivate		*priv;
+	XfdashboardBorderContentPrivate		*priv;
 	GdkRGBA									progressColor;
 	gfloat									offset;
 	gdouble									progress;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 
@@ -517,40 +517,40 @@ static void _xfdashboard_outline_content_draw_path_gradient(XfdashboardOutlineCo
 		/* Set line color */
 		gdk_cairo_set_source_rgba(inContext, &progressColor);
 
-		/* Draw outline */
-		_xfdashboard_outline_content_draw_intern(self, inContext, inWidth, inHeight, offset, TRUE);
+		/* Draw border */
+		_xfdashboard_border_content_draw_intern(self, inContext, inWidth, inHeight, offset, TRUE);
 
-		/* Adjust offset for next outline to draw */
+		/* Adjust offset for next border to draw */
 		offset+=0.5f;
 	}
 
-	/* Draw last outline in final color at final position to ensure its visible */
+	/* Draw last border in final color at final position to ensure its visible */
 	xfdashboard_gradient_color_interpolate(priv->color, 1.0, &progressColor);
 	gdk_cairo_set_source_rgba(inContext, &progressColor);
-	_xfdashboard_outline_content_draw_intern(self, inContext, inWidth, inHeight, priv->drawLineWidth, TRUE);
+	_xfdashboard_border_content_draw_intern(self, inContext, inWidth, inHeight, priv->drawLineWidth, TRUE);
 }
 
 
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Draw content */
-static void _xfdashboard_outline_content_content_iface_draw(XfdashboardContent *inContent,
+static void _xfdashboard_border_content_content_iface_draw(XfdashboardContent *inContent,
 															GtkWidget *inWidget,
 															gint inWidth,
 															gint inHeight,
 															GtkSnapshot *inSnapshot)
 {
-	XfdashboardOutlineContent					*self;
-	XfdashboardOutlineContentPrivate			*priv;
+	XfdashboardBorderContent					*self;
+	XfdashboardBorderContentPrivate			*priv;
 	cairo_t										*cairoContext;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(inContent));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(inContent));
 	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
-	self=XFDASHBOARD_OUTLINE_CONTENT(inContent);
+	self=XFDASHBOARD_BORDER_CONTENT(inContent);
 	priv=self->priv;
 
 	/* Get cairo context of widget to draw color into */
@@ -566,17 +566,17 @@ static void _xfdashboard_outline_content_content_iface_draw(XfdashboardContent *
 	{
 		case XFDASHBOARD_GRADIENT_TYPE_SOLID:
 		case XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT:
-			_xfdashboard_outline_content_draw_simple(self, cairoContext, inWidth, inHeight);
+			_xfdashboard_border_content_draw_simple(self, cairoContext, inWidth, inHeight);
 			break;
 
 		case XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT:
-			if(priv->drawLineWidth<2) _xfdashboard_outline_content_draw_simple(self, cairoContext, inWidth, inHeight);
-				else _xfdashboard_outline_content_draw_path_gradient(self, cairoContext, inWidth, inHeight);
+			if(priv->drawLineWidth<2) _xfdashboard_border_content_draw_simple(self, cairoContext, inWidth, inHeight);
+				else _xfdashboard_border_content_draw_path_gradient(self, cairoContext, inWidth, inHeight);
 			break;
 
 		default:
 			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot draw color content of unknown gradient outline type %d for widget of type %s",
+								"Cannot draw color content of unknown gradient border type %d for widget of type %s",
 								xfdashboard_gradient_color_get_gradient_type(priv->color),
 								G_OBJECT_TYPE_NAME(inWidget));
 			break;
@@ -589,19 +589,19 @@ static void _xfdashboard_outline_content_content_iface_draw(XfdashboardContent *
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_outline_content_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_border_content_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->draw=_xfdashboard_outline_content_content_iface_draw;
+	iface->draw=_xfdashboard_border_content_content_iface_draw;
 }
 
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
-static void _xfdashboard_outline_content_dispose(GObject *inObject)
+static void _xfdashboard_border_content_dispose(GObject *inObject)
 {
-	XfdashboardOutlineContent				*self=XFDASHBOARD_OUTLINE_CONTENT(inObject);
-	XfdashboardOutlineContentPrivate		*priv=self->priv;
+	XfdashboardBorderContent				*self=XFDASHBOARD_BORDER_CONTENT(inObject);
+	XfdashboardBorderContentPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
 	if(priv->color)
@@ -611,37 +611,37 @@ static void _xfdashboard_outline_content_dispose(GObject *inObject)
 	}
 
 	/* Call parent's class dispose method */
-	G_OBJECT_CLASS(xfdashboard_outline_content_parent_class)->dispose(inObject);
+	G_OBJECT_CLASS(xfdashboard_border_content_parent_class)->dispose(inObject);
 }
 
 /* Set properties */
-static void _xfdashboard_outline_content_set_property(GObject *inObject,
+static void _xfdashboard_border_content_set_property(GObject *inObject,
 														guint inPropID,
 														const GValue *inValue,
 														GParamSpec *inSpec)
 {
-	XfdashboardOutlineContent		*self=XFDASHBOARD_OUTLINE_CONTENT(inObject);
+	XfdashboardBorderContent		*self=XFDASHBOARD_BORDER_CONTENT(inObject);
 
 	switch(inPropID)
 	{
 		case PROP_COLOR:
-			xfdashboard_outline_content_set_color(self, xfdashboard_value_get_gradient_color(inValue));
+			xfdashboard_border_content_set_color(self, xfdashboard_value_get_gradient_color(inValue));
 			break;
 
 		case PROP_WIDTH:
-			xfdashboard_outline_content_set_width(self, g_value_get_float(inValue));
+			xfdashboard_border_content_set_width(self, g_value_get_float(inValue));
 			break;
 
 		case PROP_BORDERS:
-			xfdashboard_outline_content_set_borders(self, g_value_get_flags(inValue));
+			xfdashboard_border_content_set_borders(self, g_value_get_flags(inValue));
 			break;
 
 		case PROP_CORNERS:
-			xfdashboard_outline_content_set_corners(self, g_value_get_flags(inValue));
+			xfdashboard_border_content_set_corners(self, g_value_get_flags(inValue));
 			break;
 
 		case PROP_CORNERS_RADIUS:
-			xfdashboard_outline_content_set_corners_radius(self, g_value_get_float(inValue));
+			xfdashboard_border_content_set_corners_radius(self, g_value_get_float(inValue));
 			break;
 
 		default:
@@ -651,13 +651,13 @@ static void _xfdashboard_outline_content_set_property(GObject *inObject,
 }
 
 /* Get properties */
-static void _xfdashboard_outline_content_get_property(GObject *inObject,
+static void _xfdashboard_border_content_get_property(GObject *inObject,
 														guint inPropID,
 														GValue *outValue,
 														GParamSpec *inSpec)
 {
-	XfdashboardOutlineContent				*self=XFDASHBOARD_OUTLINE_CONTENT(inObject);
-	XfdashboardOutlineContentPrivate		*priv=self->priv;
+	XfdashboardBorderContent				*self=XFDASHBOARD_BORDER_CONTENT(inObject);
+	XfdashboardBorderContentPrivate		*priv=self->priv;
 
 	switch(inPropID)
 	{
@@ -691,53 +691,53 @@ static void _xfdashboard_outline_content_get_property(GObject *inObject,
  * Override functions in parent classes and define properties
  * and signals
  */
-void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klass)
+void xfdashboard_border_content_class_init(XfdashboardBorderContentClass *klass)
 {
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Set up default value for param spec */
-	if(G_UNLIKELY(!_xfdashboard_outline_content_default_color))
+	if(G_UNLIKELY(!_xfdashboard_border_content_default_color))
 	{
-		_xfdashboard_outline_content_default_color=xfdashboard_gradient_color_from_string("#00000000");
+		_xfdashboard_border_content_default_color=xfdashboard_gradient_color_from_string("#00000000");
 	}
 
 	/* Override functions */
-	gobjectClass->dispose=_xfdashboard_outline_content_dispose;
-	gobjectClass->set_property=_xfdashboard_outline_content_set_property;
-	gobjectClass->get_property=_xfdashboard_outline_content_get_property;
+	gobjectClass->dispose=_xfdashboard_border_content_dispose;
+	gobjectClass->set_property=_xfdashboard_border_content_set_property;
+	gobjectClass->get_property=_xfdashboard_border_content_get_property;
 
 	/* Define properties */
 	/**
-	 * XfdashboardOutlineContent:color:
+	 * XfdashboardBorderContent:color:
 	 *
-	 * The color of type #XfdashboardGradientColor to draw the outline with.
+	 * The color of type #XfdashboardGradientColor to draw the border with.
 	 */
-	XfdashboardOutlineContentProperties[PROP_COLOR]=
+	XfdashboardBorderContentProperties[PROP_COLOR]=
 		xfdashboard_param_spec_gradient_color("color",
 												"Color",
 												"Color to fill background with",
-												_xfdashboard_outline_content_default_color,
+												_xfdashboard_border_content_default_color,
 												G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardOutlineContent:width:
+	 * XfdashboardBorderContent:width:
 	 *
-	 * The width of line used to draw outline in pixels.
+	 * The width of line used to draw border in pixels.
 	 */
-	XfdashboardOutlineContentProperties[PROP_WIDTH]=
+	XfdashboardBorderContentProperties[PROP_WIDTH]=
 		g_param_spec_float("width",
 							"Width",
-							"Width of line used to draw outline",
+							"Width of line used to draw border",
 							0.0f, G_MAXFLOAT,
 							1.0f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardOutlineContent:borders:
+	 * XfdashboardBorderContent:borders:
 	 *
 	 * Determines which sides of border to draw.
 	 */
-	XfdashboardOutlineContentProperties[PROP_BORDERS]=
+	XfdashboardBorderContentProperties[PROP_BORDERS]=
 		g_param_spec_flags("borders",
 							"Borders",
 							"Determines which sides of the border to draw",
@@ -746,11 +746,11 @@ void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klas
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardOutlineContent:corners:
+	 * XfdashboardBorderContent:corners:
 	 *
 	 * Determines which corners are rounded.
 	 */
-	XfdashboardOutlineContentProperties[PROP_CORNERS]=
+	XfdashboardBorderContentProperties[PROP_CORNERS]=
 		g_param_spec_flags("corners",
 							"Corners",
 							"Determines which corners are rounded ",
@@ -759,11 +759,11 @@ void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klas
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardOutlineContent:corners-radius:
+	 * XfdashboardBorderContent:corners-radius:
 	 *
 	 * The radius of rounded corners.
 	 */
-	XfdashboardOutlineContentProperties[PROP_CORNERS_RADIUS]=
+	XfdashboardBorderContentProperties[PROP_CORNERS_RADIUS]=
 		g_param_spec_float("corners-radius",
 							"Corners radius",
 							"Radius of rounded corners",
@@ -771,20 +771,20 @@ void xfdashboard_outline_content_class_init(XfdashboardOutlineContentClass *klas
 							0.0f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardOutlineContentProperties);
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardBorderContentProperties);
 }
 
 /* Object initialization
  * Create private structure and set up default values
  */
-void xfdashboard_outline_content_init(XfdashboardOutlineContent *self)
+void xfdashboard_border_content_init(XfdashboardBorderContent *self)
 {
-	XfdashboardOutlineContentPrivate		*priv;
+	XfdashboardBorderContentPrivate		*priv;
 
-	priv=self->priv=xfdashboard_outline_content_get_instance_private(self);
+	priv=self->priv=xfdashboard_border_content_get_instance_private(self);
 
 	/* Set default values */
-	priv->color=xfdashboard_gradient_color_copy(_xfdashboard_outline_content_default_color);
+	priv->color=xfdashboard_gradient_color_copy(_xfdashboard_border_content_default_color);
 	priv->width=1.0f;
 	priv->borders=XFDASHBOARD_BORDERS_ALL;
 	priv->corners=XFDASHBOARD_CORNERS_ALL;
@@ -795,51 +795,51 @@ void xfdashboard_outline_content_init(XfdashboardOutlineContent *self)
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_outline_content_new:
+ * xfdashboard_border_content_new:
  *
- * Creates a new #XfdashboardContent to display an outline, optionally with
+ * Creates a new #XfdashboardContent to display an border, optionally with
  * rounded corners and different line widths.
  *
  * Returns: (transfer full): A newly created #XfdashboardContent
  */
-XfdashboardContent* xfdashboard_outline_content_new(void)
+XfdashboardContent* xfdashboard_border_content_new(void)
 {
 	XfdashboardContent		*content;
 
 	/* Create color content */
-	content=XFDASHBOARD_CONTENT(g_object_new(XFDASHBOARD_TYPE_OUTLINE_CONTENT,
+	content=XFDASHBOARD_CONTENT(g_object_new(XFDASHBOARD_TYPE_BORDER_CONTENT,
 												NULL));
 
 	return(content);
 }
 
 /**
- * xfdashboard_outline_content_get_width:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_get_width:
+ * @self: A #XfdashboardBorderContent
  *
- * Gets the line width of outline contents at @self.
+ * Gets the line width of border contents at @self.
  *
- * Return value: The line width of outline content
+ * Return value: The line width of border content
  */
-gfloat xfdashboard_outline_content_get_width(XfdashboardOutlineContent *self)
+gfloat xfdashboard_border_content_get_width(XfdashboardBorderContent *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), 0.0f);
 
 	return(self->priv->width);
 }
 
 /**
- * xfdashboard_outline_content_set_width:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_set_width:
+ * @self: A #XfdashboardBorderContent
  * @inWidth: The line width
  *
- * Sets the line width to @inWidth at outline contents at @self.
+ * Sets the line width to @inWidth at border contents at @self.
  */
-void xfdashboard_outline_content_set_width(XfdashboardOutlineContent *self, gfloat inWidth)
+void xfdashboard_border_content_set_width(XfdashboardBorderContent *self, gfloat inWidth)
 {
-	XfdashboardOutlineContentPrivate	*priv;
+	XfdashboardBorderContentPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inWidth>=0.0f);
 
 	priv=self->priv;
@@ -851,7 +851,7 @@ void xfdashboard_outline_content_set_width(XfdashboardOutlineContent *self, gflo
 		priv->width=inWidth;
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardOutlineContentProperties[PROP_WIDTH]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardBorderContentProperties[PROP_WIDTH]);
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
@@ -859,32 +859,32 @@ void xfdashboard_outline_content_set_width(XfdashboardOutlineContent *self, gflo
 }
 
 /**
- * xfdashboard_outline_content_get_color:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_get_color:
+ * @self: A #XfdashboardBorderContent
  *
- * Gets the #XfdashboardGradientColor of outline content at @self.
+ * Gets the #XfdashboardGradientColor of border content at @self.
  *
- * Return value: (transfer none): The gradient color of outline content
+ * Return value: (transfer none): The gradient color of border content
  */
-const XfdashboardGradientColor* xfdashboard_outline_content_get_color(XfdashboardOutlineContent *self)
+const XfdashboardGradientColor* xfdashboard_border_content_get_color(XfdashboardBorderContent *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), NULL);
 
 	return(self->priv->color);
 }
 
 /**
- * xfdashboard_outline_content_set_color:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_set_color:
+ * @self: A #XfdashboardBorderContent
  * @inColor: The color to set
  *
- * Sets the color of type #XfdashboardGradientColor at outline contents at @self.
+ * Sets the color of type #XfdashboardGradientColor at border contents at @self.
  */
-void xfdashboard_outline_content_set_color(XfdashboardOutlineContent *self, const XfdashboardGradientColor *inColor)
+void xfdashboard_border_content_set_color(XfdashboardBorderContent *self, const XfdashboardGradientColor *inColor)
 {
-	XfdashboardOutlineContentPrivate	*priv;
+	XfdashboardBorderContentPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inColor);
 
 	priv=self->priv;
@@ -898,7 +898,7 @@ void xfdashboard_outline_content_set_color(XfdashboardOutlineContent *self, cons
 		priv->color=xfdashboard_gradient_color_copy(inColor);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardOutlineContentProperties[PROP_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardBorderContentProperties[PROP_COLOR]);
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
@@ -906,34 +906,34 @@ void xfdashboard_outline_content_set_color(XfdashboardOutlineContent *self, cons
 }
 
 /**
- * xfdashboard_outline_content_get_borders:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_get_borders:
+ * @self: A #XfdashboardBorderContent
  *
- * Gets the borders as flags of type #XfdashboardBorders of outline content at
+ * Gets the borders as flags of type #XfdashboardBorders of border content at
  * @self which should be drawn.
  *
- * Return value: The borders of outline content to draw
+ * Return value: The borders of border content to draw
  */
-XfdashboardBorders xfdashboard_outline_content_get_borders(XfdashboardOutlineContent *self)
+XfdashboardBorders xfdashboard_border_content_get_borders(XfdashboardBorderContent *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), XFDASHBOARD_BORDERS_NONE);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), XFDASHBOARD_BORDERS_NONE);
 
 	return(self->priv->borders);
 }
 
 /**
- * xfdashboard_outline_content_set_borders:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_set_borders:
+ * @self: A #XfdashboardBorderContent
  * @inBorders: The borders of content to draw
  *
- * Sets the borders of type #XfdashboardBorders at outline contents at @self
+ * Sets the borders of type #XfdashboardBorders at border contents at @self
  * which should be drawn.
  */
-void xfdashboard_outline_content_set_borders(XfdashboardOutlineContent *self, const XfdashboardBorders inBorders)
+void xfdashboard_border_content_set_borders(XfdashboardBorderContent *self, const XfdashboardBorders inBorders)
 {
-	XfdashboardOutlineContentPrivate	*priv;
+	XfdashboardBorderContentPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 
 	priv=self->priv;
 
@@ -944,7 +944,7 @@ void xfdashboard_outline_content_set_borders(XfdashboardOutlineContent *self, co
 		priv->borders=inBorders;
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardOutlineContentProperties[PROP_BORDERS]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardBorderContentProperties[PROP_BORDERS]);
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
@@ -952,36 +952,36 @@ void xfdashboard_outline_content_set_borders(XfdashboardOutlineContent *self, co
 }
 
 /**
- * xfdashboard_outline_content_get_corners:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_get_corners:
+ * @self: A #XfdashboardBorderContent
  *
- * Gets the corners as flags of type #XfdashboardCorners of outline content at
+ * Gets the corners as flags of type #XfdashboardCorners of border content at
  * @self which should be rounded. The radius can be fetched with
- * xfdashboard_outline_content_get_corners_radius().
+ * xfdashboard_border_content_get_corners_radius().
  *
- * Return value: The corners of outline content which be rounded
+ * Return value: The corners of border content which be rounded
  */
-XfdashboardCorners xfdashboard_outline_content_get_corners(XfdashboardOutlineContent *self)
+XfdashboardCorners xfdashboard_border_content_get_corners(XfdashboardBorderContent *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), XFDASHBOARD_CORNERS_NONE);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), XFDASHBOARD_CORNERS_NONE);
 
 	return(self->priv->corners);
 }
 
 /**
- * xfdashboard_outline_content_set_corners:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_set_corners:
+ * @self: A #XfdashboardBorderContent
  * @inCorners: The corners of content to draw rounded
  *
- * Sets the corners of type #XfdashboardCorners at outline contents at @self
+ * Sets the corners of type #XfdashboardCorners at border contents at @self
  * which should be drawn rounded. The radius of the corners at @inCorners can be
- * set with xfdashboard_outline_content_set_corners_radius().
+ * set with xfdashboard_border_content_set_corners_radius().
  */
-void xfdashboard_outline_content_set_corners(XfdashboardOutlineContent *self, const XfdashboardCorners inCorners)
+void xfdashboard_border_content_set_corners(XfdashboardBorderContent *self, const XfdashboardCorners inCorners)
 {
-	XfdashboardOutlineContentPrivate	*priv;
+	XfdashboardBorderContentPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 
 	priv=self->priv;
 
@@ -992,7 +992,7 @@ void xfdashboard_outline_content_set_corners(XfdashboardOutlineContent *self, co
 		priv->corners=inCorners;
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardOutlineContentProperties[PROP_CORNERS]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardBorderContentProperties[PROP_CORNERS]);
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
@@ -1000,36 +1000,36 @@ void xfdashboard_outline_content_set_corners(XfdashboardOutlineContent *self, co
 }
 
 /**
- * xfdashboard_outline_content_get_corners_radius:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_get_corners_radius:
+ * @self: A #XfdashboardBorderContent
  *
- * Gets the radius of the rounded corners at outline contents at @self. Which
+ * Gets the radius of the rounded corners at border contents at @self. Which
  * corners of @self are rounded can be fetched with
- * xfdashboard_outline_content_get_corners().
+ * xfdashboard_border_content_get_corners().
  *
  * Return value: The corners of color content which be rounded
  */
-gfloat xfdashboard_outline_content_get_corners_radius(XfdashboardOutlineContent *self)
+gfloat xfdashboard_border_content_get_corners_radius(XfdashboardBorderContent *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self), 0.0f);
 
 	return(self->priv->cornersRadius);
 }
 
 /**
- * xfdashboard_outline_content_set_corners_radius:
- * @self: A #XfdashboardOutlineContent
+ * xfdashboard_border_content_set_corners_radius:
+ * @self: A #XfdashboardBorderContent
  * @inRadius: The radius of rounded corners
  *
- * Sets the radius to @inRadius of the rounded corners at outline contents at
+ * Sets the radius to @inRadius of the rounded corners at border contents at
  * @self. Which corners of @self should be drawn rounded can be set with
- * xfdashboard_outline_content_set_corners().
+ * xfdashboard_border_content_set_corners().
  */
-void xfdashboard_outline_content_set_corners_radius(XfdashboardOutlineContent *self, const gfloat inRadius)
+void xfdashboard_border_content_set_corners_radius(XfdashboardBorderContent *self, const gfloat inRadius)
 {
-	XfdashboardOutlineContentPrivate	*priv;
+	XfdashboardBorderContentPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_OUTLINE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(self));
 	g_return_if_fail(inRadius>=0.0f);
 
 	priv=self->priv;
@@ -1041,7 +1041,7 @@ void xfdashboard_outline_content_set_corners_radius(XfdashboardOutlineContent *s
 		priv->cornersRadius=inRadius;
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardOutlineContentProperties[PROP_CORNERS_RADIUS]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardBorderContentProperties[PROP_CORNERS_RADIUS]);
 
 		/* Force redraw of content */
 		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
