@@ -515,7 +515,7 @@ static void _xfdashboard_live_window_setup_subwindows_layer(XfdashboardLiveWindo
 	if(!priv->allowSubwindows || !priv->showSubwindows) return;
 
 	/* Create sub-window actors for the windows belonging to this one */
-	windowList=xfdashboard_window_tracker_get_windows_stacked(priv->windowTracker);
+	windowList=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 	for( ; windowList; windowList=g_list_next(windowList))
 	{
 		/* Get window at current position of iterator */

@@ -278,7 +278,7 @@ static GtkWidget* _xfdashboard_live_workspace_create_and_add_window_widget(Xfdas
 	 * and find the last window we have an actor for before we the window requested.
 	 */
 	lastWindowWidget=NULL;
-	windows=xfdashboard_window_tracker_get_windows_stacked(priv->windowTracker);
+	windows=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 	for(windows=g_list_last(windows); windows; windows=g_list_previous(windows))
 	{
 		/* Get window from list */
@@ -432,7 +432,7 @@ static void _xfdashboard_live_workspace_on_window_stacking_changed(XfdashboardLi
 	priv=self->priv;
 
 	/* Get stacked order of windows */
-	windows=xfdashboard_window_tracker_get_windows_stacked(priv->windowTracker);
+	windows=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 
 	/* Iterate through list of stacked window from beginning to end
 	 * and reinsert each window found to bottom of this widget
@@ -1199,7 +1199,7 @@ void xfdashboard_live_workspace_set_workspace(XfdashboardLiveWorkspace *self, Xf
 	}
 
 	/* Create windows for new workspace in stacked order */
-	windows=xfdashboard_window_tracker_get_windows_stacked(priv->windowTracker);
+	windows=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 	for( ; windows; windows=g_list_next(windows))
 	{
 		/* Get window */

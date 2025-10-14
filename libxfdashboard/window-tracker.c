@@ -613,16 +613,16 @@ void xfdashboard_window_tracker_default_init(XfdashboardWindowTrackerInterface *
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_window_tracker_get_windows:
+ * get_windows:
  * @self: A #XfdashboardWindowTracker
  *
- * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self.
- * The list is ordered: the first element in the list is the first
- * #XfdashboardWindowTrackerWindow, etc..
+ * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self in
+ * stacked order from bottom to top. The list is ordered: the first element in
+ * the list is the most bottom #XfdashboardWindowTrackerWindow, etc..
  *
  * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
- *   The list of #XfdashboardWindowTrackerWindow. The list should not be
- *   modified nor freed, as it is owned by Xfdashboard.
+ *   The list of #XfdashboardWindowTrackerWindow in stacked order. The list
+ *   should not be modified nor freed, as it is owned by Xfdashboard.
  */
 GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self)
 {
@@ -640,37 +640,6 @@ GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self)
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_windows");
-	return(NULL);
-}
-
-/**
- * xfdashboard_window_tracker_get_windows_stacked:
- * @self: A #XfdashboardWindowTracker
- *
- * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self in
- * stacked order from bottom to top. The list is ordered: the first element in
- * the list is the most bottom #XfdashboardWindowTrackerWindow, etc..
- *
- * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
- *   The list of #XfdashboardWindowTrackerWindow in stacked order. The list
- *   should not be modified nor freed, as it is owned by Xfdashboard.
- */
-GList* xfdashboard_window_tracker_get_windows_stacked(XfdashboardWindowTracker *self)
-{
-	XfdashboardWindowTrackerInterface		*iface;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self), NULL);
-
-	iface=XFDASHBOARD_WINDOW_TRACKER_GET_IFACE(self);
-
-	/* Call virtual function */
-	if(iface->get_windows_stacked)
-	{
-		return(iface->get_windows_stacked(self));
-	}
-
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_windows_stacked");
 	return(NULL);
 }
 

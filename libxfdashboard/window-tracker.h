@@ -48,9 +48,7 @@ typedef struct _XfdashboardWindowTrackerInterface	XfdashboardWindowTrackerInterf
 
 /**
  * XfdashboardWindowTrackerInterface:
- * @get_windows: Get list of windows tracked
- * @get_windows_stacked: Get list of windows tracked in stacked order
- *    (from bottom to top)
+ * @get_windows: Get list of tracked windows in stacked order from bottom to top
  * @get_active_window: Get the current active window
  * @get_workspaces_count: Get number of workspaces
  * @get_workspaces: Get list of workspaces tracked
@@ -107,7 +105,6 @@ struct _XfdashboardWindowTrackerInterface
 	/*< public >*/
 	/* Virtual functions */
 	GList* (*get_windows)(XfdashboardWindowTracker *self);
-	GList* (*get_windows_stacked)(XfdashboardWindowTracker *self);
 	XfdashboardWindowTrackerWindow* (*get_active_window)(XfdashboardWindowTracker *self);
 
 	gint (*get_workspaces_count)(XfdashboardWindowTracker *self);
@@ -171,7 +168,6 @@ struct _XfdashboardWindowTrackerInterface
 GType xfdashboard_window_tracker_get_type(void) G_GNUC_CONST;
 
 GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self);
-GList* xfdashboard_window_tracker_get_windows_stacked(XfdashboardWindowTracker *self);
 XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_active_window(XfdashboardWindowTracker *self);
 
 gint xfdashboard_window_tracker_get_workspaces_count(XfdashboardWindowTracker *self);

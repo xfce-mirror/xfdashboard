@@ -63,7 +63,6 @@ struct _XfdashboardWindowTrackerX11Private
 
 	/* Instance related */
 	GList									*windows;
-	GList									*windowsStacked;
 	GList									*workspaces;
 	GList									*monitors;
 
@@ -247,17 +246,11 @@ static void _xfdashboard_window_tracker_x11_free_window(XfdashboardWindowTracker
 	g_assert(G_OBJECT(inWindow)->ref_count==1);
 #endif
 
-	/* Find entry in window lists and remove it if found */
+	/* Find entry in window list and remove it if found */
 	iter=g_list_find(priv->windows, inWindow);
 	if(iter)
 	{
 		priv->windows=g_list_delete_link(priv->windows, iter);
-	}
-
-	iter=g_list_find(priv->windowsStacked, inWindow);
-	if(iter)
-	{
-		priv->windowsStacked=g_list_delete_link(priv->windowsStacked, iter);
 	}
 
 	/* Free window object */
@@ -340,9 +333,11 @@ static void _xfdashboard_window_tracker_x11_build_stacked_windows_list(Xfdashboa
 	}
 	newWindowsStacked=g_list_reverse(newWindowsStacked);
 
+	g_assert(g_list_length(newWindowsStacked)==g_list_length(priv->windows));
+
 	/* Release old stacked windows list */
-	g_list_free(priv->windowsStacked);
-	priv->windowsStacked=newWindowsStacked;
+	g_list_free(priv->windows);
+	priv->windows=newWindowsStacked;
 }
 
 /* Create window object which must not exist yet */
@@ -1147,7 +1142,7 @@ static void _xfdashboard_window_tracker_x11_on_core_suspended_changed(Xfdashboar
 
 /* IMPLEMENTATION: Interface XfdashboardWindowTracker */
 
-/* Get list of all windows (if wanted in stack order) */
+/* Get list of all windows in stack order */
 static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows(XfdashboardWindowTracker *inWindowTracker)
 {
 	XfdashboardWindowTrackerX11				*self;
@@ -1158,23 +1153,8 @@ static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows(Xfdashb
 	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
 	priv=self->priv;
 
-	/* Return list of window objects created */
+	/* Return list of windows in stack order */
 	return(priv->windows);
-}
-
-/* Get list of all windows in stack order */
-static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows_stacked(XfdashboardWindowTracker *inWindowTracker)
-{
-	XfdashboardWindowTrackerX11				*self;
-	XfdashboardWindowTrackerX11Private		*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_X11(inWindowTracker), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
-	priv=self->priv;
-
-	/* Return list of window in stack order */
-	return(priv->windowsStacked);
 }
 
 /* Get active window */
@@ -1491,7 +1471,6 @@ static const gchar* _xfdashboard_window_tracker_x11_window_tracker_get_window_ma
 static void _xfdashboard_window_tracker_x11_window_tracker_iface_init(XfdashboardWindowTrackerInterface *iface)
 {
 	iface->get_windows=_xfdashboard_window_tracker_x11_window_tracker_get_windows;
-	iface->get_windows_stacked=_xfdashboard_window_tracker_x11_window_tracker_get_windows_stacked;
 	iface->get_active_window=_xfdashboard_window_tracker_x11_window_tracker_get_active_window;
 
 	iface->get_workspaces_count=_xfdashboard_window_tracker_x11_window_tracker_get_workspaces_count;
@@ -1590,12 +1569,6 @@ static void _xfdashboard_window_tracker_x11_dispose(GObject *inObject)
 		g_list_foreach(priv->windows, _xfdashboard_window_tracker_x11_dispose_free_window, self);
 		g_list_free(priv->windows);
 		priv->windows=NULL;
-	}
-
-	if(priv->windowsStacked)
-	{
-		g_list_free(priv->windowsStacked);
-		priv->windowsStacked=NULL;
 	}
 
 	if(priv->activeWorkspace)
@@ -1740,7 +1713,6 @@ void xfdashboard_window_tracker_x11_init(XfdashboardWindowTrackerX11 *self)
 
 	/* Set default values */
 	priv->windows=NULL;
-	priv->windowsStacked=NULL;
 	priv->workspaces=NULL;
 	priv->monitors=NULL;
 	priv->handle=NULL;
