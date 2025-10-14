@@ -24,7 +24,7 @@
 
 /**
  * SECTION:view-modable
- * @short_description: View modes
+ * @short_description: Support for view modes in views
  * @include: libxfdashboard/libxfdashboard.h
  *
  * TODO: tbd

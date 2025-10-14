@@ -63,6 +63,7 @@ struct _XfdashboardViewModeSelectorPrivate
 	/* Properties related */
 	gint						spacing;
 	GtkOrientation				orientation;
+	GtkPolicyType				policy;
 
 	/* Instance related */
 	XfdashboardLayoutManager	*layout;
@@ -89,6 +90,7 @@ enum
 	PROP_VIEW_EMBEDDER,
 	PROP_SPACING,
 	PROP_ORIENTATION,
+	PROP_POLICY,
 
 	PROP_LAST
 };
@@ -252,6 +254,46 @@ static XfdashboardViewModeSelectorEntry* _xfdashboard_view_mode_selector_find_en
 
 	/* If we get here, we did not find any matching entry */
 	return(NULL);
+}
+
+/* Update visibility of actor depending on policy and available view modes */
+static void _xfdashboard_view_mode_selector_update_visibility(XfdashboardViewModeSelector *self)
+{
+	XfdashboardViewModeSelectorPrivate		*priv;
+	gboolean								visible;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self));
+
+	priv=self->priv;
+	visible=FALSE;
+
+	/* Depending on policy, check number of available view modes and set flag
+	 * to show or to hide the view mode selector.
+	 */
+	switch(priv->policy)
+	{
+		case GTK_POLICY_NEVER:
+			visible=FALSE;
+			break;
+
+		case GTK_POLICY_ALWAYS:
+			if(g_list_length(priv->entries)>0) visible=TRUE;
+				else visible=FALSE;
+			break;
+
+		case GTK_POLICY_AUTOMATIC:
+			if(g_list_length(priv->entries)>1) visible=TRUE;
+				else visible=FALSE;
+			break;
+
+		default:
+			/* By default hide this actor for unhandled policies */
+			visible=FALSE;
+			break;
+	}
+
+	/* Set visibility of view mode selector */
+	gtk_widget_set_visible(GTK_WIDGET(self), visible);
 }
 
 /* Called when the name of a view mode has changed */
@@ -421,6 +463,11 @@ static void _xfdashboard_view_mode_selector_add_view_mode(XfdashboardViewModeSel
 
 	/* Add entry for view to list */
 	priv->entries=g_list_prepend(priv->entries, entry);
+
+	/* Update visibility of view mode selector depending on policy and available
+	 * view modes, if needed.
+	 */
+	_xfdashboard_view_mode_selector_update_visibility(self);
 }
 
 /* A view mode was removed from current active view of view embedding actor */
@@ -455,6 +502,11 @@ static void _xfdashboard_view_mode_selector_remove_view_mode(XfdashboardViewMode
 						xfdashboard_view_get_id(priv->activeView),
 						G_OBJECT_TYPE_NAME(priv->viewEmbedder));
 	_xfdashboard_view_mode_selector_entry_free(entry);
+
+	/* Update visibility of view mode selector depending on policy and available
+	 * view modes, if needed.
+	 */
+	_xfdashboard_view_mode_selector_update_visibility(self);
 }
 
 /* A view mode was added to active view so add a button for it */
@@ -615,10 +667,17 @@ static void _xfdashboard_view_mode_selector_on_active_view_changed(XfdashboardVi
 	 */
 	if(!XFDASHBOARD_IS_VIEW_MODABLE(priv->activeView))
 	{
-		g_warning("Current active view '%s' of view embedder %s used in %s does not support view modes",
-					xfdashboard_view_get_id(priv->activeView),
-					G_OBJECT_TYPE_NAME(priv->viewEmbedder),
-					G_OBJECT_TYPE_NAME(self));
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Current active view '%s' of view embedder %s used in %s does not support view modes",
+							xfdashboard_view_get_id(priv->activeView),
+							G_OBJECT_TYPE_NAME(priv->viewEmbedder),
+							G_OBJECT_TYPE_NAME(self));
+
+		/* Update visibility of view mode selector to hidden as this view does
+		 * not support view modes and no view modes are available.
+		 */
+		_xfdashboard_view_mode_selector_update_visibility(self);
+
 		return;
 	}
 
@@ -816,6 +875,10 @@ static void _xfdashboard_view_mode_selector_set_property(GObject *inObject,
 			xfdashboard_view_mode_selector_set_orientation(self, g_value_get_enum(inValue));
 			break;
 
+		case PROP_POLICY:
+			xfdashboard_view_mode_selector_set_policy(self, g_value_get_enum(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -844,6 +907,10 @@ static void _xfdashboard_view_mode_selector_get_property(GObject *inObject,
 			g_value_set_enum(outValue, self->priv->orientation);
 			break;
 
+		case PROP_POLICY:
+			g_value_set_enum(outValue, self->priv->policy);
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -868,7 +935,7 @@ static void xfdashboard_view_mode_selector_class_init(XfdashboardViewModeSelecto
 	 * XfdashboardViewModeSelector:view-embedder:
 	 *
 	 * The view-embedding actor implementing the #XfdashboardViewEmbeddable
-	 * interface and whose views to show.
+	 * interface and whose view modes to show.
 	 */
 	XfdashboardViewModeSelectorProperties[PROP_VIEW_EMBEDDER]=
 		g_param_spec_object("view-embedder",
@@ -880,12 +947,12 @@ static void xfdashboard_view_mode_selector_class_init(XfdashboardViewModeSelecto
 	/**
 	 * XfdashboardViewModeSelector:spacing:
 	 *
-	 * The spacing in pixels between each actor representing a view.
+	 * The spacing in pixels between each actor representing a view mode.
 	 */
 	XfdashboardViewModeSelectorProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
-							"The spacing between views and scrollbars",
+							"The spacing between view modes children",
 							0, G_MAXINT,
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
@@ -898,9 +965,22 @@ static void xfdashboard_view_mode_selector_class_init(XfdashboardViewModeSelecto
 	XfdashboardViewModeSelectorProperties[PROP_ORIENTATION]=
 		g_param_spec_enum("orientation",
 							"Orientation",
-							"Orientation of view selector",
+							"Orientation of view mode selector",
 							GTK_TYPE_ORIENTATION,
 							GTK_ORIENTATION_HORIZONTAL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardViewModeSelector:policy:
+	 *
+	 * The policy when to show the #XfdashboardViewModeSelector.
+	 */
+	XfdashboardViewModeSelectorProperties[PROP_POLICY]=
+		g_param_spec_enum("policy",
+							"Policy",
+							"The policy when the view mode selector is visible",
+							GTK_TYPE_POLICY_TYPE,
+							GTK_POLICY_AUTOMATIC,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardViewModeSelectorProperties);
@@ -908,6 +988,7 @@ static void xfdashboard_view_mode_selector_class_init(XfdashboardViewModeSelecto
 	/* Define stylable properties */
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewModeSelectorProperties[PROP_SPACING]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewModeSelectorProperties[PROP_ORIENTATION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewModeSelectorProperties[PROP_POLICY]);
 }
 
 /* Object initialization
@@ -930,6 +1011,7 @@ static void xfdashboard_view_mode_selector_init(XfdashboardViewModeSelector *sel
 	priv->activeViewModeActivatedSignalID=0;
 	priv->activeViewModeDeactivatedSignalID=0;
 	priv->activeViewChangedID=0;
+	priv->policy=GTK_POLICY_AUTOMATIC;
 
 	/* Set up actor */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -1039,5 +1121,54 @@ void xfdashboard_view_mode_selector_set_orientation(XfdashboardViewModeSelector 
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewModeSelectorProperties[PROP_ORIENTATION]);
+	}
+}
+
+/**
+ * xfdashboard_view_mode_selector_get_policy:
+ * @self: A #XfdashboardViewModeSelector
+ *
+ * Retrieves the current policy for the view mode selector at @self.
+ *
+ * Returns: The policy of view mode selector
+ */
+GtkPolicyType xfdashboard_view_mode_selector_get_policy(XfdashboardViewModeSelector *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self), GTK_POLICY_AUTOMATIC);
+
+	return(self->priv->policy);
+}
+
+/**
+ * xfdashboard_view_mode_selector_set_policy:
+ * @self: A #XfdashboardViewModeSelector
+ * @inPolicy: The policy for view mode selector
+ *
+ * Sets the scrollbar policy for the view mode selector at @self to @inPolicy.
+ *
+ * The policy determines when the view mode selector should appear. If the
+ * policy at @inPolicy is set to %GTK_POLICY_ALWAYS, the view mode selector is
+ * always present, except if the active view does not support view modes at all.
+ * If it is set to %GTK_POLICY_NEVER, the view mode selector is never present.
+ * If it is set to %GTK_POLICY_AUTOMATIC, the view mode selector is present only
+ * if needed, i.e. if more than one view mode is available for selection.
+ */
+void xfdashboard_view_mode_selector_set_policy(XfdashboardViewModeSelector *self, GtkPolicyType inPolicy)
+{
+	XfdashboardViewModeSelectorPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self));
+
+	priv=self->priv;
+
+	/* Only set new value if it differs from current value */
+	if(priv->policy!=inPolicy)
+	{
+		/* Set new value */
+		priv->policy=inPolicy;
+		_xfdashboard_view_mode_selector_update_visibility(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewModeSelectorProperties[PROP_POLICY]);
 	}
 }

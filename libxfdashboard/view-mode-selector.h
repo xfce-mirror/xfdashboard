@@ -91,6 +91,9 @@ void xfdashboard_view_mode_selector_set_spacing(XfdashboardViewModeSelector *sel
 GtkOrientation xfdashboard_view_mode_selector_get_orientation(XfdashboardViewModeSelector *self);
 void xfdashboard_view_mode_selector_set_orientation(XfdashboardViewModeSelector *self, GtkOrientation inOrientation);
 
+GtkPolicyType xfdashboard_view_mode_selector_get_policy(XfdashboardViewModeSelector *self);
+void xfdashboard_view_mode_selector_set_policy(XfdashboardViewModeSelector *self, GtkPolicyType inPolicy);
+
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_VIEW_MODE_SELECTOR__ */
