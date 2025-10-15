@@ -19,7 +19,7 @@ XfdashboardLabel
 }
 
 /* Stage */
-XfdashboardStageInterface
+XfdashboardScene
 {
 	background-color: #000000d0;
 /*
@@ -250,9 +250,7 @@ XfdashboardLiveWindow.window-state-urgent
 XfdashboardLiveWorkspace
 {
 	background-type: border;
-/*
 	background-image-type: desktop;
-*/
 	border-color: #404040ff;
 	border-width: 1.0;
 	show-workspace-name: true;

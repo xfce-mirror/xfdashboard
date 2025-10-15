@@ -1144,7 +1144,7 @@ GtkWidget* xfdashboard_stage_new(void)
 	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_STAGE, NULL)));
 }
 
-/* Get/set background type */
+/* Get background type */
 // TODO: XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self)
 // TODO: {
 	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
@@ -1152,6 +1152,7 @@ GtkWidget* xfdashboard_stage_new(void)
 	// TODO: return(self->priv->backgroundType);
 // TODO: }
 
+/* Set background type */
 // TODO: void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType)
 // TODO: {
 	// TODO: XfdashboardStagePrivate		*priv;
@@ -1160,7 +1161,6 @@ GtkWidget* xfdashboard_stage_new(void)
 	// TODO: g_return_if_fail(inType<=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP);
 
 	// TODO: priv=self->priv;
-
 
 	// TODO: /* Set value if changed */
 	// TODO: if(priv->backgroundType!=inType)
@@ -1212,56 +1212,7 @@ GtkWidget* xfdashboard_stage_new(void)
 	// TODO: }
 // TODO: }
 
-/* Get/set background color */
-// TODO: ClutterColor* xfdashboard_stage_get_background_color(XfdashboardStage *self)
-// TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), NULL);
-
-	// TODO: return(self->priv->backgroundColor);
-// TODO: }
-
-// TODO: void xfdashboard_stage_set_background_color(XfdashboardStage *self, const ClutterColor *inColor)
-// TODO: {
-	// TODO: XfdashboardStagePrivate		*priv;
-
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	// TODO: priv=self->priv;
-
-	// TODO: /* Set value if changed */
-	// TODO: if((priv->backgroundColor && !inColor) ||
-		// TODO: (!priv->backgroundColor && inColor) ||
-		// TODO: (inColor && clutter_color_equal(inColor, priv->backgroundColor)==FALSE))
-	// TODO: {
-		// TODO: /* Set value */
-		// TODO: if(priv->backgroundColor)
-		// TODO: {
-			// TODO: clutter_color_free(priv->backgroundColor);
-			// TODO: priv->backgroundColor=NULL;
-		// TODO: }
-
-		// TODO: if(inColor) priv->backgroundColor=clutter_color_copy(inColor);
-
-		// TODO: /* If a color is provided set background color and show background actor
-		 // TODO: * otherwise hide background actor
-		 // TODO: */
-		// TODO: if(priv->backgroundColorLayer)
-		// TODO: {
-			// TODO: if(priv->backgroundColor)
-			// TODO: {
-				// TODO: clutter_actor_set_background_color(priv->backgroundColorLayer,
-													// TODO: priv->backgroundColor);
-				// TODO: clutter_actor_show(priv->backgroundColorLayer);
-			// TODO: }
-				// TODO: else clutter_actor_hide(priv->backgroundColorLayer);
-		// TODO: }
-
-		// TODO: /* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageProperties[PROP_BACKGROUND_COLOR]);
-	// TODO: }
-// TODO: }
-
-/* Set name of view to switch to at next resume */
+/* Get name of view to switch to at next resume */
 // TODO: const gchar* xfdashboard_stage_get_switch_to_view(XfdashboardStage *self)
 // TODO: {
 	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), NULL);
@@ -1269,6 +1220,7 @@ GtkWidget* xfdashboard_stage_new(void)
 	// TODO: return(self->priv->switchToView);
 // TODO: }
 
+/* Set name of view to switch to at next resume */
 // TODO: void xfdashboard_stage_set_switch_to_view(XfdashboardStage *self, const gchar *inViewInternalName)
 // TODO: {
 	// TODO: XfdashboardStagePrivate		*priv;

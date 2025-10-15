@@ -32,6 +32,21 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+/**
+ * XfdashboardStageBackgroundImageType:
+ * @XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE: Do not show anything at background
+ * @XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP: Show current desktop image at background
+ *
+ * Determine what to show at background of a stage actor.
+ */
+typedef enum /*< prefix=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE >*/
+{
+	XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE=0,
+	XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP
+} XfdashboardStageBackgroundImageType;
+
+
 /* Object declaration */
 #define XFDASHBOARD_TYPE_STAGE				(xfdashboard_stage_get_type())
 #define XFDASHBOARD_STAGE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_STAGE, XfdashboardStage))
@@ -88,9 +103,6 @@ GtkWidget* xfdashboard_stage_new(void);
 
 // TODO: XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self);
 // TODO: void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType);
-
-// TODO: ClutterColor* xfdashboard_stage_get_background_color(XfdashboardStage *self);
-// TODO: void xfdashboard_stage_set_background_color(XfdashboardStage *self, const ClutterColor *inColor);
 
 // TODO: const gchar* xfdashboard_stage_get_switch_to_view(XfdashboardStage *self);
 // TODO: void xfdashboard_stage_set_switch_to_view(XfdashboardStage *self, const gchar *inViewInternalName);

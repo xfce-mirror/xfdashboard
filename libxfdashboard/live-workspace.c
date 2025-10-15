@@ -27,7 +27,15 @@
  * @short_description: An actor showing open windows of a workspace
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardLiveWorkspace is an actor to show all windows filtered by the
+ * workspace they are placed on and optionally the monitor.
+ *
+ * To set up the filter use xfdashboard_live_workspace_set_workspace() and
+ * xfdashboard_live_workspace_set_monitor().
+ *
+ * It is also possible to change the background of this actor, e.g. to show the
+ * desktop of the workspace. To change the background of this actor, use
+ * xfdashboard_live_workspace_set_background_image_type().
  */
 
 #ifdef HAVE_CONFIG_H
@@ -42,10 +50,12 @@
 #include <libxfdashboard/click-action.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/drag-action.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/label.h>
 #include <libxfdashboard/live-window-simple.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/stylable.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -55,12 +65,14 @@ struct _XfdashboardLiveWorkspacePrivate
 	/* Properties related */
 	XfdashboardWindowTrackerWorkspace		*workspace;
 	XfdashboardWindowTrackerMonitor			*monitor;
-	// TODO: XfdashboardStageBackgroundImageType		backgroundType;
+	XfdashboardStageBackgroundImageType		backgroundType;
 	gboolean								showWorkspaceName;
 	gfloat									workspaceNameSpacing;
 
 	/* Instance related */
 	XfdashboardWindowTracker				*windowTracker;
+	guint									desktopWindowOpenedSignalID;
+
 	GtkWidget								*backgroundImageLayer;
 	GtkWidget								*titleWidget;
 	XfdashboardAction						*clickAction;
@@ -77,7 +89,7 @@ enum
 
 	PROP_WORKSPACE,
 	PROP_MONITOR,
-	// TODO: PROP_BACKGROUND_IMAGE_TYPE,
+	PROP_BACKGROUND_IMAGE_TYPE,
 	PROP_SHOW_WORKSPACE_NAME,
 
 	PROP_LAST
@@ -553,6 +565,99 @@ static void _xfdashboard_live_workspace_on_workspace_name_changed(XfdashboardLiv
 	g_free(workspaceName);
 }
 
+/* Check if window is a desktop window for the monitor of the scene where this
+ * actor is placed on and set up background image layer to show desktop window.
+ */
+static gboolean _xfdashboard_live_workspace_set_desktop_window(XfdashboardLiveWorkspace *self,
+																XfdashboardWindowTrackerWindow *inWindow)
+{
+	XfdashboardLiveWorkspacePrivate		*priv;
+	XfdashboardScene					*scene;
+	XfdashboardWindowTrackerMonitor		*monitor;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), FALSE);
+
+	priv=self->priv;
+
+	/* Check if window is a desktop window */
+	if(!(xfdashboard_window_tracker_window_get_state(inWindow) & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot set desktop window for workspace '%s' as window '%s' is not a desktop window",
+							xfdashboard_window_tracker_workspace_get_name(priv->workspace),
+							xfdashboard_window_tracker_window_get_name(inWindow));
+		return(FALSE);
+	}
+
+	/* Window is a desktop window, so check if it is on our workspace */
+	if(!xfdashboard_window_tracker_window_is_on_workspace(inWindow, priv->workspace))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot set desktop window for workspace '%s' as desktop window '%s' is not on our workspace",
+							xfdashboard_window_tracker_workspace_get_name(priv->workspace),
+							xfdashboard_window_tracker_window_get_name(inWindow));
+		return(FALSE);
+	}
+
+	/* Window is a desktop window and for our workspace, so check if it is on
+	 * the monitor of the scene where this actor is on.
+	 */
+	scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
+	monitor=xfdashboard_scene_get_monitor(scene);
+	if(!monitor)
+	{
+		// TODO: Test for a window like a X11 root window covering the whole screen?
+		g_warning("Could not determine monitor of scene to check window '%s' to be a possbile desktop window of our workspace '%s'",
+				xfdashboard_window_tracker_window_get_name(inWindow),
+				xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+		return(FALSE);
+	}
+
+	if(!xfdashboard_window_tracker_window_is_on_monitor(inWindow, monitor))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot set desktop window for workspace '%s' as desktop window '%s' is not on monitor of our workspace",
+							xfdashboard_window_tracker_workspace_get_name(priv->workspace),
+							xfdashboard_window_tracker_window_get_name(inWindow));
+		return(FALSE);
+	}
+
+	/* If we get here, we found the desktop window for this workspace. Set up
+	 * background image layer and show it.
+	 */
+	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), inWindow);
+	gtk_widget_set_visible(priv->backgroundImageLayer, TRUE);
+
+	XFDASHBOARD_DEBUG(self, ACTOR,
+						"Set desktop window '%s' at background of our workspace '%s'",
+						xfdashboard_window_tracker_window_get_name(inWindow),
+						xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+
+	return(TRUE);
+}
+
+/* Clean up background image layer and clean up any allocated resources of it */
+static void _xfdashboard_live_workspace_unset_desktop_window(XfdashboardLiveWorkspace *self)
+{
+	XfdashboardLiveWorkspacePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
+
+	priv=self->priv;
+
+	/* Unset and hide background image layer */
+	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), NULL);
+	gtk_widget_set_visible(priv->backgroundImageLayer, FALSE);
+
+	/* Disconnect signal handlers */
+	if(priv->desktopWindowOpenedSignalID)
+	{
+		g_signal_handler_disconnect(priv->windowTracker, priv->desktopWindowOpenedSignalID);
+		priv->desktopWindowOpenedSignalID=0;
+	}
+}
+
 /* A window was created
  * Check if window opened is desktop background window
  */
@@ -560,28 +665,30 @@ static void _xfdashboard_live_workspace_on_desktop_window_opened(XfdashboardLive
 																	XfdashboardWindowTrackerWindow *inWindow,
 																	gpointer inUserData)
 {
-	// TODO: XfdashboardLiveWorkspacePrivate		*priv;
-	// TODO: XfdashboardWindowTrackerWindow		*desktopWindow;
+	XfdashboardLiveWorkspacePrivate		*priv;
+	XfdashboardWindowTrackerWindow		*desktopWindow;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Get desktop background window and check if it is the new window opened */
-	// TODO: desktopWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
-	// TODO: if(desktopWindow)
-	// TODO: {
-		// TODO: xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), desktopWindow);
-		// TODO: gtk_widget_set_visible(priv->backgroundImageLayer, TRUE);
+	/* Check if window is the desktop window we want by trying to set the window
+	 * as desktop window.
+	 */
+	if(_xfdashboard_live_workspace_set_desktop_window(self, inWindow))
+	{
+		/* Disconnect signal handlers */
+		if(priv->desktopWindowOpenedSignalID)
+		{
+			g_signal_handler_disconnect(priv->windowTracker, priv->desktopWindowOpenedSignalID);
+			priv->desktopWindowOpenedSignalID=0;
+		}
 
-		// TODO: g_signal_handlers_disconnect_by_func(priv->windowTracker,
-												// TODO: G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
-												// TODO: self);
-		// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-							// TODO: "Found desktop window for workspace '%s' with signal 'window-opened', so disconnecting signal handler",
-							// TODO: xfdashboard_window_tracker_workspace_get_name(priv->workspace));
-	// TODO: }
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Found desktop window for workspace '%s' with signal 'window-opened', disconnected signal handler",
+							xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+	}
 }
 
 
@@ -837,6 +944,12 @@ static void _xfdashboard_live_workspace_dispose(GObject *inObject)
 
 	if(priv->windowTracker)
 	{
+		if(priv->desktopWindowOpenedSignalID)
+		{
+			g_signal_handler_disconnect(priv->windowTracker, priv->desktopWindowOpenedSignalID);
+			priv->desktopWindowOpenedSignalID=0;
+		}
+
 		g_signal_handlers_disconnect_by_data(priv->windowTracker, self);
 		g_object_unref(priv->windowTracker);
 		priv->windowTracker=NULL;
@@ -882,9 +995,9 @@ static void _xfdashboard_live_workspace_set_property(GObject *inObject,
 			xfdashboard_live_workspace_set_monitor(self, g_value_get_object(inValue));
 			break;
 
-		// TODO: case PROP_BACKGROUND_IMAGE_TYPE:
-			// TODO: xfdashboard_live_workspace_set_background_image_type(self, g_value_get_enum(inValue));
-			// TODO: break;
+		case PROP_BACKGROUND_IMAGE_TYPE:
+			xfdashboard_live_workspace_set_background_image_type(self, g_value_get_enum(inValue));
+			break;
 
 		case PROP_SHOW_WORKSPACE_NAME:
 			xfdashboard_live_workspace_set_show_workspace_name(self, g_value_get_boolean(inValue));
@@ -914,9 +1027,9 @@ static void _xfdashboard_live_workspace_get_property(GObject *inObject,
 			g_value_set_object(outValue, self->priv->monitor);
 			break;
 
-		// TODO: case PROP_BACKGROUND_IMAGE_TYPE:
-			// TODO: g_value_set_enum(outValue, self->priv->backgroundType);
-			// TODO: break;
+		case PROP_BACKGROUND_IMAGE_TYPE:
+			g_value_set_enum(outValue, self->priv->backgroundType);
+			break;
 
 		case PROP_SHOW_WORKSPACE_NAME:
 			g_value_set_boolean(outValue, self->priv->showWorkspaceName);
@@ -948,7 +1061,7 @@ static void xfdashboard_live_workspace_class_init(XfdashboardLiveWorkspaceClass 
 
 	/* Define properties */
 	/**
-	 * XfdashboardWorkspaceSelector:workspace:
+	 * XfdashboardLiveWorkspaceProperties:workspace:
 	 *
 	 * The #XfdashboardWindowTrackerWorkspace whose windows to show.
 	 */
@@ -960,7 +1073,7 @@ static void xfdashboard_live_workspace_class_init(XfdashboardLiveWorkspaceClass 
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardWorkspaceSelector:monitor:
+	 * XfdashboardLiveWorkspaceProperties:monitor:
 	 *
 	 * The #XfdashboardWindowTrackerMonitor whose windows to show only or %NULL
 	 * to not filter by any monitor.
@@ -973,20 +1086,20 @@ static void xfdashboard_live_workspace_class_init(XfdashboardLiveWorkspaceClass 
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardWorkspaceSelector:background-image-type:
+	 * XfdashboardLiveWorkspaceProperties:background-image-type:
 	 *
-	 * The background type to show at background.
+	 * The type of background to show at background.
 	 */
-	// TODO: XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]=
-		// TODO: g_param_spec_enum("background-image-type",
-							// TODO: "Background image type",
-							// TODO: "Background image type",
-							// TODO: XFDASHBOARD_TYPE_STAGE_BACKGROUND_IMAGE_TYPE,
-							// TODO: XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE,
-							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]=
+		g_param_spec_enum("background-image-type",
+							"Background image type",
+							"Background image type",
+							XFDASHBOARD_TYPE_STAGE_BACKGROUND_IMAGE_TYPE,
+							XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardWorkspaceSelector:show-workspace-name:
+	 * XfdashboardLiveWorkspaceProperties:show-workspace-name:
 	 *
 	 * A flag indicating if the name of workspace should be shown.
 	 */
@@ -1000,7 +1113,7 @@ static void xfdashboard_live_workspace_class_init(XfdashboardLiveWorkspaceClass 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardLiveWorkspaceProperties);
 
 	/* Define stylable properties */
-	// TODO: xfdashboard_stylable_install_property(gobjectClass, XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLiveWorkspaceProperties[PROP_SHOW_WORKSPACE_NAME]);
 
 	/* Define signals */
@@ -1034,8 +1147,9 @@ static void xfdashboard_live_workspace_init(XfdashboardLiveWorkspace *self)
 
 	/* Set default values */
 	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	priv->desktopWindowOpenedSignalID=0;
 	priv->workspace=NULL;
-	// TODO: priv->backgroundType=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE;
+	priv->backgroundType=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE;
 	priv->monitor=NULL;
 	priv->showWorkspaceName=FALSE;
 	priv->workspaceNameSpacing=0;
@@ -1293,12 +1407,12 @@ void xfdashboard_live_workspace_set_monitor(XfdashboardLiveWorkspace *self, Xfda
  *
  * Returns: The background type of type #XfdashboardStageBackgroundImageType
  */
-// TODO: XfdashboardStageBackgroundImageType xfdashboard_live_workspace_get_background_image_type(XfdashboardLiveWorkspace *self)
-// TODO: {
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
+XfdashboardStageBackgroundImageType xfdashboard_live_workspace_get_background_image_type(XfdashboardLiveWorkspace *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
 
-	// TODO: return(self->priv->backgroundType);
-// TODO: }
+	return(self->priv->backgroundType);
+}
 
 /**
  * xfdashboard_live_workspace_set_background_image_type:
@@ -1307,63 +1421,77 @@ void xfdashboard_live_workspace_set_monitor(XfdashboardLiveWorkspace *self, Xfda
  *
  * Sets the background type to @inType at @self.
  */
-// TODO: void xfdashboard_live_workspace_set_background_image_type(XfdashboardLiveWorkspace *self, XfdashboardStageBackgroundImageType inType)
-// TODO: {
-	// TODO: XfdashboardLiveWorkspacePrivate		*priv;
+void xfdashboard_live_workspace_set_background_image_type(XfdashboardLiveWorkspace *self, XfdashboardStageBackgroundImageType inType)
+{
+	XfdashboardLiveWorkspacePrivate				*priv;
 
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
-	// TODO: g_return_if_fail(inType<=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP);
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
+	g_return_if_fail(inType<=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP);
 
-	// TODO: priv=self->priv;
+	priv=self->priv;
 
-	// TODO: /* Set value if changed */
-	// TODO: if(priv->backgroundType!=inType)
-	// TODO: {
-		// TODO: /* Set value */
-		// TODO: priv->backgroundType=inType;
+	/* Set value if changed */
+	if(priv->backgroundType!=inType)
+	{
+		/* Set value */
+		priv->backgroundType=inType;
 
-		// TODO: /* Set up background actor depending on type */
-		// TODO: if(priv->backgroundImageLayer)
-		// TODO: {
-			// TODO: switch(priv->backgroundType)
-			// TODO: {
-				// TODO: case XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP:
-					// TODO: {
-						// TODO: XfdashboardWindowTrackerWindow	*backgroundWindow;
+		/* Set up background actor depending on type */
+		switch(priv->backgroundType)
+		{
+			case XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP:
+			{
+				GList							*windows;
+				GList							*iter;
+				XfdashboardWindowTrackerWindow	*window;
+				gboolean						foundWindow;
 
-						// TODO: backgroundWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
-						// TODO: if(backgroundWindow)
-						// TODO: {
-							// TODO: xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), backgroundWindow);
-							// TODO: gtk_widget_show(priv->backgroundImageLayer);
-							// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-												// TODO: "Desktop window was found and set up as background image for workspace '%s'",
-												// TODO: xfdashboard_window_tracker_workspace_get_name(priv->workspace));
-						// TODO: }
-							// TODO: else
-							// TODO: {
-								// TODO: g_signal_connect_swapped(priv->windowTracker,
-															// TODO: "window-opened",
-															// TODO: G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
-															// TODO: self);
-								// TODO: XFDASHBOARD_DEBUG(self, ACTOR,
-													// TODO: "Desktop window was not found. Setting up signal to get notified when desktop window might be opened for workspace '%s'",
-													// TODO: xfdashboard_window_tracker_workspace_get_name(priv->workspace));
-							// TODO: }
-					// TODO: }
-					// TODO: break;
+				/* Iterate through list of window and test for desktop window
+				 * for this workspace selector.
+				 */
+				foundWindow=FALSE;
+				windows=xfdashboard_window_tracker_get_windows(priv->windowTracker);
+				for(iter=windows; !foundWindow && iter; iter=g_list_next(iter))
+				{
+					/* Get currently iterated window */
+					if(!XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(iter->data)) continue;
+					window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
 
-				// TODO: default:
-					// TODO: xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), NULL);
-					// TODO: gtk_widget_hide(priv->backgroundImageLayer);
-					// TODO: break;
-			// TODO: }
-		// TODO: }
+					/* Check if window is the desktop window we want by trying
+					 * to set the currently iterated window as desktop window.
+					 */
+					if(_xfdashboard_live_workspace_set_desktop_window(self, window))
+					{
+						foundWindow=TRUE;
+					}
+				}
 
-		// TODO: /* Notify about property change */
-		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
-	// TODO: }
-// TODO: }
+				/* If we did not find a matching desktop window, unset and hide
+				 * background image layer first before connecting the signal
+				 * to check each following window opened for being the desktop
+				 * window we are looking for.
+				 */
+				_xfdashboard_live_workspace_unset_desktop_window(self);
+
+				priv->desktopWindowOpenedSignalID=g_signal_connect_swapped(priv->windowTracker,
+																	"window-opened",
+																	G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
+																	self);
+				XFDASHBOARD_DEBUG(self, ACTOR,
+									"Desktop window was not found. Setting up signal to get notified when desktop window might be opened for workspace '%s'",
+									xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+				break;
+			}
+			
+			default:
+				_xfdashboard_live_workspace_unset_desktop_window(self);
+				break;
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWorkspaceProperties[PROP_BACKGROUND_IMAGE_TYPE]);
+	}
+}
 
 /**
  * xfdashboard_live_workspace_get_show_workspace_name:
