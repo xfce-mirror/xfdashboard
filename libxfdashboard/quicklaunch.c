@@ -1082,9 +1082,7 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 	}
 
 	/* Update favourites from icon order */
-g_message("%s: Calling _xfdashboard_quicklaunch_update_property_from_icons", __FUNCTION__);
 	_xfdashboard_quicklaunch_update_property_from_icons(self);
-g_message("%s: Called _xfdashboard_quicklaunch_update_property_from_icons", __FUNCTION__);
 
 	/* Reset drag mode */
 	priv->dragMode=DRAG_MODE_NONE;
@@ -1534,7 +1532,6 @@ static void _xfdashboard_quicklaunch_update_property_from_icons(XfdashboardQuick
 	/* Free current list of desktop files */
 	if(priv->favourites)
 	{
-g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 		g_strfreev(priv->favourites);
 		priv->favourites=NULL;
 	}
@@ -1578,13 +1575,10 @@ g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv-
 		 * be duplicated.
 		 */
 		g_array_append_val(newFavourites, desktopFile);
-g_message("%s: Added new favourite: %s", __FUNCTION__, desktopFile);
 	}
-g_message("%s: Created list of %u new favourites", __FUNCTION__, newFavourites->len);
 
 	/* Store new favourites list */
 	priv->favourites=(gchar**)(gpointer)g_array_free(newFavourites, FALSE);
-g_message("%s: New list with %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 
 	/* Notify about property change */
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_FAVOURITES]);
@@ -1746,7 +1740,6 @@ static void _xfdashboard_quicklaunch_set_favourites(XfdashboardQuicklaunch *self
 	/* Free current list of favourites */
 	if(priv->favourites)
 	{
-g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv->favourites));
 		g_strfreev(priv->favourites);
 		priv->favourites=NULL;
 	}
@@ -1760,11 +1753,9 @@ g_message("%s: Freeing list of %u favourites", __FUNCTION__, g_strv_length(priv-
 		for(i=0; i<numberElements; ++i)
 		{
 			priv->favourites[i]=g_strdup(desktopFiles[i]);
-g_message("%s: Added favourites: %s", __FUNCTION__, desktopFiles[i]);
 		}
 	}
 		else priv->favourites=g_new0(gchar*, 1);
-g_message("%s: Created list of %u favourites", __FUNCTION__,  g_strv_length(priv->favourites));
 
 	/* Update list of icons for desktop files */
 	_xfdashboard_quicklaunch_update_icons_from_property(self);
