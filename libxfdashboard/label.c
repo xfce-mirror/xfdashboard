@@ -192,6 +192,9 @@ static void _xfdashboard_label_update_pango_attrs(XfdashboardLabel *self)
 
 	/* Set new pango attributes at text box */
 	gtk_label_set_attributes(GTK_LABEL(priv->widgetLabel), attrList);
+
+	/* Release allocated resources */
+	pango_attr_list_unref(attrList);
 }
 
 /* Determine the effective state of "sync-icon-size" as it can only be handled

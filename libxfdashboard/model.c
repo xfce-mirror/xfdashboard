@@ -260,6 +260,36 @@ static void _xfdashboard_model_dispose(GObject *inObject)
 
 	if(priv->data)
 	{
+		XfdashboardModelIter		*iter;
+		gpointer					oldData;
+
+		/* If model provides a function to free data, call it for each item */
+		if(priv->freeDataCallback)
+		{
+			/* Create iterator used to iterate through all items in model's data
+			 * and it is used when emitting signal.
+			 */
+			iter=xfdashboard_model_iter_new(self);
+			iter->priv->iter=g_sequence_get_begin_iter(priv->data);
+
+			/* Iterate through all items in model's data and remove them */
+			while(!g_sequence_iter_is_end(iter->priv->iter))
+			{
+				/* Get data to free */
+				oldData=g_sequence_get(iter->priv->iter);
+
+				/* Call function to free data */
+				(priv->freeDataCallback)(oldData);
+
+				/* Move iterator to next item in model's data */
+				iter->priv->iter=g_sequence_iter_next(iter->priv->iter);
+			}
+
+			/* Release allocated resources */
+			if(iter) g_object_unref(iter);
+		}
+
+		/* Release allocated resources for sequence */
 		g_sequence_free(priv->data);
 		priv->data=NULL;
 	}

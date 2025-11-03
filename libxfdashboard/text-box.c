@@ -359,6 +359,9 @@ static void _xfdashboard_text_box_update_pango_attrs(XfdashboardTextBox *self)
 
 	/* Set new pango attributes at text box */
 	gtk_text_set_attributes(GTK_TEXT(priv->entry), attrList);
+
+	/* Release allocated resources */
+	pango_attr_list_unref(attrList);
 }
 
 /* Text of text box has changed */
