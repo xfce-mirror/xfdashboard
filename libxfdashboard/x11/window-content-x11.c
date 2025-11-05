@@ -84,6 +84,7 @@ struct _XfdashboardWindowContentX11Private
 	Window										xWindowID;
 
 	gboolean									isRedirectedWindow;
+	XImage										*image;
 	Pixmap										pixmap;
 	Damage										damage;
 
@@ -602,72 +603,190 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 }
 
 /* Update texture from window, if possible */
-static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowContentX11 *self)
+static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowContentX11 *self,
+															GdkRectangle *inDamagedArea)
 {
 	XfdashboardWindowContentX11Private		*priv;
-	GdkRectangle							area;
-	XImage									*image;
+	GdkRectangle							windowGeometry;
 	GBytes									*imageData;
 	GdkTexture								*texture;
+	gboolean								partialUpdate;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 
 	priv=self->priv;
-	image=None;
 	imageData=NULL;
 
-	/* If window is not mapped, do nothing */
+	/* If window is not mapped or no texture builder is available or the pixmap
+	 * of the redirected window is missing, do nothing and return immediately.
+	 */
 	if(!priv->isMapped)
 	{
 g_print("§§ %s: Cannot update texture for non-mapped window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
-	/* If we have no texture builder, do nothing as well */
 	if(!priv->builder)
 	{
 g_print("§§ %s: Cannot update texture without texture builder for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
-	/* If we have no pixmap of window, also do nothing */
 	if(priv->pixmap==None)
 	{
 g_print("§§ %s: Cannot update texture without pixmap of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
-	/* Determine if we can partially update or if we need to do a full update */
-
-	/* Get size of window for texture size */
-	area.x=0;
-	area.y=0;
+	/* Get size of window */
+	windowGeometry.x=0;
+	windowGeometry.y=0;
 	xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
 													NULL,
 													NULL,
-													&area.width,
-													&area.height);
+													&windowGeometry.width,
+													&windowGeometry.height);
 
-	/* Get image from X11 */
+	/* Assume we can partially update */
+	partialUpdate=TRUE;
+
+	/* If we have no texture or it does not match window size, do full update */
+	if(!priv->texture ||
+		gdk_texture_get_width(priv->texture)!=windowGeometry.width ||
+		gdk_texture_get_height(priv->texture)!=windowGeometry.height)
+	{
+g_print("() %s: Texture at %p with size (%dx%d) does not match window size (%dx%d)  of window '%s' - release texture\n",
+		__FUNCTION__,
+		priv->texture,
+		priv->texture ? gdk_texture_get_width(priv->texture) : -1, priv->texture ? gdk_texture_get_height(priv->texture) : -1,
+		windowGeometry.width, windowGeometry.height,
+		xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we have no image or it does not match window size, do full update */
+	if(!priv->image ||
+		priv->image->width!=windowGeometry.width ||
+		priv->image->height!=windowGeometry.height)
+	{
+g_print("() %s: Image at %p with size (%dx%d) does not match window size (%dx%d)  of window '%s' - destroy image\n",
+		__FUNCTION__,
+		priv->image,
+		priv->image ? priv->image->width : -1, priv->image ? priv->image->height : -1,
+		windowGeometry.width, windowGeometry.height,
+		xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we have no data about damaged area or it is empty, do full update */
+	if(!inDamagedArea ||
+		inDamagedArea->width==0 ||
+		inDamagedArea->height==0)
+	{
+g_print("() %s: Damage area not available or is empty for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we cannot update partially, then release all resources we kept to be
+	 * able to perform partial updates.
+	 */
+	if(!partialUpdate)
+	{
+		/* Release texture if available */
+		if(priv->texture)
+		{
+			g_object_unref(priv->texture);
+			priv->texture=NULL;
+		}
+
+		/* Release image if available */
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+	}
+
+	/* If we have to perform a full update, get a full image from X11 and set
+	 * up a new teture.
+	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
-		image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
-						priv->pixmap,
-						0,
-						0,
-						area.width,
-						area.height,
-						AllPlanes,
-						ZPixmap);
+		if(!partialUpdate)
+		{
+			/* Get full image from window */
+			g_assert(priv->pixmap);
+			g_assert(!priv->image);
+			priv->image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
+									priv->pixmap,
+									0,
+									0,
+									windowGeometry.width,
+									windowGeometry.height,
+									AllPlanes,
+									ZPixmap);
+
+			/* Set up texture builder for full update */
+			gdk_memory_texture_builder_set_update_texture(priv->builder, NULL);
+			gdk_memory_texture_builder_set_update_region(priv->builder, NULL);
+
+g_print("() %s: Full update of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+			else
+			{
+				cairo_region_t				*textureRegion;
+				cairo_rectangle_int_t		textureRect;
+
+				/* Update image at damaged area from window */
+				g_assert(priv->pixmap);
+				g_assert(priv->image);
+				g_assert(inDamagedArea);
+				XGetSubImage(GDK_DISPLAY_XDISPLAY(priv->display),
+								priv->pixmap,
+								inDamagedArea->x,
+								inDamagedArea->y,
+								inDamagedArea->width,
+								inDamagedArea->height,
+								AllPlanes,
+								ZPixmap,
+								priv->image,
+								inDamagedArea->x,
+								inDamagedArea->y);
+
+				/* Set up texture builder for partial update */
+				textureRect.x=inDamagedArea->x;
+				textureRect.y=inDamagedArea->y;
+				textureRect.width=inDamagedArea->width;
+				textureRect.height=inDamagedArea->height;
+				textureRegion=cairo_region_create_rectangle(&textureRect);
+
+				g_assert(priv->texture);
+				gdk_memory_texture_builder_set_update_texture(priv->builder, priv->texture);
+				gdk_memory_texture_builder_set_update_region(priv->builder, textureRegion);
+
+				cairo_region_destroy(textureRegion);
+g_print("() %s: PARTIAL update of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+			}
 	}
 	if(_xfdashboard_window_content_x11_pop_trap_error(self))
 	{
-		if(image) XDestroyImage(image);
+g_print("§§ %s: Failed to update texture from image at %p for window '%s' because of X11 error\n", __FUNCTION__, priv->image, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
 		return;
 	}
 
 	/* Set up image data to upload to texture */
-	imageData=g_bytes_new(image->data, image->height * image->bytes_per_line);
+	imageData=g_bytes_new(priv->image->data, priv->image->height * priv->image->bytes_per_line);
 
 	/* Set up texture builder */
 	gdk_memory_texture_builder_set_bytes(priv->builder, imageData);
@@ -675,29 +794,10 @@ g_print("§§ %s: Cannot update texture without pixmap of window '%s'\n", __FUNC
 	/* Get texture and replace current one, if any exists */
 	texture=gdk_memory_texture_builder_build(priv->builder);
 
-#if 1
-g_print("%s: Updated texture %s@%p (%dx%d, format=%u, ref-count=%d) -> %s@%p (%dx%d, format=%u, ref-count=%d) with area [%d,%d]-(%dx%d) from %p with size %lu for window '%s'\n",
-			__FUNCTION__,
-			priv->texture ? G_OBJECT_TYPE_NAME(priv->texture) : "<nil>", priv->texture,
-			priv->texture ? gdk_texture_get_width(priv->texture) : G_MAXINT,
-			priv->texture ? gdk_texture_get_height(priv->texture) : G_MAXINT,
-			priv->texture ? gdk_texture_get_format(priv->texture) : G_MAXUINT,
-			priv->texture ? ((GObject*)priv->texture)->ref_count : -1,
-			texture ? G_OBJECT_TYPE_NAME(texture) : "<nil>", texture,
-			texture ? gdk_texture_get_width(texture) : G_MAXINT,
-			texture ? gdk_texture_get_height(texture) : G_MAXINT,
-			texture ? gdk_texture_get_format(texture) : G_MAXUINT,
-			texture ? ((GObject*)texture)->ref_count : -1,
-			area.x, area.y, area.width, area.height,
-			imageData, g_bytes_get_size(imageData),
-			xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-#endif
-
 	if(priv->texture) g_object_unref(priv->texture);
 	priv->texture=texture;
 
 	/* Release allocated resources */
-	if(image) XDestroyImage(image);
 	if(imageData) g_bytes_unref(imageData);
 
 	/* Invalidate content */
@@ -783,6 +883,23 @@ g_print("%s: Freed pixmap %lu for window '%s'\n", __FUNCTION__, priv->pixmap, xf
 		priv->pixmap=None;
 	}
 
+	/* Release image */
+	if(priv->image)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XDestroyImage(priv->image);
+			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to free image of window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+g_print("%s: Freed image %p for window '%s'\n", __FUNCTION__, priv->image, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		priv->image=NULL;
+	}
+
 	/* Unredirect window */
 	if(priv->isRedirectedWindow)
 	{
@@ -824,7 +941,6 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	XfdashboardWindowContentX11Private		*priv;
 	XWindowAttributes						windowAttrs;
 	gboolean								mapped;
-	XImage									*image;
 	GBytes									*imageData;
 	GdkTexture								*texture;
 	GdkMemoryFormat							textureFormat;
@@ -914,26 +1030,34 @@ g_print("&& is-mapped=%s - window '%s'\n",
 	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
-		image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
-						priv->xWindowID,
-						0,
-						0,
-						windowAttrs.width,
-						windowAttrs.height,
-						AllPlanes,
-						ZPixmap);
+		priv->image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
+								priv->xWindowID,
+								0,
+								0,
+								windowAttrs.width,
+								windowAttrs.height,
+								AllPlanes,
+								ZPixmap);
 	}
 	if(_xfdashboard_window_content_x11_pop_trap_error(self))
 	{
 		g_warning("Could not get initial texture as still image of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		if(image) XDestroyImage(image);
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
 		return;
 	}
 
-	if(!_xfdashboard_window_content_x11_get_texture_format_from_image(image, &textureFormat))
+	if(!_xfdashboard_window_content_x11_get_texture_format_from_image(priv->image, &textureFormat))
 	{
 		g_warning("Could not get texture format for initial texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		if(image) XDestroyImage(image);
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
 		return;
 	}
 
@@ -941,16 +1065,20 @@ g_print("&& is-mapped=%s - window '%s'\n",
 	if(!priv->builder)
 	{
 		g_warning("Could not create texture builder for initial texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		if(image) XDestroyImage(image);
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
 		return;
 	}
 
 	gdk_memory_texture_builder_set_format(priv->builder, textureFormat);
 	gdk_memory_texture_builder_set_width(priv->builder, windowAttrs.width);
 	gdk_memory_texture_builder_set_height(priv->builder, windowAttrs.height);
-	gdk_memory_texture_builder_set_stride(priv->builder, image->bytes_per_line);
+	gdk_memory_texture_builder_set_stride(priv->builder, priv->image->bytes_per_line);
 
-	imageData=g_bytes_new(image->data, image->height * image->bytes_per_line);
+	imageData=g_bytes_new(priv->image->data, priv->image->height * priv->image->bytes_per_line);
 	gdk_memory_texture_builder_set_bytes(priv->builder, imageData);
 	if(imageData) g_bytes_unref(imageData);
 
@@ -958,14 +1086,22 @@ g_print("&& is-mapped=%s - window '%s'\n",
 	if(!texture)
 	{
 		g_warning("Could not build inital texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		if(image) XDestroyImage(image);
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
 		return;
 	}
 
 	if(priv->texture) g_object_unref(priv->texture);
 	priv->texture=texture;
 
-	if(image) XDestroyImage(image);
+	if(priv->image)
+	{
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
 
 	/* Get pixmap of window to render surfaces and textures */
 #ifdef HAVE_XCOMPOSITE
@@ -1117,8 +1253,21 @@ g_print("%s: Got ConfigureNotify for window '%s'\n", __FUNCTION__, xfdashboard_w
 	/* Check for damage event */
 	if(inEvent->type==_xfdashboard_window_content_x11_damage_event_base+XDamageNotify)
 	{
-		XDamageSubtract(GDK_DISPLAY_XDISPLAY(priv->display), ((XDamageNotifyEvent*)inEvent)->damage, None, None);
-		_xfdashboard_window_content_x11_update_texture(self);
+		XDamageNotifyEvent					*damageEvent;
+		GdkRectangle						damageArea;
+
+		/* Get damage event */
+		damageEvent=(XDamageNotifyEvent*)inEvent;
+
+		/* Set up damage area rectangle and update texture */
+		damageArea.x=damageEvent->area.x;
+		damageArea.y=damageEvent->area.y;
+		damageArea.width=damageEvent->area.width;
+		damageArea.height=damageEvent->area.height;
+		_xfdashboard_window_content_x11_update_texture(self, &damageArea);
+
+		/* Clear damage region to get notified again */
+		XDamageSubtract(GDK_DISPLAY_XDISPLAY(priv->display), damageEvent->damage, None, None);
 	}
 
 	/* Always return value to propagate event to let other components handle
@@ -1318,6 +1467,12 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		priv->pixmap=None;
 	}
 
+	if(priv->image)
+	{
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
+
 	if(priv->isRedirectedWindow)
 	{
 		XCompositeUnredirectWindow(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, CompositeRedirectAutomatic);
@@ -1458,6 +1613,7 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->isMapped=FALSE;
 	priv->xWindowID=None;
 	priv->isRedirectedWindow=FALSE;
+	priv->image=NULL;
 	priv->pixmap=None;
 	priv->damage=None;
 	priv->builder=NULL;
