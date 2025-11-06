@@ -49,6 +49,9 @@
 #include "config.h"
 #endif
 
+// TODO: #undef HAVE_XCOMPOSITE
+// TODO: #undef HAVE_XDAMAGE
+
 #include <libxfdashboard/x11/window-content-x11.h>
 
 #include <X11/Xlib.h>
@@ -79,14 +82,17 @@ struct _XfdashboardWindowContentX11Private
 	gboolean									isMapped;
 
 	/* Instance related */
-	GdkDisplay									*display;
+	Display										*display;
+	GdkDisplay									*gdkDisplay;
 
 	Window										xWindowID;
 
 	gboolean									isRedirectedWindow;
 	XImage										*image;
 	Pixmap										pixmap;
+#ifdef HAVE_XDAMAGE
 	Damage										damage;
+#endif
 
 	GdkMemoryTextureBuilder						*builder;
 	GdkTexture									*texture;
@@ -163,6 +169,7 @@ static gboolean _xfdashboard_window_content_x11_filter_x_events(GdkX11Display *i
 
 	xEvent=(const XEvent*)inXEvent;
 
+#ifdef HAVE_XDAMAGE
 	/* If X event is a damage event, iterate through list of callbacks and for
 	 * each entry check if a window is set, user data is set and is a content,
 	 * and finally check if its damage ID matches the damage of the X event.
@@ -205,6 +212,7 @@ static gboolean _xfdashboard_window_content_x11_filter_x_events(GdkX11Display *i
 		 */
 		return(GDK_EVENT_PROPAGATE);
 	}
+#endif
 
 	/* Iterate through list of callbacks and call each one until end of list is
 	 * reached or stop at first one returning GDK_EVENT_STOP.
@@ -344,7 +352,6 @@ static void _xfdashboard_window_content_x11_add_x_filter(XfdashboardWindowTracke
 /* Check extension and set up basics */
 static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObject)
 {
-	GdkDisplay		*gdkDisplay;
 	Display			*display;
 #ifdef HAVE_XCOMPOSITE
 	int				compositeError=0;
@@ -358,9 +365,8 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 #endif
 
 	/* Get display */
-	gdkDisplay=gdk_display_get_default();
-	display=GDK_DISPLAY_XDISPLAY(gdkDisplay);
-	if(G_UNLIKELY(display==None))
+	display=XOpenDisplay(NULL);
+	if(G_UNLIKELY(!display))
 	{
 		g_critical("No default X11 display found to check X extensions");
 	}
@@ -368,7 +374,7 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 	/* Check for composite extenstion */
 	_xfdashboard_window_content_x11_have_composite_extension=FALSE;
 #ifdef HAVE_XCOMPOSITE
-	if(G_LIKELY(display!=None) &&
+	if(G_LIKELY(display) &&
 		XCompositeQueryExtension(display, &_xfdashboard_window_content_x11_composite_event_base, &compositeError))
 	{
 		compositeVersionMajor=compositeVersionMinor=0;
@@ -398,7 +404,7 @@ g_print("!! X composite extension %d.%d found with event base %d\n", compositeVe
 	_xfdashboard_window_content_x11_damage_event_base=0;
 
 #ifdef HAVE_XDAMAGE
-	if(G_LIKELY(display!=None) &&
+	if(G_LIKELY(display) &&
 		XDamageQueryExtension(display, &_xfdashboard_window_content_x11_damage_event_base, &damageError))
 	{
 		_xfdashboard_window_content_x11_have_damage_extension=TRUE;
@@ -418,6 +424,9 @@ g_print("!! X damage extension %d.%d found with event base %d\n", damageVersionM
 	g_warning("No support for X damage extension was compiled-in - using only still images of window");
 #endif
 
+	/* Close connection to display */
+	if(display) XCloseDisplay(display);
+
 	return(GINT_TO_POINTER(TRUE));
 }
 
@@ -431,7 +440,7 @@ static void _xfdashboard_window_content_x11_push_trap_errors(XfdashboardWindowCo
 	priv=self->priv;
 
 	/* Catch X errors */
-	gdk_x11_display_error_trap_push(priv->display);
+	gdk_x11_display_error_trap_push(priv->gdkDisplay);
 }
 
 /* Helper to end catching X errors, displaying error message on X errors and
@@ -447,7 +456,7 @@ static gboolean _xfdashboard_window_content_x11_pop_trap_error(XfdashboardWindow
 	priv=self->priv;
 
 	/* Check and get X error catched */
-	xTrapError=gdk_x11_display_error_trap_pop(priv->display);
+	xTrapError=gdk_x11_display_error_trap_pop(priv->gdkDisplay);
 	if(xTrapError)
 	{
 		g_warning("Got X error %d for window '%s'",
@@ -515,13 +524,13 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 	Window								iterXWindowID;
 	Window								rootXWindowID;
 	Window								foundXWindowID;
-	Atom								mwmHintsAtom;
 	Atom								mwmHintsType;
 	gint								mwmHintsFormat;
 	gulong								mwmHintsNumberItems;
 	gulong								mwmHintsBytesAfter;
 	guchar								*mwmHintsData;
 	MwmHints							*mwmHints;
+	static Atom							mwmHintsAtom=None; /* This needs only to be resolved once */
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), None);
 	g_return_val_if_fail(inWindow, None);
@@ -535,10 +544,10 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 	/* Check if window is client side decorated and if it has no decorations
 	 * so skip finding window frame and behave like we did not found it.
 	 */
-	XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+	XSync(priv->display, False);
 
-	mwmHintsAtom=gdk_x11_get_xatom_by_name_for_display(priv->display, "_MOTIF_WM_HINTS");
-	XGetWindowProperty(GDK_DISPLAY_XDISPLAY(priv->display),
+	if(mwmHintsAtom==None) mwmHintsAtom=XInternAtom(priv->display, "_MOTIF_WM_HINTS", FALSE);
+	XGetWindowProperty(priv->display,
 						xWindowID,
 						mwmHintsAtom, 0, sizeof(MwmHints)/sizeof(long),
 						False,
@@ -589,7 +598,7 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 		children=NULL;
 		numberChildren=0;
 		foundXWindowID=iterXWindowID;
-		if(!XQueryTree(GDK_DISPLAY_XDISPLAY(priv->display), iterXWindowID, &rootXWindowID, &iterXWindowID, &children, &numberChildren))
+		if(!XQueryTree(priv->display, iterXWindowID, &rootXWindowID, &iterXWindowID, &children, &numberChildren))
 		{
 			iterXWindowID=None;
 		}
@@ -622,19 +631,25 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 	 */
 	if(!priv->isMapped)
 	{
-g_print("§§ %s: Cannot update texture for non-mapped window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture for non-mapped window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
 	if(!priv->builder)
 	{
-g_print("§§ %s: Cannot update texture without texture builder for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture without texture builder for window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
 	if(priv->pixmap==None)
 	{
-g_print("§§ %s: Cannot update texture without pixmap of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture without pixmap of window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
 
@@ -655,13 +670,6 @@ g_print("§§ %s: Cannot update texture without pixmap of window '%s'\n", __FUNC
 		gdk_texture_get_width(priv->texture)!=windowGeometry.width ||
 		gdk_texture_get_height(priv->texture)!=windowGeometry.height)
 	{
-g_print("() %s: Texture at %p with size (%dx%d) does not match window size (%dx%d)  of window '%s' - release texture\n",
-		__FUNCTION__,
-		priv->texture,
-		priv->texture ? gdk_texture_get_width(priv->texture) : -1, priv->texture ? gdk_texture_get_height(priv->texture) : -1,
-		windowGeometry.width, windowGeometry.height,
-		xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
 		/* Set flag to perform full update */
 		partialUpdate=FALSE;
 	}
@@ -671,13 +679,6 @@ g_print("() %s: Texture at %p with size (%dx%d) does not match window size (%dx%
 		priv->image->width!=windowGeometry.width ||
 		priv->image->height!=windowGeometry.height)
 	{
-g_print("() %s: Image at %p with size (%dx%d) does not match window size (%dx%d)  of window '%s' - destroy image\n",
-		__FUNCTION__,
-		priv->image,
-		priv->image ? priv->image->width : -1, priv->image ? priv->image->height : -1,
-		windowGeometry.width, windowGeometry.height,
-		xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
 		/* Set flag to perform full update */
 		partialUpdate=FALSE;
 	}
@@ -687,8 +688,6 @@ g_print("() %s: Image at %p with size (%dx%d) does not match window size (%dx%d)
 		inDamagedArea->width==0 ||
 		inDamagedArea->height==0)
 	{
-g_print("() %s: Damage area not available or is empty for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
 		/* Set flag to perform full update */
 		partialUpdate=FALSE;
 	}
@@ -723,7 +722,7 @@ g_print("() %s: Damage area not available or is empty for window '%s'\n", __FUNC
 			/* Get full image from window */
 			g_assert(priv->pixmap);
 			g_assert(!priv->image);
-			priv->image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
+			priv->image=XGetImage(priv->display,
 									priv->pixmap,
 									0,
 									0,
@@ -735,8 +734,6 @@ g_print("() %s: Damage area not available or is empty for window '%s'\n", __FUNC
 			/* Set up texture builder for full update */
 			gdk_memory_texture_builder_set_update_texture(priv->builder, NULL);
 			gdk_memory_texture_builder_set_update_region(priv->builder, NULL);
-
-g_print("() %s: Full update of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
 			else
 			{
@@ -747,7 +744,7 @@ g_print("() %s: Full update of window '%s'\n", __FUNCTION__, xfdashboard_window_
 				g_assert(priv->pixmap);
 				g_assert(priv->image);
 				g_assert(inDamagedArea);
-				XGetSubImage(GDK_DISPLAY_XDISPLAY(priv->display),
+				XGetSubImage(priv->display,
 								priv->pixmap,
 								inDamagedArea->x,
 								inDamagedArea->y,
@@ -771,12 +768,10 @@ g_print("() %s: Full update of window '%s'\n", __FUNCTION__, xfdashboard_window_
 				gdk_memory_texture_builder_set_update_region(priv->builder, textureRegion);
 
 				cairo_region_destroy(textureRegion);
-g_print("() %s: PARTIAL update of window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 			}
 	}
 	if(_xfdashboard_window_content_x11_pop_trap_error(self))
 	{
-g_print("§§ %s: Failed to update texture from image at %p for window '%s' because of X11 error\n", __FUNCTION__, priv->image, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		if(priv->image)
 		{
 			XDestroyImage(priv->image);
@@ -850,37 +845,37 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 	priv=self->priv;
 
 	/* Release XDamage */
+#ifdef HAVE_XDAMAGE
 	if(priv->damage!=None)
 	{
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			XDamageDestroy(GDK_DISPLAY_XDISPLAY(priv->display), priv->damage);
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			XDamageDestroy(priv->display, priv->damage);
+			XSync(priv->display, False);
+			priv->damage=None;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
 			g_warning("Failed to destroy damage at window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
-g_print("%s: Destroyed damage %lu for window '%s'\n", __FUNCTION__, priv->damage, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		priv->damage=None;
 	}
+#endif
 
 	/* Release pixmap */
 	if(priv->pixmap!=None)
 	{
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			XFreePixmap(GDK_DISPLAY_XDISPLAY(priv->display), priv->pixmap);
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			XFreePixmap(priv->display, priv->pixmap);
+			XSync(priv->display, False);
+			priv->pixmap=None;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
 			g_warning("Failed to free pixmap of window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
-g_print("%s: Freed pixmap %lu for window '%s'\n", __FUNCTION__, priv->pixmap, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		priv->pixmap=None;
 	}
 
 	/* Release image */
@@ -889,15 +884,14 @@ g_print("%s: Freed pixmap %lu for window '%s'\n", __FUNCTION__, priv->pixmap, xf
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
 			XDestroyImage(priv->image);
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			XSync(priv->display, False);
+			priv->image=NULL;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
 			g_warning("Failed to free image of window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
-g_print("%s: Freed image %p for window '%s'\n", __FUNCTION__, priv->image, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		priv->image=NULL;
 	}
 
 	/* Unredirect window */
@@ -905,16 +899,15 @@ g_print("%s: Freed image %p for window '%s'\n", __FUNCTION__, priv->image, xfdas
 	{
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			XCompositeUnredirectWindow(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, CompositeRedirectAutomatic);
+			XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
+			XSync(priv->display, False);
 			priv->isRedirectedWindow=FALSE;
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
 			g_warning("Failed to unredirect window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
-g_print("%s: Unredirected window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 	}
 
 	/* Release texture builder */
@@ -957,12 +950,14 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	g_assert(priv->xWindowID!=None);
 	g_assert(priv->builder==NULL);
 	g_assert(priv->pixmap==None);
+#ifdef HAVE_XDAMAGE
 	g_assert(priv->damage==None);
+#endif
 
 	/* Check if window is mapped. By default it is not mapped. */
 	mapped=FALSE;
 
-	if(XGetWindowAttributes(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, &windowAttrs))
+	if(XGetWindowAttributes(priv->display, priv->xWindowID, &windowAttrs))
 	{
 		/* Get map state from windows attributes and set flag if visible */
 		if(windowAttrs.map_state==IsViewable)
@@ -998,7 +993,7 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
-		XSelectInput(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, windowAttrs.your_event_mask | StructureNotifyMask);
+		XSelectInput(priv->display, priv->xWindowID, windowAttrs.your_event_mask | StructureNotifyMask);
 	}
 	if(_xfdashboard_window_content_x11_pop_trap_error(self))
 	{
@@ -1012,11 +1007,6 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
 							"Cannot acquire resources for unmapped window '%s'",
 							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
-g_print("&& is-mapped=%s - window '%s'\n",
-		priv->isMapped ? "yes" : "no",
-		xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
 		return;
 	}
 
@@ -1030,7 +1020,7 @@ g_print("&& is-mapped=%s - window '%s'\n",
 	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
-		priv->image=XGetImage(GDK_DISPLAY_XDISPLAY(priv->display),
+		priv->image=XGetImage(priv->display,
 								priv->xWindowID,
 								0,
 								0,
@@ -1110,9 +1100,9 @@ g_print("&& is-mapped=%s - window '%s'\n",
 		/* Redirect window */
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			XCompositeRedirectWindow(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, CompositeRedirectAutomatic);
+			XCompositeRedirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
 			priv->isRedirectedWindow=TRUE;
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			XSync(priv->display, False);
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
@@ -1127,8 +1117,8 @@ g_print("&& is-mapped=%s - window '%s'\n",
 		/* Get offscreen pixmap of window */
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			priv->pixmap=XCompositeNameWindowPixmap(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID);
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			priv->pixmap=XCompositeNameWindowPixmap(priv->display, priv->xWindowID);
+			XSync(priv->display, False);
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self) ||
 			priv->pixmap==None)
@@ -1140,9 +1130,9 @@ g_print("&& is-mapped=%s - window '%s'\n",
 			/* Free pixmap if availale because of X error */
 			if(priv->pixmap!=None)
 			{
-				XFreePixmap(GDK_DISPLAY_XDISPLAY(priv->display), priv->pixmap);
+				XFreePixmap(priv->display, priv->pixmap);
 				priv->pixmap=None;
-				XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+				XSync(priv->display, False);
 			}
 		}
 		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
@@ -1160,10 +1150,10 @@ g_print("&& is-mapped=%s - window '%s'\n",
 	{
 		_xfdashboard_window_content_x11_push_trap_errors(self);
 		{
-			priv->damage=XDamageCreate(GDK_DISPLAY_XDISPLAY(priv->display),
+			priv->damage=XDamageCreate(priv->display,
 										priv->pixmap,
 										XDamageReportBoundingBox);
-			XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+			XSync(priv->display, False);
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self) ||
 			priv->damage==None)
@@ -1175,9 +1165,9 @@ g_print("&& is-mapped=%s - window '%s'\n",
 			/* Free damae if availale because of X error */
 			if(priv->damage!=None)
 			{
-				XDamageDestroy(GDK_DISPLAY_XDISPLAY(priv->display), priv->damage);
+				XDamageDestroy(priv->display, priv->damage);
 				priv->damage=None;
-				XSync(GDK_DISPLAY_XDISPLAY(priv->display), False);
+				XSync(priv->display, False);
 			}
 		}
 		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
@@ -1211,7 +1201,6 @@ static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrac
 		switch(inEvent->type)
 		{
 			case MapNotify:
-g_print("%s: Got MapNotify for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 				if(!priv->isMapped)
 				{
 					XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
@@ -1222,7 +1211,6 @@ g_print("%s: Got MapNotify for window '%s'\n", __FUNCTION__, xfdashboard_window_
 				break;
 
 			case ConfigureNotify:
-g_print("%s: Got ConfigureNotify for window '%s'\n", __FUNCTION__, xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
 									"Window '%s' got ConfigureNotify event from X so re-create resources",
 									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
@@ -1250,6 +1238,7 @@ g_print("%s: Got ConfigureNotify for window '%s'\n", __FUNCTION__, xfdashboard_w
 		}
 	}
 
+#ifdef HAVE_XDAMAGE
 	/* Check for damage event */
 	if(inEvent->type==_xfdashboard_window_content_x11_damage_event_base+XDamageNotify)
 	{
@@ -1267,8 +1256,9 @@ g_print("%s: Got ConfigureNotify for window '%s'\n", __FUNCTION__, xfdashboard_w
 		_xfdashboard_window_content_x11_update_texture(self, &damageArea);
 
 		/* Clear damage region to get notified again */
-		XDamageSubtract(GDK_DISPLAY_XDISPLAY(priv->display), damageEvent->damage, None, None);
+		XDamageSubtract(priv->display, damageEvent->damage, None, None);
 	}
+#endif
 
 	/* Always return value to propagate event to let other components handle
 	 * this event also.
@@ -1455,15 +1445,17 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		priv->builder=NULL;
 	}
 
+#ifdef HAVE_XDAMAGE
 	if(priv->damage!=None)
 	{
-		XDamageDestroy(GDK_DISPLAY_XDISPLAY(priv->display), priv->damage);
+		XDamageDestroy(priv->display, priv->damage);
 		priv->damage=None;
 	}
+#endif
 
 	if(priv->pixmap!=None)
 	{
-		XFreePixmap(GDK_DISPLAY_XDISPLAY(priv->display), priv->pixmap);
+		XFreePixmap(priv->display, priv->pixmap);
 		priv->pixmap=None;
 	}
 
@@ -1475,7 +1467,7 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 
 	if(priv->isRedirectedWindow)
 	{
-		XCompositeUnredirectWindow(GDK_DISPLAY_XDISPLAY(priv->display), priv->xWindowID, CompositeRedirectAutomatic);
+		XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
 		priv->isRedirectedWindow=FALSE;
 	}
 
@@ -1489,6 +1481,16 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 	{
 		/* Window tracker resources should never be freed. Just set to NULL */
 		priv->window=NULL;
+	}
+
+	if(priv->display)
+	{
+		/* First unset GdkDisplay */
+		priv->gdkDisplay=NULL;
+
+		/* Now close connection to display */
+		XCloseDisplay(priv->display);
+		priv->display=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -1608,14 +1610,17 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv=self->priv=xfdashboard_window_content_x11_get_instance_private(self);
 
 	/* Set default values */
-	priv->display=gdk_display_get_default();
+	priv->gdkDisplay=gdk_display_get_default();
+	priv->display=gdk_x11_display_get_xdisplay(priv->gdkDisplay);
 	priv->window=NULL;
 	priv->isMapped=FALSE;
 	priv->xWindowID=None;
 	priv->isRedirectedWindow=FALSE;
 	priv->image=NULL;
 	priv->pixmap=None;
+#ifdef HAVE_XDAMAGE
 	priv->damage=None;
+#endif
 	priv->builder=NULL;
 	priv->texture=NULL;
 	priv->fallbackTexture=NULL;
