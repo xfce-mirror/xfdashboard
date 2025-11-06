@@ -49,9 +49,6 @@
 #include "config.h"
 #endif
 
-// TODO: #undef HAVE_XCOMPOSITE
-// TODO: #undef HAVE_XDAMAGE
-
 #include <libxfdashboard/x11/window-content-x11.h>
 
 #include <X11/Xlib.h>
@@ -87,9 +84,11 @@ struct _XfdashboardWindowContentX11Private
 
 	Window										xWindowID;
 
-	gboolean									isRedirectedWindow;
 	XImage										*image;
+#ifdef HAVE_XCOMPOSITE
+	gboolean									isRedirectedWindow;
 	Pixmap										pixmap;
+#endif
 #ifdef HAVE_XDAMAGE
 	Damage										damage;
 #endif
@@ -645,6 +644,7 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 		return;
 	}
 
+#ifdef HAVE_XCOMPOSITE
 	if(priv->pixmap==None)
 	{
 		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
@@ -652,6 +652,7 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		return;
 	}
+#endif
 
 	/* Get size of window */
 	windowGeometry.x=0;
@@ -720,10 +721,16 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 		if(!partialUpdate)
 		{
 			/* Get full image from window */
+#ifdef HAVE_XCOMPOSITE
 			g_assert(priv->pixmap);
+#endif
 			g_assert(!priv->image);
 			priv->image=XGetImage(priv->display,
+#ifdef HAVE_XCOMPOSITE
 									priv->pixmap,
+#else
+									priv->xWindowID,
+#endif
 									0,
 									0,
 									windowGeometry.width,
@@ -741,11 +748,17 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 				cairo_rectangle_int_t		textureRect;
 
 				/* Update image at damaged area from window */
+#ifdef HAVE_XCOMPOSITE
 				g_assert(priv->pixmap);
+#endif
 				g_assert(priv->image);
 				g_assert(inDamagedArea);
 				XGetSubImage(priv->display,
+#ifdef HAVE_XCOMPOSITE
 								priv->pixmap,
+#else
+								priv->xWindowID,
+#endif
 								inDamagedArea->x,
 								inDamagedArea->y,
 								inDamagedArea->width,
@@ -862,6 +875,7 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 	}
 #endif
 
+#ifdef HAVE_XCOMPOSITE
 	/* Release pixmap */
 	if(priv->pixmap!=None)
 	{
@@ -878,22 +892,6 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		}
 	}
 
-	/* Release image */
-	if(priv->image)
-	{
-		_xfdashboard_window_content_x11_push_trap_errors(self);
-		{
-			XDestroyImage(priv->image);
-			XSync(priv->display, False);
-			priv->image=NULL;
-		}
-		if(_xfdashboard_window_content_x11_pop_trap_error(self))
-		{
-			g_warning("Failed to free image of window '%s'",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		}
-	}
-
 	/* Unredirect window */
 	if(priv->isRedirectedWindow)
 	{
@@ -906,6 +904,23 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
 			g_warning("Failed to unredirect window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+#endif
+
+	/* Release image */
+	if(priv->image)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XDestroyImage(priv->image);
+			XSync(priv->display, False);
+			priv->image=NULL;
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to free image of window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
 	}
@@ -949,7 +964,9 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	g_assert(priv->window!=NULL);
 	g_assert(priv->xWindowID!=None);
 	g_assert(priv->builder==NULL);
+#ifdef HAVE_XCOMPOSITE
 	g_assert(priv->pixmap==None);
+#endif
 #ifdef HAVE_XDAMAGE
 	g_assert(priv->damage==None);
 #endif
@@ -1140,7 +1157,6 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 							priv->pixmap,
 							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 	}
-#endif
 
 #ifdef HAVE_XDAMAGE
 	/* Create XDamage for window to get notified about changes of window content
@@ -1175,7 +1191,8 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 							priv->damage,
 							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 	}
-#endif
+#endif /* HAVE_XDAMAGE */
+#endif /* HAVE_XCOMPOSITE */
 }
 
 /* A X event happened for this window content */
@@ -1453,22 +1470,24 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 	}
 #endif
 
+#ifdef HAVE_XCOMPOSITE
 	if(priv->pixmap!=None)
 	{
 		XFreePixmap(priv->display, priv->pixmap);
 		priv->pixmap=None;
 	}
 
-	if(priv->image)
-	{
-		XDestroyImage(priv->image);
-		priv->image=NULL;
-	}
-
 	if(priv->isRedirectedWindow)
 	{
 		XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
 		priv->isRedirectedWindow=FALSE;
+	}
+#endif
+
+	if(priv->image)
+	{
+		XDestroyImage(priv->image);
+		priv->image=NULL;
 	}
 
 	if(priv->xWindowID!=None)
@@ -1615,9 +1634,11 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->window=NULL;
 	priv->isMapped=FALSE;
 	priv->xWindowID=None;
-	priv->isRedirectedWindow=FALSE;
 	priv->image=NULL;
+#ifdef HAVE_XCOMPOSITE
+	priv->isRedirectedWindow=FALSE;
 	priv->pixmap=None;
+#endif
 #ifdef HAVE_XDAMAGE
 	priv->damage=None;
 #endif
