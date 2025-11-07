@@ -33,13 +33,8 @@
  * the window whenever the window content has changed resulting in live previews
  * of windows. If only the X extension XComposite is available it can still
  * show the window content but as still image, i.e. a snapshot of the window.
- * But if XComposite extenstion is not available no window content can be shown
+ * But if XComposite extenstion is not available no window content may be shown
  * and it will fallback to use the window icon instead.
- *
- * #XfdashboardWindowContentX11 uses cairo to display the window content which
- * is very CPU intensive. But it is also able to use GLX and OpenGL for faster
- * and much more CPU friendly rendering of the window content if a #GdkGLContext
- * is provided when xfdashboard_content_draw() is called.
  *
  * Multiple widgets can use the same #XfdashboardWindowContentX11 instance,
  * in order to share resources.
@@ -61,8 +56,20 @@
 #endif
 
 #include <libxfdashboard/x11/window-tracker-x11.h>
-#include <libxfdashboard/window-content.h>
+#include <libxfdashboard/core.h>
+#include <libxfdashboard/settings.h>
+#include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/debug.h>
+
+
+/* Definitions */
+typedef enum /*< skip,prefix=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE >*/
+{
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE=0,
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING,
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING,
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE
+} XfdashboardWindowContentX11WorkaroundMode;
 
 
 /* Forward declaration */
@@ -97,6 +104,10 @@ struct _XfdashboardWindowContentX11Private
 	GdkTexture									*texture;
 
 	GdkTexture									*fallbackTexture;
+
+	XfdashboardSettings							*settings;
+	XfdashboardWindowContentX11WorkaroundMode	workaroundMode;
+	guint										workaroundStateSignalID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
@@ -608,6 +619,116 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 	return(foundXWindowID);
 
 #undef MWM_HINTS_DECORATIONS
+}
+
+/* Check if we should workaround unmapped window for requested window and set up workaround */
+static void _xfdashboard_window_content_x11_on_workaround_state_changed(XfdashboardWindowContentX11 *self,
+																		XfdashboardWindowTrackerWindowState inOldStates,
+																		gpointer inUserData)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	XfdashboardWindowTrackerWindowState		windowState;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inUserData));
+
+	priv=self->priv;
+
+	/* Handle state change of window */
+	windowState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+	switch(priv->workaroundMode)
+	{
+		case XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING:
+			/* Check if window is unminized now, then the X event handler should
+			 * get a MapNotify event which will cause the needed resources to be
+			 * created. So we have just to minimize the window again.
+			 */
+			if(G_LIKELY(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)))
+			{
+				xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING;
+
+				XFDASHBOARD_DEBUG(self, WINDOWS,
+									"Unmapped window '%s' has workaround enabled and was unminimized",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+			}
+			break;
+
+		case XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING:
+			/* Check if window is now minized again, then we have to stop the
+			 * workaround and disconnect the signal handler.
+			 */
+			if(G_LIKELY(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED))
+			{
+				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE;
+				if(priv->workaroundStateSignalID)
+				{
+					g_signal_handler_disconnect(priv->window, priv->workaroundStateSignalID);
+					priv->workaroundStateSignalID=0;
+				}
+
+				XFDASHBOARD_DEBUG(self, WINDOWS,
+									"Unmapped window '%s' has workaround enabled and was minimized again. Workaround now disabled.",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+			}
+			break;
+
+		default:
+			/* We should never get here but if we do it is more or less
+			 * a critical error. Ensure that window is minimized (again)
+			 * and stop xfdashboard.
+			 */
+			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+			g_critical("Unmapped window '%s' has workaround enabled but reached an unexpected state %d",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
+						priv->workaroundMode);
+			g_assert_not_reached();
+			break;
+	}
+}
+
+/* Set up workaround if needed and wanted */
+static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	gboolean								doWorkaround;
+	XfdashboardWindowTrackerWindowState		windowState;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* We must have a valid window */
+	g_assert(priv->window!=NULL && XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(priv->window));
+
+	/* Check if should workaround unmapped windows at all */
+	doWorkaround=xfdashboard_settings_get_enable_workaround_unmapped_window(priv->settings);
+	if(!doWorkaround) return;
+
+	/* Check if workaround is already set up */
+	if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE) return;
+
+	/* Only workaround unmapped windows */
+	windowState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+	if(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)) return;
+
+	/* Set flag that workaround is (going to be) set up */
+	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING;
+
+	/* The workaround is as follows:
+	 *
+	 * 1.) Set up signal handlers to get notified about changes of window
+	 * 2.) Unminimize window
+	 * 3.) If window is visible, the needed resources will be created by design
+	 * 4.) Minimize window again
+	 * 5.) Stop watching for changes of window by disconnecting signal handlers
+	 */
+	priv->workaroundStateSignalID=g_signal_connect_swapped(priv->window,
+															"state-changed",
+															G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_state_changed),
+															self);
+	xfdashboard_window_tracker_window_show(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
 }
 
 /* Update texture from window, if possible */
@@ -1341,6 +1462,9 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 
 	/* Thaw notifications and send them now */
 	g_object_thaw_notify(G_OBJECT(self));
+
+	/* Set up workaround mechanism for unmapped windows if wanted and needed */
+	_xfdashboard_window_content_x11_setup_workaround(self);
 }
 
 
@@ -1438,6 +1562,12 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 	/* Dispose allocated resources */
 	_xfdashboard_window_content_x11_remove_x_filter(priv->window, _xfdashboard_window_content_x11_on_x_event, self);
 
+	if(priv->settings)
+	{
+		g_object_unref(priv->settings);
+		priv->settings=NULL;
+	}
+
 	if(priv->texture)
 	{
 		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
@@ -1498,6 +1628,21 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 
 	if(priv->window)
 	{
+		/* At first diconnect any signal handler from window */
+		if(priv->workaroundStateSignalID)
+		{
+			g_signal_handler_disconnect(priv->window, priv->workaroundStateSignalID);
+			priv->workaroundStateSignalID=0;
+		}
+
+		/* We are disposing this window content and if any workaround mode is
+		 * active, we should restore the window's state here, i.e. minizing
+		 */
+		if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE)
+		{
+			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+		}
+
 		/* Window tracker resources should never be freed. Just set to NULL */
 		priv->window=NULL;
 	}
@@ -1645,6 +1790,9 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->builder=NULL;
 	priv->texture=NULL;
 	priv->fallbackTexture=NULL;
+	priv->settings=g_object_ref(xfdashboard_core_get_settings());
+	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
+	priv->workaroundStateSignalID=0;
 
 	/* Check X extensions (will only be done once) */
 	g_once(&checkExtensions, _xfdashboard_window_content_x11_check_extension, self);
