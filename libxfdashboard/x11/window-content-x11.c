@@ -727,15 +727,15 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 			 */
 			if(G_LIKELY(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED))
 			{
+				/* Unset "pinned" state by restoring origin state of window */
+				xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
+
 				/* Ensure window is on its origin workspace */
 				if(priv->workaroundOriginWorkspace)
 				{
 					xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
 					priv->workaroundOriginWorkspace=NULL;
 				}
-
-				/* Unset "pinned" state by restoring origin state of window */
-				xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
 
 				/* Remove this signal handler */
 				if(priv->workaroundStateSignalID)
@@ -1778,8 +1778,6 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		{
 			/* Minimize window again, restore window state and ensure it is on
 			 * it origin workspace again */
-			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
-
 			xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
 
 			if(priv->workaroundOriginWorkspace)
@@ -1787,6 +1785,8 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 				xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
 				priv->workaroundOriginWorkspace=NULL;
 			}
+
+			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
 		}
 
 		/* Window tracker resources should never be freed. Just set to NULL */
