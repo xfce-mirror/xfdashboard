@@ -191,6 +191,7 @@ static void _xfdashboard_stylable_destroy_private(XfdashboardStylablePrivate *in
 	if(!inData) return;
 
 	/* Free data in private data */
+	if(inData->lastThemeStyleSet) g_hash_table_destroy(inData->lastThemeStyleSet);
 	if(inData->pseudoClasses) g_free(inData->pseudoClasses);
 	if(inData->classes) g_free(inData->classes);
 

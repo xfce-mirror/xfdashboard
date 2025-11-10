@@ -157,6 +157,7 @@ void xfdashboard_notify(const gchar *inIconString,
 	xfdashboard_notification_send(notification);
 
 	/* Release allocated resources */
+	if(message) g_free(message);
 	g_object_unref(notification);
 }
 

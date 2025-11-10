@@ -708,6 +708,7 @@ static void _xfdashboard_theme_set_theme_name(XfdashboardTheme *self, const gcha
 									resourceFile,
 									priv->themeName);
 			}
+		g_free(userThemeStylesheet);
 		g_free(resourceFile);
 	}
 
