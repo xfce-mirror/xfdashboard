@@ -628,6 +628,37 @@ void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow 
 }
 
 /**
+ * xfdashboard_window_tracker_window_modify_state:
+ * @self: A #XfdashboardWindowTrackerWindow
+ * @inAddStates: State flags to add to the current ones
+ * @inRemoveStates: State flags to remove from the current ones
+ *
+ * Asks the windowing system to add states from @inAddStates to the current
+ * state of window at @self and to remove state from @inRemoveStates.
+ */
+void xfdashboard_window_tracker_window_modify_state(XfdashboardWindowTrackerWindow *self,
+													XfdashboardWindowTrackerWindowState inAddStates,
+													XfdashboardWindowTrackerWindowState inRemoveStates)
+{
+	XfdashboardWindowTrackerWindowState			newState;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self));
+
+
+	/* Get current state of window */
+	newState=xfdashboard_window_tracker_window_get_state(self);
+
+	/* Remove requested states from current state */
+	newState=newState ^ inRemoveStates;
+
+	/* Add requested states to current state */
+	newState=newState | inAddStates;
+
+	/* Set new state at window */
+	xfdashboard_window_tracker_window_set_state(self, newState);
+}
+
+/**
  * xfdashboard_window_tracker_window_get_actions:
  * @self: A #XfdashboardWindowTrackerWindow
  *

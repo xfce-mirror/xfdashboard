@@ -67,8 +67,7 @@ typedef enum /*< skip,prefix=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE >*/
 {
 	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE=0,
 	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING,
-	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING,
-	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING
 } XfdashboardWindowContentX11WorkaroundMode;
 
 
@@ -107,6 +106,8 @@ struct _XfdashboardWindowContentX11Private
 
 	XfdashboardSettings							*settings;
 	XfdashboardWindowContentX11WorkaroundMode	workaroundMode;
+	XfdashboardWindowTrackerWindowState			workaroundOriginState;
+	XfdashboardWindowTrackerWorkspace			*workaroundOriginWorkspace;
 	guint										workaroundStateSignalID;
 };
 
@@ -362,21 +363,26 @@ static void _xfdashboard_window_content_x11_add_x_filter(XfdashboardWindowTracke
 /* Check extension and set up basics */
 static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObject)
 {
-	Display			*display;
+	XfdashboardWindowContentX11				*self;
+	XfdashboardWindowContentX11Private		*priv;
 #ifdef HAVE_XCOMPOSITE
-	int				compositeError=0;
-	int				compositeVersionMajor=0;
-	int				compositeVersionMinor=0;
+	int										compositeError=0;
+	int										compositeVersionMajor=0;
+	int										compositeVersionMinor=0;
 #endif
 #ifdef HAVE_XDAMAGE
-	int				damageError=0;
-	int				damageVersionMajor=0;
-	int				damageVersionMinor=0;
+	int										damageError=0;
+	int										damageVersionMajor=0;
+	int										damageVersionMinor=0;
 #endif
 
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inObject), FALSE);
+
+	self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
+	priv=self->priv;
+
 	/* Get display */
-	display=XOpenDisplay(NULL);
-	if(G_UNLIKELY(!display))
+	if(G_UNLIKELY(!priv->display))
 	{
 		g_critical("No default X11 display found to check X extensions");
 	}
@@ -384,11 +390,11 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 	/* Check for composite extenstion */
 	_xfdashboard_window_content_x11_have_composite_extension=FALSE;
 #ifdef HAVE_XCOMPOSITE
-	if(G_LIKELY(display) &&
-		XCompositeQueryExtension(display, &_xfdashboard_window_content_x11_composite_event_base, &compositeError))
+	if(G_LIKELY(priv->display) &&
+		XCompositeQueryExtension(priv->display, &_xfdashboard_window_content_x11_composite_event_base, &compositeError))
 	{
 		compositeVersionMajor=compositeVersionMinor=0;
-		if(XCompositeQueryVersion(display, &compositeVersionMajor, &compositeVersionMinor))
+		if(XCompositeQueryVersion(priv->display, &compositeVersionMajor, &compositeVersionMinor))
 		{
 			if(compositeVersionMajor>=COMPOSITE_VERSION_MIN_MAJOR && compositeVersionMinor>=COMPOSITE_VERSION_MIN_MINOR)
 			{
@@ -414,12 +420,12 @@ g_print("!! X composite extension %d.%d found with event base %d\n", compositeVe
 	_xfdashboard_window_content_x11_damage_event_base=0;
 
 #ifdef HAVE_XDAMAGE
-	if(G_LIKELY(display) &&
-		XDamageQueryExtension(display, &_xfdashboard_window_content_x11_damage_event_base, &damageError))
+	if(G_LIKELY(priv->display) &&
+		XDamageQueryExtension(priv->display, &_xfdashboard_window_content_x11_damage_event_base, &damageError))
 	{
 		_xfdashboard_window_content_x11_have_damage_extension=TRUE;
 
-		XDamageQueryVersion(display, &damageVersionMajor, &damageVersionMinor);
+		XDamageQueryVersion(priv->display, &damageVersionMajor, &damageVersionMinor);
 		XFDASHBOARD_DEBUG(inObject, MISC,
 							"X damage extension %d.%d found",
 							damageVersionMajor, damageVersionMinor);
@@ -433,9 +439,6 @@ g_print("!! X damage extension %d.%d found with event base %d\n", damageVersionM
 #else
 	g_warning("No support for X damage extension was compiled-in - using only still images of window");
 #endif
-
-	/* Close connection to display */
-	if(display) XCloseDisplay(display);
 
 	return(GINT_TO_POINTER(TRUE));
 }
@@ -500,6 +503,7 @@ static XfdashboardWindowContentX11* _xfdashboard_window_content_x11_get_content_
 	{
 		/* Get window content to resume */
 		content=XFDASHBOARD_WINDOW_CONTENT_X11(iter->data);
+		if(!content) continue;
 
 		/* Check if the currently iterated window content is the one for the
 		 * requested window.
@@ -646,7 +650,10 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 			 */
 			if(G_LIKELY(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)))
 			{
+				/* Minimize window again */
 				xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+				/* Move to next stage of workaround */
 				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING;
 
 				XFDASHBOARD_DEBUG(self, WINDOWS,
@@ -656,17 +663,34 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 			break;
 
 		case XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING:
-			/* Check if window is now minized again, then we have to stop the
-			 * workaround and disconnect the signal handler.
+			/* Check if window is now minized again, then we have to remove the
+			 * "pinned" state by restoring its window state and we have to
+			 * ensure the window is on its origin workspace again. Aldo stop the
+			 * workaround here and disconnect this signal handler.
 			 */
 			if(G_LIKELY(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED))
 			{
-				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE;
+				/* Ensure window is on its origin workspace */
+				if(priv->workaroundOriginWorkspace)
+				{
+					xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
+					priv->workaroundOriginWorkspace=NULL;
+				}
+
+				/* Unset "pinned" state by restoring origin state of window */
+				xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
+
+				/* Remove this signal handler */
 				if(priv->workaroundStateSignalID)
 				{
 					g_signal_handler_disconnect(priv->window, priv->workaroundStateSignalID);
 					priv->workaroundStateSignalID=0;
 				}
+
+				/* Move to next stage of workaround, i.e. none as this is the
+				 * last stage.
+				 */
+				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
 
 				XFDASHBOARD_DEBUG(self, WINDOWS,
 									"Unmapped window '%s' has workaround enabled and was minimized again. Workaround now disabled.",
@@ -719,15 +743,23 @@ static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowCo
 	/* The workaround is as follows:
 	 *
 	 * 1.) Set up signal handlers to get notified about changes of window
-	 * 2.) Unminimize window
+	 * 2.) Remember workspace of window, pin window and unminimize window
 	 * 3.) If window is visible, the needed resources will be created by design
-	 * 4.) Minimize window again
+	 * 4.) Minimize window, restore window state and ensure it is on its workspace again
 	 * 5.) Stop watching for changes of window by disconnecting signal handlers
 	 */
 	priv->workaroundStateSignalID=g_signal_connect_swapped(priv->window,
 															"state-changed",
 															G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_state_changed),
 															self);
+
+	priv->workaroundOriginWorkspace=xfdashboard_window_tracker_window_get_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+	priv->workaroundOriginState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+	xfdashboard_window_tracker_window_modify_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED,
+													0);
+
 	xfdashboard_window_tracker_window_show(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
 }
 
@@ -1557,7 +1589,17 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 {
 	XfdashboardWindowContentX11				*self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
 	XfdashboardWindowContentX11Private		*priv=self->priv;
+	GList									*iter;
 
+	/* Remove this content from global cache first to prevent that this content
+	 * is found in cache when a new content for this window is requested but we
+	 * are disposing this content.
+	 */
+	iter=g_list_find(_xfdashboard_window_content_x11_cache, self);
+	if(iter)
+	{
+		_xfdashboard_window_content_x11_cache=g_list_delete_link(_xfdashboard_window_content_x11_cache, iter);
+	}
 
 	/* Dispose allocated resources */
 	_xfdashboard_window_content_x11_remove_x_filter(priv->window, _xfdashboard_window_content_x11_on_x_event, self);
@@ -1640,7 +1682,17 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		 */
 		if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE)
 		{
+			/* Minimize window again, restore window state and ensure it is on
+			 * it origin workspace again */
 			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+			xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
+
+			if(priv->workaroundOriginWorkspace)
+			{
+				xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
+				priv->workaroundOriginWorkspace=NULL;
+			}
 		}
 
 		/* Window tracker resources should never be freed. Just set to NULL */
@@ -1649,11 +1701,10 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 
 	if(priv->display)
 	{
-		/* First unset GdkDisplay */
+		/* Unset GdkDisplay */
 		priv->gdkDisplay=NULL;
 
-		/* Now close connection to display */
-		XCloseDisplay(priv->display);
+		/* Unset connection to display */
 		priv->display=NULL;
 	}
 
@@ -1792,6 +1843,7 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->fallbackTexture=NULL;
 	priv->settings=g_object_ref(xfdashboard_core_get_settings());
 	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
+	priv->workaroundOriginWorkspace=NULL;
 	priv->workaroundStateSignalID=0;
 
 	/* Check X extensions (will only be done once) */

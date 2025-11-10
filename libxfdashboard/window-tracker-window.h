@@ -206,6 +206,9 @@ XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_window_get_parent(Xfd
 
 XfdashboardWindowTrackerWindowState xfdashboard_window_tracker_window_get_state(XfdashboardWindowTrackerWindow *self);
 void xfdashboard_window_tracker_window_set_state(XfdashboardWindowTrackerWindow *self, XfdashboardWindowTrackerWindowState inState);
+void xfdashboard_window_tracker_window_modify_state(XfdashboardWindowTrackerWindow *self,
+													XfdashboardWindowTrackerWindowState inAddStates,
+													XfdashboardWindowTrackerWindowState inRemoveStates);
 
 XfdashboardWindowTrackerWindowAction xfdashboard_window_tracker_window_get_actions(XfdashboardWindowTrackerWindow *self);
 
