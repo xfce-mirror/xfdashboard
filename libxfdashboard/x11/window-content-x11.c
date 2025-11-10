@@ -67,7 +67,8 @@ typedef enum /*< skip,prefix=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE >*/
 {
 	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE=0,
 	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING,
-	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING,
+	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE
 } XfdashboardWindowContentX11WorkaroundMode;
 
 
@@ -109,6 +110,8 @@ struct _XfdashboardWindowContentX11Private
 	XfdashboardWindowTrackerWindowState			workaroundOriginState;
 	XfdashboardWindowTrackerWorkspace			*workaroundOriginWorkspace;
 	guint										workaroundStateSignalID;
+	guint										workaroundClosedSignalID;
+	guint										workaroundCoreShutdownSignalID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
@@ -625,6 +628,60 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 #undef MWM_HINTS_DECORATIONS
 }
 
+/* The workarounded window needs to be cleaned up */
+static void _xfdashboard_window_content_x11_finish_workaround(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	XfdashboardCore							*core;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* Disconnect this signal handler to prevent unreferencing this object more
+	 * than once, just in case this signal is emitted more than once. The same
+	 * applies to shutdown signal of core or the combination of both.
+	 */
+	if(priv->workaroundClosedSignalID)
+	{
+		g_signal_handler_disconnect(priv->window, priv->workaroundClosedSignalID);
+		priv->workaroundClosedSignalID=0;
+	}
+
+	if(priv->workaroundCoreShutdownSignalID)
+	{
+		core=xfdashboard_core_get_default();
+		g_signal_handler_disconnect(core, priv->workaroundCoreShutdownSignalID);
+		priv->workaroundCoreShutdownSignalID=0;
+	}
+
+	/* This window was handled by the workaround and an extra reference was
+	 * taken, so release this extra reference now as last statement.
+	 */
+	g_object_unref(self);
+}
+
+/* Core shuts down and the workarounded window must be cleaned up */
+static void _xfdashboard_window_content_x11_on_workaround_core_shutdown(XfdashboardWindowContentX11 *self,
+																		gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	/* Finish workaround of window */
+	_xfdashboard_window_content_x11_finish_workaround(self);
+}
+
+
+/* The window, which was handled by the workaround, has been closed */
+static void _xfdashboard_window_content_x11_on_workaround_window_closed(XfdashboardWindowContentX11 *self,
+																		gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	/* Finish workaround of window */
+	_xfdashboard_window_content_x11_finish_workaround(self);
+}
+
 /* Check if we should workaround unmapped window for requested window and set up workaround */
 static void _xfdashboard_window_content_x11_on_workaround_state_changed(XfdashboardWindowContentX11 *self,
 																		XfdashboardWindowTrackerWindowState inOldStates,
@@ -687,10 +744,10 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 					priv->workaroundStateSignalID=0;
 				}
 
-				/* Move to next stage of workaround, i.e. none as this is the
+				/* Move to next stage of workaround, i.e. "done" as this is the
 				 * last stage.
 				 */
-				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
+				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE;
 
 				XFDASHBOARD_DEBUG(self, WINDOWS,
 									"Unmapped window '%s' has workaround enabled and was minimized again. Workaround now disabled.",
@@ -718,6 +775,7 @@ static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowCo
 	XfdashboardWindowContentX11Private		*priv;
 	gboolean								doWorkaround;
 	XfdashboardWindowTrackerWindowState		windowState;
+	XfdashboardCore							*core;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 
@@ -740,6 +798,27 @@ static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowCo
 	/* Set flag that workaround is (going to be) set up */
 	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING;
 
+	/* We should do the workaround but we do not want to do it multiple times.
+	 * So take an extra reference on this content to prevent this content to be
+	 * destroyed if all actors which used this content, stopped using it, e.g.
+	 * because the window was closed (which happens during workaround sequence).
+	 * To get rid of the extra reference and get this content finally be
+	 * destroyed, we connect to the window "close" signal which will release
+	 * the extra reference.
+	 * Also connect to "shutdown" signal of core to clean up this content, if
+	 * the workarounded window is still open.
+	 */
+	g_object_ref(self);
+	priv->workaroundClosedSignalID=g_signal_connect_swapped(priv->window,
+															"closed",
+															G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_window_closed),
+															self);
+
+	core=xfdashboard_core_get_default();
+	priv->workaroundCoreShutdownSignalID=g_signal_connect_swapped(core,
+																	"shutdown",
+																	G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_core_shutdown),
+																	self);
 	/* The workaround is as follows:
 	 *
 	 * 1.) Set up signal handlers to get notified about changes of window
@@ -1590,6 +1669,7 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 	XfdashboardWindowContentX11				*self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
 	XfdashboardWindowContentX11Private		*priv=self->priv;
 	GList									*iter;
+	XfdashboardCore							*core;
 
 	/* Remove this content from global cache first to prevent that this content
 	 * is found in cache when a new content for this window is requested but we
@@ -1668,6 +1748,13 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		priv->xWindowID=None;
 	}
 
+	if(priv->workaroundCoreShutdownSignalID)
+	{
+		core=xfdashboard_core_get_default();
+		g_signal_handler_disconnect(core, priv->workaroundCoreShutdownSignalID);
+		priv->workaroundCoreShutdownSignalID=0;
+	}
+
 	if(priv->window)
 	{
 		/* At first diconnect any signal handler from window */
@@ -1677,10 +1764,17 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 			priv->workaroundStateSignalID=0;
 		}
 
+		if(priv->workaroundClosedSignalID)
+		{
+			g_signal_handler_disconnect(priv->window, priv->workaroundClosedSignalID);
+			priv->workaroundClosedSignalID=0;
+		}
+
 		/* We are disposing this window content and if any workaround mode is
-		 * active, we should restore the window's state here, i.e. minizing
+		 * active, we should restore the window's state here, i.e. minizing.
 		 */
-		if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE)
+		if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE &&
+			priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE)
 		{
 			/* Minimize window again, restore window state and ensure it is on
 			 * it origin workspace again */
@@ -1845,6 +1939,8 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
 	priv->workaroundOriginWorkspace=NULL;
 	priv->workaroundStateSignalID=0;
+	priv->workaroundClosedSignalID=0;
+	priv->workaroundCoreShutdownSignalID=0;
 
 	/* Check X extensions (will only be done once) */
 	g_once(&checkExtensions, _xfdashboard_window_content_x11_check_extension, self);
