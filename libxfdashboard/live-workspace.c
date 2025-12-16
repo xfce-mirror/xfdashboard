@@ -666,7 +666,6 @@ static void _xfdashboard_live_workspace_on_desktop_window_opened(XfdashboardLive
 																	gpointer inUserData)
 {
 	XfdashboardLiveWorkspacePrivate		*priv;
-	XfdashboardWindowTrackerWindow		*desktopWindow;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
