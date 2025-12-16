@@ -26,7 +26,13 @@
  * @short_description: A manager to manage views
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * The view managers manages, keeps and provides a list of registered views. It
+ * allows to register a #GType, which must be a subclass of #XfdashboardView,
+ * with an ID by xfdashboard_view_manager_register() and to unregister this
+ * one by its ID by xfdashboard_view_manager_unregister(). Actors controlling
+ * and displaying views can get a list of registered views at this view manager
+ * with xfdashboard_view_manager_get_registered() and create an object instance
+ * of a requested view by its ID with xfdashboard_view_manager_create_view().
  */
 
 #ifdef HAVE_CONFIG_H
@@ -282,7 +288,7 @@ gboolean xfdashboard_view_manager_register(XfdashboardViewManager *self, const g
 
 	/* Check if given type is not a XfdashboardView but a derived type from it */
 	if(inViewType==XFDASHBOARD_TYPE_VIEW ||
-		g_type_is_a(inViewType, XFDASHBOARD_TYPE_VIEW)!=TRUE)
+		!g_type_is_a(inViewType, XFDASHBOARD_TYPE_VIEW))
 	{
 		g_warning("View '%s' of type %s is not a %s and cannot be registered",
 					inID,
