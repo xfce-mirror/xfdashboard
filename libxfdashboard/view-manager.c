@@ -152,7 +152,7 @@ static XfdashboardViewManagerData* _xfdashboard_view_manager_entry_find_data_by_
 	iter=_xfdashboard_view_manager_entry_find_list_entry_by_id(self, inID);
 	if(!iter) return(NULL);
 
-	/* We found a matching list entry so return its data */
+	/* We found a matching list entry, so return its data */
 	data=(XfdashboardViewManagerData*)(iter->data);
 
 	/* Return data of matching list entry */
@@ -178,7 +178,7 @@ static void _xfdashboard_view_manager_dispose(GObject *inObject)
 	XfdashboardViewManager			*self=XFDASHBOARD_VIEW_MANAGER(inObject);
 	XfdashboardViewManagerPrivate	*priv=self->priv;
 
-	/* Release allocated resouces */
+	/* Release allocated resources */
 	if(priv->registeredViews)
 	{
 		g_list_foreach(priv->registeredViews, _xfdashboard_view_manager_dispose_unregister_view, self);
@@ -230,9 +230,8 @@ static void xfdashboard_view_manager_class_init(XfdashboardViewManagerClass *kla
 	 * @inID: The ID of view unregistered
 	 * @inTypeID: The #GType ID of view unregistered
 	 *
-	 * This signal is emitted whenever a new view was unregistered at
-	 * view manager at @self. The ID is passed at @inID and the #GType
-	 * at @inTypeID.
+	 * This signal is emitted whenever a view was unregistered at view manager
+	 * at @self. The ID is passed at @inID and the #GType at @inTypeID.
 	 */
 	XfdashboardViewManagerSignals[SIGNAL_UNREGISTERED]=
 		g_signal_new("unregistered",
@@ -326,7 +325,7 @@ gboolean xfdashboard_view_manager_register(XfdashboardViewManager *self, const g
 	priv->registeredViews=g_list_append(priv->registeredViews, data);
 	g_signal_emit(self, XfdashboardViewManagerSignals[SIGNAL_REGISTERED], 0, data->ID, data->gtype);
 
-	/* View was registered successfully so return TRUE here */
+	/* View was registered successfully, so return TRUE here */
 	return(TRUE);
 }
 
@@ -375,7 +374,7 @@ gboolean xfdashboard_view_manager_unregister(XfdashboardViewManager *self, const
 	_xfdashboard_view_manager_entry_free(data);
 	g_list_free(iter);
 
-	/* View was unregistered successfully so return TRUE here */
+	/* View was unregistered successfully, so return TRUE here */
 	return(TRUE);
 }
 
@@ -389,7 +388,7 @@ gboolean xfdashboard_view_manager_unregister(XfdashboardViewManager *self, const
  * g_list_free_full(list, g_free)
  *
  * Returns: (element-type gchar*) (transfer full):
- *   A newly created #GList with entries of type string
+ *   A newly created #GList with entries of type string containing an ID
  */
 GList* xfdashboard_view_manager_get_registered(XfdashboardViewManager *self)
 {
@@ -433,13 +432,13 @@ gboolean xfdashboard_view_manager_has_registered_id(XfdashboardViewManager *self
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MANAGER(self), FALSE);
 	g_return_val_if_fail(inID && *inID, FALSE);
 
-	/* Check if view is registered by getting pointer to list element
+	/* Check if view with ID is registered by getting pointer to list element
 	 * in list of registered views.
 	 */
 	iter=_xfdashboard_view_manager_entry_find_list_entry_by_id(self, inID);
 	if(iter) return(TRUE);
 
-	/* If we get here we did not find a view for requested ID */
+	/* If we get here, we did not find a view for requested ID */
 	return(FALSE);
 }
 
@@ -448,8 +447,8 @@ gboolean xfdashboard_view_manager_has_registered_id(XfdashboardViewManager *self
  * @self: A #XfdashboardViewManager
  * @inID: The ID of registered view to create
  *
- * Creates a new of the #GType is was registered with the ID at @inID at
- * view manager at @self.
+ * Creates a new object instance of the #GType the view with the ID at @inID was
+ * registered at the view manager at @self.
  *
  * Returns: (transfer full): A newly created view of type #XfdashboardView
  *   or %NULL if creation of view failed
