@@ -726,18 +726,16 @@ static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(G
 	g_slice_free(XfdashboardImageContentThemedIconAsyncCallbackData, asyncData);
 }
 
-/* Load image texture from pixbuf */
-static gboolean _xfdashboard_image_content_load_texture_from_pixbuf(XfdashboardImageContent *self,
-																	GdkPixbuf *inPixbuf)
+/* Callback when loading texture of a pixbuf asynchronously has finished */
+static void _xfdashboard_image_content_load_texture_async_callback_pixbuf(GObject *inSourceObject,
+																			GAsyncResult *inAsyncResult,
+																			gpointer inUserData)
 {
-	GdkTexture								*texture;
+	XfdashboardImageContent					*self;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), FALSE);
-	g_return_val_if_fail(GDK_IS_PIXBUF(inPixbuf), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inSourceObject));
 
-	/* Pixbufs are already loaded usually, so create the texture directly */
-	texture=gdk_texture_new_for_pixbuf(inPixbuf);
-	_xfdashboard_image_content_set_texture(self, texture);
+	self=XFDASHBOARD_IMAGE_CONTENT(inSourceObject);
 
 	/* As the texture could be set up directly, we can set loading state to
 	 * 'loaded' directly which will emit the 'loaded' signal. And we can and
@@ -747,6 +745,51 @@ static gboolean _xfdashboard_image_content_load_texture_from_pixbuf(XfdashboardI
 	 */
 	_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS);
 	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
+}
+
+/* Load image texture from pixbuf */
+static void _xfdashboard_image_content_load_texture_from_pixbuf_thread(GTask *inTask,
+																		gpointer inSourceObject,
+																		gpointer inTaskData,
+																		GCancellable *inCancellable)
+{
+	XfdashboardImageContent					*self;
+	GdkTexture								*texture;
+	GdkPixbuf								*pixbuf;
+
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inSourceObject));
+	g_return_if_fail(GDK_IS_PIXBUF(inTaskData));
+
+	self=XFDASHBOARD_IMAGE_CONTENT(inSourceObject);
+	pixbuf=GDK_PIXBUF(inTaskData);
+
+	/* Pixbufs are already loaded usually, so create the texture directly */
+	texture=gdk_texture_new_for_pixbuf(pixbuf);
+	_xfdashboard_image_content_set_texture(self, texture);
+}
+
+static gboolean _xfdashboard_image_content_load_texture_from_pixbuf(XfdashboardImageContent *self,
+																	GdkPixbuf *inPixbuf)
+{
+	GTask									*task;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), FALSE);
+	g_return_val_if_fail(GDK_IS_PIXBUF(inPixbuf), FALSE);
+
+	/* Although pixbufs are already loaded, create the texture asynchronously,
+	 * because it may be big and needs longer to create the texture and the
+	 * signals for loading and invalidation may be emitted only once while this
+	 * image content is drawn. Then the texture was not available and is not
+	 * drawn and the signals are not emitted (again) to redraw this content when
+	 * the texture is available. When loading asynchronously the signals are
+	 * emitted later, after drawing this image content when the texture was not
+	 * available, and then (if connected to the signals) the texture is created
+	 * to draw it again.
+	 */
+	task=g_task_new(self, NULL, (GAsyncReadyCallback)_xfdashboard_image_content_load_texture_async_callback_pixbuf, NULL);
+	g_task_set_task_data(task, g_object_ref(inPixbuf), g_object_unref);
+	g_task_run_in_thread(task, (GTaskThreadFunc)_xfdashboard_image_content_load_texture_from_pixbuf_thread);
+	g_object_unref(task);
 
 	/* Set up done successfully, so return TRUE */
 	return(TRUE);
