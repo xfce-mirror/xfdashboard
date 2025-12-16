@@ -535,7 +535,6 @@ static void _xfdashboard_border_content_draw_path_gradient(XfdashboardBorderCont
 
 /* Draw content */
 static void _xfdashboard_border_content_content_iface_draw(XfdashboardContent *inContent,
-															GtkWidget *inWidget,
 															gint inWidth,
 															gint inHeight,
 															GtkSnapshot *inSnapshot)
@@ -545,7 +544,6 @@ static void _xfdashboard_border_content_content_iface_draw(XfdashboardContent *i
 	cairo_t										*cairoContext;
 
 	g_return_if_fail(XFDASHBOARD_IS_BORDER_CONTENT(inContent));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
@@ -576,9 +574,8 @@ static void _xfdashboard_border_content_content_iface_draw(XfdashboardContent *i
 
 		default:
 			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot draw color content of unknown gradient border type %d for widget of type %s",
-								xfdashboard_gradient_color_get_gradient_type(priv->color),
-								G_OBJECT_TYPE_NAME(inWidget));
+								"Cannot draw color content of unknown gradient border type %d",
+								xfdashboard_gradient_color_get_gradient_type(priv->color));
 			break;
 	}
 

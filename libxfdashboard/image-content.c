@@ -1240,7 +1240,6 @@ static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUs
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																			GtkWidget *inWidget,
 																			gint *outWidth,
 																			gint *outHeight)
 {
@@ -1249,7 +1248,6 @@ static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(Xfda
 	gint									w, h;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
-	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
 	priv=self->priv;
@@ -1273,7 +1271,6 @@ static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(Xfda
 
 /* Draw content */
 static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *inContent,
-															GtkWidget *inWidget,
 															gint inWidth,
 															gint inHeight,
 															GtkSnapshot *inSnapshot)
@@ -1285,7 +1282,6 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 	XfdashboardImageContentSizedTexture		*entry;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inContent));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
@@ -1310,10 +1306,9 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 		{
 			/* Load icon at needed size */
 			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Need to load icon with key '%s' with size %d for snapshot of %s@%p with size %dx%d",
+								"Need to load icon with key '%s' with size %d for snapshot with size %dx%d",
 								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
 								iconSize,
-								G_OBJECT_TYPE_NAME(inWidget), inWidget,
 								inWidth, inHeight);
 
 			_xfdashboard_image_content_load_texture_from_themed_icon(self,
@@ -1350,9 +1345,8 @@ static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *in
 			if(!texture)
 			{
 				XFDASHBOARD_DEBUG(self, IMAGES,
-									"Need to load image with key '%s' for snapshot of %s with size %dx%d",
+									"Need to load image with key '%s' for snapshot with size %dx%d",
 									_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
-									G_OBJECT_TYPE_NAME(inWidget),
 									inWidth, inHeight);
 
 				_xfdashboard_image_content_load_texture(self);

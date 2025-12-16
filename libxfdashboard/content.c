@@ -67,12 +67,10 @@ static guint XfdashboardContentSignals[SIGNAL_LAST]={ 0, };
 
 /* Default implementation of virtual function "get_preferred_size" */
 static gboolean _xfdashboard_content_real_get_preferred_size(XfdashboardContent *self,
-																GtkWidget *inWidget,
 																gint *outWidth,
 																gint *outHeight)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
-	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	XFDASHBOARD_CONTENT_WARN_NOT_IMPLEMENTED(self, "get_preferred_size");
 
@@ -88,13 +86,11 @@ static gboolean _xfdashboard_content_real_get_preferred_size(XfdashboardContent 
 
 /* Default implementation of virtual function "draw" */
 static void _xfdashboard_content_real_draw(XfdashboardContent *self,
-											GtkWidget *inWidget,
 											gint inWidth,
 											gint inHeight,
 											GtkSnapshot *inSnapshot)
 {
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
@@ -210,7 +206,6 @@ static void xfdashboard_content_default_init(XfdashboardContentInterface *iface)
 /**
  * xfdashboard_content_get_preferred_size:
  * @self: A #XfdashboardContent
- * @inWidget: The #GtkWidget requesting get preferred size of this content
  * @outWidth: (out) (nullable): Return location for the natural width of the
  *   content or %NULL
  * @outHeight: (out) (nullable): Return location for the natural height of the
@@ -227,33 +222,30 @@ static void xfdashboard_content_default_init(XfdashboardContentInterface *iface)
  * Returns: %TRUE if the content has a preferred size and %FALSE otherwise
  */
 gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
-												GtkWidget *inWidget,
 												gint *outWidth,
 												gint *outHeight)
 {
 	XfdashboardContentInterface		*iface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
-	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	iface=XFDASHBOARD_CONTENT_GET_IFACE(self);
 
 	/* Call virtual function */
 	if(iface->get_preferred_size)
 	{
-		return(iface->get_preferred_size(self, inWidget, outWidth, outHeight));
+		return(iface->get_preferred_size(self, outWidth, outHeight));
 	}
 
 	/* If we get here the virtual function was not overridden, so we call
 	 * the default one.
 	 */
-	return(_xfdashboard_content_real_get_preferred_size(self, inWidget, outWidth, outHeight));
+	return(_xfdashboard_content_real_get_preferred_size(self, outWidth, outHeight));
 }
 
 /**
  * xfdashboard_content_draw:
  * @self: A #ClutterContent
- * @inWidget: The #GtkWidget requesting drawing this content
  * @inWidth: The width of area this content can draw into
  * @inHeight: The height of area this content can draw into
  * @inSnapshot: The #GtkSnapshot as passed to widget
@@ -265,7 +257,6 @@ gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
  * this content.
  */
 void xfdashboard_content_draw(XfdashboardContent *self,
-								GtkWidget *inWidget,
 								gint inWidth,
 								gint inHeight,
 								GtkSnapshot *inSnapshot)
@@ -273,7 +264,6 @@ void xfdashboard_content_draw(XfdashboardContent *self,
 	XfdashboardContentInterface		*iface;
 
 	g_return_if_fail(XFDASHBOARD_IS_CONTENT(self));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
@@ -283,14 +273,14 @@ void xfdashboard_content_draw(XfdashboardContent *self,
 	/* Call virtual function */
 	if(iface->draw)
 	{
-		iface->draw(self, inWidget, inWidth, inHeight, inSnapshot);
+		iface->draw(self, inWidth, inHeight, inSnapshot);
 		return;
 	}
 
 	/* If we get here the virtual function was not overridden, so we call
 	 * the default one.
 	 */
-	_xfdashboard_content_real_draw(self, inWidget, inWidth, inHeight, inSnapshot);
+	_xfdashboard_content_real_draw(self, inWidth, inHeight, inSnapshot);
 }
 
 /**

@@ -1583,7 +1583,6 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 
 /* Get preferred size of content */
 static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																				GtkWidget *inWidget,
 																				gint *outWidth,
 																				gint *outHeight)
 {
@@ -1592,7 +1591,6 @@ static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(
 	gint									w, h;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
-	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
 	priv=self->priv;
@@ -1609,7 +1607,6 @@ static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(
 
 /* Draw content */
 static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent *inContent,
-																GtkWidget *inWidget,
 																gint inWidth,
 																gint inHeight,
 																GtkSnapshot *inSnapshot)
@@ -1618,7 +1615,6 @@ static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent
 	XfdashboardWindowContentX11Private		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inContent));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));

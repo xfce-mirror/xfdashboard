@@ -181,7 +181,6 @@ static void _xfdashboard_canvas_content_set_height(XfdashboardCanvasContent *sel
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																				GtkWidget *inWidget,
 																				gint *outWidth,
 																				gint *outHeight)
 {
@@ -189,7 +188,6 @@ static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(Xfd
 	XfdashboardCanvasContentPrivate			*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
-	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
 	self=XFDASHBOARD_CANVAS_CONTENT(inContent);
 	priv=self->priv;
@@ -210,7 +208,6 @@ static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(Xfd
 
 /* Draw content */
 static void _xfdashboard_canvas_content_content_iface_draw(XfdashboardContent *inContent,
-															GtkWidget *inWidget,
 															gint inWidth,
 															gint inHeight,
 															GtkSnapshot *inSnapshot)
@@ -223,7 +220,6 @@ static void _xfdashboard_canvas_content_content_iface_draw(XfdashboardContent *i
 	gboolean								hasClip;
 
 	g_return_if_fail(XFDASHBOARD_IS_CANVAS_CONTENT(inContent));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));

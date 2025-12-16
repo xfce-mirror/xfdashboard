@@ -1156,7 +1156,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		w>0 && h>0)
 	{
 		/* Create render nodes for background content */
-		xfdashboard_content_draw(priv->background, inWidget, w, h, inSnapshot);
+		xfdashboard_content_draw(priv->background, w, h, inSnapshot);
 	}
 
 	/* Draw content if set */
@@ -1166,7 +1166,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		gint						contentWidth, contentHeight;
 
 		/* Content must fit into allocation, so calculate scaling of content */
-		if(xfdashboard_content_get_preferred_size(priv->content, GTK_WIDGET(self), &contentWidth, &contentHeight))
+		if(xfdashboard_content_get_preferred_size(priv->content, &contentWidth, &contentHeight))
 		{
 			// TODO: gdouble					scaleWidth, scaleHeight;
 
@@ -1179,7 +1179,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		}
 
 		/* Draw content */
-		xfdashboard_content_draw(priv->content, GTK_WIDGET(self), w, h, inSnapshot);
+		xfdashboard_content_draw(priv->content, w, h, inSnapshot);
 	}
 
 	/* Call virtual function to snapshot the children */
@@ -1195,7 +1195,7 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 		w>0 && h>0)
 	{
 		/* Create render nodes for background content */
-		xfdashboard_content_draw(priv->border, inWidget, w, h, inSnapshot);
+		xfdashboard_content_draw(priv->border, w, h, inSnapshot);
 	}
 
 	/* If a clip is set, pop snapshot */

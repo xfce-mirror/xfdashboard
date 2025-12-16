@@ -452,7 +452,7 @@ static gboolean _xfdashboard_text_box_get_preferred_icon_size(XfdashboardTextBox
 	/* Get the preferred size of image content. If it has a preferred size
 	 * and a size was requested, scale the icon size to requested size.
 	 */
-	if(xfdashboard_content_get_preferred_size(content, GTK_WIDGET(inIcon), &w, &h))
+	if(xfdashboard_content_get_preferred_size(content, &w, &h))
 	{
 		/* If icon size is not set to -1, then we have to scale the icon size
 		 * to the requested size but keep the aspect ratio.

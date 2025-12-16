@@ -434,7 +434,6 @@ static void _xfdashboard_color_content_draw_path_gradient(XfdashboardColorConten
 
 /* Draw content */
 static void _xfdashboard_color_content_content_iface_draw(XfdashboardContent *inContent,
-															GtkWidget *inWidget,
 															gint inWidth,
 															gint inHeight,
 															GtkSnapshot *inSnapshot)
@@ -443,7 +442,6 @@ static void _xfdashboard_color_content_content_iface_draw(XfdashboardContent *in
 	cairo_t									*cairoContext;
 
 	g_return_if_fail(XFDASHBOARD_IS_COLOR_CONTENT(inContent));
-	g_return_if_fail(GTK_IS_WIDGET(inWidget));
 	g_return_if_fail(inWidth>0);
 	g_return_if_fail(inHeight>0);
 	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
