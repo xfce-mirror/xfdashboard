@@ -691,8 +691,8 @@ static void _xfdashboard_edit_box_get_preferred_height(XfdashboardActor *inActor
 
 		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), primaryIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
-			/* Get maximum of minimum size */
-			minimumSize=MAX(minimumSize, iconHeight);
+			/* Get maximum of natural size */
+			naturalSize=MAX(naturalSize, iconHeight);
 		}
 	}
 
@@ -707,8 +707,8 @@ static void _xfdashboard_edit_box_get_preferred_height(XfdashboardActor *inActor
 
 		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), secondaryIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
-			/* Get maximum of minimum size */
-			minimumSize=MAX(minimumSize, iconHeight);
+			/* Get maximum of natural size */
+			naturalSize=MAX(naturalSize, iconHeight);
 		}
 	}
 
