@@ -69,7 +69,7 @@
 								</child>
 
 								<child>
-									<object class="XfdashboardTextBox" id="searchbox">
+									<object class="XfdashboardEditBox" id="searchbox">
 										<property name="x-expand">true</property>
 										<property name="editable">true</property>
 									</object>
@@ -96,7 +96,7 @@
 		</child>
 
 		<child>
-			<object class="XfdashboardTextBox" id="notification">
+			<object class="XfdashboardEditBox" id="notification">
 				<property name="fixed-position-set">true</property>
 				<property name="z-position">0.1</property>
 				<property name="request-mode">height-for-width</property>
@@ -120,7 +120,7 @@
 		</child>
 
 		<child>
-			<object class="XfdashboardTextBox" id="tooltip">
+			<object class="XfdashboardEditBox" id="tooltip">
 				<property name="fixed-position-set">true</property>
 				<property name="z-position">0.1</property>
 				<property name="request-mode">height-for-width</property>

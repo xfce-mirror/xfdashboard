@@ -64,7 +64,7 @@
 		<!--
 											<object class="XfdashboardSearchBox" id="searchbox">
 		-->
-											<object class="XfdashboardTextBox" id="searchbox">
+											<object class="XfdashboardEditBox" id="searchbox">
 												<property name="x-expand">true</property>
 												<property name="editable">true</property>
 											</object>

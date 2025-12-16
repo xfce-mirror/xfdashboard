@@ -53,6 +53,7 @@ libxfdashboard_la_headers = \
 	drag-action.h \
 	drop-action.h \
 	dynamic-grid-layout.h \
+	edit-box.h \
 	focusable.h \
 	focus-manager.h \
 	gradient-color.h \
@@ -84,7 +85,6 @@ libxfdashboard_la_headers = \
 	settings.h \
 	stage.h \
 	stylable.h \
-	text-box.h \
 	theme.h \
 	theme-css.h \
 	theme-layout.h \
@@ -137,6 +137,7 @@ libxfdashboard_la_SOURCES = \
 	drag-action.c \
 	drop-action.c \
 	dynamic-grid-layout.c \
+	edit-box.c \
 	focusable.c \
 	focus-manager.c \
 	gradient-color.c \
@@ -168,7 +169,6 @@ libxfdashboard_la_SOURCES = \
 	settings.c \
 	stage.c \
 	stylable.c \
-	text-box.c \
 	theme.c \
 	theme-css.c \
 	theme-layout.c \

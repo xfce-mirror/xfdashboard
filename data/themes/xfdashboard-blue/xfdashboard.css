@@ -226,7 +226,7 @@ XfdashboardScrollbar:pressed
 
 
 /* Text boxes */
-XfdashboardTextBox
+XfdashboardEditBox
 {
 	padding: 4.0;
 	spacing: 4.0;
@@ -234,8 +234,8 @@ XfdashboardTextBox
 	hint-text-color: #c0c0c0ff;
 }
 
-XfdashboardTextBox .primary-icon,
-XfdashboardTextBox .secondary-icon
+XfdashboardEditBox .primary-icon,
+XfdashboardEditBox .secondary-icon
 {
 	padding: 0.0;
 	button-style: icon;

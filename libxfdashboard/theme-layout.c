@@ -191,15 +191,15 @@
  *
  *     The workspace selector
  *
- *   * `searchbox` of class #XfdashboardTextBox
+ *   * `searchbox` of class #XfdashboardEditBox
  *
  *     The text box used to enter keywords for search
  *
- *   * `notification` of class #XfdashboardTextBox
+ *   * `notification` of class #XfdashboardEditBox
  *
  *     The text box used for notifications
  *
- *   * `tooltip` of class #XfdashboardTextBox
+ *   * `tooltip` of class #XfdashboardEditBox
  *
  *     The text box used for tooltips.
  *     <note>

@@ -1,5 +1,5 @@
 /*
- * text-box: A widget representing an editable or read-only text-box
+ * edit-box: A widget representing an editable or read-only text-box
  *           with optinal icons
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
@@ -23,17 +23,17 @@
  */
 
 /**
- * SECTION:text-box
- * @title: Text box
+ * SECTION:edit-box
+ * @title: Edit box
  * @short_description: An optional editable text box
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardTextBox is a widget that displays custom text. It also allows
+ * #XfdashboardEditBox is a widget that displays custom text. It also allows
  * inline editing of the text if the widget is set editable using
- * xfdashboard_text_box_set_editable().
+ * xfdashboard_edit_box_set_editable().
  *
- * #XfdashboardTextBox can show two different icons, one at front and one at the
- * end of the text box, which can be set with the xfdashboard_text_box_set_*_icon()
+ * #XfdashboardEditBox can show two different icons, one at front and one at the
+ * end of the edit box, which can be set with the xfdashboard_edit_box_set_*_icon()
  * function family.
  *
  * The widget can be registered to gain focus as it implements the
@@ -44,7 +44,7 @@
 #include "config.h"
 #endif
 
-#include <libxfdashboard/text-box.h>
+#include <libxfdashboard/edit-box.h>
 
 #include <glib/gi18n-lib.h>
 #include <math.h>
@@ -58,9 +58,9 @@
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_text_box_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_edit_box_focusable_iface_init(XfdashboardFocusableInterface *iface);
 
-struct _XfdashboardTextBoxPrivate
+struct _XfdashboardEditBoxPrivate
 {
 	/* Properties related */
 	gboolean					isEditable;
@@ -86,11 +86,11 @@ struct _XfdashboardTextBoxPrivate
 	PangoAttrList				*selectionColorAttrs;
 };
 
-G_DEFINE_TYPE_WITH_CODE(XfdashboardTextBox,
-						xfdashboard_text_box,
+G_DEFINE_TYPE_WITH_CODE(XfdashboardEditBox,
+						xfdashboard_edit_box,
 						XFDASHBOARD_TYPE_ACTOR,
-						G_ADD_PRIVATE(XfdashboardTextBox)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_text_box_focusable_iface_init))
+						G_ADD_PRIVATE(XfdashboardEditBox)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_edit_box_focusable_iface_init))
 
 /* Properties */
 enum
@@ -118,7 +118,7 @@ enum
 	PROP_LAST
 };
 
-static GParamSpec* XfdashboardTextBoxProperties[PROP_LAST]={ 0, };
+static GParamSpec* XfdashboardEditBoxProperties[PROP_LAST]={ 0, };
 
 /* Signals */
 enum
@@ -130,24 +130,24 @@ enum
 	SIGNAL_LAST
 };
 
-static guint XfdashboardTextBoxSignals[SIGNAL_LAST]={ 0, };
+static guint XfdashboardEditBoxSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Default text and selection colors */
-static GdkRGBA		_xfdashboard_text_box_default_text_foreground_color={ 0.0f, 0.0f, 0.0f, 1.0f };
-static GdkRGBA		_xfdashboard_text_box_default_text_background_color={ 0.0f, 0.0f, 0.0f, 0.0f };
-static GdkRGBA		_xfdashboard_text_box_default_selection_foreground_color={ 1.0f, 1.0f, 1.0f, 1.0f };
-static GdkRGBA		_xfdashboard_text_box_default_selection_background_color={ 0.0f, 0.0f, 0.5f, 1.0f };
+static GdkRGBA		_xfdashboard_edit_box_default_text_foreground_color={ 0.0f, 0.0f, 0.0f, 1.0f };
+static GdkRGBA		_xfdashboard_edit_box_default_text_background_color={ 0.0f, 0.0f, 0.0f, 0.0f };
+static GdkRGBA		_xfdashboard_edit_box_default_selection_foreground_color={ 1.0f, 1.0f, 1.0f, 1.0f };
+static GdkRGBA		_xfdashboard_edit_box_default_selection_background_color={ 0.0f, 0.0f, 0.5f, 1.0f };
 
 /* Primary icon was clicked */
-static void _xfdashboard_text_box_on_primary_icon_clicked(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *self,
 															gpointer inUserData)
 {
 	XfdashboardClickAction			*action;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
@@ -158,17 +158,17 @@ static void _xfdashboard_text_box_on_primary_icon_clicked(XfdashboardTextBox *se
 	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit 'primary-icon-clicked' signal */
-		g_signal_emit(self, XfdashboardTextBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED], 0);
+		g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED], 0);
 	}
 }
 
 /* Secondary icon was clicked */
-static void _xfdashboard_text_box_on_secondary_icon_clicked(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_on_secondary_icon_clicked(XfdashboardEditBox *self,
 															gpointer inUserData)
 {
 	XfdashboardClickAction			*action;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
@@ -179,17 +179,17 @@ static void _xfdashboard_text_box_on_secondary_icon_clicked(XfdashboardTextBox *
 	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
 		/* Emit 'secondary-icon-clicked' signal */
-		g_signal_emit(self, XfdashboardTextBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED], 0);
+		g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED], 0);
 	}
 }
 
 /* The text box got the focus, so move focus to this actor at focus manager */
-static void _xfdashboard_text_box_on_entry_focus_enter(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_on_entry_focus_enter(XfdashboardEditBox *self,
 														gpointer inUserData)
 {
 	XfdashboardFocusManager		*focusManager;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_FOCUS(inUserData));
 
 	/* The text box of this actor got the focus, so tell focus manager to move
@@ -208,7 +208,7 @@ static void _xfdashboard_text_box_on_entry_focus_enter(XfdashboardTextBox *self,
  * each attribute (when -1 is passed it points to start of text and end of text
  * appropriate).
  */
-static PangoAttrList* _xfdashboard_text_box_merge_pango_attr_list(PangoAttrList *inAttrList,
+static PangoAttrList* _xfdashboard_edit_box_merge_pango_attr_list(PangoAttrList *inAttrList,
 																	PangoAttrList *inSourceAttrList,
 																	gint inStartIndex,
 																	gint inEndIndex)
@@ -273,7 +273,7 @@ static PangoAttrList* _xfdashboard_text_box_merge_pango_attr_list(PangoAttrList 
 /* Create a Pango attribute list with the provided foreground (text) and
  * background color.
  */
-static PangoAttrList* _xfdashboard_text_box_create_pango_color_attrs(const GdkRGBA *inForegroundColor,
+static PangoAttrList* _xfdashboard_edit_box_create_pango_color_attrs(const GdkRGBA *inForegroundColor,
 																		const GdkRGBA *inBackgroundColor)
 {
 	PangoAttrList				*attrList;
@@ -310,15 +310,15 @@ static PangoAttrList* _xfdashboard_text_box_create_pango_color_attrs(const GdkRG
 }
 
 /* Update the pango attributes to style text in text box */
-static void _xfdashboard_text_box_update_pango_attrs(XfdashboardTextBox *self)
+static void _xfdashboard_edit_box_update_pango_attrs(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	gboolean					hasSelection;
 	gint						selectionBegin, selectionEnd;
 	PangoAttribute				*attr;
 	PangoAttrList				*attrList;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 	attrList=NULL;
@@ -343,7 +343,7 @@ static void _xfdashboard_text_box_update_pango_attrs(XfdashboardTextBox *self)
 		/* No text portion is selected, so set up an attributes list with one
 		 * color, the text color.
 		 */
-		attrList=_xfdashboard_text_box_merge_pango_attr_list(attrList, priv->textColorAttrs, -1, -1);
+		attrList=_xfdashboard_edit_box_merge_pango_attr_list(attrList, priv->textColorAttrs, -1, -1);
 	}
 		else
 		{
@@ -352,9 +352,9 @@ static void _xfdashboard_text_box_update_pango_attrs(XfdashboardTextBox *self)
 			 * selected text portion and the text color again after the selected
 			 * text portion.
 			 */
-			attrList=_xfdashboard_text_box_merge_pango_attr_list(attrList, priv->textColorAttrs, -1, selectionBegin);
-			attrList=_xfdashboard_text_box_merge_pango_attr_list(attrList, priv->selectionColorAttrs, selectionBegin, selectionEnd);
-			attrList=_xfdashboard_text_box_merge_pango_attr_list(attrList, priv->textColorAttrs, selectionEnd, -1);
+			attrList=_xfdashboard_edit_box_merge_pango_attr_list(attrList, priv->textColorAttrs, -1, selectionBegin);
+			attrList=_xfdashboard_edit_box_merge_pango_attr_list(attrList, priv->selectionColorAttrs, selectionBegin, selectionEnd);
+			attrList=_xfdashboard_edit_box_merge_pango_attr_list(attrList, priv->textColorAttrs, selectionEnd, -1);
 		}
 
 	/* Set new pango attributes at text box */
@@ -365,19 +365,19 @@ static void _xfdashboard_text_box_update_pango_attrs(XfdashboardTextBox *self)
 }
 
 /* Text of text box has changed */
-static void _xfdashboard_text_box_on_text_changed(XfdashboardTextBox *self, gpointer inUserData)
+static void _xfdashboard_edit_box_on_text_changed(XfdashboardEditBox *self, gpointer inUserData)
 {
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	/* Add class "placeholder" if text is empty and placeholder set because then
 	 * the placeholder is shown in text box. Handle class "empty" always
 	 * regardless if placeholder is set or not.
 	 */
-	if(xfdashboard_text_box_is_empty(self))
+	if(xfdashboard_edit_box_is_empty(self))
 	{
 		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "empty");
 
-		if(xfdashboard_text_box_is_placeholder_set(self))
+		if(xfdashboard_edit_box_is_placeholder_set(self))
 		{
 			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "placeholder");
 		}
@@ -389,34 +389,34 @@ static void _xfdashboard_text_box_on_text_changed(XfdashboardTextBox *self, gpoi
 		}
 
 	/* Update style of text box by building and applying pango attributes */
-	_xfdashboard_text_box_update_pango_attrs(self);
+	_xfdashboard_edit_box_update_pango_attrs(self);
 
 	/* Emit signal for text changed */
-	g_signal_emit(self, XfdashboardTextBoxSignals[SIGNAL_CHANGED], 0);
+	g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_CHANGED], 0);
 }
 
 /* Cursor in text box has moved */
-static void _xfdashboard_text_box_on_cursor_position_changed(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_on_cursor_position_changed(XfdashboardEditBox *self,
 																GParamSpec *inParamSpec,
 																gpointer inUserData)
 {
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
 
 	/* Update style attributes at text */
-	_xfdashboard_text_box_update_pango_attrs(self);
+	_xfdashboard_edit_box_update_pango_attrs(self);
 }
 
 /* Selection in text box has changed */
-static void _xfdashboard_text_box_on_selection_changed(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_on_selection_changed(XfdashboardEditBox *self,
 														GParamSpec *inParamSpec,
 														gpointer inUserData)
 {
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
 
 	/* Update style attributes at text */
-	_xfdashboard_text_box_update_pango_attrs(self);
+	_xfdashboard_edit_box_update_pango_attrs(self);
 }
 
 /* Get size of icon if visible and an icon is set. Returns FALSE and sets
@@ -426,7 +426,7 @@ static void _xfdashboard_text_box_on_selection_changed(XfdashboardTextBox *self,
  * Otherwise the width and height is set to icon size set but keeps the aspect
  * ratio.
  */
-static gboolean _xfdashboard_text_box_get_preferred_icon_size(XfdashboardTextBox *self,
+static gboolean _xfdashboard_edit_box_get_preferred_icon_size(XfdashboardEditBox *self,
 																XfdashboardActor *inIcon,
 																gint inForSize,
 																gint *outWidth,
@@ -435,7 +435,7 @@ static gboolean _xfdashboard_text_box_get_preferred_icon_size(XfdashboardTextBox
 	gint							w, h;
 	XfdashboardContent				*content;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(inIcon), FALSE);
 	g_return_val_if_fail(inForSize==-1 || inForSize>0, FALSE);
 
@@ -501,16 +501,16 @@ static gboolean _xfdashboard_text_box_get_preferred_icon_size(XfdashboardTextBox
 /* Determine the minimum and natural icon size to request depending on image
  * type of icon and the icon size set at this actor.
  */
-static void _xfdashboard_text_box_get_requested_icon_sizes(XfdashboardTextBox *self,
+static void _xfdashboard_edit_box_get_requested_icon_sizes(XfdashboardEditBox *self,
 															XfdashboardImageInfo *inIconImageInfo,
 															gint inWidgetMinimumSize,
 															gint inWidgetNaturalSize,
 															GtkRequestedSize *outRequestedSize)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	GtkRequestedSize			requestSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inWidgetMinimumSize>0);
 	g_return_if_fail(inWidgetNaturalSize>0);
 
@@ -574,23 +574,23 @@ static void _xfdashboard_text_box_get_requested_icon_sizes(XfdashboardTextBox *s
 /* IMPLEMENTATION: XfdashboardActor */
 
 /* Allocate position and size of widget and its children */
-static void _xfdashboard_text_box_allocate(XfdashboardActor *inActor,
+static void _xfdashboard_edit_box_allocate(XfdashboardActor *inActor,
 											const GtkAllocation *inAllocation,
 											gint inBaseline)
 {
-	XfdashboardTextBox			*self;
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBox			*self;
+	XfdashboardEditBoxPrivate	*priv;
 	GtkTextDirection			direction;
 	GtkRequestedSize			iconRequestedSize;
 	gint						iconWidth, iconHeight;
 	GtkAllocation				entryAllocation;
 	GtkAllocation				iconAllocation;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inActor));
 	g_return_if_fail(inAllocation);
 	g_return_if_fail(inBaseline>=-1);
 
-	self=XFDASHBOARD_TEXT_BOX(inActor);
+	self=XFDASHBOARD_EDIT_BOX(inActor);
 	priv=self->priv;
 
 	/* Get text direction of this wiget. If none is set, use default one */
@@ -607,8 +607,8 @@ static void _xfdashboard_text_box_allocate(XfdashboardActor *inActor,
 	if(priv->primaryImageInfo)
 	{
 		/* Get icon sizes */
-		_xfdashboard_text_box_get_requested_icon_sizes(self, priv->primaryImageInfo, inAllocation->height, inAllocation->height, &iconRequestedSize);
-		_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), iconRequestedSize.natural_size, &iconWidth, &iconHeight);
+		_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->primaryImageInfo, inAllocation->height, inAllocation->height, &iconRequestedSize);
+		_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), iconRequestedSize.natural_size, &iconWidth, &iconHeight);
 
 		/* Set allocation of primary icon */
 		if(direction==GTK_TEXT_DIR_LTR) iconAllocation.x=inAllocation->x;
@@ -628,8 +628,8 @@ static void _xfdashboard_text_box_allocate(XfdashboardActor *inActor,
 	if(priv->secondaryImageInfo)
 	{
 		/* Get icon sizes */
-		_xfdashboard_text_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, inAllocation->height, inAllocation->height, &iconRequestedSize);
-		_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), iconRequestedSize.natural_size, &iconWidth, &iconHeight);
+		_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, inAllocation->height, inAllocation->height, &iconRequestedSize);
+		_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), iconRequestedSize.natural_size, &iconWidth, &iconHeight);
 
 		/* Set allocation of secondary icon */
 		if(direction==GTK_TEXT_DIR_LTR) iconAllocation.x=(inAllocation->x+inAllocation->width)-iconWidth;
@@ -650,22 +650,22 @@ static void _xfdashboard_text_box_allocate(XfdashboardActor *inActor,
 }
 
 /* Get preferred height of widget */
-static void _xfdashboard_text_box_get_preferred_height(XfdashboardActor *inActor,
+static void _xfdashboard_edit_box_get_preferred_height(XfdashboardActor *inActor,
 														gint inForWidth,
 														gint *outMinimumHeight,
 														gint *outNaturalHeight)
 {
-	XfdashboardTextBox			*self;
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBox			*self;
+	XfdashboardEditBoxPrivate	*priv;
 	gint						minimumSize, naturalSize;
 	GtkRequestedSize			primaryIconSizes;
 	GtkRequestedSize			secondaryIconSizes;
 	gint						iconWidth, iconHeight;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inActor));
 	g_return_if_fail(inForWidth>=-1);
 
-	self=XFDASHBOARD_TEXT_BOX(inActor);
+	self=XFDASHBOARD_EDIT_BOX(inActor);
 	priv=self->priv;
 	minimumSize=naturalSize=0;
 
@@ -677,19 +677,19 @@ static void _xfdashboard_text_box_get_preferred_height(XfdashboardActor *inActor
 						NULL, NULL);
 
 	/* Determine the icon sizes to request the preferred sizes for */
-	_xfdashboard_text_box_get_requested_icon_sizes(self, priv->primaryImageInfo, minimumSize, naturalSize, &primaryIconSizes);
-	_xfdashboard_text_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, minimumSize, naturalSize, &secondaryIconSizes);
+	_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->primaryImageInfo, minimumSize, naturalSize, &primaryIconSizes);
+	_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, minimumSize, naturalSize, &secondaryIconSizes);
 
 	/* Get sizes of primary icon if visible and determine maximum of sizes */
 	if(priv->primaryImageInfo)
 	{
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), primaryIconSizes.minimum_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), primaryIconSizes.minimum_size, &iconWidth, &iconHeight))
 		{
 			/* Get maximum of minimum size */
 			minimumSize=MAX(minimumSize, iconHeight);
 		}
 
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), primaryIconSizes.natural_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), primaryIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
 			/* Get maximum of minimum size */
 			minimumSize=MAX(minimumSize, iconHeight);
@@ -699,13 +699,13 @@ static void _xfdashboard_text_box_get_preferred_height(XfdashboardActor *inActor
 	/* Get sizes of secondary icon if visible and determine maximum of sizes */
 	if(priv->secondaryImageInfo)
 	{
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), secondaryIconSizes.minimum_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), secondaryIconSizes.minimum_size, &iconWidth, &iconHeight))
 		{
 			/* Get maximum of minimum size */
 			minimumSize=MAX(minimumSize, iconHeight);
 		}
 
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), secondaryIconSizes.natural_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), secondaryIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
 			/* Get maximum of minimum size */
 			minimumSize=MAX(minimumSize, iconHeight);
@@ -718,22 +718,22 @@ static void _xfdashboard_text_box_get_preferred_height(XfdashboardActor *inActor
 }
 
 /* Get preferred width of widget */
-static void _xfdashboard_text_box_get_preferred_width(XfdashboardActor *inActor,
+static void _xfdashboard_edit_box_get_preferred_width(XfdashboardActor *inActor,
 														gint inForHeight,
 														gint *outMinimumWidth,
 														gint *outNaturalWidth)
 {
-	XfdashboardTextBox			*self;
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBox			*self;
+	XfdashboardEditBoxPrivate	*priv;
 	gint						minimumSize, naturalSize;
 	GtkRequestedSize			forHeightSizes;
 	GtkRequestedSize			requestedIconSizes;
 	gint						iconWidth, iconHeight;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inActor));
 	g_return_if_fail(inForHeight>=-1);
 
-	self=XFDASHBOARD_TEXT_BOX(inActor);
+	self=XFDASHBOARD_EDIT_BOX(inActor);
 	priv=self->priv;
 	minimumSize=naturalSize=0;
 
@@ -761,16 +761,16 @@ static void _xfdashboard_text_box_get_preferred_width(XfdashboardActor *inActor,
 	if(priv->primaryImageInfo)
 	{
 		/* Determine the icon sizes to request the preferred sizes for */
-		_xfdashboard_text_box_get_requested_icon_sizes(self, priv->primaryImageInfo, forHeightSizes.minimum_size, forHeightSizes.natural_size, &requestedIconSizes);
+		_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->primaryImageInfo, forHeightSizes.minimum_size, forHeightSizes.natural_size, &requestedIconSizes);
 
 		/* Get and add preferred minimum and natural icon size */
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), requestedIconSizes.minimum_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), requestedIconSizes.minimum_size, &iconWidth, &iconHeight))
 		{
 			/* Add minimum size and spacing */
 			minimumSize+=iconWidth+priv->spacing;
 		}
 
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), requestedIconSizes.natural_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->primaryIcon), requestedIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
 			/* Add natural size and spacing */
 			naturalSize+=iconWidth+priv->spacing;
@@ -781,16 +781,16 @@ static void _xfdashboard_text_box_get_preferred_width(XfdashboardActor *inActor,
 	if(priv->secondaryImageInfo)
 	{
 		/* Determine the icon sizes to request the preferred sizes for */
-		_xfdashboard_text_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, forHeightSizes.minimum_size, forHeightSizes.natural_size, &requestedIconSizes);
+		_xfdashboard_edit_box_get_requested_icon_sizes(self, priv->secondaryImageInfo, forHeightSizes.minimum_size, forHeightSizes.natural_size, &requestedIconSizes);
 
 		/* Get and add preferred minimum and natural icon size */
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), requestedIconSizes.minimum_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), requestedIconSizes.minimum_size, &iconWidth, &iconHeight))
 		{
 			/* Add minimum size and spacing */
 			minimumSize+=iconWidth+priv->spacing;
 		}
 
-		if(_xfdashboard_text_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), requestedIconSizes.natural_size, &iconWidth, &iconHeight))
+		if(_xfdashboard_edit_box_get_preferred_icon_size(self, XFDASHBOARD_ACTOR(priv->secondaryIcon), requestedIconSizes.natural_size, &iconWidth, &iconHeight))
 		{
 			/* Add natural size and spacing */
 			naturalSize+=iconWidth+priv->spacing;
@@ -806,16 +806,16 @@ static void _xfdashboard_text_box_get_preferred_width(XfdashboardActor *inActor,
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
 /* Determine if widget can get the focus */
-static gboolean _xfdashboard_text_box_focusable_can_focus(XfdashboardFocusable *inFocusable)
+static gboolean _xfdashboard_edit_box_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
-	XfdashboardTextBox				*self;
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBox				*self;
+	XfdashboardEditBoxPrivate		*priv;
 	XfdashboardFocusableInterface	*selfIface;
 	XfdashboardFocusableInterface	*parentIface;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable), FALSE);
 
-	self=XFDASHBOARD_TEXT_BOX(inFocusable);
+	self=XFDASHBOARD_EDIT_BOX(inFocusable);
 	priv=self->priv;
 
 	/* Check if widget could be focused at all */
@@ -835,14 +835,14 @@ static gboolean _xfdashboard_text_box_focusable_can_focus(XfdashboardFocusable *
 }
 
 /* Set focus at actor */
-static void _xfdashboard_text_box_focusable_set_focus(XfdashboardFocusable *inFocusable)
+static void _xfdashboard_edit_box_focusable_set_focus(XfdashboardFocusable *inFocusable)
 {
-	XfdashboardTextBox				*self;
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBox				*self;
+	XfdashboardEditBoxPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inFocusable));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable));
 
-	self=XFDASHBOARD_TEXT_BOX(inFocusable);
+	self=XFDASHBOARD_EDIT_BOX(inFocusable);
 	priv=self->priv;
 
 	/* Move input focus to text box */
@@ -853,20 +853,20 @@ static void _xfdashboard_text_box_focusable_set_focus(XfdashboardFocusable *inFo
 /* Interface initialization
  * Set up default functions
  */
-void _xfdashboard_text_box_focusable_iface_init(XfdashboardFocusableInterface *iface)
+void _xfdashboard_edit_box_focusable_iface_init(XfdashboardFocusableInterface *iface)
 {
-	iface->can_focus=_xfdashboard_text_box_focusable_can_focus;
-	iface->set_focus=_xfdashboard_text_box_focusable_set_focus;
+	iface->can_focus=_xfdashboard_edit_box_focusable_can_focus;
+	iface->set_focus=_xfdashboard_edit_box_focusable_set_focus;
 }
 
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
-static void _xfdashboard_text_box_dispose(GObject *inObject)
+static void _xfdashboard_edit_box_dispose(GObject *inObject)
 {
-	XfdashboardTextBox			*self=XFDASHBOARD_TEXT_BOX(inObject);
-	XfdashboardTextBoxPrivate	*priv=self->priv;
+	XfdashboardEditBox			*self=XFDASHBOARD_EDIT_BOX(inObject);
+	XfdashboardEditBoxPrivate	*priv=self->priv;
 
 	/* Release our allocated variables */
 	if(priv->primaryImageInfo)
@@ -924,68 +924,68 @@ static void _xfdashboard_text_box_dispose(GObject *inObject)
 	}
 
 	/* Call parent's class dispose method */
-	G_OBJECT_CLASS(xfdashboard_text_box_parent_class)->dispose(inObject);
+	G_OBJECT_CLASS(xfdashboard_edit_box_parent_class)->dispose(inObject);
 }
 
 /* Set properties */
-static void _xfdashboard_text_box_set_property(GObject *inObject,
+static void _xfdashboard_edit_box_set_property(GObject *inObject,
 												guint inPropID,
 												const GValue *inValue,
 												GParamSpec *inSpec)
 {
-	XfdashboardTextBox			*self=XFDASHBOARD_TEXT_BOX(inObject);
+	XfdashboardEditBox			*self=XFDASHBOARD_EDIT_BOX(inObject);
 
 	switch(inPropID)
 	{
 		case PROP_EDITABLE:
-			xfdashboard_text_box_set_editable(self, g_value_get_boolean(inValue));
+			xfdashboard_edit_box_set_editable(self, g_value_get_boolean(inValue));
 			break;
 
 		case PROP_SPACING:
-			xfdashboard_text_box_set_spacing(self, g_value_get_int(inValue));
+			xfdashboard_edit_box_set_spacing(self, g_value_get_int(inValue));
 			break;
 
 		/* Text properties */
 		case PROP_TEXT:
-			xfdashboard_text_box_set_text(self, g_value_get_string(inValue));
+			xfdashboard_edit_box_set_text(self, g_value_get_string(inValue));
 			break;
 
 		case PROP_FONT:
-			xfdashboard_text_box_set_font(self, g_value_get_boxed(inValue));
+			xfdashboard_edit_box_set_font(self, g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_COLOR:
-			xfdashboard_text_box_set_text_color(self,  g_value_get_boxed(inValue));
+			xfdashboard_edit_box_set_text_color(self,  g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_BACKGROUND_COLOR:
-			xfdashboard_text_box_set_text_background_color(self,  g_value_get_boxed(inValue));
+			xfdashboard_edit_box_set_text_background_color(self,  g_value_get_boxed(inValue));
 			break;
 
 		case PROP_SELECTION_COLOR:
-			xfdashboard_text_box_set_selection_color(self,  g_value_get_boxed(inValue));
+			xfdashboard_edit_box_set_selection_color(self,  g_value_get_boxed(inValue));
 			break;
 
 		case PROP_SELECTION_BACKGROUND_COLOR:
-			xfdashboard_text_box_set_selection_background_color(self,  g_value_get_boxed(inValue));
+			xfdashboard_edit_box_set_selection_background_color(self,  g_value_get_boxed(inValue));
 			break;
 
 		/* Placeholder properties */
 		case PROP_PLACEHOLDER:
-			xfdashboard_text_box_set_placeholder(self, g_value_get_string(inValue));
+			xfdashboard_edit_box_set_placeholder(self, g_value_get_string(inValue));
 			break;
 
 		/* Icon properties */
 		case PROP_ICON_SIZE:
-			xfdashboard_text_box_set_icon_size(self, g_value_get_int(inValue));
+			xfdashboard_edit_box_set_icon_size(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_PRIMARY_ICON:
-			xfdashboard_text_box_set_primary_icon(self, xfdashboard_value_get_image_info(inValue));
+			xfdashboard_edit_box_set_primary_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		case PROP_SECONDARY_ICON:
-			xfdashboard_text_box_set_secondary_icon(self, xfdashboard_value_get_image_info(inValue));
+			xfdashboard_edit_box_set_secondary_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		default:
@@ -995,13 +995,13 @@ static void _xfdashboard_text_box_set_property(GObject *inObject,
 }
 
 /* Get properties */
-static void _xfdashboard_text_box_get_property(GObject *inObject,
+static void _xfdashboard_edit_box_get_property(GObject *inObject,
 												guint inPropID,
 												GValue *outValue,
 												GParamSpec *inSpec)
 {
-	XfdashboardTextBox				*self=XFDASHBOARD_TEXT_BOX(inObject);
-	XfdashboardTextBoxPrivate		*priv=self->priv;
+	XfdashboardEditBox				*self=XFDASHBOARD_EDIT_BOX(inObject);
+	XfdashboardEditBoxPrivate		*priv=self->priv;
 
 	switch(inPropID)
 	{
@@ -1015,7 +1015,7 @@ static void _xfdashboard_text_box_get_property(GObject *inObject,
 
 		/* Text properties */
 		case PROP_TEXT:
-			g_value_set_string(outValue, xfdashboard_text_box_get_text(self));
+			g_value_set_string(outValue, xfdashboard_edit_box_get_text(self));
 			break;
 
 		case PROP_FONT:
@@ -1040,11 +1040,11 @@ static void _xfdashboard_text_box_get_property(GObject *inObject,
 
 		/* Placeholder properties */
 		case PROP_PLACEHOLDER:
-			g_value_set_string(outValue, xfdashboard_text_box_get_placeholder(self));
+			g_value_set_string(outValue, xfdashboard_edit_box_get_placeholder(self));
 			break;
 
 		case PROP_PLACEHOLDER_SET:
-			g_value_set_boolean(outValue, xfdashboard_text_box_is_placeholder_set(self));
+			g_value_set_boolean(outValue, xfdashboard_edit_box_is_placeholder_set(self));
 			break;
 
 		/* Icon properties */
@@ -1070,27 +1070,27 @@ static void _xfdashboard_text_box_get_property(GObject *inObject,
  * Override functions in parent classes and define properties
  * and signals
  */
-static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
+static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 {
 	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
 	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	actorClass->get_preferred_width=_xfdashboard_text_box_get_preferred_width;
-	actorClass->get_preferred_height=_xfdashboard_text_box_get_preferred_height;
-	actorClass->allocate=_xfdashboard_text_box_allocate;
+	actorClass->get_preferred_width=_xfdashboard_edit_box_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_edit_box_get_preferred_height;
+	actorClass->allocate=_xfdashboard_edit_box_allocate;
 
-	gobjectClass->dispose=_xfdashboard_text_box_dispose;
-	gobjectClass->set_property=_xfdashboard_text_box_set_property;
-	gobjectClass->get_property=_xfdashboard_text_box_get_property;
+	gobjectClass->dispose=_xfdashboard_edit_box_dispose;
+	gobjectClass->set_property=_xfdashboard_edit_box_set_property;
+	gobjectClass->get_property=_xfdashboard_edit_box_get_property;
 
 	/* Define properties */
 	/**
-	 * XfdashboardTextBox:editable:
+	 * XfdashboardEditBox:editable:
 	 *
 	 * Whether the contents of text box can be edited.
 	 */
-	XfdashboardTextBoxProperties[PROP_EDITABLE]=
+	XfdashboardEditBoxProperties[PROP_EDITABLE]=
 		g_param_spec_boolean("editable",
 								"Editable",
 								"Whether the contents can be edited",
@@ -1098,12 +1098,12 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:spacing:
+	 * XfdashboardEditBox:spacing:
 	 *
 	 * The space in pixels between entry and icon. It will only applied if any
 	 * icon is visible.
 	 */
-	XfdashboardTextBoxProperties[PROP_SPACING]=
+	XfdashboardEditBoxProperties[PROP_SPACING]=
 		g_param_spec_int("spacing",
 							"Spacing",
 							"Spacing between entry and icon",
@@ -1112,11 +1112,11 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	/**
-	 * XfdashboardTextBox:font:
+	 * XfdashboardEditBox:font:
 	 *
 	 * The font to use explicitely at text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_FONT]=
+	XfdashboardEditBoxProperties[PROP_FONT]=
 		g_param_spec_boxed("font",
 							"Font",
 							"Font of text box",
@@ -1124,11 +1124,11 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:text:
+	 * XfdashboardEditBox:text:
 	 *
 	 * The text of text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_TEXT]=
+	XfdashboardEditBoxProperties[PROP_TEXT]=
 		g_param_spec_string("text",
 							"Text",
 							"Text of text box",
@@ -1136,60 +1136,60 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:text-color:
+	 * XfdashboardEditBox:text-color:
 	 *
 	 * The foreground color of text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_TEXT_COLOR]=
+	XfdashboardEditBoxProperties[PROP_TEXT_COLOR]=
 		xfdashboard_param_spec_rgba("text-color",
 									"Text color",
 									"Foreground color of text in text box",
-									&_xfdashboard_text_box_default_text_foreground_color,
+									&_xfdashboard_edit_box_default_text_foreground_color,
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:text-background-color:
+	 * XfdashboardEditBox:text-background-color:
 	 *
 	 * The background color of text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_TEXT_BACKGROUND_COLOR]=
+	XfdashboardEditBoxProperties[PROP_TEXT_BACKGROUND_COLOR]=
 		xfdashboard_param_spec_rgba("text-background-color",
 									"Text background color",
 									"Background color of text in text box",
-									&_xfdashboard_text_box_default_text_background_color,
+									&_xfdashboard_edit_box_default_text_background_color,
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:selection-color:
+	 * XfdashboardEditBox:selection-color:
 	 *
 	 * The foreground color of selected text portion at text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_SELECTION_COLOR]=
+	XfdashboardEditBoxProperties[PROP_SELECTION_COLOR]=
 		xfdashboard_param_spec_rgba("selection-color",
 									"Selection color",
 									"Foreground color of selected text portion at text box",
-									&_xfdashboard_text_box_default_selection_foreground_color,
+									&_xfdashboard_edit_box_default_selection_foreground_color,
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:selection-background-color:
+	 * XfdashboardEditBox:selection-background-color:
 	 *
 	 * The background color of selected text portion at text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]=
+	XfdashboardEditBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]=
 		xfdashboard_param_spec_rgba("selection-background-color",
 									"Selection background color",
 									"Background color of selected text portion at text box",
-									&_xfdashboard_text_box_default_selection_background_color,
+									&_xfdashboard_edit_box_default_selection_background_color,
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:placeholder:
+	 * XfdashboardEditBox:placeholder:
 	 *
 	 * The text that will be displayed in the text box when it is empty and
 	 * unfocused.
 	 */
-	XfdashboardTextBoxProperties[PROP_PLACEHOLDER]=
+	XfdashboardEditBoxProperties[PROP_PLACEHOLDER]=
 		g_param_spec_string("placeholder",
 							"Placeholder",
 							"A placeholder or hint text shown if text box is empty",
@@ -1197,11 +1197,11 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:placeholder-set:
+	 * XfdashboardEditBox:placeholder-set:
 	 *
 	 * A flag indicating if a placeholder was set.
 	 */
-	XfdashboardTextBoxProperties[PROP_PLACEHOLDER_SET]=
+	XfdashboardEditBoxProperties[PROP_PLACEHOLDER_SET]=
 		g_param_spec_boolean("placeholder-set",
 								"Placeholder set",
 								"Flag indicating if a placeholder was set",
@@ -1209,7 +1209,7 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:icon-size:
+	 * XfdashboardEditBox:icon-size:
 	 *
 	 * The size in pixels of primary and secondard icon.
 	 * 
@@ -1220,7 +1220,7 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 	 * If 0 is passed as icon size at @inIconSize, these icons will be scale to
 	 * widget's height.
 	 */
-	XfdashboardTextBoxProperties[PROP_ICON_SIZE]=
+	XfdashboardEditBoxProperties[PROP_ICON_SIZE]=
 		g_param_spec_int("icon-size",
 							"Icon size",
 							"Size of primary and secondary icon",
@@ -1229,54 +1229,54 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:primary-icon:
+	 * XfdashboardEditBox:primary-icon:
 	 *
 	 * The image info used to load and to display as primary icon of text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_PRIMARY_ICON]=
+	XfdashboardEditBoxProperties[PROP_PRIMARY_ICON]=
 		xfdashboard_param_spec_image_info("primary-icon",
 											"Primary icon",
 											"The image info for the primary icon shown left of text box",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardTextBox:secondary-icon:
+	 * XfdashboardEditBox:secondary-icon:
 	 *
 	 * The image info used to load and to display as secondary icon of text box.
 	 */
-	XfdashboardTextBoxProperties[PROP_SECONDARY_ICON]=
+	XfdashboardEditBoxProperties[PROP_SECONDARY_ICON]=
 		xfdashboard_param_spec_image_info("secondary-icon",
 											"Secondary icon",
 											"The image info for the secondary icon shown right of text box",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardTextBoxProperties);
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardEditBoxProperties);
 
 	/* Define stylable properties */
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_EDITABLE]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_SPACING]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_FONT]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_TEXT_COLOR]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_TEXT_BACKGROUND_COLOR]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_SELECTION_COLOR]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_PLACEHOLDER]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_ICON_SIZE]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_PRIMARY_ICON]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardTextBoxProperties[PROP_SECONDARY_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_EDITABLE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SPACING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_FONT]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_TEXT_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_TEXT_BACKGROUND_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SELECTION_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_PLACEHOLDER]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_ICON_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_PRIMARY_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SECONDARY_ICON]);
 
 	/* Define signals */
 	/**
-	 * XfdashboardTextBox::changed:
-	 * @self: The #XfdashboardTextBox sending this signal
+	 * XfdashboardEditBox::changed:
+	 * @self: The #XfdashboardEditBox sending this signal
 	 *
 	 * Emitted whenever the contents of @self has changed
 	 */
-	XfdashboardTextBoxSignals[SIGNAL_CHANGED]=
+	XfdashboardEditBoxSignals[SIGNAL_CHANGED]=
 		g_signal_new("changed",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardTextBoxClass, changed),
+						G_STRUCT_OFFSET(XfdashboardEditBoxClass, changed),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__VOID,
@@ -1284,17 +1284,17 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 						0);
 
 	/**
-	 * XfdashboardTextBox::primary-icon-clicked:
-	 * @self: The #XfdashboardTextBox sending this signal
+	 * XfdashboardEditBox::primary-icon-clicked:
+	 * @self: The #XfdashboardEditBox sending this signal
 	 *
 	 * Emitted when a single click or a short single touch happened on the
 	 * primary icon.
 	 */
-	XfdashboardTextBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED]=
+	XfdashboardEditBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED]=
 		g_signal_new("primary-icon-clicked",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardTextBoxClass, primary_icon_clicked),
+						G_STRUCT_OFFSET(XfdashboardEditBoxClass, primary_icon_clicked),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__VOID,
@@ -1302,17 +1302,17 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 						0);
 
 	/**
-	 * XfdashboardTextBox::secondary-icon-clicked:
-	 * @self: The #XfdashboardTextBox sending this signal
+	 * XfdashboardEditBox::secondary-icon-clicked:
+	 * @self: The #XfdashboardEditBox sending this signal
 	 *
 	 * Emitted when a single click or a short single touch happened on the
 	 * secondary icon.
 	 */
-	XfdashboardTextBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED]=
+	XfdashboardEditBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED]=
 		g_signal_new("secondary-icon-clicked",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardTextBoxClass, secondary_icon_clicked),
+						G_STRUCT_OFFSET(XfdashboardEditBoxClass, secondary_icon_clicked),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__VOID,
@@ -1323,13 +1323,13 @@ static void xfdashboard_text_box_class_init(XfdashboardTextBoxClass *klass)
 /* Object initialization
  * Create private structure and set up default values
  */
-static void xfdashboard_text_box_init(XfdashboardTextBox *self)
+static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	GtkEventController			*controller;
 	XfdashboardAction			*action;
 
-	priv=self->priv=xfdashboard_text_box_get_instance_private(self);
+	priv=self->priv=xfdashboard_edit_box_get_instance_private(self);
 
 	/* Set up default values */
 	priv->isEditable=FALSE;
@@ -1338,12 +1338,12 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
 	priv->primaryImageInfo=NULL;
 	priv->secondaryImageInfo=NULL;
 	priv->fontDescription=NULL;
-	priv->textColor=gdk_rgba_copy(&_xfdashboard_text_box_default_text_foreground_color);
-	priv->textBackgroundColor=gdk_rgba_copy(&_xfdashboard_text_box_default_text_background_color);
-	priv->selectionColor=gdk_rgba_copy(&_xfdashboard_text_box_default_selection_foreground_color);
-	priv->selectionBackgroundColor=gdk_rgba_copy(&_xfdashboard_text_box_default_selection_background_color);
-	priv->textColorAttrs=_xfdashboard_text_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
-	priv->selectionColorAttrs=_xfdashboard_text_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
+	priv->textColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_text_foreground_color);
+	priv->textBackgroundColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_text_background_color);
+	priv->selectionColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_selection_foreground_color);
+	priv->selectionBackgroundColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_selection_background_color);
+	priv->textColorAttrs=_xfdashboard_edit_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
+	priv->selectionColorAttrs=_xfdashboard_edit_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
 
 	/* Set up this widget */
 	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
@@ -1357,22 +1357,22 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->entry);
 	g_signal_connect_swapped(priv->entry,
 								"changed",
-								G_CALLBACK(_xfdashboard_text_box_on_text_changed),
+								G_CALLBACK(_xfdashboard_edit_box_on_text_changed),
 								self);
 	g_signal_connect_swapped(priv->entry,
 								"notify::selection-bound",
-								G_CALLBACK(_xfdashboard_text_box_on_selection_changed),
+								G_CALLBACK(_xfdashboard_edit_box_on_selection_changed),
 								self);
 	g_signal_connect_swapped(priv->entry,
 								"notify::cursor-position",
-								G_CALLBACK(_xfdashboard_text_box_on_cursor_position_changed),
+								G_CALLBACK(_xfdashboard_edit_box_on_cursor_position_changed),
 								self);
 
 	controller=gtk_event_controller_focus_new();
 	gtk_widget_add_controller(priv->entry, controller);
 	g_signal_connect_swapped(controller,
 								"enter",
-								G_CALLBACK(_xfdashboard_text_box_on_entry_focus_enter),
+								G_CALLBACK(_xfdashboard_edit_box_on_entry_focus_enter),
 								self);
 
 	/* Set up primary icon widget */
@@ -1384,7 +1384,7 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(priv->primaryIcon), action);
 	g_signal_connect_swapped(action,
 								"clicked",
-								G_CALLBACK(_xfdashboard_text_box_on_primary_icon_clicked),
+								G_CALLBACK(_xfdashboard_edit_box_on_primary_icon_clicked),
 								self);
 
 	/* Set up secondary icon widget */
@@ -1396,7 +1396,7 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(priv->secondaryIcon), action);
 	g_signal_connect_swapped(action,
 								"clicked",
-								G_CALLBACK(_xfdashboard_text_box_on_secondary_icon_clicked),
+								G_CALLBACK(_xfdashboard_edit_box_on_secondary_icon_clicked),
 								self);
 }
 
@@ -1404,45 +1404,45 @@ static void xfdashboard_text_box_init(XfdashboardTextBox *self)
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_text_box_new:
+ * xfdashboard_edit_box_new:
  *
  * Creates a new empty text box.
  *
- * Returns: (transfer full): A newly #XfdashboardTextBox
+ * Returns: (transfer full): A newly #XfdashboardEditBox
  */
-GtkWidget* xfdashboard_text_box_new(void)
+GtkWidget* xfdashboard_edit_box_new(void)
 {
-	return(g_object_new(XFDASHBOARD_TYPE_TEXT_BOX, NULL));
+	return(g_object_new(XFDASHBOARD_TYPE_EDIT_BOX, NULL));
 }
 
 /**
- * xfdashboard_text_box_get_editable:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_editable:
+ * @self: A #XfdashboardEditBox
  *
  * Retrieves whether the contents of text box at @self is editable
  *
  * Returns: %TRUE if contents is editable, otherwise %FALSE
  */
-gboolean xfdashboard_text_box_get_editable(XfdashboardTextBox *self)
+gboolean xfdashboard_edit_box_get_editable(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), FALSE);
 
 	return(self->priv->isEditable);
 }
 
 /**
- * xfdashboard_text_box_set_editable:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_editable:
+ * @self: A #XfdashboardEditBox
  * @isEditable: %TRUE if contents should be editable or %FALSE if not
  *
  * If @isEditable is %TRUE, the contents of text box at @self will be editable.
  * If @isEditable is %FALSE, the conetents will be read-only.
  */
-void xfdashboard_text_box_set_editable(XfdashboardTextBox *self, gboolean isEditable)
+void xfdashboard_edit_box_set_editable(XfdashboardEditBox *self, gboolean isEditable)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 
@@ -1459,37 +1459,37 @@ void xfdashboard_text_box_set_editable(XfdashboardTextBox *self, gboolean isEdit
 			else xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "editable");
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_EDITABLE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_EDITABLE]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_spacing:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_spacing:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the spacing in pixels at @self between icons and entry.
  *
  * Returns: The spacing between icons and entry
  */
-gint xfdashboard_text_box_get_spacing(XfdashboardTextBox *self)
+gint xfdashboard_edit_box_get_spacing(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), 0);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), 0);
 
 	return(self->priv->spacing);
 }
 
 /**
- * xfdashboard_text_box_set_spacing:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_spacing:
+ * @self: A #XfdashboardEditBox
  * @inSpacing: The spacing between label and icon in pixels
  *
  * Sets the spacing @inSpacing in pixels at @self used between icons and entry.
  */
-void xfdashboard_text_box_set_spacing(XfdashboardTextBox *self, const gint inSpacing)
+void xfdashboard_edit_box_set_spacing(XfdashboardEditBox *self, const gint inSpacing)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inSpacing>=0);
 
 	priv=self->priv;
@@ -1504,37 +1504,37 @@ void xfdashboard_text_box_set_spacing(XfdashboardTextBox *self, const gint inSpa
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SPACING]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SPACING]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_text:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_text:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the text of text box at @self.
  *
  * Returns: The text of text box
  */
-const gchar* xfdashboard_text_box_get_text(XfdashboardTextBox *self)
+const gchar* xfdashboard_edit_box_get_text(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(gtk_editable_get_text(GTK_EDITABLE(self->priv->entry)));
 }
 
 /**
- * xfdashboard_text_box_set_text:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_text:
+ * @self: A #XfdashboardEditBox
  * @inText: The text to set at text box
  *
  * Sets the text at text box at @self to the text at @inText.
  */
-void xfdashboard_text_box_set_text(XfdashboardTextBox *self, const gchar *inText)
+void xfdashboard_edit_box_set_text(XfdashboardEditBox *self, const gchar *inText)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 
@@ -1545,28 +1545,28 @@ void xfdashboard_text_box_set_text(XfdashboardTextBox *self, const gchar *inText
 		gtk_editable_set_text(GTK_EDITABLE(priv->entry), inText);
 
 		/* Update style of text box by calling callback function for change */
-		_xfdashboard_text_box_on_text_changed(self, NULL);
+		_xfdashboard_edit_box_on_text_changed(self, NULL);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_TEXT]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_TEXT]);
 	}
 }
 
 /**
- * xfdashboard_text_box_set_text_va:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_text_va:
+ * @self: A #XfdashboardEditBox
  * @inFormat: A standard printf() format string for text
  * @...: The parameters to insert into the format string
  *
  * Sets the text of text box at @self with the formatted text as specified in
  * @inFormat and the parameters.
  */
-void xfdashboard_text_box_set_text_va(XfdashboardTextBox *self, const gchar *inFormat, ...)
+void xfdashboard_edit_box_set_text_va(XfdashboardEditBox *self, const gchar *inFormat, ...)
 {
 	gchar		*text;
 	va_list		args;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	/* Build formatted text to set */
 	va_start(args, inFormat);
@@ -1574,27 +1574,27 @@ void xfdashboard_text_box_set_text_va(XfdashboardTextBox *self, const gchar *inF
 	va_end(args);
 
 	/* Set formatted text */
-	xfdashboard_text_box_set_text(self, text);
+	xfdashboard_edit_box_set_text(self, text);
 
 	/* Release allocated resources */
 	g_free(text);
 }
 
 /**
- * xfdashboard_text_box_is_empty:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_is_empty:
+ * @self: A #XfdashboardEditBox
  *
  * Retrieves whether the contents of text box at @self is empty. If the contents
  * is empty, a placeholder will be displayed to the user if any was set with
- * xfdashboard_text_box_set_placeholder() function family.
+ * xfdashboard_edit_box_set_placeholder() function family.
  *
  * Returns: %TRUE if contents is empty or %FALSE if not
  */
-gboolean xfdashboard_text_box_is_empty(XfdashboardTextBox *self)
+gboolean xfdashboard_edit_box_is_empty(XfdashboardEditBox *self)
 {
 	const gchar					*text;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), TRUE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), TRUE);
 
 	text=gtk_editable_get_text(GTK_EDITABLE(self->priv->entry));
 
@@ -1602,34 +1602,34 @@ gboolean xfdashboard_text_box_is_empty(XfdashboardTextBox *self)
 }
 
 /**
- * xfdashboard_text_box_get_font:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_font:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the explicitely set font of text box at @self.
  *
  * Returns: (nullable): The font of type #PangoFontDescription explicitely set
  *   at text box or %NULL if the default font is used.
  */
-PangoFontDescription* xfdashboard_text_box_get_font(XfdashboardTextBox *self)
+PangoFontDescription* xfdashboard_edit_box_get_font(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(self->priv->fontDescription);
 }
 
 /**
  * xfdashboard_label_set_font:
- * @self: A #XfdashboardTextBox
+ * @self: A #XfdashboardEditBox
  * @inFontDescription: The font description
  *
  * Set the font of label at @self to the font description at @inFontDescription.
  * If @inFontDescription is %NULL, the default font will be used.
  */
-void xfdashboard_text_box_set_font(XfdashboardTextBox *self, PangoFontDescription *inFontDescription)
+void xfdashboard_edit_box_set_font(XfdashboardEditBox *self, PangoFontDescription *inFontDescription)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 
@@ -1654,41 +1654,41 @@ void xfdashboard_text_box_set_font(XfdashboardTextBox *self, PangoFontDescriptio
 		/* Update attributes at text widget to apply new color attribute lists
 		 * and to queue a redraw of actor.
 		 */
-		_xfdashboard_text_box_update_pango_attrs(self);
+		_xfdashboard_edit_box_update_pango_attrs(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_FONT]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_FONT]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_text_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_text_color:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the foreground color of text box at @self.
  *
  * Returns: The foreground color of text box
  */
-const GdkRGBA* xfdashboard_text_box_get_text_color(XfdashboardTextBox *self)
+const GdkRGBA* xfdashboard_edit_box_get_text_color(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(self->priv->textColor);
 }
 
 /**
- * xfdashboard_text_box_set_text_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_text_color:
+ * @self: A #XfdashboardEditBox
  * @inColor: The foreground color to set
  *
  * Set the foreground color of text box at @self to @inColor.
  */
-void xfdashboard_text_box_set_text_color(XfdashboardTextBox *self, const GdkRGBA *inColor)
+void xfdashboard_edit_box_set_text_color(XfdashboardEditBox *self, const GdkRGBA *inColor)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 	PangoAttrList					*newColorAttrList;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inColor);
 
 	priv=self->priv;
@@ -1702,7 +1702,7 @@ void xfdashboard_text_box_set_text_color(XfdashboardTextBox *self, const GdkRGBA
 		priv->textColor=gdk_rgba_copy(inColor);
 
 		/* Update text color attributes list  */
-		newColorAttrList=_xfdashboard_text_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
+		newColorAttrList=_xfdashboard_edit_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
 		if(newColorAttrList)
 		{
 			/* Replace old text color attributes list with new one */
@@ -1713,41 +1713,41 @@ void xfdashboard_text_box_set_text_color(XfdashboardTextBox *self, const GdkRGBA
 		/* Update attributes at text widget to apply new color attribute lists
 		 * and to queue a redraw of actor.
 		 */
-		_xfdashboard_text_box_update_pango_attrs(self);
+		_xfdashboard_edit_box_update_pango_attrs(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_TEXT_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_TEXT_COLOR]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_text_background_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_text_background_color:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the background color of text box at @self.
  *
  * Returns: The background color of text box
  */
-const GdkRGBA* xfdashboard_text_box_get_text_background_color(XfdashboardTextBox *self)
+const GdkRGBA* xfdashboard_edit_box_get_text_background_color(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(self->priv->textBackgroundColor);
 }
 
 /**
- * xfdashboard_text_box_set_text_background_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_text_background_color:
+ * @self: A #XfdashboardEditBox
  * @inColor: The background color to set
  *
  * Set the background color of text box at @self to @inColor.
  */
-void xfdashboard_text_box_set_text_background_color(XfdashboardTextBox *self, const GdkRGBA *inColor)
+void xfdashboard_edit_box_set_text_background_color(XfdashboardEditBox *self, const GdkRGBA *inColor)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 	PangoAttrList					*newColorAttrList;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inColor);
 
 	priv=self->priv;
@@ -1761,7 +1761,7 @@ void xfdashboard_text_box_set_text_background_color(XfdashboardTextBox *self, co
 		priv->textBackgroundColor=gdk_rgba_copy(inColor);
 
 		/* Update text color attributes list  */
-		newColorAttrList=_xfdashboard_text_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
+		newColorAttrList=_xfdashboard_edit_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
 		if(newColorAttrList)
 		{
 			/* Replace old text color attributes list with new one */
@@ -1772,42 +1772,42 @@ void xfdashboard_text_box_set_text_background_color(XfdashboardTextBox *self, co
 		/* Update attributes at text widget to apply new color attribute lists
 		 * and to queue a redraw of actor.
 		 */
-		_xfdashboard_text_box_update_pango_attrs(self);
+		_xfdashboard_edit_box_update_pango_attrs(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_TEXT_BACKGROUND_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_TEXT_BACKGROUND_COLOR]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_selection_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_selection_color:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the foreground color for selected text portion of text box at @self.
  *
  * Returns: The foreground color for selected text portion of text box
  */
-const GdkRGBA* xfdashboard_text_box_get_selection_color(XfdashboardTextBox *self)
+const GdkRGBA* xfdashboard_edit_box_get_selection_color(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(self->priv->selectionColor);
 }
 
 /**
- * xfdashboard_text_box_set_selection_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_selection_color:
+ * @self: A #XfdashboardEditBox
  * @inColor: The foreground color for selected text portion to set
  *
  * Set the foreground color for selected text portion of text box at @self
  * to @inColor.
  */
-void xfdashboard_text_box_set_selection_color(XfdashboardTextBox *self, const GdkRGBA *inColor)
+void xfdashboard_edit_box_set_selection_color(XfdashboardEditBox *self, const GdkRGBA *inColor)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 	PangoAttrList					*newColorAttrList;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inColor);
 
 	priv=self->priv;
@@ -1821,7 +1821,7 @@ void xfdashboard_text_box_set_selection_color(XfdashboardTextBox *self, const Gd
 		priv->selectionColor=gdk_rgba_copy(inColor);
 
 		/* Update selection color attributes list */
-		newColorAttrList=_xfdashboard_text_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
+		newColorAttrList=_xfdashboard_edit_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
 		if(newColorAttrList)
 		{
 			/* Replace old text color attributes list with new one */
@@ -1832,42 +1832,42 @@ void xfdashboard_text_box_set_selection_color(XfdashboardTextBox *self, const Gd
 		/* Update attributes at text widget to apply new color attribute lists
 		 * and to queue a redraw of actor.
 		 */
-		_xfdashboard_text_box_update_pango_attrs(self);
+		_xfdashboard_edit_box_update_pango_attrs(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SELECTION_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SELECTION_COLOR]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_selection_background_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_selection_background_color:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the background color for selected text portion of text box at @self.
  *
  * Returns: The background color for selected text portion of text box
  */
-const GdkRGBA* xfdashboard_text_box_get_selection_background_color(XfdashboardTextBox *self)
+const GdkRGBA* xfdashboard_edit_box_get_selection_background_color(XfdashboardEditBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	return(self->priv->selectionBackgroundColor);
 }
 
 /**
- * xfdashboard_text_box_set_selection_background_color:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_selection_background_color:
+ * @self: A #XfdashboardEditBox
  * @inColor: The background color for selected text portion to set
  *
  * Set the background color for selected text portion of text box at @self
  * to @inColor.
  */
-void xfdashboard_text_box_set_selection_background_color(XfdashboardTextBox *self, const GdkRGBA *inColor)
+void xfdashboard_edit_box_set_selection_background_color(XfdashboardEditBox *self, const GdkRGBA *inColor)
 {
-	XfdashboardTextBoxPrivate		*priv;
+	XfdashboardEditBoxPrivate		*priv;
 	PangoAttrList					*newColorAttrList;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inColor);
 
 	priv=self->priv;
@@ -1881,7 +1881,7 @@ void xfdashboard_text_box_set_selection_background_color(XfdashboardTextBox *sel
 		priv->selectionBackgroundColor=gdk_rgba_copy(inColor);
 
 		/* Update text color attributes list  */
-		newColorAttrList=_xfdashboard_text_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
+		newColorAttrList=_xfdashboard_edit_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
 		if(newColorAttrList)
 		{
 			/* Replace old text color attributes list with new one */
@@ -1892,28 +1892,28 @@ void xfdashboard_text_box_set_selection_background_color(XfdashboardTextBox *sel
 		/* Update attributes at text widget to apply new color attribute lists
 		 * and to queue a redraw of actor.
 		 */
-		_xfdashboard_text_box_update_pango_attrs(self);
+		_xfdashboard_edit_box_update_pango_attrs(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SELECTION_BACKGROUND_COLOR]);
 	}
 }
 
 /**
- * xfdashboard_text_box_is_placeholder_set:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_is_placeholder_set:
+ * @self: A #XfdashboardEditBox
  *
  * Retrieves whether a placeholder was set at text box at @self. The placeholder
  * will be displayed to the user if the contents of text box is empty.
  *
  * Returns: %TRUE if a placeholder was set or %FALSE if not
  */
-gboolean xfdashboard_text_box_is_placeholder_set(XfdashboardTextBox *self)
+gboolean xfdashboard_edit_box_is_placeholder_set(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	const gchar					*placeholder;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), FALSE);
 
 	priv=self->priv;
 
@@ -1924,19 +1924,19 @@ gboolean xfdashboard_text_box_is_placeholder_set(XfdashboardTextBox *self)
 }
 
 /**
- * xfdashboard_text_box_get_placeholder:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_placeholder:
+ * @self: A #XfdashboardEditBox
  *
  * Gets the placeholder set at text box at @self.
  *
  * Returns: The placeholder of text box or %NULL if no one was set
  */
-const gchar* xfdashboard_text_box_get_placeholder(XfdashboardTextBox *self)
+const gchar* xfdashboard_edit_box_get_placeholder(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	const gchar					*placeholder;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	priv=self->priv;
 
@@ -1947,21 +1947,21 @@ const gchar* xfdashboard_text_box_get_placeholder(XfdashboardTextBox *self)
 }
 
 /**
- * xfdashboard_text_box_set_placeholder:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_placeholder:
+ * @self: A #XfdashboardEditBox
  * @inText: The text to set as placeholder
  *
  * Sets the placeholder of text box at @self to @inText. If @inText is %NULL any
  * placeholder will be cleared and unset.
  */
-void xfdashboard_text_box_set_placeholder(XfdashboardTextBox *self, const gchar *inText)
+void xfdashboard_edit_box_set_placeholder(XfdashboardEditBox *self, const gchar *inText)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	gboolean					oldPlaceholderSet;
 	gboolean					newPlaceholderSet;
 	gboolean					needUpdate;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 	newPlaceholderSet=FALSE;
@@ -1971,16 +1971,16 @@ void xfdashboard_text_box_set_placeholder(XfdashboardTextBox *self, const gchar 
 	g_object_freeze_notify(G_OBJECT(self));
 
 	/* Get current flag if placeholder is set */
-	oldPlaceholderSet=xfdashboard_text_box_is_placeholder_set(self);
+	oldPlaceholderSet=xfdashboard_edit_box_is_placeholder_set(self);
 
 	/* Set value if changed */
-	if(g_strcmp0(xfdashboard_text_box_get_placeholder(self), inText)!=0)
+	if(g_strcmp0(xfdashboard_edit_box_get_placeholder(self), inText)!=0)
 	{
 		/* Set value */
 		gtk_text_set_placeholder_text(GTK_TEXT(priv->entry), inText);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_PLACEHOLDER]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_PLACEHOLDER]);
 
 		/* Set flag that we have to update style of text box */
 		needUpdate=TRUE;
@@ -1993,7 +1993,7 @@ void xfdashboard_text_box_set_placeholder(XfdashboardTextBox *self, const gchar 
 	if(newPlaceholderSet!=oldPlaceholderSet)
 	{
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_PLACEHOLDER_SET]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_PLACEHOLDER_SET]);
 
 		/* Set flag that we have to update style of text box */
 		needUpdate=TRUE;
@@ -2002,27 +2002,27 @@ void xfdashboard_text_box_set_placeholder(XfdashboardTextBox *self, const gchar 
 	/* Update style of text box by calling callback function for text changed,
 	 * if needed.
 	 */
-	if(needUpdate) _xfdashboard_text_box_on_text_changed(self, NULL);
+	if(needUpdate) _xfdashboard_edit_box_on_text_changed(self, NULL);
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
 }
 
 /**
- * xfdashboard_text_box_set_placeholder_va:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_placeholder_va:
+ * @self: A #XfdashboardEditBox
  * @inFormat: A standard printf() format string for placeholder
  * @...: The parameters to insert into the format string
  *
  * Sets the placeholder of text box at @self with the formatted text as
  * specified in @inFormat and the parameters.
  */
-void xfdashboard_text_box_set_placeholder_va(XfdashboardTextBox *self, const gchar *inFormat, ...)
+void xfdashboard_edit_box_set_placeholder_va(XfdashboardEditBox *self, const gchar *inFormat, ...)
 {
 	gchar						*text;
 	va_list						args;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	/* Build formatted text to set */
 	va_start(args, inFormat);
@@ -2030,25 +2030,25 @@ void xfdashboard_text_box_set_placeholder_va(XfdashboardTextBox *self, const gch
 	va_end(args);
 
 	/* Set formatted text */
-	xfdashboard_text_box_set_placeholder(self, text);
+	xfdashboard_edit_box_set_placeholder(self, text);
 
 	/* Release allocated resources */
 	g_free(text);
 }
 
 /**
- * xfdashboard_text_box_get_icon_size:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_icon_size:
+ * @self: A #XfdashboardEditBox
  *
  * Gets size of icons in pixels of text bos at @self.
  *
  * Returns: The size of icon or -1 if size is kept in sync with widget height
  */
-gint xfdashboard_text_box_get_icon_size(XfdashboardTextBox *self)
+gint xfdashboard_edit_box_get_icon_size(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), 0);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), 0);
 
 	priv=self->priv;
 
@@ -2056,8 +2056,8 @@ gint xfdashboard_text_box_get_icon_size(XfdashboardTextBox *self)
 }
 
 /**
- * xfdashboard_text_box_set_icon_size:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_icon_size:
+ * @self: A #XfdashboardEditBox
  * @inIconSize: The size of icons in pixels or -1 to sync with widget height
  *
  * Sets size of icons of text box at @self to @inIconSize pixels.
@@ -2069,11 +2069,11 @@ gint xfdashboard_text_box_get_icon_size(XfdashboardTextBox *self)
  * If 0 is passed as icon size at @inIconSize, the icon will be scale to
  * widget's height.
  */
-void xfdashboard_text_box_set_icon_size(XfdashboardTextBox *self, const gint inIconSize)
+void xfdashboard_edit_box_set_icon_size(XfdashboardEditBox *self, const gint inIconSize)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inIconSize==-1 || inIconSize>0);
 
 	priv=self->priv;
@@ -2088,24 +2088,24 @@ void xfdashboard_text_box_set_icon_size(XfdashboardTextBox *self, const gint inI
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_ICON_SIZE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_ICON_SIZE]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_primary_icon:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_primary_icon:
+ * @self: A #XfdashboardEditBox
  * 
  * Gets image info of primary icon at @self.
  *
  * Returns: (nullable): The image info of type #XfdashboardImageInfo of primary
  *   icon or %NULL if no icon should be set.
  */
-XfdashboardImageInfo* xfdashboard_text_box_get_primary_icon(XfdashboardTextBox *self)
+XfdashboardImageInfo* xfdashboard_edit_box_get_primary_icon(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	priv=self->priv;
 
@@ -2113,8 +2113,8 @@ XfdashboardImageInfo* xfdashboard_text_box_get_primary_icon(XfdashboardTextBox *
 }
 
 /**
- * xfdashboard_text_box_set_primary_icon:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_primary_icon:
+ * @self: A #XfdashboardEditBox
  * @inImageInfo: A #XfdashboardImageInfo for primary icon
  *
  * Sets the primary icon at @self from image info at @inImageInfo and will
@@ -2123,13 +2123,13 @@ XfdashboardImageInfo* xfdashboard_text_box_get_primary_icon(XfdashboardTextBox *
  * If @inImageInfo is %NULL or its type is %XFDASHBOARD_IMAGE_INFO_TYPE_NONE,
  * the requested icon will be cleared and no icon will be displayed.
  */
-void xfdashboard_text_box_set_primary_icon(XfdashboardTextBox *self,
+void xfdashboard_edit_box_set_primary_icon(XfdashboardEditBox *self,
 											XfdashboardImageInfo *inImageInfo)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	XfdashboardContent			*content;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 	content=NULL;
@@ -2171,24 +2171,24 @@ void xfdashboard_text_box_set_primary_icon(XfdashboardTextBox *self,
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_PRIMARY_ICON]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_PRIMARY_ICON]);
 	}
 }
 
 /**
- * xfdashboard_text_box_get_secondary_icon:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_get_secondary_icon:
+ * @self: A #XfdashboardEditBox
  * 
  * Gets image info of secondary icon at @self.
  *
  * Returns: (nullable): The image info of type #XfdashboardImageInfo of
  *   secondary icon or %NULL if no icon should be set.
  */
-XfdashboardImageInfo* xfdashboard_text_box_get_secondary_icon(XfdashboardTextBox *self)
+XfdashboardImageInfo* xfdashboard_edit_box_get_secondary_icon(XfdashboardEditBox *self)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TEXT_BOX(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), NULL);
 
 	priv=self->priv;
 
@@ -2196,8 +2196,8 @@ XfdashboardImageInfo* xfdashboard_text_box_get_secondary_icon(XfdashboardTextBox
 }
 
 /**
- * xfdashboard_text_box_set_secondary_icon:
- * @self: A #XfdashboardTextBox
+ * xfdashboard_edit_box_set_secondary_icon:
+ * @self: A #XfdashboardEditBox
  * @inImageInfo: A #XfdashboardImageInfo for secondary icon
  *
  * Sets the secondary icon at @self from image info at @inImageInfo and will
@@ -2206,13 +2206,13 @@ XfdashboardImageInfo* xfdashboard_text_box_get_secondary_icon(XfdashboardTextBox
  * If @inImageInfo is %NULL or its type is %XFDASHBOARD_IMAGE_INFO_TYPE_NONE,
  * the requested icon will be cleared and no icon will be displayed.
  */
-void xfdashboard_text_box_set_secondary_icon(XfdashboardTextBox *self,
+void xfdashboard_edit_box_set_secondary_icon(XfdashboardEditBox *self,
 											XfdashboardImageInfo *inImageInfo)
 {
-	XfdashboardTextBoxPrivate	*priv;
+	XfdashboardEditBoxPrivate	*priv;
 	XfdashboardContent			*content;
 
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 
 	priv=self->priv;
 	content=NULL;
@@ -2254,6 +2254,6 @@ void xfdashboard_text_box_set_secondary_icon(XfdashboardTextBox *self,
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTextBoxProperties[PROP_SECONDARY_ICON]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SECONDARY_ICON]);
 	}
 }

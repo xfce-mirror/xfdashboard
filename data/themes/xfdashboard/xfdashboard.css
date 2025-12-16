@@ -301,7 +301,7 @@ XfdashboardScrollbar .slider.dragged
 }
 
 /* Text boxes */
-XfdashboardTextBox
+XfdashboardEditBox
 {
 	padding: 4;
 /*
@@ -311,8 +311,8 @@ XfdashboardTextBox
 */
 }
 
-XfdashboardTextBox .primary-icon,
-XfdashboardTextBox .secondary-icon
+XfdashboardEditBox .primary-icon,
+XfdashboardEditBox .secondary-icon
 {
 	padding: 0;
 	button-style: icon;
