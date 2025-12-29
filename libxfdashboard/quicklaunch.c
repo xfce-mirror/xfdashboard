@@ -3366,10 +3366,10 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic");
 
 	priv->appsButton=xfdashboard_toggle_button_new_full(_("Applications"), imageInfo);
-	gtk_widget_set_name(priv->appsButton, "applications-button");
 	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "applications-button");
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
 
 	xfdashboard_image_info_unref(imageInfo);
@@ -3378,11 +3378,11 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	imageInfo=xfdashboard_image_info_new_from_icon_name("user-trash-symbolic");
 
 	priv->trashButton=xfdashboard_toggle_button_new_full(_("Remove"), imageInfo);
-	gtk_widget_set_name(priv->trashButton, "trash-button");
 	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->trashButton), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->trashButton), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->trashButton), XFDASHBOARD_LABEL_STYLE_ICON);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->trashButton);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->trashButton), "trash-button");
 	gtk_widget_set_visible(priv->trashButton, FALSE);
 
 	xfdashboard_image_info_unref(imageInfo);

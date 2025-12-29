@@ -145,7 +145,7 @@ XfdashboardNotificationArea .notification .action-area .action.close
 	border-width: 1.5;
 }
 
-XfdashboardQuicklaunch #applications-button
+XfdashboardQuicklaunch .applications-button
 {
 	background-color: #5792e2a0;
 	icon: @home-icon;
@@ -153,17 +153,17 @@ XfdashboardQuicklaunch #applications-button
 	button-style: icon;
 }
 
-XfdashboardQuicklaunch #applications-button.search-active
+XfdashboardQuicklaunch .applications-button.search-active
 {
 	icon: @search-icon;
 }
 
-XfdashboardQuicklaunch #applications-button:checked
+XfdashboardQuicklaunch .applications-button:checked
 {
 	background-type: fill;
 }
 
-XfdashboardQuicklaunch #trash-button
+XfdashboardQuicklaunch .trash-button
 {
 	icon: @trash-icon;
 	button-style: icon;
@@ -171,7 +171,7 @@ XfdashboardQuicklaunch #trash-button
 	background-type: none;
 }
 
-XfdashboardQuicklaunch #trash-button.drop-target
+XfdashboardQuicklaunch .trash-button.drop-target
 {
 	background-type: fill;
 	background-color: red;
@@ -606,9 +606,9 @@ XfdashboardViewModeSelector.focus
 	corners-radius: 4.0;
 }
 
-#quicklaunch #applications-button:selected,
-#quicklaunch #applications-button.search-active:selected,
-#quicklaunch #applications-button:checked:selected
+#quicklaunch .applications-button:selected,
+#quicklaunch .applications-button.search-active:selected,
+#quicklaunch .applications-button:checked:selected
 {
 	background-type: fill border rounded-corners;
 	background-color: #93c1ffff;

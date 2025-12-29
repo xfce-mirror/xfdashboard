@@ -232,21 +232,6 @@
  *     on non-primary monitors will not be shown in any other windows view.
  *   </para>
  * </warning>
- *
- * ## Reserved widget names
- *
- * An object of class #XfdashboardQuicklaunch creates the following named
- * widgets by itself:
- *
- *   * `applications-button` of class #XfdashboardToggleButton
- *
- *     The application button in quicklaunch to switch between windows view
- *     and applications/search view.
- *
- *   * `trash-button` of class #XfdashboardToggleButton
- *
- *     The trash button in quicklaunch which will be shown when reordering the
- *     favourites in quicklaunch.
  */
 
 #ifdef HAVE_CONFIG_H
