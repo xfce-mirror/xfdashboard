@@ -8,6 +8,7 @@
 	close-icon: @try_icons("window-close-symbolic", "window-close", "gtk-close", @missing-icon);
 	search-icon: @try_icons("edit-find-symbolic", "edit-find", "gtk-find", @missing-icon);
 	home-icon: @try_icons("go-home-symbolic", "gtk-home", @missing-icon);
+	apps-grid-icon: @try_icons("view-app-grid-symbolic", "view-app-grid", "view-compact-symbolic", "view-compact", "view-grid-symbolic", "view-grid", @missing-icon);
 	trash-icon: @try_icons("user-trash", "gtk-delete", @missing-icon);
 	clear-icon: @try_icons("edit-clear-symbolic", "edit-clear", "gtk-clear", @missing-icon);
 }
@@ -148,7 +149,7 @@ XfdashboardNotificationArea .notification .action-area .action.close
 XfdashboardQuicklaunch .applications-button
 {
 	background-color: #5792e2a0;
-	icon: @home-icon;
+	icon: @apps-grid-icon;
 	background-type: none;
 	button-style: icon;
 }

@@ -19,6 +19,7 @@
 					<object class="XfdashboardQuicklaunch" id="quicklaunch">
 						<property name="orientation">vertical</property>
 						<property name="y-expand">true</property>
+						<property name="show-apps-view-embedder" ref="viewpad"></property>
 					</object>
 				</child>
 

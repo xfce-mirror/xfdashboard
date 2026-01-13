@@ -27,7 +27,43 @@
  * @short_description: Support for view modes in views
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardViewModable is an interface a view derived from #XfdashboardView
+ * can implement to support different view modes in the view, e.g. list and icon
+ * modes. Each view mode must have its own unique ID within its view but the
+ * same view mode ID can be used on different views. Also a display name and an
+ * icon should be set when creating and adding a view mode.
+ *
+ * The view should early, e.g. in the view's initialization virtual function,
+ * add all the view modes with xfdashboard_view_modable_add_view_mode() and it
+ * is adviced to set the default mode with xfdashboard_view_modable_set_active_view_mode().
+ *
+ * To retrieve all added view modes of a view, use xfdashboard_view_modable_get_view_modes()
+ * while use xfdashboard_view_modable_get_view_mode_by_id() to get information
+ * about one specific view mode. The currently active view mode can be
+ * determined with xfdashboard_view_modable_get_active_view_mode().
+ *
+ * Also a view mode can be removed with xfdashboard_view_modable_remove_view_mode().
+ *
+ * The view should call xfdashboard_view_modable_layout_changed() whenever the
+ * active view mode should update it layout, e.g. because of changed properties
+ * affecting the layout. The view has also to connect to the signal
+ * XfdashboardViewMode::layout-changed of each view mode to implement the view
+ * mode specific layout function, see XfdashboardViewMode::layout-changed.
+ *
+ * The view should call xfdashboard_view_modable_prepare_child() before adding
+ * the child widget to the view to allow the active view mode to set up and
+ * prepare the child widget to use in the current active view mode. The view has
+ * also to connect to the signal XfdashboardViewMode::prepare-child of each
+ * view mode to implement the view mode specific child widget set up function,
+ * see XfdashboardViewMode::prepare-child.
+ *
+ * To determine the #GtkWidget which would be the next child widget depending on
+ * a target direction beginning from a specific widget at the current active
+ * view mode, use xfdashboard_view_modable_find_child(). This function is mostly
+ * used by focusable actors, see also xfdashboard_focusable_find_selection().
+ * The view has also to connect to the signal XfdashboardViewMode::find-child of
+ * each view mode to implement the view mode specific find algorithm, see
+ * XfdashboardViewMode::find-child.
  */
 
 #ifdef HAVE_CONFIG_H

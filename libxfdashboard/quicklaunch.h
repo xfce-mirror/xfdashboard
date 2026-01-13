@@ -126,6 +126,9 @@ void xfdashboard_quicklaunch_set_spacing(XfdashboardQuicklaunch *self, const gin
 GtkOrientation xfdashboard_quicklaunch_get_orientation(XfdashboardQuicklaunch *self);
 void xfdashboard_quicklaunch_set_orientation(XfdashboardQuicklaunch *self, const GtkOrientation inOrientation);
 
+gboolean xfdashboard_quicklaunch_get_show_apps_enabled(XfdashboardQuicklaunch *self);
+void xfdashboard_quicklaunch_set_show_apps_enabled(XfdashboardQuicklaunch *self, gboolean inEnabled);
+
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_QUICKLAUNCH__ */

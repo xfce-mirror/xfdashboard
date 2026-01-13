@@ -65,6 +65,7 @@
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/tooltip-action.h>
 #include <libxfdashboard/utils.h>
+#include <libxfdashboard/view-embeddable.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -86,10 +87,18 @@ struct _XfdashboardQuicklaunchPrivate
 	gint							spacing;
 	GtkOrientation					orientation;
 
+	gboolean						appsButtonEnabled;
+	XfdashboardViewEmbeddable		*appsButtonViewEmbedder;
+	gchar							*applicationsViewID;
+	gchar							*windowsViewID;
+	gchar							*seaarchViewID;
+
 	/* Instance related */
 	GBinding						*settingsFavouritesBinding;
 
 	GtkWidget						*appsButton;
+	guint							appsButtonActiveViewChangedID;
+
 	GtkWidget						*trashButton;
 
 	guint							dragMode;
@@ -121,6 +130,12 @@ enum
 	PROP_UNSCALED_ICON_SIZE,
 	PROP_SPACING,
 	PROP_ORIENTATION,
+
+	PROP_SHOW_APPS_ENABLED,
+	PROP_SHOW_APPS_VIEW_EMBEDDER,
+	PROP_APPLICATIONS_VIEW_ID,
+	PROP_WINDOWS_VIEW_ID,
+	PROP_SEARCH_VIEW_ID,
 
 	PROP_LAST
 };
@@ -195,6 +210,32 @@ static gboolean _xfdashboard_quicklaunch_child_is_dragged(XfdashboardQuicklaunch
 
 	/* Return drag state of widget */
 	return(isDragged);
+}
+
+/* Determine if show application should and can be shown */
+static gboolean _xfdashboard_quicklaunch_should_show_apps_visible(XfdashboardQuicklaunch *self)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
+
+	priv=self->priv;
+
+	/* If trash button is visible, then show applications button cannot be
+	 * visible.
+	 */
+	if(gtk_widget_get_visible(priv->trashButton)) return(FALSE);
+
+	/* If show applications button is not enabled, then it cannot be visible */
+	if(!priv->appsButtonEnabled) return(FALSE);
+
+	/* If no view embedder is set for show applications button, then it cannot
+	 * be visible.
+	 */
+	if(!priv->appsButtonViewEmbedder) return(FALSE);
+
+	/* If we get here, all check are passed successfully, so it can be visible */
+	return(TRUE);
 }
 
 /* Get GtkWidget for desktop application information */
@@ -1383,7 +1424,7 @@ static void _xfdashboard_quicklaunch_on_trash_drop_end(XfdashboardQuicklaunch *s
 
 	/* Show "applications" button again and hide trash button instead */
 	gtk_widget_set_visible(priv->trashButton, FALSE);
-	gtk_widget_set_visible(priv->appsButton, TRUE);
+	gtk_widget_set_visible(priv->appsButton, _xfdashboard_quicklaunch_should_show_apps_visible(self));
 }
 
 /* Drag of an widget entered trash drop target */
@@ -2476,6 +2517,293 @@ static void _xfdashboard_quicklaunch_get_preferred_opposite_orientation(Xfdashbo
 	if(outNaturalScale) *outNaturalScale=scaleNatural;
 }
 
+/* Update visibility of show applications button */
+static void _xfdashboard_quicklaunch_update_show_apps_visibility(XfdashboardQuicklaunch *self)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	gboolean							visible;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	priv=self->priv;
+
+	/* Determine if show application button should be shown or hidden */
+	visible=_xfdashboard_quicklaunch_should_show_apps_visible(self);
+	gtk_widget_set_visible(priv->appsButton, visible);
+}
+
+/* Update state of show applications button */
+static void _xfdashboard_quicklaunch_update_show_apps_state(XfdashboardQuicklaunch *self)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	XfdashboardView						*activeView;
+	gboolean							toggleState;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	priv=self->priv;
+
+	/* Update stete only if a view embedder was set to retrieve current view */
+	if(priv->appsButtonViewEmbedder)
+	{
+		/* Determine which view is current active */
+		activeView=xfdashboard_view_embeddable_get_active_view(priv->appsButtonViewEmbedder);
+
+		/* If active view is the application view then set toggle state of
+		 * applications button otherwise unset it.
+		 */
+		if(g_strcmp0(xfdashboard_view_get_id(activeView), priv->applicationsViewID)==0) toggleState=TRUE;
+			else toggleState=FALSE;
+		xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->appsButton), toggleState);
+
+		// TODO: If a search is in progress, add class for running search
+		// TODO: if(xfdashboard_search_manager_is_active(priv->searchManager))
+		// TODO: {
+			// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
+		// TODO: }
+			// TODO: else
+			// TODO: {
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
+			// TODO: }
+		g_warning("%s: Not yet fully implemented (search manager is active?)!", __FUNCTION__);
+	}
+}
+
+/* Called whenever the toggle state of application buttons changed */
+static void _xfdashboard_quicklaunch_on_apps_button_toggle(XfdashboardQuicklaunch *self,
+															gpointer inUserData)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	gboolean							toggled;
+	gboolean							newToggleState;
+	const gchar							*switchToView;
+	GList								*views;
+	GList								*iter;
+	XfdashboardView						*view;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	priv=self->priv;
+
+	/* We can only toggle the state, if a view embedder for applications button
+	 * was set.
+	 */
+	if(!priv->appsButtonViewEmbedder)
+	{
+		g_warning("Cannot toggle state of applications button at %s because no view embedder was set",
+					G_OBJECT_TYPE_NAME(self));
+		return;
+	}
+
+	/* Get current state of toggle */
+	toggled=xfdashboard_toggle_button_get_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->appsButton));
+
+	/* If toggle state is set, then unset it and determine if windows or search
+	 * view should be shown.
+	 */
+	if(toggled)
+	{
+		/* Unset toggle state */
+		newToggleState=FALSE;
+
+		/* If search is in progress, switch to search view, otherwise switch to
+		 * windows view.
+		 */
+		/* TODO: if(xfdashboard_search_manager_is_active(priv->searchManager)) switchToView=priv->seaarchViewID;;
+			else */ switchToView=priv->windowsViewID;
+		g_warning("%s: Not yet fully implemented (search manager is active?)!", __FUNCTION__);
+	}
+		/* Otherwise the toggle state is unset and should be set, which will
+		 * activate the applications view.
+		 */
+		else
+		{
+			/* Set toggle state */
+			newToggleState=TRUE;
+
+			/* Switch to applications view */
+			switchToView=priv->applicationsViewID;
+		}
+
+	/* Iterate through list of views of view embedder of applications buttons
+	 * and lookup the view to switch to and activate this view.
+	 */
+	views=xfdashboard_view_embeddable_get_views(priv->appsButtonViewEmbedder);
+	for(iter=views; iter; iter=g_list_next(iter))
+	{
+		/* Get currently iterated view */
+		if(!iter->data || !XFDASHBOARD_IS_VIEW(iter->data)) continue;
+
+		/* Check if the currently iterated view is the one to switch to */
+		view=XFDASHBOARD_VIEW(iter->data);
+		if(g_strcmp0(xfdashboard_view_get_id(view), switchToView)==0)
+		{
+			/* Switch to view as it was found */
+			xfdashboard_view_embeddable_set_active_view(priv->appsButtonViewEmbedder, view);
+
+			/* Also set toggle state now as we have switch to new view */
+			xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->appsButton), newToggleState);
+			break;
+		}
+	}
+	g_list_free(views);
+}
+
+/* Called whenever the views in view-embeding actor changes, i.e. a view was
+ * added or removed.
+ */
+static void _xfdashboard_quicklaunch_on_apps_button_views_changed(XfdashboardQuicklaunch *self,
+																gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	_xfdashboard_quicklaunch_update_show_apps_state(self);
+}
+
+/* Sets the XfdashboardViewEmbeddable whose views to manage and to get notified
+ * about changes for show application button.
+ */
+static void _xfdashboard_quicklaunch_set_show_apps_view_embedder(XfdashboardQuicklaunch *self, XfdashboardViewEmbeddable *inViewEmbedder)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(XFDASHBOARD_IS_VIEW_EMBEDDABLE(inViewEmbedder));
+
+	priv=self->priv;
+
+	/* Only set new value if it differs from current value */
+	if(priv->appsButtonViewEmbedder!=inViewEmbedder)
+	{
+		/* Release old view embedder actor if available */
+		if(priv->appsButtonViewEmbedder)
+		{
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"Disonnecting quicklaunch %s from view-embedding actor %s as it will be replaced",
+								G_OBJECT_TYPE_NAME(self),
+								G_OBJECT_TYPE_NAME(priv->appsButtonViewEmbedder));
+
+			/* Release old view-embedding actor */
+			if(priv->appsButtonActiveViewChangedID)
+			{
+				g_signal_handler_disconnect(priv->appsButtonViewEmbedder, priv->appsButtonActiveViewChangedID);
+				priv->appsButtonActiveViewChangedID=0;
+			}
+
+			g_object_unref(priv->appsButtonViewEmbedder);
+			priv->appsButtonViewEmbedder=NULL;
+		}
+
+		/* Set new value */
+		priv->appsButtonViewEmbedder=XFDASHBOARD_VIEW_EMBEDDABLE(g_object_ref(inViewEmbedder));
+		priv->appsButtonActiveViewChangedID=
+			g_signal_connect_swapped(priv->appsButtonViewEmbedder,
+										"active-view-changed",
+										G_CALLBACK(_xfdashboard_quicklaunch_on_apps_button_views_changed),
+										self);
+
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Connecting quicklaunch %s to new view-embedding actor %s",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(priv->appsButtonViewEmbedder));
+
+		/* Update show applications button state and visibility */
+		_xfdashboard_quicklaunch_update_show_apps_visibility(self);
+		_xfdashboard_quicklaunch_update_show_apps_state(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SHOW_APPS_VIEW_EMBEDDER]);
+	}
+}
+
+/* Set applications view ID to manage */
+static void _xfdashboard_quicklaunch_set_applications_view_id(XfdashboardQuicklaunch *self,
+																const gchar *inID)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inID && *inID);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(g_strcmp0(priv->applicationsViewID, inID)!=0)
+	{
+		/* Release old value */
+		if(priv->applicationsViewID)
+		{
+			g_free(priv->applicationsViewID);
+			priv->applicationsViewID=NULL;
+		}
+
+		/* Set new value */
+		priv->applicationsViewID=g_strdup(inID);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_APPLICATIONS_VIEW_ID]);
+	}
+}
+
+/* Set windows view ID to manage */
+static void _xfdashboard_quicklaunch_set_windows_view_id(XfdashboardQuicklaunch *self,
+															const gchar *inID)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inID && *inID);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(g_strcmp0(priv->windowsViewID, inID)!=0)
+	{
+		/* Release old value */
+		if(priv->windowsViewID)
+		{
+			g_free(priv->windowsViewID);
+			priv->windowsViewID=NULL;
+		}
+
+		/* Set new value */
+		priv->windowsViewID=g_strdup(inID);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_WINDOWS_VIEW_ID]);
+	}
+}
+
+/* Set searcg view ID to manage */
+static void _xfdashboard_quicklaunch_set_search_view_id(XfdashboardQuicklaunch *self,
+														const gchar *inID)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inID && *inID);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(g_strcmp0(priv->seaarchViewID, inID)!=0)
+	{
+		/* Release old value */
+		if(priv->seaarchViewID)
+		{
+			g_free(priv->seaarchViewID);
+			priv->seaarchViewID=NULL;
+		}
+
+		/* Set new value */
+		priv->seaarchViewID=g_strdup(inID);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SEARCH_VIEW_ID]);
+	}
+}
+
+
 
 /* IMPLEMENTATION: XfdashboardActor */
 
@@ -2914,9 +3242,40 @@ void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface
 /* Dispose this object */
 static void _xfdashboard_quicklaunch_dispose(GObject *inObject)
 {
-	XfdashboardQuicklaunchPrivate	*priv=XFDASHBOARD_QUICKLAUNCH(inObject)->priv;
+	XfdashboardQuicklaunch			*self=XFDASHBOARD_QUICKLAUNCH(inObject);
+	XfdashboardQuicklaunchPrivate	*priv=self->priv;
 
 	/* Release our allocated variables */
+	if(priv->appsButtonViewEmbedder)
+	{
+		if(priv->appsButtonActiveViewChangedID)
+		{
+			g_signal_handler_disconnect(priv->appsButtonViewEmbedder, priv->appsButtonActiveViewChangedID);
+			priv->appsButtonActiveViewChangedID=0;
+		}
+
+		g_object_unref(priv->appsButtonViewEmbedder);
+		priv->appsButtonViewEmbedder=NULL;
+	}
+
+	if(priv->seaarchViewID)
+	{
+		g_free(priv->seaarchViewID);
+		priv->seaarchViewID=NULL;
+	}
+
+	if(priv->windowsViewID)
+	{
+		g_free(priv->windowsViewID);
+		priv->windowsViewID=NULL;
+	}
+
+	if(priv->applicationsViewID)
+	{
+		g_free(priv->applicationsViewID);
+		priv->applicationsViewID=NULL;
+	}
+
 	if(priv->settingsFavouritesBinding)
 	{
 		g_object_unref(priv->settingsFavouritesBinding);
@@ -2983,6 +3342,26 @@ static void _xfdashboard_quicklaunch_set_property(GObject *inObject,
 			xfdashboard_quicklaunch_set_orientation(self, g_value_get_enum(inValue));
 			break;
 
+		case PROP_SHOW_APPS_ENABLED:
+			xfdashboard_quicklaunch_set_show_apps_enabled(self, g_value_get_boolean(inValue));
+			break;
+
+		case PROP_SHOW_APPS_VIEW_EMBEDDER:
+			_xfdashboard_quicklaunch_set_show_apps_view_embedder(self, XFDASHBOARD_VIEW_EMBEDDABLE(g_value_get_object(inValue)));
+			break;
+
+		case PROP_APPLICATIONS_VIEW_ID:
+			_xfdashboard_quicklaunch_set_applications_view_id(self, g_value_get_string(inValue));
+			break;
+
+		case PROP_WINDOWS_VIEW_ID:
+			_xfdashboard_quicklaunch_set_windows_view_id(self, g_value_get_string(inValue));
+			break;
+
+		case PROP_SEARCH_VIEW_ID:
+			_xfdashboard_quicklaunch_set_search_view_id(self, g_value_get_string(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -3015,6 +3394,27 @@ static void _xfdashboard_quicklaunch_get_property(GObject *inObject,
 		case PROP_ORIENTATION:
 			g_value_set_enum(outValue, priv->orientation);
 			break;
+
+		case PROP_SHOW_APPS_ENABLED:
+			g_value_set_boolean(outValue, priv->appsButtonEnabled);
+			break;
+
+		case PROP_SHOW_APPS_VIEW_EMBEDDER:
+			g_value_set_object(outValue, priv->appsButtonViewEmbedder);
+			break;
+
+		case PROP_APPLICATIONS_VIEW_ID:
+			g_value_set_string(outValue, priv->applicationsViewID);
+			break;
+
+		case PROP_WINDOWS_VIEW_ID:
+			g_value_set_string(outValue, priv->windowsViewID);
+			break;
+
+		case PROP_SEARCH_VIEW_ID:
+			g_value_set_string(outValue, priv->seaarchViewID);
+			break;
+
 
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
@@ -3106,12 +3506,83 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 							GTK_ORIENTATION_VERTICAL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+
+	/**
+	* XfdashboardQuicklaunch:show-apps-enabled:
+	*
+	* Whether the icon to toggle between applications view and other active view
+	* should be shown (if %TRUE) or hidden (if %FALSE). Needs also a reference
+	* to a #XfdashboardViewEmbeddable, like #XfdashboardViewpad, at
+	* XfdashboardQuicklaunch:show-apps-view-embedder.
+	*/
+	XfdashboardQuicklaunchProperties[PROP_SHOW_APPS_ENABLED] =
+		g_param_spec_boolean("show-apps-enabled",
+								"Show applications enabled",
+								"Whether the icon to toggle between applications view and other active view should be shown",
+								TRUE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardQuicklaunch:show-apps-view-embedder:
+	 *
+	 * The view-embedding actor implementing the #XfdashboardViewEmbeddable
+	 * interface and whose views to manage and get notified of changes to
+	 * display the "show application" button if enabled at
+	 * XfdashboardQuicklaunch:show-apps-enabled.
+	 */
+	XfdashboardQuicklaunchProperties[PROP_SHOW_APPS_VIEW_EMBEDDER]=
+		g_param_spec_object("show-apps-view-embedder",
+								"Show applications view embedder",
+								"The view-embedding actor the show application button manages",
+								XFDASHBOARD_TYPE_VIEW_EMBEDDABLE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	* XfdashboardQuicklaunch:applications-view-id:
+	*
+	* The view ID of applications view to manage.
+	*/
+	XfdashboardQuicklaunchProperties[PROP_APPLICATIONS_VIEW_ID]=
+		g_param_spec_string("applications-view-id",
+								"Applications view ID",
+								"The view ID of applications view to manage",
+								"builtin.applications",
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
+	/**
+	* XfdashboardQuicklaunch:windows-view-id:
+	*
+	* The view ID of windows view to manage.
+	*/
+	XfdashboardQuicklaunchProperties[PROP_WINDOWS_VIEW_ID]=
+		g_param_spec_string("windows-view-id",
+								"Windows view ID",
+								"The view ID of windows view to manage",
+								"builtin.windows",
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
+	/**
+	* XfdashboardQuicklaunch:search-view-id:
+	*
+	* The view ID of search view to manage.
+	*/
+	XfdashboardQuicklaunchProperties[PROP_SEARCH_VIEW_ID]=
+		g_param_spec_string("search-view-id",
+								"Search view ID",
+								"The view ID of search view to manage",
+								"builtin.search",
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardQuicklaunchProperties);
 
 	/* Define stylable properties */
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_UNSCALED_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SPACING]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_ORIENTATION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SHOW_APPS_ENABLED]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_APPLICATIONS_VIEW_ID]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_WINDOWS_VIEW_ID]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SEARCH_VIEW_ID]);
 
 	/* Define signals */
 	/**
@@ -3329,9 +3800,15 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->spacing=0;
 	priv->orientation=GTK_ORIENTATION_VERTICAL;
 	priv->unscaledIconSize=64;
+	priv->appsButtonEnabled=TRUE;
+	priv->appsButtonViewEmbedder=NULL;
+	priv->applicationsViewID=NULL;
+	priv->windowsViewID=NULL;
+	priv->seaarchViewID=NULL;
 	priv->dragMode=DRAG_MODE_NONE;
 	priv->dragPreviewIcon=NULL;
 	priv->selectedItem=NULL;
+	priv->appsButtonActiveViewChangedID=0;
 
 	/* Get application database but take an extra reference because it is saved
 	 * as instance variable.
@@ -3362,17 +3839,23 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	g_signal_connect_swapped(dropAction, "drag-leave", G_CALLBACK(_xfdashboard_quicklaunch_on_drop_leave), self);
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), dropAction);
 
-	/* Add "applications" button */
+	/* Add "applications" button but also update its visibility and state */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("go-home-symbolic");
 
 	priv->appsButton=xfdashboard_toggle_button_new_full(_("Applications"), imageInfo);
 	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(priv->appsButton), priv->unscaledIconSize);
 	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->appsButton), FALSE);
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->appsButton), XFDASHBOARD_LABEL_STYLE_ICON);
+	xfdashboard_toggle_button_set_auto_toggle(XFDASHBOARD_TOGGLE_BUTTON(priv->appsButton), FALSE);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "applications-button");
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->appsButton);
 
 	xfdashboard_image_info_unref(imageInfo);
+
+	_xfdashboard_quicklaunch_update_show_apps_visibility(self);
+	_xfdashboard_quicklaunch_update_show_apps_state(self);
+
+	g_signal_connect_swapped(priv->appsButton, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_apps_button_toggle), self);
 
 	/* Next add trash button to box but initially hidden and register as drop target */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("user-trash-symbolic");
@@ -3613,5 +4096,51 @@ void xfdashboard_quicklaunch_set_orientation(XfdashboardQuicklaunch *self, GtkOr
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_ORIENTATION]);
+	}
+}
+
+/**
+ * xfdashboard_quicklaunch_get_show_apps_enabled:
+ * @self: A #XfdashboardQuicklaunch
+ *
+ * Determine if the "show applications" button is enabled and should be shown or
+ * is disabled and hidden.
+ *
+ * Returns: %TRUE if "show applications" button is enabled, otherwise %FALSE.
+ */
+gboolean xfdashboard_quicklaunch_get_show_apps_enabled(XfdashboardQuicklaunch *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self), FALSE);
+
+	return(self->priv->appsButtonEnabled);
+}
+
+/**
+ * xfdashboard_quicklaunch_set_show_apps_enabled:
+ * @self: A #XfdashboardQuicklaunch
+ *
+ * Set whether the "show applications" button is enabled (if %TRUE) and should
+ * be shown or is disabled and hidden (if %FALSE).
+ */
+void xfdashboard_quicklaunch_set_show_apps_enabled(XfdashboardQuicklaunch *self, gboolean inEnabled)
+{
+	XfdashboardQuicklaunchPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->appsButtonEnabled!=inEnabled)
+	{
+		/* Set new value */
+		priv->appsButtonEnabled=inEnabled;
+
+		/* Update show applications button state and visibility */
+		_xfdashboard_quicklaunch_update_show_apps_visibility(self);
+		_xfdashboard_quicklaunch_update_show_apps_state(self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SHOW_APPS_ENABLED]);
 	}
 }
