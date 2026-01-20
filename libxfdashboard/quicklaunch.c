@@ -221,10 +221,8 @@ static gboolean _xfdashboard_quicklaunch_should_show_apps_visible(XfdashboardQui
 
 	priv=self->priv;
 
-	/* If trash button is visible, then show applications button cannot be
-	 * visible.
-	 */
-	if(gtk_widget_get_visible(priv->trashButton)) return(FALSE);
+	/* If trash button is visible, then applications button cannot be visible */
+	if(priv->trashButton && gtk_widget_get_visible(priv->trashButton)) return(FALSE);
 
 	/* If show applications button is not enabled, then it cannot be visible */
 	if(!priv->appsButtonEnabled) return(FALSE);
@@ -3857,7 +3855,9 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 
 	g_signal_connect_swapped(priv->appsButton, "clicked", G_CALLBACK(_xfdashboard_quicklaunch_on_apps_button_toggle), self);
 
-	/* Next add trash button to box but initially hidden and register as drop target */
+	/* Next add trash button to box but initially hidden and register as drop
+	 * target.
+	 */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("user-trash-symbolic");
 
 	priv->trashButton=xfdashboard_toggle_button_new_full(_("Remove"), imageInfo);
