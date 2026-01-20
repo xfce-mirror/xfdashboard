@@ -58,6 +58,7 @@
 #include <libxfdashboard/x11/window-tracker-x11.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/settings.h>
+#include <libxfdashboard/stylable.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/debug.h>
 
@@ -77,13 +78,14 @@ static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrac
 
 
 /* Define this class in GObject system */
-static void _xfdashboard_window_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardWindowContentX11Private
 {
 	/* Properties related */
 	XfdashboardWindowTrackerWindowX11			*window;
 	gboolean									isMapped;
+	gboolean									includeWindowFrame;
 
 	/* Instance related */
 	Display										*display;
@@ -118,7 +120,7 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
 						xfdashboard_window_content_x11,
 						XFDASHBOARD_TYPE_WINDOW_CONTENT,
 						G_ADD_PRIVATE(XfdashboardWindowContentX11)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_xfdashboard_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_x11_content_iface_init))
 
 /* Properties */
 enum
@@ -127,6 +129,7 @@ enum
 
 	PROP_WINDOW,
 	PROP_MAPPED,
+	PROP_INCLUDE_WINDOW_FRAME,
 
 	PROP_LAST
 };
@@ -1534,8 +1537,7 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 	priv->window=inWindow;
 
 	/* Get X window */
-	// TODO: if(priv->includeWindowFrame)
-	if(FALSE)
+	if(priv->includeWindowFrame)
 	{
 		priv->xWindowID=_xfdashboard_window_content_x11_get_window_frame_xid(self, priv->window);
 	}
@@ -1650,7 +1652,7 @@ static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent
 /* Interface initialization
  * Set up default functions
  */
-static void _xfdashboard_window_content_xfdashboard_content_iface_init(XfdashboardContentInterface *iface)
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface)
 {
 	iface->get_preferred_size=_xdashboard_window_content_x11_content_iface_get_preferred_size;
 	iface->draw=_xdashboard_window_content_x11_content_iface_draw;
@@ -1816,6 +1818,10 @@ static void _xfdashboard_window_content_x11_set_property(GObject *inObject,
 			_xfdashboard_window_content_x11_set_window(self, XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(g_value_get_object(inValue)));
 			break;
 
+		case PROP_INCLUDE_WINDOW_FRAME:
+			xfdashboard_window_content_x11_set_include_window_frame(self, g_value_get_boolean(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1839,6 +1845,10 @@ static void _xfdashboard_window_content_x11_get_property(GObject *inObject,
 
 		case PROP_MAPPED:
 			g_value_set_boolean(outValue, priv->isMapped);
+			break;
+
+		case PROP_INCLUDE_WINDOW_FRAME:
+			g_value_set_boolean(outValue, priv->includeWindowFrame);
 			break;
 
 		default:
@@ -1887,19 +1897,19 @@ void xfdashboard_window_content_x11_class_init(XfdashboardWindowContentX11Class 
 								FALSE,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
-	// TODO: /**
-	 // TODO: * XfdashboardWindowContentX11:include-window-frame:
-	 // TODO: *
-	 // TODO: * A flag indicating if the window content should include the window's frame
-	 // TODO: * (if set to %TRUE) or should show just the window content (if set to
-	 // TODO: * %FALSE).
-	 // TODO: */
-	// TODO: XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]=
-		// TODO: g_param_spec_boolean("include-window-frame",
-							// TODO: "Include window frame",
-							// TODO: "Whether the window frame should be included",
-							// TODO: FALSE,
-							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	/**
+	 * XfdashboardWindowContentX11:include-window-frame:
+	 *
+	 * A flag indicating if the window content should include the window's frame
+	 * (if set to %TRUE) or should show just the window content (if set to
+	 * %FALSE).
+	 */
+	XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]=
+		g_param_spec_boolean("include-window-frame",
+								"Include window frame",
+								"Whether the window frame should be included",
+								FALSE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWindowContentX11Properties);
 }
@@ -1919,6 +1929,7 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 	priv->display=gdk_x11_display_get_xdisplay(priv->gdkDisplay);
 	priv->window=NULL;
 	priv->isMapped=FALSE;
+	priv->includeWindowFrame=FALSE;
 	priv->xWindowID=None;
 	priv->image=NULL;
 #ifdef HAVE_XCOMPOSITE
@@ -2000,4 +2011,70 @@ XfdashboardWindowTrackerWindow* xfdashboard_window_content_x11_get_window(Xfdash
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), NULL);
 
 	return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window));
+}
+
+/**
+ * xfdashboard_window_content_x11_get_include_window_frame:
+ * @self: A #XfdashboardWindowContentX11
+ *
+ * Checks if the window frame of window at @self should be included or not.
+ *
+ * Returns: %TRUE if the window frame should be included or %FALSE if not.
+ */
+gboolean xfdashboard_window_content_x11_get_include_window_frame(XfdashboardWindowContentX11 *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), TRUE);
+
+	return(self->priv->includeWindowFrame);
+}
+
+/**
+ * xfdashboard_window_content_x11_set_include_window_frame:
+ * @self: A #XfdashboardWindowContentX11
+ * @inIncludeFrame: %TRUE to include window frame or %FALSE
+ *
+ * Sets wether the window frame of window at @self should be included or not.
+ * To include the window frame, %TRUE must be passed at @inIncludeFrame. To
+ * display the window content without its window frame, pass %FALSE at
+ * @inIncludeFrame.
+ */
+void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, gboolean inIncludeFrame)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	XfdashboardWindowTrackerWindowX11		*window;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->includeWindowFrame!=inIncludeFrame)
+	{
+		/* Set value */
+		priv->includeWindowFrame=inIncludeFrame;
+
+		/* (Re-)Setup window content */
+		if(priv->window)
+		{
+			/* Re-setup window by releasing all resources first */
+			_xfdashboard_window_content_x11_release_resources(self);
+
+			/* libwnck resources should never be freed. Just set to NULL to
+			 * unset window but remember window to set it again for re-setup.
+			 */
+			window=priv->window;
+			priv->window=NULL;
+
+			/* Now set same window again which causes this object to set up all
+			* needed resources again.
+			*/
+			_xfdashboard_window_content_x11_set_window(self, window);
+		}
+
+		/* Invalidate ourselve to get us redrawn */
+		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]);
+	}
 }
