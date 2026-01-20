@@ -396,7 +396,6 @@ static void _xfdashboard_live_window_on_icon_changed(XfdashboardLiveWindow *self
 														gpointer inUserData)
 {
 	XfdashboardLiveWindowPrivate	*priv;
-	GdkPixbuf						*icon;
 	XfdashboardImageInfo			*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
@@ -408,10 +407,8 @@ static void _xfdashboard_live_window_on_icon_changed(XfdashboardLiveWindow *self
 	if(inWindow!=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(self))) return;
 
 	/* Set new icon in title actor */
-	icon=xfdashboard_window_tracker_window_get_icon(inWindow);
-	imageInfo=xfdashboard_image_info_new_from_pixbuf(icon);
+	imageInfo=xfdashboard_window_tracker_window_get_icon(inWindow);
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(priv->widgetTitle), imageInfo);
-	xfdashboard_image_info_unref(imageInfo);
 }
 
 /* Title of window has changed */

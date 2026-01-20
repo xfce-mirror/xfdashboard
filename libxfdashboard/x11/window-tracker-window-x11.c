@@ -1133,10 +1133,12 @@ static const gchar* _xfdashboard_window_tracker_window_x11_window_tracker_window
 }
 
 /* Get icon of window */
-static GdkPixbuf* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *inWindow)
+static XfdashboardImageInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *inWindow)
 {
 	XfdashboardWindowTrackerWindowX11			*self;
 	XfdashboardWindowTrackerWindowX11Private	*priv;
+	GdkPixbuf									*icon;
+	XfdashboardImageInfo						*imageInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
 
@@ -1150,31 +1152,12 @@ static GdkPixbuf* _xfdashboard_window_tracker_window_x11_window_tracker_window_g
 		return(NULL);
 	}
 
-	/* Return icon as pixbuf of window */
-	return(wnck_window_get_icon(priv->window));
-}
+	/* Create image info from pixbuf of window icon */
+	icon=wnck_window_get_icon(priv->window);
+	imageInfo=xfdashboard_image_info_new_from_pixbuf(icon);
 
-static const gchar* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon_name(XfdashboardWindowTrackerWindow *inWindow)
-{
-	XfdashboardWindowTrackerWindowX11			*self;
-	XfdashboardWindowTrackerWindowX11Private	*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
-	priv=self->priv;
-
-	/* A wnck window must be wrapped by this object */
-	if(!priv->window)
-	{
-		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
-		return(NULL);
-	}
-
-	/* Check if window has an icon name to return and return icon name or NULL */
-	if(!wnck_window_has_icon_name(priv->window)) return(NULL);
-
-	return(wnck_window_get_icon_name(priv->window));
+	/* Return image info */
+	return(imageInfo);
 }
 
 /* Get workspace where window is on */
@@ -1688,7 +1671,6 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_iface_i
 	iface->get_name=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_name;
 
 	iface->get_icon=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon;
-	iface->get_icon_name=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon_name;
 
 	iface->get_workspace=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_workspace;
 	iface->is_on_workspace=_xfdashboard_window_tracker_window_x11_window_tracker_window_is_on_workspace;

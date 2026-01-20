@@ -32,6 +32,7 @@
 #include <gdk/gdk.h>
 
 #include <libxfdashboard/content.h>
+#include <libxfdashboard/image-info.h>
 #include <libxfdashboard/window-tracker-workspace.h>
 #include <libxfdashboard/window-tracker-monitor.h>
 
@@ -149,8 +150,7 @@ struct _XfdashboardWindowTrackerWindowInterface
 
 	const gchar* (*get_name)(XfdashboardWindowTrackerWindow *self);
 
-	GdkPixbuf* (*get_icon)(XfdashboardWindowTrackerWindow *self);
-	const gchar* (*get_icon_name)(XfdashboardWindowTrackerWindow *self);
+	XfdashboardImageInfo* (*get_icon)(XfdashboardWindowTrackerWindow *self);
 
 	XfdashboardWindowTrackerWorkspace* (*get_workspace)(XfdashboardWindowTrackerWindow *self);
 	gboolean (*is_on_workspace)(XfdashboardWindowTrackerWindow *self, XfdashboardWindowTrackerWorkspace *inWorkspace);
@@ -214,8 +214,7 @@ XfdashboardWindowTrackerWindowAction xfdashboard_window_tracker_window_get_actio
 
 const gchar* xfdashboard_window_tracker_window_get_name(XfdashboardWindowTrackerWindow *self);
 
-GdkPixbuf* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *self);
-const gchar* xfdashboard_window_tracker_window_get_icon_name(XfdashboardWindowTrackerWindow *self);
+XfdashboardImageInfo* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *self);
 
 XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_window_get_workspace(XfdashboardWindowTrackerWindow *self);
 gboolean xfdashboard_window_tracker_window_is_on_workspace(XfdashboardWindowTrackerWindow *self,

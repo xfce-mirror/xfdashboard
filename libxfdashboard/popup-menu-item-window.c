@@ -128,7 +128,6 @@ static void _xfdashboard_popup_menu_item_window_on_icon_changed(XfdashboardPopup
 																gpointer inUserData)
 {
 	XfdashboardWindowTrackerWindow				*window;
-	GdkPixbuf									*icon;
 	XfdashboardImageInfo						*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM_WINDOW(self));
@@ -137,10 +136,8 @@ static void _xfdashboard_popup_menu_item_window_on_icon_changed(XfdashboardPopup
 	window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(inUserData);
 
 	/* Set new icon */
-	icon=xfdashboard_window_tracker_window_get_icon(window);
-	imageInfo=xfdashboard_image_info_new_from_pixbuf(icon);
+	imageInfo=xfdashboard_window_tracker_window_get_icon(window);
 	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(self), imageInfo);
-	xfdashboard_image_info_unref(imageInfo);
 }
 
 /* The window was closed */

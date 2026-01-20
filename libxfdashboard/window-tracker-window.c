@@ -717,13 +717,13 @@ const gchar* xfdashboard_window_tracker_window_get_name(XfdashboardWindowTracker
  * xfdashboard_window_tracker_window_get_icon:
  * @self: A #XfdashboardWindowTrackerWindow
  *
- * Gets the icon as #GdkPixbuf to be used for window at @self or %NULL if no
- * icon was found.
+ * Gets the icon as #XfdashboardImageInfo to be used for window at @self or
+ * %NULL if no icon was found.
  *
  * Return value: (nullable) (transfer none): The icon for window. The caller
  *   should reference the returned icon if it needs to keep the icon around.
  */
-GdkPixbuf* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *self)
+XfdashboardImageInfo* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *self)
 {
 	XfdashboardWindowTrackerWindowInterface		*iface;
 
@@ -739,34 +739,6 @@ GdkPixbuf* xfdashboard_window_tracker_window_get_icon(XfdashboardWindowTrackerWi
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_icon");
-	return(NULL);
-}
-
-/**
- * xfdashboard_window_tracker_window_get_icon:
- * @self: A #XfdashboardWindowTrackerWindow
- *
- * Gets the icon name of window at @self or %NULL if no icon name could be
- * retrieved.
- *
- * Return value: (transfer none): The icon name of window
- */
-const gchar* xfdashboard_window_tracker_window_get_icon_name(XfdashboardWindowTrackerWindow *self)
-{
-	XfdashboardWindowTrackerWindowInterface		*iface;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), NULL);
-
-	iface=XFDASHBOARD_WINDOW_TRACKER_WINDOW_GET_IFACE(self);
-
-	/* Call virtual function */
-	if(iface->get_icon_name)
-	{
-		return(iface->get_icon_name(self));
-	}
-
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WINDOW_WARN_NOT_IMPLEMENTED(self, "get_icon_name");
 	return(NULL);
 }
 

@@ -211,7 +211,6 @@ static void _xfdashboard_live_workspace_on_window_drag_begin(XfdashboardDragActi
 	XfdashboardWindowTrackerWindow		*window;
 	XfdashboardImageInfo				*imageInfo;
 	GAppInfo							*appInfo;
-	GdkPixbuf							*windowIcon;
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inWidget));
@@ -238,8 +237,8 @@ static void _xfdashboard_live_workspace_on_window_drag_begin(XfdashboardDragActi
 	}
 		else
 		{
-			windowIcon=xfdashboard_window_tracker_window_get_icon(window);
-			imageInfo=xfdashboard_image_info_new_from_pixbuf(windowIcon);
+			imageInfo=xfdashboard_window_tracker_window_get_icon(window);
+			if(imageInfo) xfdashboard_image_info_ref(imageInfo);
 		}
 
 	xfdashboard_drag_action_set_drag_icon(inAction, imageInfo);

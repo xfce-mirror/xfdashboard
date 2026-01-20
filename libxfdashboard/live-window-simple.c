@@ -267,11 +267,10 @@ static void _xfdashboard_live_window_simple_setup_content(XfdashboardLiveWindowS
 			break;
 
 		case XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_ICON:
-			imageInfo=xfdashboard_image_info_new_from_pixbuf(xfdashboard_window_tracker_window_get_icon(priv->window));
+			imageInfo=xfdashboard_window_tracker_window_get_icon(priv->window);
 			content=xfdashboard_image_content_new(imageInfo);
 			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(self), content);
 			g_object_unref(content);
-			xfdashboard_image_info_unref(imageInfo);
 			break;
 
 		default:

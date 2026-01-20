@@ -1548,7 +1548,7 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 	/* Create fallback texture first in case we cannot create alive updated
 	 * X11 surface for window in the next steps
 	 */
-	windowIcon=xfdashboard_window_tracker_window_get_icon(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+	windowIcon=wnck_window_get_icon(xfdashboard_window_tracker_window_x11_get_window(priv->window));
 	priv->fallbackTexture=gdk_texture_new_for_pixbuf(windowIcon);
 
 	XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
