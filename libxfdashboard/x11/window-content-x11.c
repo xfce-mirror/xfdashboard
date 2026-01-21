@@ -54,6 +54,11 @@
 #ifdef HAVE_XDAMAGE
 #include <X11/extensions/Xdamage.h>
 #endif
+#ifdef HAVE_XSHM
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <X11/extensions/XShm.h>
+#endif
 
 #include <libxfdashboard/x11/window-tracker-x11.h>
 #include <libxfdashboard/core.h>
@@ -101,6 +106,11 @@ struct _XfdashboardWindowContentX11Private
 #endif
 #ifdef HAVE_XDAMAGE
 	Damage										damage;
+#endif
+#ifdef HAVE_XSHM
+	XShmSegmentInfo								shmInfo;
+	Visual										*shmVisual;
+	int											shmDepth;
 #endif
 
 	GdkMemoryTextureBuilder						*builder;
@@ -173,6 +183,9 @@ static int			_xfdashboard_window_content_x11_composite_event_base=0;
 /* X damage extension related */
 static gboolean		_xfdashboard_window_content_x11_have_damage_extension=FALSE;
 static int			_xfdashboard_window_content_x11_damage_event_base=0;
+
+/* X shared memory extension related */
+static gboolean		_xfdashboard_window_content_x11_have_shm_extension=FALSE;
 
 /* The global cache for window contents */
 static GList*		_xfdashboard_window_content_x11_cache=NULL;
@@ -387,6 +400,11 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 	int										damageVersionMajor=0;
 	int										damageVersionMinor=0;
 #endif
+#ifdef HAVE_XSHM
+	int										shmVersionMajor=0;
+	int										shmVersionMinor=0;
+	int										shmSupportsPixmap=0;
+#endif
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inObject), FALSE);
 
@@ -411,7 +429,9 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 			if(compositeVersionMajor>=COMPOSITE_VERSION_MIN_MAJOR && compositeVersionMinor>=COMPOSITE_VERSION_MIN_MINOR)
 			{
 				_xfdashboard_window_content_x11_have_composite_extension=TRUE;
-				XFDASHBOARD_DEBUG(inObject, MISC, "X composite extension version %d.%d found", compositeVersionMajor, compositeVersionMinor);
+				XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
+									"X composite extension version %d.%d found",
+									compositeVersionMajor, compositeVersionMinor);
 			}
 				else
 				{
@@ -437,7 +457,7 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 		_xfdashboard_window_content_x11_have_damage_extension=TRUE;
 
 		XDamageQueryVersion(priv->display, &damageVersionMajor, &damageVersionMinor);
-		XFDASHBOARD_DEBUG(inObject, MISC,
+		XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
 							"X damage extension %d.%d found",
 							damageVersionMajor, damageVersionMinor);
 	}
@@ -448,6 +468,28 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 		}
 #else
 	g_warning("No support for X damage extension was compiled-in - using only still images of window");
+#endif
+
+	/* Check for X shared memory extension */
+	_xfdashboard_window_content_x11_have_shm_extension=FALSE;
+#ifdef HAVE_XSHM
+	if(G_LIKELY(priv->display) &&
+		XShmQueryExtension(priv->display))
+	{
+		_xfdashboard_window_content_x11_have_shm_extension=TRUE;
+
+		XShmQueryVersion(priv->display, &shmVersionMajor, &shmVersionMinor, &shmSupportsPixmap);
+		XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
+							"X shared memory extension %d.%d found %s support for pixmap",
+							shmVersionMajor, shmVersionMinor,
+							shmSupportsPixmap!=0 ? "with" : "without");
+	}
+		else
+		{
+			g_warning("Query for X shared memory extension failed - not using shared memory");
+		}
+#else
+	g_warning("No support for X shared memory extension was compiled-in - not using shared memory");
 #endif
 
 	return(GINT_TO_POINTER(TRUE));
@@ -947,6 +989,15 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 		partialUpdate=FALSE;
 	}
 
+	/* If we are using a X shared memory segment, do full update */
+#ifdef HAVE_XSHM
+	if(priv->shmInfo.shmid!=-1)
+	{
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+#endif
+
 	/* If we cannot update partially, then release all resources we kept to be
 	 * able to perform partial updates.
 	 */
@@ -972,25 +1023,69 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
+		Drawable							imageDrawable;
+
+#ifdef HAVE_XCOMPOSITE
+		imageDrawable=priv->pixmap;
+#else
+		imageDrawable=priv->xWindowID;
+#endif
+
 		if(!partialUpdate)
 		{
 			/* Get full image from window */
 #ifdef HAVE_XCOMPOSITE
 			g_assert(priv->pixmap);
 #endif
-			g_assert(!priv->image);
-			priv->image=XGetImage(priv->display,
-#ifdef HAVE_XCOMPOSITE
-									priv->pixmap,
-#else
-									priv->xWindowID,
+#ifdef HAVE_XSHM
+			g_assert(priv->shmVisual);
+			g_assert(priv->shmDepth);
 #endif
-									0,
-									0,
-									windowGeometry.width,
-									windowGeometry.height,
-									AllPlanes,
-									ZPixmap);
+			g_assert(!priv->image);
+
+#ifdef HAVE_XSHM
+			if(priv->shmInfo.shmid!=-1)
+			{
+				/* We need a temporary image using our X shared memory segment
+				 * and the full size of the window. We have to do it every time
+				 * we want to update the texture as there is no XShmGetSubImage.
+				 * As it is a temporary image, we have to ensure to destroy
+				 * the image when we have updated the texture.
+				 */
+				priv->image=XShmCreateImage(priv->display,
+											priv->shmVisual,
+											priv->shmDepth,
+											ZPixmap,
+											NULL,
+											&priv->shmInfo,
+											windowGeometry.width,
+											windowGeometry.height);
+
+				/* Point image data to beginning of X shared memory segment */
+				priv->image->data=priv->shmInfo.shmaddr;
+
+				/* Get the image from X shared memory */
+				XShmGetImage(priv->display,
+								imageDrawable,
+								priv->image,
+								0,
+								0,
+								AllPlanes);
+			}
+			else
+			{
+#endif
+				priv->image=XGetImage(priv->display,
+										imageDrawable,
+										0,
+										0,
+										windowGeometry.width,
+										windowGeometry.height,
+										AllPlanes,
+										ZPixmap);
+#ifdef HAVE_XSHM
+			}
+#endif
 
 			/* Set up texture builder for full update */
 			gdk_memory_texture_builder_set_update_texture(priv->builder, NULL);
@@ -1008,11 +1103,7 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 				g_assert(priv->image);
 				g_assert(inDamagedArea);
 				XGetSubImage(priv->display,
-#ifdef HAVE_XCOMPOSITE
-								priv->pixmap,
-#else
-								priv->xWindowID,
-#endif
+								imageDrawable,
 								inDamagedArea->x,
 								inDamagedArea->y,
 								inDamagedArea->width,
@@ -1061,6 +1152,16 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 
 	/* Release allocated resources */
 	if(imageData) g_bytes_unref(imageData);
+#ifdef HAVE_XSHM
+	if(priv->image)
+	{
+		/* Destroy temporary image created because of using a X shared memory
+		 * segment.
+		 */
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
+#endif
 
 	/* Invalidate content */
 	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
@@ -1119,6 +1220,12 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		{
 			XDamageDestroy(priv->display, priv->damage);
 			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Destroyed damaged %lu for window '%s'",
+								priv->damage,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
 			priv->damage=None;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
@@ -1137,11 +1244,17 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		{
 			XFreePixmap(priv->display, priv->pixmap);
 			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Freed named pixmap %lu for window '%s'",
+								priv->pixmap,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
 			priv->pixmap=None;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
 		{
-			g_warning("Failed to free pixmap of window '%s'",
+			g_warning("Failed to free named pixmap of window '%s'",
 						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 		}
 	}
@@ -1153,6 +1266,11 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		{
 			XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
 			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Unredirected window '%s'",
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
 			priv->isRedirectedWindow=FALSE;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
@@ -1163,6 +1281,27 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 	}
 #endif
 
+#ifdef HAVE_XSHM
+	/* Release shared memory extension */
+	if(priv->shmInfo.shmid!=-1)
+	{
+		XShmDetach(priv->display, &priv->shmInfo);
+		shmdt(priv->shmInfo.shmaddr);
+		shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+
+		priv->shmVisual=NULL;
+		priv->shmDepth=0;
+
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Detached and released X shared memory segment with ID %d at address %p for window '%s'",
+							priv->shmInfo.shmid,
+							priv->shmInfo.shmaddr,
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		priv->shmInfo.shmid=-1;
+	}
+#endif
+
 	/* Release image */
 	if(priv->image)
 	{
@@ -1170,6 +1309,12 @@ static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowC
 		{
 			XDestroyImage(priv->image);
 			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Freed image %p for window '%s'",
+								priv->image,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
 			priv->image=NULL;
 		}
 		if(_xfdashboard_window_content_x11_pop_trap_error(self))
@@ -1223,6 +1368,9 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 #endif
 #ifdef HAVE_XDAMAGE
 	g_assert(priv->damage==None);
+#endif
+#ifdef HAVE_XSHM
+	g_assert(priv->shmInfo.shmid==-1);
 #endif
 
 	/* Check if window is mapped. By default it is not mapped. */
@@ -1288,6 +1436,7 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	 * of the X window ID it is a nice side effect, a bonus that we can set up
 	 * the initial texture that can be used as still image in case the further
 	 * tasks (creating pixmap and damage) fail or their extensions are missing.
+	 * We also set up the X shared memory segment.
 	 */
 	_xfdashboard_window_content_x11_push_trap_errors(self);
 	{
@@ -1358,6 +1507,61 @@ static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowC
 	if(priv->texture) g_object_unref(priv->texture);
 	priv->texture=texture;
 
+#ifdef HAVE_XSHM
+	/* Set up X shared memory segment */
+	if(_xfdashboard_window_content_x11_have_shm_extension)
+	{
+		priv->shmInfo.shmid=shmget(IPC_PRIVATE,
+									priv->image->bytes_per_line * priv->image->height,
+									IPC_CREAT | 0777);
+		if(priv->shmInfo.shmid==-1)
+		{
+			g_warning("Could not get X shared memory segment ID for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			priv->shmInfo.shmaddr=shmat(priv->shmInfo.shmid, 0, 0);
+			if(priv->shmInfo.shmaddr==(void*)-1)
+			{
+				g_warning("Could not set up X shared memory segment for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+				priv->shmInfo.shmid=-1;
+			}
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			priv->shmInfo.readOnly=False;
+			if(XShmAttach(priv->display, &priv->shmInfo)==0)
+			{
+				g_warning("Could not attach X shared memory segment for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				shmdt(priv->shmInfo.shmaddr);
+				shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+				priv->shmInfo.shmid=-1;
+			}
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			/* Remember visual and depth from window for later use when updating
+			 * the texture where we need to create a temporary image.
+			 */
+			priv->shmVisual=windowAttrs.visual;
+			priv->shmDepth=windowAttrs.depth;
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Set up X shared memory segment with ID %d at address %p for window '%s'",
+								priv->shmInfo.shmid,
+								priv->shmInfo.shmaddr,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+#endif
+
+	/* Release image of the window now as texture builder and, if extension is
+	 * available, the X shared memory segment are set up.
+	 */
 	if(priv->image)
 	{
 		XDestroyImage(priv->image);
@@ -1779,6 +1983,20 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 	}
 #endif
 
+#ifdef HAVE_XSHM
+	if(priv->shmInfo.shmid!=-1)
+	{
+		XShmDetach(priv->display, &priv->shmInfo);
+		shmdt(priv->shmInfo.shmaddr);
+		shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+
+		priv->shmVisual=NULL;
+		priv->shmDepth=0;
+
+		priv->shmInfo.shmid=-1;
+	}
+#endif
+
 	if(priv->image)
 	{
 		XDestroyImage(priv->image);
@@ -2033,6 +2251,9 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 #endif
 #ifdef HAVE_XDAMAGE
 	priv->damage=None;
+#endif
+#ifdef HAVE_XSHM
+	priv->shmInfo.shmid=-1;
 #endif
 	priv->builder=NULL;
 	priv->texture=NULL;
