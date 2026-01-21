@@ -29,9 +29,9 @@ XfdashboardScene
 }
 
 /* Window content */
-XfdashboardWindowContent
+XfdashboardWindowContentX11
 {
-	include-window-frame: true;
+	include-window-frame: false;
 }
 
 /* Notifications */

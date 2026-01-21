@@ -79,6 +79,7 @@ static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrac
 
 /* Define this class in GObject system */
 static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface);
+static void _xfdashboard_window_content_x11_stylable_iface_init(XfdashboardStylableInterface *iface);
 
 struct _XfdashboardWindowContentX11Private
 {
@@ -120,7 +121,8 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
 						xfdashboard_window_content_x11,
 						XFDASHBOARD_TYPE_WINDOW_CONTENT,
 						G_ADD_PRIVATE(XfdashboardWindowContentX11)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_x11_content_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_x11_content_iface_init)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_STYLABLE, _xfdashboard_window_content_x11_stylable_iface_init))
 
 /* Properties */
 enum
@@ -130,6 +132,10 @@ enum
 	PROP_WINDOW,
 	PROP_MAPPED,
 	PROP_INCLUDE_WINDOW_FRAME,
+
+	/* From interface: XfdashboardStylable */
+	PROP_STYLE_CLASSES,
+	PROP_STYLE_PSEUDO_CLASSES,
 
 	PROP_LAST
 };
@@ -406,7 +412,6 @@ static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObjec
 			{
 				_xfdashboard_window_content_x11_have_composite_extension=TRUE;
 				XFDASHBOARD_DEBUG(inObject, MISC, "X composite extension version %d.%d found", compositeVersionMajor, compositeVersionMinor);
-g_print("!! X composite extension %d.%d found with event base %d\n", compositeVersionMajor, compositeVersionMinor, _xfdashboard_window_content_x11_composite_event_base);
 			}
 				else
 				{
@@ -435,7 +440,6 @@ g_print("!! X composite extension %d.%d found with event base %d\n", compositeVe
 		XFDASHBOARD_DEBUG(inObject, MISC,
 							"X damage extension %d.%d found",
 							damageVersionMajor, damageVersionMinor);
-g_print("!! X damage extension %d.%d found with event base %d\n", damageVersionMajor, damageVersionMinor, _xfdashboard_window_content_x11_damage_event_base);
 	}
 		else
 		{
@@ -822,6 +826,10 @@ static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowCo
 																	"shutdown",
 																	G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_core_shutdown),
 																	self);
+
+	/* Add style to window to flag it as "workarounded" */
+	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "workaround");
+
 	/* The workaround is as follows:
 	 *
 	 * 1.) Set up signal handlers to get notified about changes of window
@@ -892,11 +900,22 @@ static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowCont
 	/* Get size of window */
 	windowGeometry.x=0;
 	windowGeometry.y=0;
-	xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
-													NULL,
-													NULL,
-													&windowGeometry.width,
-													&windowGeometry.height);
+	if(priv->includeWindowFrame)
+	{
+		wnck_window_get_geometry(xfdashboard_window_tracker_window_x11_get_window(priv->window),
+									NULL,
+									NULL,
+									&windowGeometry.width,
+									&windowGeometry.height);
+	}
+		else
+		{
+			xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+															NULL,
+															NULL,
+															&windowGeometry.width,
+															&windowGeometry.height);
+		}
 
 	/* Assume we can partially update */
 	partialUpdate=TRUE;
@@ -1455,10 +1474,16 @@ static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrac
 			case MapNotify:
 				if(!priv->isMapped)
 				{
+					/* Acquire resources for mapped window which was unmapped
+					 * before.
+					 */
 					XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
 										"Window '%s' got MapNotify event from X and window content is not mapped, so resume and create resources",
 										xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 					_xfdashboard_window_content_x11_acquire_resources(self);
+
+					/* Add style to now mapped window */
+					xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "mapped");
 				}
 				break;
 
@@ -1471,17 +1496,27 @@ static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrac
 				break;
 
 			case UnmapNotify:
+				/* Release resources for window which was is now unmapped */
 				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
 									"Window '%s' got UnmapNotify event from X so suspend and release resources",
 									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 				_xfdashboard_window_content_x11_release_resources(self);
+
+				/* Remove style from unmapped window */
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "mapped");
 				break;
 
 			case DestroyNotify:
+				/* Release resources for window which was is now unmapped and
+				 * destroyed.
+				 */
 				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
 									"Window '%s' got DestroyNotify event from X so suspend and release resources",
 									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 				_xfdashboard_window_content_x11_release_resources(self);
+
+				/* Remove style from unmapped and destroyed window */
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "mapped");
 				break;
 
 			default:
@@ -1659,6 +1694,16 @@ static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardConten
 }
 
 
+/* IMPLEMENTATION: Interface XfdashboardStylable */
+
+/* Interface initialization
+ * Set up default functions
+ */
+static void _xfdashboard_window_content_x11_stylable_iface_init(XfdashboardStylableInterface *iface)
+{
+}
+
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -1822,6 +1867,15 @@ static void _xfdashboard_window_content_x11_set_property(GObject *inObject,
 			xfdashboard_window_content_x11_set_include_window_frame(self, g_value_get_boolean(inValue));
 			break;
 
+		/* Overriden properties of interface: XfdashboardStylable */
+		case PROP_STYLE_CLASSES:
+			xfdashboard_stylable_set_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
+			break;
+
+		case PROP_STYLE_PSEUDO_CLASSES:
+			xfdashboard_stylable_set_pseudo_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1851,6 +1905,15 @@ static void _xfdashboard_window_content_x11_get_property(GObject *inObject,
 			g_value_set_boolean(outValue, priv->includeWindowFrame);
 			break;
 
+		/* Overriden properties of interface: XfdashboardStylable */
+		case PROP_STYLE_CLASSES:
+			g_value_set_string(outValue, xfdashboard_stylable_get_classes(XFDASHBOARD_STYLABLE(inObject)));
+			break;
+
+		case PROP_STYLE_PSEUDO_CLASSES:
+			g_value_set_string(outValue, xfdashboard_stylable_get_pseudo_classes(XFDASHBOARD_STYLABLE(inObject)));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1864,6 +1927,10 @@ static void _xfdashboard_window_content_x11_get_property(GObject *inObject,
 void xfdashboard_window_content_x11_class_init(XfdashboardWindowContentX11Class *klass)
 {
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardStylableInterface	*stylableIface;
+
+	/* Get interface class of XfdashboardStylable */
+	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_window_content_x11_dispose;
@@ -1911,7 +1978,35 @@ void xfdashboard_window_content_x11_class_init(XfdashboardWindowContentX11Class 
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWindowContentX11:style-classes:
+	 *
+	 * A string containing the CSS classes set at this actor. If this actor has
+	 * multiple classes set, each class is seperated with a dot. Only the first
+	 * class is not prefixed by a dot.
+	 */
+	XfdashboardWindowContentX11Properties[PROP_STYLE_CLASSES]=
+		g_param_spec_override("style-classes",
+								g_object_interface_find_property(stylableIface, "style-classes"));
+
+	/**
+	 * XfdashboardWindowContentX11:style-pseudo-classes:
+	 *
+	 * A string containing the CSS pseudo classes set at this actor. If this
+	 * actor has multiple pseudo classes set, each pseudo class is seperated
+	 * with a colon. Only the first pseudo class is not prefixed by a colon.
+	 */
+	XfdashboardWindowContentX11Properties[PROP_STYLE_PSEUDO_CLASSES]=
+		g_param_spec_override("style-pseudo-classes",
+								g_object_interface_find_property(stylableIface, "style-pseudo-classes"));
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWindowContentX11Properties);
+
+	/* Define stylable properties */
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]);
+
+	/* Release allocated resources */
+	g_type_default_interface_unref(stylableIface);
 }
 
 /* Object initialization
@@ -1954,6 +2049,9 @@ void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 
 	/* Add this window to global cache */
 	_xfdashboard_window_content_x11_cache=g_list_prepend(_xfdashboard_window_content_x11_cache, self);
+
+	/* Style content */
+	xfdashboard_stylable_invalidate(XFDASHBOARD_STYLABLE(self));
 }
 
 
@@ -2053,26 +2151,32 @@ void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowCo
 		/* Set value */
 		priv->includeWindowFrame=inIncludeFrame;
 
-		/* (Re-)Setup window content */
+		/* Re-setup X window to include or exclude window frame, i.e. release
+		 * resources, determine new X window ID and re-acquire resources.
+		 */
 		if(priv->window)
 		{
-			/* Re-setup window by releasing all resources first */
+			/* Release acquired resources */
 			_xfdashboard_window_content_x11_release_resources(self);
 
-			/* libwnck resources should never be freed. Just set to NULL to
-			 * unset window but remember window to set it again for re-setup.
+			/* Get new X window depending on if to include or exclude window
+			 * frame.
 			 */
-			window=priv->window;
-			priv->window=NULL;
+			priv->xWindowID=None;
 
-			/* Now set same window again which causes this object to set up all
-			* needed resources again.
-			*/
-			_xfdashboard_window_content_x11_set_window(self, window);
+			if(priv->includeWindowFrame)
+			{
+				priv->xWindowID=_xfdashboard_window_content_x11_get_window_frame_xid(self, priv->window);
+			}
+
+			if(!priv->xWindowID)
+			{
+				priv->xWindowID=xfdashboard_window_tracker_window_x11_get_xid(priv->window);
+			}
+
+			/* Re-acquire resources to update texture for window */
+			_xfdashboard_window_content_x11_acquire_resources(self);
 		}
-
-		/* Invalidate ourselve to get us redrawn */
-		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]);
