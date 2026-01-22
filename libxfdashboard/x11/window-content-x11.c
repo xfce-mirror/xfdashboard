@@ -1823,7 +1823,7 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 /* IMPLEMENTATION: XfdashboardContent */
 
 /* Get preferred size of content */
-static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
+static gboolean _xfdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
 																				gint *outWidth,
 																				gint *outHeight)
 {
@@ -1836,8 +1836,29 @@ static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(
 	self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
 	priv=self->priv;
 
-	/* If window is mapped then get size from cairo X11 surface ... */
-	xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), NULL, NULL, &w, &h);
+	/* If we have a texture from window, return its size as it should reflect
+	 * the size of window.
+	 */
+	if(priv->texture)
+	{
+		w=gdk_texture_get_width(priv->texture);
+		h=gdk_texture_get_height(priv->texture);
+	}
+		/* Otherwise return size of fallback texture, if available */
+		else if(priv->fallbackTexture)
+		{
+			w=gdk_texture_get_width(priv->fallbackTexture);
+			h=gdk_texture_get_height(priv->fallbackTexture);
+		}
+		/* Otherwise and last but not least, just return the size of window */
+		else
+		{
+			xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+															NULL,
+															NULL,
+															&w,
+															&h);
+		}
 
 	/* Set result values */
 	if(outWidth) *outWidth=w;
@@ -1847,7 +1868,7 @@ static gboolean _xdashboard_window_content_x11_content_iface_get_preferred_size(
 }
 
 /* Draw content */
-static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent *inContent,
+static void _xfdashboard_window_content_x11_content_iface_draw(XfdashboardContent *inContent,
 																gint inWidth,
 																gint inHeight,
 																GtkSnapshot *inSnapshot)
@@ -1885,7 +1906,7 @@ static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent
 		return;
 	}
 
-	// TODO: Draw black rectangle if neither texture nor fallback is available?
+	/* If we get here, there is nothing we can draw and we do nothing */
 }
 
 /* Interface initialization
@@ -1893,8 +1914,8 @@ static void _xdashboard_window_content_x11_content_iface_draw(XfdashboardContent
  */
 static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->get_preferred_size=_xdashboard_window_content_x11_content_iface_get_preferred_size;
-	iface->draw=_xdashboard_window_content_x11_content_iface_draw;
+	iface->get_preferred_size=_xfdashboard_window_content_x11_content_iface_get_preferred_size;
+	iface->draw=_xfdashboard_window_content_x11_content_iface_draw;
 }
 
 
