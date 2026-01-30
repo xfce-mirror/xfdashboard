@@ -1824,8 +1824,10 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																				gint *outWidth,
-																				gint *outHeight)
+																					gint inWidth,
+																					gint inHeight,
+																					gint *outPreferredWidth,
+																					gint *outPreferredHeight)
 {
 	XfdashboardWindowContentX11				*self;
 	XfdashboardWindowContentX11Private		*priv;
@@ -1861,8 +1863,8 @@ static gboolean _xfdashboard_window_content_x11_content_iface_get_preferred_size
 		}
 
 	/* Set result values */
-	if(outWidth) *outWidth=w;
-	if(outHeight) *outHeight=h;
+	if(outPreferredWidth) *outPreferredWidth=w;
+	if(outPreferredHeight) *outPreferredHeight=h;
 
 	return(TRUE);
 }

@@ -104,6 +104,10 @@ struct _XfdashboardActorPrivate
 
 	graphene_rect_t						clip;
 
+	XfdashboardContentFitting			contentFitting;
+	gfloat								contentAlignX;
+	gfloat								contentAlignY;
+
 	/* Instance related */
 	XfdashboardActorBackgroundType		backgroundType;
 	XfdashboardContent					*background;
@@ -178,6 +182,11 @@ enum
 	PROP_BORDER_BORDERS,
 	PROP_BORDER_CORNERS,
 	PROP_BORDER_CORNERS_RADIUS,
+
+	/* Content related */
+	PROP_CONTENT_FITTING,
+	PROP_CONTENT_X_ALIGN,
+	PROP_CONTENT_Y_ALIGN,
 
 	/* Overriden properties of interface: XfdashboardStylable */
 	PROP_STYLE_CLASSES,
@@ -1163,23 +1172,190 @@ static void _xfdashboard_actor_snapshot(GtkWidget *inWidget,
 	if(priv->content &&
 		w>0 && h>0)
 	{
+		GtkSnapshot					*contentSnapshot;
+		GskRenderNode				*contentNode;
+		gint						contentSnapshotPushes;
 		gint						contentWidth, contentHeight;
+		graphene_rect_t				contentAllocation;
+		gfloat						contentAlignX, contentAlignY;
+
+		/* Get alignment for content currently set at this actor into a
+		 * temporary variable as it might be temporarily changed, depending on
+		 * content fitting mode.
+		 */
+		contentAlignX=priv->contentAlignX;
+		contentAlignY=priv->contentAlignY;
+
+		/* Create a new snapshot only to render the content into. Afterwards
+		 * it will be freed but its render nodes retrieved to appends them to
+		 * the "real" snapshot passed to this function.
+		 */
+		contentSnapshot=gtk_snapshot_new();
+		contentSnapshotPushes=0;
 
 		/* Content must fit into allocation, so calculate scaling of content */
-		if(xfdashboard_content_get_preferred_size(priv->content, &contentWidth, &contentHeight))
+		if(xfdashboard_content_get_preferred_size(priv->content, w, h, &contentWidth, &contentHeight))
 		{
-			// TODO: gdouble					scaleWidth, scaleHeight;
+			gfloat					contentRatio;
+			graphene_rect_t			repeatAllocation;
 
-			// TODO: /* Calculate scale factors */
-			// TODO: scaleWidth=((gdouble)w)/((gdouble)contentWidth);
-			// TODO: scaleHeight=((gdouble)h)/((gdouble)contentHeight);
+			/* Set up content allocation */
+			contentAllocation.origin.x=0.0f;
+			contentAllocation.origin.y=0.0f;
+			contentAllocation.size.width=contentWidth;
+			contentAllocation.size.height=contentHeight;
 
-			// TODO: /* Set scaling */
-			// TODO: Not yet implemented
+			/* Apply transformation to content depending on selected fitting */
+			switch(priv->contentFitting)
+			{
+				case XFDASHBOARD_CONTENT_FITTING_KEEP:
+					/* We should keep the actual size and aspect ratio of image,
+					 * so do nothing.
+					 */
+					break;
+
+				case XFDASHBOARD_CONTENT_FITTING_CONTAIN:
+					/* Scale down proportional until entire content fits into
+					 * allocation.
+					 */
+					contentRatio=(contentAllocation.size.width/contentAllocation.size.height);
+					contentAllocation.size.width=MIN(contentRatio*h, w);
+					contentAllocation.size.height=contentAllocation.size.width/contentRatio;
+					break;
+
+				case XFDASHBOARD_CONTENT_FITTING_COVER:
+					/* Scale down proportional until smallest side of content
+					 * fits into allocation.
+					 */
+					contentRatio=(contentAllocation.size.width/contentAllocation.size.height);
+					contentAllocation.size.width=MAX(contentRatio*h, w);
+					contentAllocation.size.height=contentAllocation.size.width/contentRatio;
+					break;
+
+				case XFDASHBOARD_CONTENT_FITTING_STRETCH:
+					/* Stretch content to fit entirely into allocation */
+					contentAllocation.size.width=w;
+					contentAllocation.size.height=h;
+					break;
+
+				case XFDASHBOARD_CONTENT_FITTING_REPEAT_X:
+				case XFDASHBOARD_CONTENT_FITTING_REPEAT_Y:
+				case XFDASHBOARD_CONTENT_FITTING_REPEAT_XY:
+					/* Depending on requested repetition, set up allocation */
+					repeatAllocation.origin.x=0;
+					repeatAllocation.origin.y=0;
+
+					if(priv->contentFitting==XFDASHBOARD_CONTENT_FITTING_REPEAT_X ||
+						priv->contentFitting==XFDASHBOARD_CONTENT_FITTING_REPEAT_XY)
+					{
+						repeatAllocation.size.width=w;
+						contentAlignX=0;
+					}
+						else
+						{
+							repeatAllocation.size.width=contentWidth;
+						}
+
+					if(priv->contentFitting==XFDASHBOARD_CONTENT_FITTING_REPEAT_Y ||
+						priv->contentFitting==XFDASHBOARD_CONTENT_FITTING_REPEAT_XY)
+					{
+						repeatAllocation.size.height=h;
+						contentAlignY=0;
+					}
+						else
+						{
+							repeatAllocation.size.height=contentHeight;
+						}
+
+					/* Set repeat information at snapshot for content */
+					contentAllocation.origin.x=(w-contentAllocation.size.width)*contentAlignX;
+					contentAllocation.origin.y=(h-contentAllocation.size.height)*contentAlignY;
+					repeatAllocation.origin.x=(w-repeatAllocation.size.width)*contentAlignX;
+					repeatAllocation.origin.y=(h-repeatAllocation.size.height)*contentAlignY;
+
+					gtk_snapshot_push_repeat(contentSnapshot, &repeatAllocation, &contentAllocation);
+
+					/* Setting repeat is a push, we need to pop, so count it */
+					contentSnapshotPushes++;
+					break;
+
+				default:
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Cannot fit content into actor with unknown mode %d, will stretch content instead",
+										priv->contentFitting);
+					contentAllocation.size.width=w;
+					contentAllocation.size.height=h;
+					break;
+			}
+
+			/* Calculate position content depending on it size and alignment */
+			contentAllocation.origin.x=(w-contentAllocation.size.width)*contentAlignX;
+			contentAllocation.origin.y=(h-contentAllocation.size.height)*contentAlignY;
+		}
+			/* If content has no preferred size, we should respect, apply the
+			 * entire size of actor.
+			 */
+			else
+			{
+				contentAllocation.origin.x=0;
+				contentAllocation.origin.y=0;
+				contentAllocation.size.width=w;
+				contentAllocation.size.height=h;
+			}
+
+		/* Draw content into snapshot created only for this content */
+		gtk_snapshot_translate(contentSnapshot, &contentAllocation.origin);
+		xfdashboard_content_draw(priv->content, contentAllocation.size.width, contentAllocation.size.height, contentSnapshot);
+
+		/* Restore and free snapshot for this content but retrieve its render
+		 * nodes to append them to the "real" snapshot passed to this function.
+		 */
+		while(contentSnapshotPushes>0)
+		{
+			gtk_snapshot_pop(contentSnapshot);
+			contentSnapshotPushes--;
 		}
 
-		/* Draw content */
-		xfdashboard_content_draw(priv->content, w, h, inSnapshot);
+		contentNode=gtk_snapshot_free_to_node(contentSnapshot);
+
+		/* If we got render nodes, appends them to "real" snapshot passed to
+		 * this function but check if clipping is needed.
+		 */
+		if(contentNode)
+		{
+			/* Determine if clipping is needed, then push clip, append render
+			 * ndode and pop clip on "real" snapshot passed to this function.
+			 */
+			if(contentAllocation.origin.x<0 ||
+				contentAllocation.origin.y<0 ||
+				contentAllocation.size.width>w ||
+				contentAllocation.size.height>h)
+			{
+				graphene_rect_t			clipBounds;
+
+				/* Set clip bounds */
+				clipBounds.origin.x=0;
+				clipBounds.origin.y=0;
+				clipBounds.size.width=w;
+				clipBounds.size.height=h;
+
+				gtk_snapshot_push_clip(inSnapshot, &clipBounds);
+
+				/* Append render nodes */
+				gtk_snapshot_append_node(inSnapshot, contentNode);
+
+				/* Unset clip bounds */
+				gtk_snapshot_pop(inSnapshot);
+			}
+				/* If no clipping is needed, just append the render nodes */
+				else
+				{
+					gtk_snapshot_append_node(inSnapshot, contentNode);
+				}
+
+			/* Release render nodes */
+			gsk_render_node_unref(contentNode);
+		}
 	}
 
 	/* Call virtual function to snapshot the children */
@@ -1417,6 +1593,19 @@ static void _xfdashboard_actor_set_property(GObject *inObject,
 			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_BORDER_CORNERS_RADIUS]);
 			break;
 
+		/* Content related */
+		case PROP_CONTENT_FITTING:
+			xfdashboard_actor_set_content_fitting(self, g_value_get_enum(inValue));
+			break;
+
+		case PROP_CONTENT_X_ALIGN:
+			xfdashboard_actor_set_content_x_align(self, g_value_get_float(inValue));
+			break;
+
+		case PROP_CONTENT_Y_ALIGN:
+			xfdashboard_actor_set_content_y_align(self, g_value_get_float(inValue));
+			break;
+
 		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
 			xfdashboard_stylable_set_classes(XFDASHBOARD_STYLABLE(self),
@@ -1524,6 +1713,19 @@ static void _xfdashboard_actor_get_property(GObject *inObject,
 
 		case PROP_BORDER_CORNERS_RADIUS:
 			g_object_get_property(G_OBJECT(priv->border), "corners-radius", outValue);
+			break;
+
+		/* Content related */
+		case PROP_CONTENT_FITTING:
+			g_value_set_enum(outValue, priv->contentFitting);
+			break;
+
+		case PROP_CONTENT_X_ALIGN:
+			g_value_set_float(outValue, priv->contentAlignX);
+			break;
+
+		case PROP_CONTENT_Y_ALIGN:
+			g_value_set_float(outValue, priv->contentAlignY);
 			break;
 
 		/* Overriden properties of interface: XfdashboardStylable */
@@ -1984,6 +2186,47 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
+	 * XfdashboardActor:content-fitting:
+	 *
+	 * Controls how the content should be made to fit inside the allocation.
+	 */
+	XfdashboardActorProperties[PROP_CONTENT_FITTING]=
+		g_param_spec_enum("content-fitting",
+							"Content fitting",
+							"How to fit content inside the allocation of actor",
+							XFDASHBOARD_TYPE_CONTENT_FITTING,
+							XFDASHBOARD_CONTENT_FITTING_STRETCH,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:content-x-align:
+	 *
+	 * The alignment of content on the X axis within the allocation of actor in
+	 * normalized coordinate between 0.0 and 1.0.
+	 */
+	XfdashboardActorProperties[PROP_CONTENT_X_ALIGN]=
+		g_param_spec_float("content-x-align",
+							"Content X align",
+							"The alignment of content on the X axis within the allocation of actor in normalized coordinate between 0 and 1",
+							0.0f, 1.0f,
+							0.5f,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardActor:content-y-align:
+	 *
+	 * The alignment of content on the Y axis within the allocation of actor in
+	 * normalized coordinate between 0.0 and 1.0.
+	 */
+	XfdashboardActorProperties[PROP_CONTENT_Y_ALIGN]=
+		g_param_spec_float("content-y-align",
+							"Content Y align",
+							"The alignment of content on the Y axis within the allocation of actor in normalized coordinate between 0 and 1",
+							0.0f, 1.0f,
+							0.5f,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
 	 * XfdashboardActor:style-classes:
 	 *
 	 * A string containing the CSS classes set at this actor. If this actor has
@@ -2038,6 +2281,10 @@ void xfdashboard_actor_class_init(XfdashboardActorClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BORDER_BORDERS]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BORDER_CORNERS]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_BORDER_CORNERS_RADIUS]);
+
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CONTENT_FITTING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CONTENT_X_ALIGN]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardActorProperties[PROP_CONTENT_Y_ALIGN]);
 
 	/* Define signals */
 	/**
@@ -2151,6 +2398,9 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->padding[GTK_POS_RIGHT]=0;
 	priv->padding[GTK_POS_TOP]=0;
 	priv->padding[GTK_POS_BOTTOM]=0;
+	priv->contentFitting=XFDASHBOARD_CONTENT_FITTING_STRETCH;
+	priv->contentAlignX=0.5f;
+	priv->contentAlignY=0.5f;
 
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
@@ -3425,6 +3675,162 @@ void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *i
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_content_fitting:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves how to fit the content into the actor's allocation.
+ *
+ * Return value: Returns the fitting mode of type #XfdashboardContentFitting
+ */
+XfdashboardContentFitting xfdashboard_actor_get_content_fitting(XfdashboardActor *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), XFDASHBOARD_CONTENT_FITTING_STRETCH);
+
+	return(self->priv->contentFitting);
+}
+
+/**
+ * xfdashboard_actor_set_content_fitting:
+ * @self: A #XfdashboardActor
+ * @inFitting: The fitting mode
+ *
+ * Sets how to fit the content into the actor's allocation.
+ */
+void xfdashboard_actor_set_content_fitting(XfdashboardActor *self, XfdashboardContentFitting inFitting)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inFitting>=XFDASHBOARD_CONTENT_FITTING_KEEP && inFitting<=XFDASHBOARD_CONTENT_FITTING_REPEAT_XY);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->contentFitting!=inFitting)
+	{
+		/* Set value */
+		priv->contentFitting=inFitting;
+
+		/* Force a redraw of this actor because of changed content */
+		if(priv->content)
+		{
+			xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT_FITTING]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_content_x_align:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves the horizontal alignment for content at @self as normalized
+ * coordinate between 0.0 and 1.0. A value of 0.0 means the content is aligned
+ * to the left side of the actor's allocation and a value of 1.0 means it is
+ * aligned to the right side.
+ *
+ * Return value: Returns horizontal alignment for content.
+ */
+gfloat xfdashboard_actor_get_content_x_align(XfdashboardActor *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0.0f);
+
+	return(self->priv->contentAlignX);
+}
+
+/**
+ * xfdashboard_actor_set_content_x_align:
+ * @self: A #XfdashboardActor
+ * @inAlign: The horizontal alignment
+ *
+ * Sets the horizontal alignment of content at @self. The alignment value at
+ * @inAlign is a normalized coordinate between 0.0 and 1.0 whereby a value of
+ * 0.0 means the content should be aligned to the left side of the actor's
+ * allocation and a value of 1.0 aligns to the right side.
+ */
+void xfdashboard_actor_set_content_x_align(XfdashboardActor *self, gfloat inAlign)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inAlign>=0.0f && inAlign<=1.0f);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->contentAlignX!=inAlign)
+	{
+		/* Set value */
+		priv->contentAlignX=inAlign;
+
+		/* Force a redraw of this actor because of changed content */
+		if(priv->content)
+		{
+			xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT_X_ALIGN]);
+	}
+}
+
+/**
+ * xfdashboard_actor_get_content_y_align:
+ * @self: A #XfdashboardActor
+ *
+ * Retrieves the vertical alignment for content at @self as normalized
+ * coordinate between 0.0 and 1.0. A value of 0.0 means the content is aligned
+ * to the top side of the actor's allocation and a value of 1.0 means it is
+ * aligned to the bottom side.
+ *
+ * Return value: Returns vertical alignment for content.
+ */
+gfloat xfdashboard_actor_get_content_y_align(XfdashboardActor *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), 0.0f);
+
+	return(self->priv->contentAlignY);
+}
+
+/**
+ * xfdashboard_actor_set_content_y_align:
+ * @self: A #XfdashboardActor
+ * @inAlign: The vertical alignment
+ *
+ * Sets the vertical alignment of content at @self. The alignment value at
+ * @inAlign is a normalized coordinate between 0.0 and 1.0 whereby a value of
+ * 0.0 means the content should be aligned to the top side of the actor's
+ * allocation and a value of 1.0 aligns to the bottom side.
+ */
+void xfdashboard_actor_set_content_y_align(XfdashboardActor *self, gfloat inAlign)
+{
+	XfdashboardActorPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
+	g_return_if_fail(inAlign>=0.0f && inAlign<=1.0f);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->contentAlignY!=inAlign)
+	{
+		/* Set value */
+		priv->contentAlignY=inAlign;
+
+		/* Force a redraw of this actor because of changed content */
+		if(priv->content)
+		{
+			xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardActorProperties[PROP_CONTENT_Y_ALIGN]);
 	}
 }
 

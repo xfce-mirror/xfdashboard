@@ -133,6 +133,11 @@ XfdashboardNotificationArea .notification .action-area .action.close
 */
 }
 
+#quicklaunch XfdashboardButton:hover .icon
+{
+	content-fitting: repeat-xy;
+}
+
 #quicklaunch XfdashboardApplicationButton.running
 {
 /*

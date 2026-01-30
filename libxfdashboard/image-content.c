@@ -1283,11 +1283,15 @@ static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUs
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																			gint *outWidth,
-																			gint *outHeight)
+																			gint inWidth,
+																			gint inHeight,
+																			gint *outPreferredWidth,
+																			gint *outPreferredHeight)
 {
 	XfdashboardImageContent					*self;
 	XfdashboardImageContentPrivate			*priv;
+	gint									iconSize;
+	XfdashboardImageContentSizedTexture		*entry;
 	gint									w, h;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
@@ -1298,16 +1302,49 @@ static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(Xfda
 	/* We return at least an image size of 1x1 pixels if we have no texture */
 	w=h=1;
 
-	/* Get size of texture if loaded and available */
-	if(priv->texture)
+	/* If image type is icon, then we have to check if a sized texture for
+	 * icon size (determined from requested width and height) exists and get
+	 * the size of its texture. If no sized texture exists, we guess the icon
+	 * size from requested width and height.
+	 */
+	if(xfdashboard_image_info_get_image_type(priv->imageInfo)==XFDASHBOARD_IMAGE_INFO_TYPE_ICON &&
+		inWidth>0 &&
+		inHeight>0)
 	{
-		w=gdk_texture_get_width(priv->texture);
-		h=gdk_texture_get_height(priv->texture);
+		/* Get sized texture for icon size and get the size of its texture,
+		 * if an icon size was requested and a sized texture was found.
+		 */
+		iconSize=MAX(inWidth, inHeight);
+
+		entry=_xfdashboard_image_content_get_sized_texture(self, iconSize);
+		if(entry &&
+			entry->texture)
+		{
+			/* We got the sized texture, so get its size */
+			w=gdk_texture_get_width(entry->texture);
+			h=gdk_texture_get_height(entry->texture);
+		}
+			else
+			{
+				/* No sized texture for requested icon size was created yet,
+				 * so assume a square icon of requested icon size.
+				 */
+				w=iconSize;
+				h=iconSize;
+			}
 	}
+		/* For all other image types and if no requested size was provided,
+		 * just check if a texture is available and get its size.
+		 */
+		else if(priv->texture)
+		{
+			w=gdk_texture_get_width(priv->texture);
+			h=gdk_texture_get_height(priv->texture);
+		}
 
 	/* Set result values */
-	if(outWidth) *outWidth=w;
-	if(outHeight) *outHeight=h;
+	if(outPreferredWidth) *outPreferredWidth=w;
+	if(outPreferredHeight) *outPreferredHeight=h;
 
 	return(TRUE);
 }

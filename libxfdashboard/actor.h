@@ -188,6 +188,12 @@ void xfdashboard_actor_set_clip(XfdashboardActor *self,
 
 XfdashboardContent* xfdashboard_actor_get_content(XfdashboardActor *self);
 void xfdashboard_actor_set_content(XfdashboardActor *self, XfdashboardContent *inContent);
+XfdashboardContentFitting xfdashboard_actor_get_content_fitting(XfdashboardActor *self);
+void xfdashboard_actor_set_content_fitting(XfdashboardActor *self, XfdashboardContentFitting inFitting);
+gfloat xfdashboard_actor_get_content_x_align(XfdashboardActor *self);
+void xfdashboard_actor_set_content_x_align(XfdashboardActor *self, gfloat inAlign);
+gfloat xfdashboard_actor_get_content_y_align(XfdashboardActor *self);
+void xfdashboard_actor_set_content_y_align(XfdashboardActor *self, gfloat inAlign);
 
 void xfdashboard_actor_add_action(XfdashboardActor *self, XfdashboardAction *inAction);
 void xfdashboard_actor_remove_action(XfdashboardActor *self, XfdashboardAction *inAction);

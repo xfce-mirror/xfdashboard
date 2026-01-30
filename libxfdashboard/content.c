@@ -67,16 +67,19 @@ static guint XfdashboardContentSignals[SIGNAL_LAST]={ 0, };
 
 /* Default implementation of virtual function "get_preferred_size" */
 static gboolean _xfdashboard_content_real_get_preferred_size(XfdashboardContent *self,
-																gint *outWidth,
-																gint *outHeight)
+																gint inWidth,
+																gint inHeight,
+																gint *outPreferredWidth,
+																gint *outPreferredHeight)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
+	g_return_val_if_fail((inWidth==-1 && inHeight==-1) || (inWidth>0 && inHeight>0), FALSE);
 
 	XFDASHBOARD_CONTENT_WARN_NOT_IMPLEMENTED(self, "get_preferred_size");
 
 	/* Set up default preferred size */
-	if(outWidth!=NULL) *outWidth=0;
-	if(outHeight!=NULL) *outHeight=0;
+	if(outPreferredWidth!=NULL) *outPreferredWidth=0;
+	if(outPreferredHeight!=NULL) *outPreferredHeight=0;
 
 	/* The default implementation does not have a preferred size, so return
 	 * FALSE here.
@@ -222,25 +225,36 @@ static void xfdashboard_content_default_init(XfdashboardContentInterface *iface)
  * Returns: %TRUE if the content has a preferred size and %FALSE otherwise
  */
 gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
-												gint *outWidth,
-												gint *outHeight)
+												gint inWidth,
+												gint inHeight,
+												gint *outPreferredWidth,
+												gint *outPreferredHeight)
 {
 	XfdashboardContentInterface		*iface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(self), FALSE);
+	g_return_val_if_fail((inWidth==-1 && inHeight==-1) || (inWidth>0 && inHeight>0), FALSE);
 
 	iface=XFDASHBOARD_CONTENT_GET_IFACE(self);
 
 	/* Call virtual function */
 	if(iface->get_preferred_size)
 	{
-		return(iface->get_preferred_size(self, outWidth, outHeight));
+		return(iface->get_preferred_size(self,
+											inWidth,
+											inHeight,
+											outPreferredWidth,
+											outPreferredHeight));
 	}
 
 	/* If we get here the virtual function was not overridden, so we call
 	 * the default one.
 	 */
-	return(_xfdashboard_content_real_get_preferred_size(self, outWidth, outHeight));
+	return(_xfdashboard_content_real_get_preferred_size(self,
+															inWidth,
+															inHeight,
+															outPreferredWidth,
+															outPreferredHeight));
 }
 
 /**

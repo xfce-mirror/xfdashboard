@@ -284,7 +284,7 @@ static gboolean _xfdashboard_label_get_scaled_icon_size(XfdashboardLabel *self,
 
 	/* If we got a content, get its preferred size and scale it */
 	if(content &&
-		xfdashboard_content_get_preferred_size(content, &w, &h))
+		xfdashboard_content_get_preferred_size(content, -1, -1, &w, &h))
 	{
 		gfloat					aspect;
 
@@ -356,7 +356,7 @@ static gboolean _xfdashboard_label_get_preferred_icon_size(XfdashboardLabel *sel
 
 	/* If we got a content, get its preferred size */
 	if(content &&
-		xfdashboard_content_get_preferred_size(content, &w, &h))
+		xfdashboard_content_get_preferred_size(content, -1, -1, &w, &h))
 	{
 		/* If no icon size synchronisation is turned on and icon size is not set
 		 * to -1, scale size of content to icon size. Otherwise keep determined

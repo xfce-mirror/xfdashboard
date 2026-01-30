@@ -315,7 +315,7 @@ static gboolean _xfdashboard_live_window_simple_get_window_size(XfdashboardLiveW
 			content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(self));
 			if(!content ||
 				!XFDASHBOARD_IS_WINDOW_CONTENT(content) ||
-				!xfdashboard_content_get_preferred_size(content, &windowWidth, &windowHeight))
+				!xfdashboard_content_get_preferred_size(content, -1, -1, &windowWidth, &windowHeight))
 			{
 				/* Either no content was set or it was not a window content or
 				 * the preferred size of the window content could not be

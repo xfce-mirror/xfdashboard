@@ -32,6 +32,47 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+
+/**
+ * XfdashboardContentFitting:
+ * @XFDASHBOARD_CONTENT_FITTING_KEEP: Do not change and keeps the size and
+ *   aspect ratio of content.
+ * @XFDASHBOARD_CONTENT_FITTING_CONTAIN: Scales the content to fit the
+ *   allocation but does not change aspect ratio. The conetnt will appear
+ *   letterboxed if its aspect ratio is different from the allocation aspect
+ *   ratio.
+ * @XFDASHBOARD_CONTENT_FITTING_COVER: Scales the content to cover the entire
+ *   allocation but does not change aspect ratio. The content will appear
+ *   clipped if its aspect ratio is different from the allocation aspect ratio.
+ * @XFDASHBOARD_CONTENT_FITTING_STRETCH: Makes the content fill the entire
+ *   allocation and can change the aspect ratio. The content will appear
+ *   stretched if its aspect ratio is different from the allocation aspect
+ *   ratio.
+ * @XFDASHBOARD_CONTENT_FITTING_REPEAT_X: Makes the content fill the entire
+ *   allocation in x-axis by repeating the content in x-axis. The content size
+ *   and aspect ratio will not be changed but clipped to allocattion.
+ * @XFDASHBOARD_CONTENT_FITTING_REPEAT_Y: Makes the content fill the entire
+ *   allocation in y-axis by repeating the content in y-axis. The content size
+ *   and aspect ratio will not be changed but clipped to allocattion.
+ * @XFDASHBOARD_CONTENT_FITTING_REPEAT_XY: Makes the content fill the entire
+ *   allocation in both axes by repeating the content in both axes. The content
+ *   size and aspect ratio will not be changed but clipped to allocattion.
+ *
+ * Controls how an image or icon should be made to fit inside an allocation.
+ */
+typedef enum /*< prefix=XFDASHBOARD_CONTENT_FITTING >*/
+{
+	XFDASHBOARD_CONTENT_FITTING_KEEP=0,
+	XFDASHBOARD_CONTENT_FITTING_CONTAIN,
+	XFDASHBOARD_CONTENT_FITTING_COVER,
+	XFDASHBOARD_CONTENT_FITTING_STRETCH,
+	XFDASHBOARD_CONTENT_FITTING_REPEAT_X,
+	XFDASHBOARD_CONTENT_FITTING_REPEAT_Y,
+	XFDASHBOARD_CONTENT_FITTING_REPEAT_XY,
+} XfdashboardContentFitting;
+
+
 /* Interface declaration */
 #define XFDASHBOARD_TYPE_CONTENT				(xfdashboard_content_get_type())
 #define XFDASHBOARD_CONTENT(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_CONTENT, XfdashboardContent))
@@ -60,8 +101,15 @@ struct _XfdashboardContentInterface
 
 	/*< public >*/
 	/* Virtual functions */
-	gboolean (*get_preferred_size)(XfdashboardContent *self, gint *outWidth, gint *outHeight);
-	void (*draw)(XfdashboardContent *self, gint inWidth, gint inHeight, GtkSnapshot *inSnapshot);
+	gboolean (*get_preferred_size)(XfdashboardContent *self,
+									gint inWidth,
+									gint inHeight,
+									gint *outPreferredWidth,
+									gint *outPreferredHeight);
+	void (*draw)(XfdashboardContent *self,
+					gint inWidth,
+					gint inHeight,
+					GtkSnapshot *inSnapshot);
 
 	/* Signals */
 	void (*attached)(XfdashboardContent *self, GtkWidget *inWidget);
@@ -74,8 +122,10 @@ struct _XfdashboardContentInterface
 GType xfdashboard_content_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
-												gint *outWidth,
-												gint *outHeight);
+												gint inWidth,
+												gint inHeight,
+												gint *outPreferredWidth,
+												gint *outPreferredHeight);
 void xfdashboard_content_draw(XfdashboardContent *self,
 								gint inWidth,
 								gint inHeight,

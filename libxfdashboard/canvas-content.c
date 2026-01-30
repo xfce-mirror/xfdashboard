@@ -181,8 +181,10 @@ static void _xfdashboard_canvas_content_set_height(XfdashboardCanvasContent *sel
 
 /* Get preferred size of content */
 static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
-																				gint *outWidth,
-																				gint *outHeight)
+																				gint inWidth,
+																				gint inHeight,
+																				gint *outPreferredWidth,
+																				gint *outPreferredHeight)
 {
 	XfdashboardCanvasContent				*self;
 	XfdashboardCanvasContentPrivate			*priv;
@@ -200,8 +202,8 @@ static gboolean _xfdashboard_canvas_content_content_iface_get_preferred_size(Xfd
 	}
 
 	/* Set sizes and return TRUE */
-	if(outWidth) *outWidth=priv->width;
-	if(outHeight) *outHeight=priv->height;
+	if(outPreferredWidth) *outPreferredWidth=priv->width;
+	if(outPreferredHeight) *outPreferredHeight=priv->height;
 
 	return(TRUE);
 }
