@@ -85,7 +85,7 @@ struct _XfdashboardCorePrivate
 
 	XfdashboardStage					*stage;
 	XfdashboardViewManager				*viewManager;
-	// TODO: XfdashboardSearchManager			*searchManager;
+	XfdashboardSearchManager			*searchManager;
 	XfdashboardFocusManager				*focusManager;
 
 	XfdashboardTheme					*theme;
@@ -169,6 +169,13 @@ static guint XfdashboardCoreSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
+#define XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT(component, return_value) \
+	if(!_xfdashboard_core || !_xfdashboard_core->priv) \
+	{ \
+		g_critical("Requested component %s but core was not initialized", component); \
+		return(return_value); \
+	}
 
 /* Single instance of application */
 static XfdashboardCore*		_xfdashboard_core=NULL;
@@ -570,22 +577,26 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 
 	if(priv->viewManager)
 	{
-		/* Unregisters all remaining registered views - no need to unregister them here */
+		/* Unregisters all remaining registered views. There is no need to
+		 * unregister them here.
+		 */
 		g_object_unref(priv->viewManager);
 		priv->viewManager=NULL;
 	}
 
-	// TODO: if(priv->searchManager)
-	// TODO: {
-		// TODO: /* Unregisters all remaining registered providers - no need to unregister them here */
-		// TODO: g_object_unref(priv->searchManager);
-		// TODO: priv->searchManager=NULL;
-	// TODO: }
+	if(priv->searchManager)
+	{
+		/* Unregisters all remaining registered views. There is no need to
+		 * unregister them here.
+		 */
+		g_object_unref(priv->searchManager);
+		priv->searchManager=NULL;
+	}
 
 	if(priv->focusManager)
 	{
-		/* Unregisters all remaining registered focusable actors.
-		 * There is no need to unregister them here.
+		/* Unregisters all remaining registered focusable actors. There is no
+		 * need to unregister them here.
 		 */
 		g_object_unref(priv->focusManager);
 		priv->focusManager=NULL;
@@ -1023,7 +1034,7 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	priv->settings=NULL;
 	priv->stage=NULL;
 	priv->viewManager=NULL;
-	// TODO: priv->searchManager=NULL;
+	priv->searchManager=NULL;
 	priv->focusManager=NULL;
 	priv->theme=NULL;
 	priv->themeChangedBinding=NULL;
@@ -1283,7 +1294,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
 
 	/* Register built-in search providers */
-	// TODO: priv->searchManager=XFDASHBOARD_SEARCH_MANAGER(g_object_new(XFDASHBOARD_TYPE_SEARCH_MANAGER, NULL));
+	priv->searchManager=XFDASHBOARD_SEARCH_MANAGER(g_object_new(XFDASHBOARD_TYPE_SEARCH_MANAGER, NULL));
 
 	// TODO: xfdashboard_search_manager_register(priv->searchManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER);
 
@@ -1567,13 +1578,6 @@ void xfdashboard_core_resume(XfdashboardCore *self)
 	}
 }
 
-#define XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT(component, return_value) \
-	if(!_xfdashboard_core || !_xfdashboard_core->priv) \
-	{ \
-		g_critical("Requested component %s but core was not initialized", component); \
-		return(return_value); \
-	}
-
 /**
  * xfdashboard_core_get_settings:
  *
@@ -1719,34 +1723,20 @@ XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void)
 	// TODO: return(pluginsManager);
 // TODO: }
 
-// TODO: /**
- // TODO: * xfdashboard_core_get_search_manager:
- // TODO: *
- // TODO: * Retrieves the singleton instance of #XfdashboardSearchManager from
- // TODO: * core instance at @self.
- // TODO: *
- // TODO: * Returns: (transfer full): The instance of #XfdashboardSearchManager.
- // TODO: *   Use g_object_unref() when done.
- // TODO: */
-// TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self)
-// TODO: {
-	// TODO: XfdashboardSearchManager			*searchManager;
+/**
+ * xfdashboard_core_get_search_manager:
+ *
+ * Retrieves the #XfdashboardSearchManager object of #XfdashboardCore singleton.
+ *
+ * Returns: (transfer full): The instance of #XfdashboardSearchManager.
+ *   Use g_object_unref() when done.
+ */
+XfdashboardSearchManager* xfdashboard_core_get_search_manager(void)
+{
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("search manager", NULL);
 
-	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	// TODO: searchManager=NULL;
-
-	// TODO: /* Get default single instance if NULL is requested */
-	// TODO: if(!self) self=_xfdashboard_core;
-
-	// TODO: /* Get search manager */
-	// TODO: if(G_LIKELY(self)) searchManager=self->priv->searchManager;
-
-	// TODO: /* Take extra reference on object */
-	// TODO: if(searchManager) g_object_ref(searchManager);
-
-	// TODO: return(searchManager);
-// TODO: }
+	return(_xfdashboard_core->priv->searchManager);
+}
 
 /**
  * xfdashboard_core_get_view_manager:

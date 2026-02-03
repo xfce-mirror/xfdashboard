@@ -38,7 +38,7 @@
 #include <libxfdashboard/focus-manager.h>
 #include <libxfdashboard/notification-manager.h>
 // TODO: #include <libxfdashboard/plugins-manager.h>
-// TODO: #include <libxfdashboard/search-manager.h>
+#include <libxfdashboard/search-manager.h>
 #include <libxfdashboard/stage.h>
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/theme.h>
@@ -170,7 +170,7 @@ XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void);
 XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void);
 XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void);
 // TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(void);
-// TODO: XfdashboardSearchManager* xfdashboard_core_get_search_manager(void);
+XfdashboardSearchManager* xfdashboard_core_get_search_manager(void);
 XfdashboardViewManager* xfdashboard_core_get_view_manager(void);
 XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(void);
 XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(void);

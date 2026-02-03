@@ -296,7 +296,7 @@ static void _xfdashboard_view_set_property(GObject *inObject,
 											GParamSpec *inSpec)
 {
 	XfdashboardView		*self=XFDASHBOARD_VIEW(inObject);
-	
+
 	switch(inPropID)
 	{
 		case PROP_VIEW_ID:
