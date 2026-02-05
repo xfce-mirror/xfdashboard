@@ -81,6 +81,7 @@ libxfdashboard_la_headers = \
 	scaled-grid-layout.h \
 	scene.h \
 	scrollbar.h \
+	search-box.h \
 	search-manager.h \
 	search-provider.h \
 	selection-controller.h \
@@ -167,6 +168,7 @@ libxfdashboard_la_SOURCES = \
 	scaled-grid-layout.c \
 	scene.c \
 	scrollbar.c \
+	search-box.c \
 	search-manager.c \
 	search-provider.c \
 	selection-controller.c \

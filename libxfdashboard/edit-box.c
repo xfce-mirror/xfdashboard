@@ -273,7 +273,7 @@ static PangoAttrList* _xfdashboard_edit_box_merge_pango_attr_list(PangoAttrList 
 	/* If start index is -1, then set it to beginning index */
 	start=(inStartIndex>=0 ? (guint)inStartIndex : PANGO_ATTR_INDEX_FROM_TEXT_BEGINNING);
 
-	/* If end index is -1, then set it to eend index */
+	/* If end index is -1, then set it to end index */
 	end=(inEndIndex>=0 ? (guint)inEndIndex : PANGO_ATTR_INDEX_TO_TEXT_END);
 
 	/* If both indices are equal they do not apply to any text, so do nothing */
@@ -308,7 +308,8 @@ static PangoAttrList* _xfdashboard_edit_box_merge_pango_attr_list(PangoAttrList 
 		 * for better performance as the ranges defined by start and end index
 		 * should never overlap.
 		 */
-		pango_attr_list_insert(inAttrList, attr);
+		// TODO: pango_attr_list_insert(inAttrList, attr);
+		pango_attr_list_change(inAttrList, attr);
 	}
 
 	/* Release allocated resources */
@@ -333,17 +334,16 @@ static PangoAttrList* _xfdashboard_edit_box_create_pango_color_attrs(const GdkRG
 	/* Create empty color attribute list */
 	attrList=pango_attr_list_new();
 
-	/* Add foreground color to color attribute list if not transparent */
-	if(gdk_rgba_is_opaque(inForegroundColor))
-	{
-		attr=pango_attr_foreground_new(inForegroundColor->red * 0xffff, inForegroundColor->green * 0xffff, inForegroundColor->blue * 0xffff);
-		pango_attr_list_insert(attrList, attr);
+	/* Add foreground color to color attribute list */
+	attr=pango_attr_foreground_new(inForegroundColor->red * 0xffff, inForegroundColor->green * 0xffff, inForegroundColor->blue * 0xffff);
+	pango_attr_list_insert(attrList, attr);
 
-		attr=pango_attr_foreground_alpha_new(inForegroundColor->alpha * 0xffff);
-		pango_attr_list_insert(attrList, attr);
-	}
+	attr=pango_attr_foreground_alpha_new(inForegroundColor->alpha * 0xffff);
+	pango_attr_list_insert(attrList, attr);
 
-	/* Add background color to color attribute list if not transparent */
+	/* Add background color to color attribute list if it is not transparent
+	 * and will "overwrite".
+	 */
 	if(gdk_rgba_is_opaque(inBackgroundColor))
 	{
 		attr=pango_attr_background_new(inBackgroundColor->red * 0xffff, inBackgroundColor->green * 0xffff, inBackgroundColor->blue * 0xffff);
@@ -1492,6 +1492,8 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 								"clicked",
 								G_CALLBACK(_xfdashboard_edit_box_on_secondary_icon_clicked),
 								self);
+
+	_xfdashboard_edit_box_on_text_changed(self, NULL);
 }
 
 

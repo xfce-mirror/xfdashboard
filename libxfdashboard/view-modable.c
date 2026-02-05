@@ -45,7 +45,7 @@
  * Also a view mode can be removed with xfdashboard_view_modable_remove_view_mode().
  *
  * The view should call xfdashboard_view_modable_layout_changed() whenever the
- * active view mode should update it layout, e.g. because of changed properties
+ * active view mode should update its layout, e.g. because of changed properties
  * affecting the layout. The view has also to connect to the signal
  * XfdashboardViewMode::layout-changed of each view mode to implement the view
  * mode specific layout function, see XfdashboardViewMode::layout-changed.

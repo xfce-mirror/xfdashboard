@@ -54,7 +54,7 @@ XfdashboardNotificationArea .notification
 
 XfdashboardNotificationArea .notification .message
 {
-	text-color: #ffffffff;
+	text-color: white;
 	icon-size: 32;
 	sync-icon-size: false;
 	x-expand: true;
@@ -100,7 +100,7 @@ XfdashboardNotificationArea .notification .action-area .action.close
 }
 
 /* Quicklaunch */
-#quicklaunch
+XfdashboardQuicklaunch
 {
 	padding: 8;
 	spacing: 4;
@@ -113,7 +113,7 @@ XfdashboardNotificationArea .notification .action-area .action.close
 	unscaled-icon-size: 64;
 }
 
-#quicklaunch XfdashboardButton
+XfdashboardQuicklaunch XfdashboardButton
 {
 	icon-size: 64;
 	padding: 4;
@@ -122,7 +122,7 @@ XfdashboardNotificationArea .notification .action-area .action.close
 */
 }
 
-#quicklaunch XfdashboardButton:hover
+XfdashboardQuicklaunch XfdashboardButton:hover
 {
 	background-type: fill rounded-corners;
 	background-color: #93c1ffff;
@@ -133,19 +133,19 @@ XfdashboardNotificationArea .notification .action-area .action.close
 */
 }
 
-#quicklaunch XfdashboardButton:hover .icon
+XfdashboardQuicklaunch XfdashboardButton:hover .icon
 {
 	content-fitting: repeat-xy;
 }
 
-#quicklaunch XfdashboardApplicationButton.running
+XfdashboardQuicklaunch XfdashboardApplicationButton.running
 {
 /*
 	effects: running-application;
 */
 }
 
-#quicklaunch.drop-target
+XfdashboardQuicklaunch.drop-target
 {
 	background-color: #93c1ff80;
 	border-width: 1.5;
@@ -310,11 +310,13 @@ XfdashboardScrollbar .slider.dragged
 XfdashboardEditBox
 {
 	padding: 4;
-/*
 	spacing: 4;
-	text-color: #ffffffff;
-	hint-text-color: #c0c0c0ff;
-*/
+	text-color: black;
+}
+
+XfdashboardEditBox.placeholder
+{
+	text-color: #c0c0c080;
 }
 
 XfdashboardEditBox .primary-icon,
@@ -330,7 +332,7 @@ XfdashboardButton
 {
 	icon-size: 16;
 	text-justify: left;
-	text-color: #ffffffff;
+	text-color: white;
 }
 
 /* Application buttons */
@@ -369,7 +371,7 @@ XfdashboardWorkspaceSelector
 }
 
 /* Search text box */
-#searchbox
+XfdashboardSearchBox
 {
 	background-type: fill border rounded-corners;
 	background-color: #ffffff18;
@@ -384,12 +386,12 @@ XfdashboardWorkspaceSelector
 	placeholder: "Just type to search ...";
 }
 
-#searchbox.placeholder
+XfdashboardSearchBox.placeholder
 {
-	text-color: #c0c0c080;
+	text-color: #a0a0a0ff;
 }
 
-#searchbox.search-active
+XfdashboardSearchBox.search-active
 {
 	secondary-icon: @clear-icon;
 }
@@ -574,22 +576,20 @@ XfdashboardWindowsView
 }
 
 /* Focus */
-#searchbox.focus,
+XfdashboardSearchBox.focus,
 XfdashboardViewSelector.focus,
 XfdashboardViewModeSelector.focus,
-#quicklaunch.focus,
+XfdashboardQuicklaunch.focus,
 #workspace-selector.focus
 {
 	border-color: path #3d71ffff #3dffffff;
 	border-width: 3.0;
 }
 
-#searchbox.focus
+XfdashboardSearchBox.placeholder.focus
 {
 	background-color: #93c1ff50;
-/*
-	hint-text-color: #e0e0e0ff;
-*/
+	text-color: #e0e0e0ff;
 }
 
 XfdashboardViewSelector.focus,
@@ -603,22 +603,22 @@ XfdashboardViewModeSelector.focus
 	background-color: #93c1ff80;
 }
 
-#quicklaunch XfdashboardButton:selected
+XfdashboardQuicklaunch XfdashboardButton:selected
 {
 	background-type: fill border rounded-corners;
 	background-color: #93c1ffff;
-	border-color: #ffffffff;
+	border-color: white;
 	corners: all;
 	corners-radius: 4.0;
 }
 
-#quicklaunch .applications-button:selected,
-#quicklaunch .applications-button.search-active:selected,
-#quicklaunch .applications-button:checked:selected
+XfdashboardQuicklaunch .applications-button:selected,
+XfdashboardQuicklaunch .applications-button.search-active:selected,
+XfdashboardQuicklaunch .applications-button:checked:selected
 {
 	background-type: fill border rounded-corners;
 	background-color: #93c1ffff;
-	border-color: #ffffffff;
+	border-color: white;
 }
 
 XfdashboardWindowsView XfdashboardLiveWindow:selected
@@ -714,5 +714,5 @@ XfdashboardApplicationsSearchProvider XfdashboardLabel.popup-menu-item
 {
 	icon-size: 16;
 	text-justify: left;
-	text-color: #ffffffff;
+	text-color: white;
 }
