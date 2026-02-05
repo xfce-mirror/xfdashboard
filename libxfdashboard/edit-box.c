@@ -51,6 +51,7 @@
 
 #include <libxfdashboard/click-action.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/image-content.h>
 #include <libxfdashboard/param-spec-rgba.h>
@@ -68,7 +69,9 @@ struct _XfdashboardEditBoxPrivate
 
 	gint						iconSize;
 	XfdashboardImageInfo		*primaryImageInfo;
+	XfdashboardEditBoxAction	primaryAction;
 	XfdashboardImageInfo		*secondaryImageInfo;
+	XfdashboardEditBoxAction	secondaryAction;
 
 	PangoFontDescription		*fontDescription;
 	GdkRGBA						*textColor;
@@ -113,7 +116,9 @@ enum
 
 	PROP_ICON_SIZE,
 	PROP_PRIMARY_ICON,
+	PROP_PRIMARY_ACTION,
 	PROP_SECONDARY_ICON,
+	PROP_SECONDARY_ACTION,
 
 	PROP_LAST
 };
@@ -141,15 +146,50 @@ static GdkRGBA		_xfdashboard_edit_box_default_text_background_color={ 0.0f, 0.0f
 static GdkRGBA		_xfdashboard_edit_box_default_selection_foreground_color={ 1.0f, 1.0f, 1.0f, 1.0f };
 static GdkRGBA		_xfdashboard_edit_box_default_selection_background_color={ 0.0f, 0.0f, 0.5f, 1.0f };
 
+/* Perform a well-known action */
+static void _xfdashboard_edit_box_perform_action(XfdashboardEditBox *self,
+													XfdashboardEditBoxAction inAction,
+													const gchar *inSource)
+{
+	XfdashboardEditBoxPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(inSource);
+
+	priv=self->priv;
+
+	/* Perform action */
+	switch(inAction)
+	{
+		/* Do nothing */
+		case XFDASHBOARD_EDIT_BOX_ACTION_NONE:
+			break;
+
+		/* Clear text box */
+		case XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT:
+			xfdashboard_edit_box_set_text(self, "");
+			break;
+
+		default:
+			g_warning("Cannot perform unknown action %d for %s at %s",
+						inAction,
+						inSource,
+						G_OBJECT_TYPE_NAME(self));
+			break;
+	}
+}
+
 /* Primary icon was clicked */
 static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *self,
 															gpointer inUserData)
 {
+	XfdashboardEditBoxPrivate		*priv;
 	XfdashboardClickAction			*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
+	priv=self->priv;
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
 
 	/* Only emit any of these signals if click was perform with primary button 
@@ -157,6 +197,9 @@ static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *se
 	 */
 	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
+		/* Perform associated action */
+		_xfdashboard_edit_box_perform_action(self, priv->primaryAction, "primary icon");
+
 		/* Emit 'primary-icon-clicked' signal */
 		g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_PRIMARY_ICON_CLICKED], 0);
 	}
@@ -166,11 +209,13 @@ static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *se
 static void _xfdashboard_edit_box_on_secondary_icon_clicked(XfdashboardEditBox *self,
 															gpointer inUserData)
 {
+	XfdashboardEditBoxPrivate		*priv;
 	XfdashboardClickAction			*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
+	priv=self->priv;
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
 
 	/* Only emit any of these signals if click was perform with primary button 
@@ -178,6 +223,9 @@ static void _xfdashboard_edit_box_on_secondary_icon_clicked(XfdashboardEditBox *
 	 */
 	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
+		/* Perform associated action */
+		_xfdashboard_edit_box_perform_action(self, priv->secondaryAction, "secondary icon");
+
 		/* Emit 'secondary-icon-clicked' signal */
 		g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED], 0);
 	}
@@ -984,8 +1032,16 @@ static void _xfdashboard_edit_box_set_property(GObject *inObject,
 			xfdashboard_edit_box_set_primary_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
+		case PROP_PRIMARY_ACTION:
+			xfdashboard_edit_box_set_primary_action(self, g_value_get_enum(inValue));
+			break;
+
 		case PROP_SECONDARY_ICON:
 			xfdashboard_edit_box_set_secondary_icon(self, xfdashboard_value_get_image_info(inValue));
+			break;
+
+		case PROP_SECONDARY_ACTION:
+			xfdashboard_edit_box_set_secondary_action(self, g_value_get_enum(inValue));
 			break;
 
 		default:
@@ -1056,8 +1112,16 @@ static void _xfdashboard_edit_box_get_property(GObject *inObject,
 			xfdashboard_value_set_image_info(outValue, priv->primaryImageInfo);
 			break;
 
+		case PROP_PRIMARY_ACTION:
+			g_value_set_enum(outValue, priv->primaryAction);
+			break;
+
 		case PROP_SECONDARY_ICON:
 			xfdashboard_value_set_image_info(outValue, priv->secondaryImageInfo);
+			break;
+
+		case PROP_SECONDARY_ACTION:
+			g_value_set_enum(outValue, priv->secondaryAction);
 			break;
 
 		default:
@@ -1240,6 +1304,19 @@ static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
+	 * XfdashboardEditBox:primary-action:
+	 *
+	 * The action to perform when primary icon of text box is clicked.
+	 */
+	XfdashboardEditBoxProperties[PROP_PRIMARY_ACTION]=
+		g_param_spec_enum("primary-action",
+							"Primary action",
+							"The action to perform when primary icon is clicked",
+							XFDASHBOARD_TYPE_EDIT_BOX_ACTION,
+							XFDASHBOARD_EDIT_BOX_ACTION_NONE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
 	 * XfdashboardEditBox:secondary-icon:
 	 *
 	 * The image info used to load and to display as secondary icon of text box.
@@ -1249,6 +1326,19 @@ static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 											"Secondary icon",
 											"The image info for the secondary icon shown right of text box",
 											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardEditBox:secondary-action:
+	 *
+	 * The action to perform when secondary icon of text box is clicked.
+	 */
+	XfdashboardEditBoxProperties[PROP_SECONDARY_ACTION]=
+		g_param_spec_enum("secondary-action",
+							"Secondary action",
+							"The action to perform when secondary icon is clicked",
+							XFDASHBOARD_TYPE_EDIT_BOX_ACTION,
+							XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardEditBoxProperties);
 
@@ -1263,7 +1353,9 @@ static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_PLACEHOLDER]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_ICON_SIZE]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_PRIMARY_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_PRIMARY_ACTION]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SECONDARY_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardEditBoxProperties[PROP_SECONDARY_ACTION]);
 
 	/* Define signals */
 	/**
@@ -1336,7 +1428,9 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 	priv->spacing=0;
 	priv->iconSize=0;
 	priv->primaryImageInfo=NULL;
+	priv->primaryAction=XFDASHBOARD_EDIT_BOX_ACTION_NONE;
 	priv->secondaryImageInfo=NULL;
+	priv->secondaryAction=XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT;
 	priv->fontDescription=NULL;
 	priv->textColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_text_foreground_color);
 	priv->textBackgroundColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_text_background_color);
@@ -1535,6 +1629,7 @@ void xfdashboard_edit_box_set_text(XfdashboardEditBox *self, const gchar *inText
 	XfdashboardEditBoxPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(inText);
 
 	priv=self->priv;
 
@@ -1567,6 +1662,7 @@ void xfdashboard_edit_box_set_text_va(XfdashboardEditBox *self, const gchar *inF
 	va_list		args;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(inFormat);
 
 	/* Build formatted text to set */
 	va_start(args, inFormat);
@@ -2176,6 +2272,54 @@ void xfdashboard_edit_box_set_primary_icon(XfdashboardEditBox *self,
 }
 
 /**
+ * xfdashboard_edit_box_get_primary_action:
+ * @self: A #XfdashboardEditBox
+ *
+ * Gets the associated action to perform when clicking primary icon at @self.
+ *
+ * Returns: The associated action of type #XfdashboardEditBoxAction associated
+ *   to primary icon
+ */
+XfdashboardEditBoxAction xfdashboard_edit_box_get_primary_action(XfdashboardEditBox *self)
+{
+	XfdashboardEditBoxPrivate	*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), XFDASHBOARD_EDIT_BOX_ACTION_NONE);
+
+	priv=self->priv;
+
+	return(priv->primaryAction);
+}
+
+/**
+ * xfdashboard_edit_box_set_primary_action:
+ * @self: A #XfdashboardEditBox
+ * @inAction: The action of type #inAction
+ *
+ * Sets the action to perform to @inAction when primary icon at @self is
+ * clicked.
+ */
+void xfdashboard_edit_box_set_primary_action(XfdashboardEditBox *self, XfdashboardEditBoxAction inAction)
+{
+	XfdashboardEditBoxPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(inAction<=XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->primaryAction!=inAction)
+	{
+		/* Set value */
+		priv->primaryAction=inAction;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_PRIMARY_ACTION]);
+	}
+}
+
+/**
  * xfdashboard_edit_box_get_secondary_icon:
  * @self: A #XfdashboardEditBox
  * 
@@ -2255,5 +2399,54 @@ void xfdashboard_edit_box_set_secondary_icon(XfdashboardEditBox *self,
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SECONDARY_ICON]);
+	}
+}
+
+
+/**
+ * xfdashboard_edit_box_get_secondary_action:
+ * @self: A #XfdashboardEditBox
+ *
+ * Gets the associated action to perform when clicking secondary icon at @self.
+ *
+ * Returns: The associated action of type #XfdashboardEditBoxAction associated
+ *   to secondary icon
+ */
+XfdashboardEditBoxAction xfdashboard_edit_box_get_secondary_action(XfdashboardEditBox *self)
+{
+	XfdashboardEditBoxPrivate	*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(self), XFDASHBOARD_EDIT_BOX_ACTION_NONE);
+
+	priv=self->priv;
+
+	return(priv->secondaryAction);
+}
+
+/**
+ * xfdashboard_edit_box_set_secondary_action:
+ * @self: A #XfdashboardEditBox
+ * @inAction: The action of type #inAction
+ *
+ * Sets the action to perform to @inAction when secondary icon at @self is
+ * clicked.
+ */
+void xfdashboard_edit_box_set_secondary_action(XfdashboardEditBox *self, XfdashboardEditBoxAction inAction)
+{
+	XfdashboardEditBoxPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(inAction<=XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->secondaryAction!=inAction)
+	{
+		/* Set value */
+		priv->secondaryAction=inAction;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardEditBoxProperties[PROP_SECONDARY_ACTION]);
 	}
 }

@@ -36,6 +36,21 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+/**
+ * XfdashboardEditBoxAction:
+ * @XFDASHBOARD_EDIT_BOX_ACTION_NONE: Do perform any predefined action
+ * @XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT: Clear the text in edit box
+ *
+ * Determine what to show at background of a stage actor.
+ */
+typedef enum /*< prefix=XFDASHBOARD_EDIT_BOX_ACTION >*/
+{
+	XFDASHBOARD_EDIT_BOX_ACTION_NONE=0,
+	XFDASHBOARD_EDIT_BOX_ACTION_CLEAR_TEXT
+} XfdashboardEditBoxAction;
+
+
 /* Object declaration */
 #define XFDASHBOARD_TYPE_EDIT_BOX				(xfdashboard_edit_box_get_type())
 #define XFDASHBOARD_EDIT_BOX(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_EDIT_BOX, XfdashboardEditBox))
@@ -133,8 +148,14 @@ void xfdashboard_edit_box_set_icon_size(XfdashboardEditBox *self, const gint inI
 XfdashboardImageInfo* xfdashboard_edit_box_get_primary_icon(XfdashboardEditBox *self);
 void xfdashboard_edit_box_set_primary_icon(XfdashboardEditBox *self, XfdashboardImageInfo *inImageInfo);
 
+XfdashboardEditBoxAction xfdashboard_edit_box_get_primary_action(XfdashboardEditBox *self);
+void xfdashboard_edit_box_set_primary_action(XfdashboardEditBox *self, XfdashboardEditBoxAction inAction);
+
 XfdashboardImageInfo* xfdashboard_edit_box_get_secondary_icon(XfdashboardEditBox *self);
 void xfdashboard_edit_box_set_secondary_icon(XfdashboardEditBox *self, XfdashboardImageInfo *inImageInfo);
+
+XfdashboardEditBoxAction xfdashboard_edit_box_get_secondary_action(XfdashboardEditBox *self);
+void xfdashboard_edit_box_set_secondary_action(XfdashboardEditBox *self, XfdashboardEditBoxAction inAction);
 
 G_END_DECLS
 
