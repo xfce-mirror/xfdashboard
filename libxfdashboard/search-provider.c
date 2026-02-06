@@ -69,12 +69,12 @@ enum
 static GParamSpec* XfdashboardSearchProviderProperties[PROP_LAST]={ 0, };
 
 /* Signals */
-enum
-{
-	SIGNAL_LAST
-};
+// TODO: enum
+// TODO: {
+	// TODO: SIGNAL_LAST
+// TODO: };
 
-static guint XfdashboardSearchProviderSignals[SIGNAL_LAST]={ 0, };
+// TODO: static guint XfdashboardSearchProviderSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
@@ -159,7 +159,6 @@ static void _xfdashboard_search_provider_get_property(GObject *inObject,
 			break;
 	}
 }
-
 
 /* Class initialization
  * Override functions in parent classes and define properties

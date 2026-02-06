@@ -155,6 +155,50 @@ static void _xfdashboard_search_manager_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_search_manager_parent_class)->dispose(inObject);
 }
 
+/* Set properties */
+static void _xfdashboard_search_manager_set_property(GObject *inObject,
+														guint inPropID,
+														const GValue *inValue,
+														GParamSpec *inSpec)
+{
+	XfdashboardSearchManager		*self=XFDASHBOARD_SEARCH_MANAGER(inObject);
+
+	switch(inPropID)
+	{
+		case PROP_SEARCH_TEXT:
+			xfdashboard_search_manager_update(self, g_value_get_string(inValue));
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
+/* Get properties */
+static void _xfdashboard_search_manager_get_property(GObject *inObject,
+														guint inPropID,
+														GValue *outValue,
+														GParamSpec *inSpec)
+{
+	XfdashboardSearchManager		*self=XFDASHBOARD_SEARCH_MANAGER(inObject);
+
+	switch(inPropID)
+	{
+		case PROP_ACTIVE:
+			g_value_set_boolean(outValue, self->priv->isActive);
+			break;
+
+		case PROP_SEARCH_TEXT:
+			g_value_set_string(outValue, self->priv->searchText);
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
 /* Class initialization
  * Override functions in parent classes and define properties
  * and signals
@@ -164,6 +208,8 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 	GObjectClass		*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
+	gobjectClass->set_property=_xfdashboard_search_manager_set_property;
+	gobjectClass->get_property=_xfdashboard_search_manager_get_property;
 	gobjectClass->dispose=_xfdashboard_search_manager_dispose;
 
 	/* Define properties */
@@ -577,6 +623,17 @@ gboolean xfdashboard_search_manager_get_active(XfdashboardSearchManager *self)
 
 
 
+
+
+
+
+
+
+
+
+
+
+// TODO: API documentation
 void xfdashboard_search_manager_update(XfdashboardSearchManager *self, const gchar *inSearchText)
 {
 	XfdashboardSearchManagerPrivate		*priv;
