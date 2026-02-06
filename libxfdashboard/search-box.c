@@ -22,18 +22,15 @@
  */
 
 /**
- * SECTION:edit-box
- * @title: Edit box
+ * SECTION:search-box
+ * @title: Search box
  * @short_description: An editable text box to perform search requests
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardSearchBox is a widget that displays custom text. It also allows
- * inline editing of the text if the widget is set editable using
- * xfdashboard_search_box_set_editable().
- *
- * #XfdashboardSearchBox can show two different icons, one at front and one at the
- * end of the edit box, which can be set with the xfdashboard_search_box_set_*_icon()
- * function family.
+ * #XfdashboardSearchBox is a widget that displays custom text and allows
+ * inline editing of the text. Whenever the text changes, it will update the
+ * current search state and search terms of the search manager, see
+ * #XfdashboardSearchManager.
  *
  * The widget can be registered to gain focus as it implements the
  * #XfdashboardFocusable interface.
@@ -63,7 +60,11 @@ struct _XfdashboardSearchBoxPrivate
 	/* Properties related */
 
 	/* Instance related */
-	gpointer dummy;
+	XfdashboardSearchManager		*searchManager;
+	gulong							searchTermsUpdatedID;
+	gulong							notifyActiveChangedID;
+
+	gboolean						preventHandlingTextChanges;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardSearchBox,
@@ -71,26 +72,58 @@ G_DEFINE_TYPE_WITH_CODE(XfdashboardSearchBox,
 						XFDASHBOARD_TYPE_EDIT_BOX,
 						G_ADD_PRIVATE(XfdashboardSearchBox))
 
-/* Properties */
-enum
-{
-	PROP_0,
-
-	PROP_LAST
-};
-
-static GParamSpec* XfdashboardSearchBoxProperties[PROP_LAST]={ 0, };
-
-/* Signals */
-enum
-{
-	SIGNAL_LAST
-};
-
-static guint XfdashboardSearchBoxSignals[SIGNAL_LAST]={ 0, };
-
 
 /* IMPLEMENTATION: Private variables and methods */
+
+/* Called whenever the active search state at search manager changed */
+static void _xfdashboard_search_box_on_search_active_state_changed(XfdashboardSearchBox *self,
+																	GParamSpec *inSpec,
+																	gpointer inUserData)
+{
+	XfdashboardSearchBoxPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_BOX(self));
+
+	priv=self->priv;
+
+	/* If a search is in progress, add class for running search. Otherwise
+	 * remove the class.
+	 */
+	if(xfdashboard_search_manager_get_active(priv->searchManager))
+	{
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "search-active");
+	}
+		else
+		{
+			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "search-active");
+		}
+
+}
+
+/* Search terms at search manager was updated */
+static void _xfdashboard_search_box_on_search_manager_update(XfdashboardSearchBox *self,
+																const gchar *inSearchText,
+																gpointer inUserData)
+{
+	XfdashboardSearchBoxPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_BOX(self));
+	g_return_if_fail(inSearchText);
+
+	priv=self->priv;
+
+	/* Set flag to prevent updating search text at search manager when handling
+	 * the text "changed" signal at this edit box which will be called when
+	 * setting the new search text we got in parameters at this edit box.
+	 */
+	priv->preventHandlingTextChanges=TRUE;
+
+	/* Set new search text at this edit box */
+	xfdashboard_edit_box_set_text(XFDASHBOARD_EDIT_BOX(self), inSearchText);
+
+	/* Unset flag to allow updating search text at search manager again */
+	priv->preventHandlingTextChanges=FALSE;
+}
 
 
 /* IMPLEMENTATION: XfdashboardEditBox */
@@ -100,36 +133,34 @@ static void _xfdashboard_search_box_text_changed(XfdashboardEditBox *inEditBox)
 {
 	XfdashboardSearchBox			*self;
 	XfdashboardSearchBoxPrivate		*priv;
+	const gchar						*searchText;
 
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_BOX(inEditBox));
 
 	self=XFDASHBOARD_SEARCH_BOX(inEditBox);
 	priv=self->priv;
 
-	// TODO: /* Add class "placeholder" if text is empty and placeholder set because then
-	 // TODO: * the placeholder is shown in text box. Handle class "empty" always
-	 // TODO: * regardless if placeholder is set or not.
-	 // TODO: */
-	// TODO: if(xfdashboard_search_box_is_empty(self))
-	// TODO: {
-		// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "empty");
+	/* If flag to prevent handling this signal is set, do nothing and return
+	 * here immediately.
+	 */
+	if(priv->preventHandlingTextChanges) return;
 
-		// TODO: if(xfdashboard_search_box_is_placeholder_set(self))
-		// TODO: {
-			// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "placeholder");
-		// TODO: }
-	// TODO: }
-		// TODO: else
-		// TODO: {
-			// TODO: xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "placeholder");
-			// TODO: xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "empty");
-		// TODO: }
+	/* Block signal handler which is called when the search text at search
+	 * manager was updated as this edit box is the source for this change and
+	 * this signal emission.
+	 */
+	g_signal_handler_block(priv->searchManager, priv->searchTermsUpdatedID);
 
-	// TODO: /* Update style of text box by building and applying pango attributes */
-	// TODO: _xfdashboard_search_box_update_pango_attrs(self);
+	/* Get new search text from this edit box and update search text at search
+	 * manager.
+	 */
+	searchText=xfdashboard_edit_box_get_text(inEditBox);
+	xfdashboard_search_manager_update(priv->searchManager, searchText);
 
-	// TODO: /* Emit signal for text changed */
-	// TODO: g_signal_emit(self, XfdashboardSearchBoxSignals[SIGNAL_CHANGED], 0);
+	/* Unblock the signal again as updating search manager is done and the
+	 * signal emission was handled.
+	 */
+	g_signal_handler_unblock(priv->searchManager, priv->searchTermsUpdatedID);
 }
 
 
@@ -139,45 +170,29 @@ static void _xfdashboard_search_box_text_changed(XfdashboardEditBox *inEditBox)
 static void _xfdashboard_search_box_dispose(GObject *inObject)
 {
 	XfdashboardSearchBox			*self=XFDASHBOARD_SEARCH_BOX(inObject);
-	XfdashboardSearchBoxPrivate	*priv=self->priv;
+	XfdashboardSearchBoxPrivate		*priv=self->priv;
 
 	/* Release our allocated variables */
+	if(priv->searchManager)
+	{
+		if(priv->searchTermsUpdatedID)
+		{
+			g_signal_handler_disconnect(priv->searchManager, priv->searchTermsUpdatedID);
+			priv->searchTermsUpdatedID=0L;
+		}
+
+		if(priv->notifyActiveChangedID)
+		{
+			g_signal_handler_disconnect(priv->searchManager, priv->notifyActiveChangedID);
+			priv->notifyActiveChangedID=0L;
+		}
+
+		g_object_unref(priv->searchManager);
+		priv->searchManager=NULL;
+	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_search_box_parent_class)->dispose(inObject);
-}
-
-/* Set properties */
-static void _xfdashboard_search_box_set_property(GObject *inObject,
-												guint inPropID,
-												const GValue *inValue,
-												GParamSpec *inSpec)
-{
-	XfdashboardSearchBox			*self=XFDASHBOARD_SEARCH_BOX(inObject);
-
-	switch(inPropID)
-	{
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
-}
-
-/* Get properties */
-static void _xfdashboard_search_box_get_property(GObject *inObject,
-												guint inPropID,
-												GValue *outValue,
-												GParamSpec *inSpec)
-{
-	XfdashboardSearchBox			*self=XFDASHBOARD_SEARCH_BOX(inObject);
-	XfdashboardSearchBoxPrivate		*priv=self->priv;
-
-	switch(inPropID)
-	{
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
 }
 
 /* Class initialization
@@ -193,45 +208,6 @@ static void xfdashboard_search_box_class_init(XfdashboardSearchBoxClass *klass)
 	editBoxClass->changed=_xfdashboard_search_box_text_changed;
 
 	gobjectClass->dispose=_xfdashboard_search_box_dispose;
-	gobjectClass->set_property=_xfdashboard_search_box_set_property;
-	gobjectClass->get_property=_xfdashboard_search_box_get_property;
-
-	/* Define properties */
-	// TODO: /**
-	 // TODO: * XfdashboardSearchBox:secondary-action:
-	 // TODO: *
-	 // TODO: * The action to perform when secondary icon of text box is clicked.
-	 // TODO: */
-	// TODO: XfdashboardSearchBoxProperties[PROP_SECONDARY_ACTION]=
-		// TODO: g_param_spec_enum("secondary-action",
-							// TODO: "Secondary action",
-							// TODO: "The action to perform when secondary icon is clicked",
-							// TODO: XFDASHBOARD_TYPE_SEARCH_BOX_ACTION,
-							// TODO: XFDASHBOARD_SEARCH_BOX_ACTION_CLEAR_TEXT,
-							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	// TODO: g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardSearchBoxProperties);
-
-	/* Define stylable properties */
-	// TODO: xfdashboard_stylable_install_property(gobjectClass, XfdashboardSearchBoxProperties[PROP_EDITABLE]);
-
-	/* Define signals */
-	// TODO: /**
-	 // TODO: * XfdashboardSearchBox::changed:
-	 // TODO: * @self: The #XfdashboardSearchBox sending this signal
-	 // TODO: *
-	 // TODO: * Emitted whenever the contents of @self has changed
-	 // TODO: */
-	// TODO: XfdashboardSearchBoxSignals[SIGNAL_CHANGED]=
-		// TODO: g_signal_new("changed",
-						// TODO: G_TYPE_FROM_CLASS(klass),
-						// TODO: G_SIGNAL_RUN_LAST,
-						// TODO: G_STRUCT_OFFSET(XfdashboardSearchBoxClass, changed),
-						// TODO: NULL,
-						// TODO: NULL,
-						// TODO: g_cclosure_marshal_VOID__VOID,
-						// TODO: G_TYPE_NONE,
-						// TODO: 0);
 }
 
 /* Object initialization
@@ -244,7 +220,21 @@ static void xfdashboard_search_box_init(XfdashboardSearchBox *self)
 	priv=self->priv=xfdashboard_search_box_get_instance_private(self);
 
 	/* Set up default values */
-	// TODO: priv->foobar=0;
+	priv->searchManager=g_object_ref(xfdashboard_core_get_search_manager());
+	priv->preventHandlingTextChanges=FALSE;
+
+	/* Connect to search manager signals */
+	priv->searchTermsUpdatedID=
+		g_signal_connect_swapped(priv->searchManager,
+									"update",
+									G_CALLBACK(_xfdashboard_search_box_on_search_manager_update),
+									self);
+
+	priv->notifyActiveChangedID=
+		g_signal_connect_swapped(priv->searchManager,
+									"notify::active",
+									G_CALLBACK(_xfdashboard_search_box_on_search_active_state_changed),
+									self);
 }
 
 

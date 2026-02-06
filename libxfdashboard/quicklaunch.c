@@ -91,7 +91,7 @@ struct _XfdashboardQuicklaunchPrivate
 	XfdashboardViewEmbeddable		*appsButtonViewEmbedder;
 	gchar							*applicationsViewID;
 	gchar							*windowsViewID;
-	gchar							*seaarchViewID;
+	gchar							*searchViewID;
 
 	/* Instance related */
 	GBinding						*settingsFavouritesBinding;
@@ -110,6 +110,8 @@ struct _XfdashboardQuicklaunchPrivate
 
 	XfdashboardApplicationDatabase	*appDB;
 	XfdashboardApplicationTracker	*appTracker;
+
+	XfdashboardSearchManager		*searchManager;
 
 	XfdashboardSettings				*settings;
 };
@@ -2554,17 +2556,28 @@ static void _xfdashboard_quicklaunch_update_show_apps_state(XfdashboardQuicklaun
 			else toggleState=FALSE;
 		xfdashboard_toggle_button_set_toggle_state(XFDASHBOARD_TOGGLE_BUTTON(priv->appsButton), toggleState);
 
-		// TODO: If a search is in progress, add class for running search
-		// TODO: if(xfdashboard_search_manager_is_active(priv->searchManager))
-		// TODO: {
-			// TODO: xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
-		// TODO: }
-			// TODO: else
-			// TODO: {
+		/* If a search is in progress, add class for running search. Otherwise
+		 * remove the class.
+		 */
+		if(xfdashboard_search_manager_get_active(priv->searchManager))
+		{
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
+		}
+			else
+			{
 				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
-			// TODO: }
-		g_warning("%s: Not yet fully implemented (search manager is active?)!", __FUNCTION__);
+			}
 	}
+}
+
+/* Called whenever the active search state at search manager changed */
+static void _xfdashboard_quicklaunch_on_search_active_state_changed(XfdashboardQuicklaunch *self,
+																	GParamSpec *inSpec,
+																	gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+
+	_xfdashboard_quicklaunch_update_show_apps_state(self);
 }
 
 /* Called whenever the toggle state of application buttons changed */
@@ -2607,9 +2620,8 @@ static void _xfdashboard_quicklaunch_on_apps_button_toggle(XfdashboardQuicklaunc
 		/* If search is in progress, switch to search view, otherwise switch to
 		 * windows view.
 		 */
-		/* TODO: if(xfdashboard_search_manager_is_active(priv->searchManager)) switchToView=priv->seaarchViewID;;
-			else */ switchToView=priv->windowsViewID;
-		g_warning("%s: Not yet fully implemented (search manager is active?)!", __FUNCTION__);
+		if(xfdashboard_search_manager_get_active(priv->searchManager)) switchToView=priv->searchViewID;
+			else switchToView=priv->windowsViewID;
 	}
 		/* Otherwise the toggle state is unset and should be set, which will
 		 * activate the applications view.
@@ -2784,17 +2796,17 @@ static void _xfdashboard_quicklaunch_set_search_view_id(XfdashboardQuicklaunch *
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(priv->seaarchViewID, inID)!=0)
+	if(g_strcmp0(priv->searchViewID, inID)!=0)
 	{
 		/* Release old value */
-		if(priv->seaarchViewID)
+		if(priv->searchViewID)
 		{
-			g_free(priv->seaarchViewID);
-			priv->seaarchViewID=NULL;
+			g_free(priv->searchViewID);
+			priv->searchViewID=NULL;
 		}
 
 		/* Set new value */
-		priv->seaarchViewID=g_strdup(inID);
+		priv->searchViewID=g_strdup(inID);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SEARCH_VIEW_ID]);
@@ -3256,10 +3268,10 @@ static void _xfdashboard_quicklaunch_dispose(GObject *inObject)
 		priv->appsButtonViewEmbedder=NULL;
 	}
 
-	if(priv->seaarchViewID)
+	if(priv->searchViewID)
 	{
-		g_free(priv->seaarchViewID);
-		priv->seaarchViewID=NULL;
+		g_free(priv->searchViewID);
+		priv->searchViewID=NULL;
 	}
 
 	if(priv->windowsViewID)
@@ -3278,6 +3290,12 @@ static void _xfdashboard_quicklaunch_dispose(GObject *inObject)
 	{
 		g_object_unref(priv->settingsFavouritesBinding);
 		priv->settingsFavouritesBinding=NULL;
+	}
+
+	if(priv->searchManager)
+	{
+		g_object_unref(priv->searchManager);
+		priv->searchManager=NULL;
 	}
 
 	if(priv->appTracker)
@@ -3410,7 +3428,7 @@ static void _xfdashboard_quicklaunch_get_property(GObject *inObject,
 			break;
 
 		case PROP_SEARCH_VIEW_ID:
-			g_value_set_string(outValue, priv->seaarchViewID);
+			g_value_set_string(outValue, priv->searchViewID);
 			break;
 
 
@@ -3802,7 +3820,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->appsButtonViewEmbedder=NULL;
 	priv->applicationsViewID=NULL;
 	priv->windowsViewID=NULL;
-	priv->seaarchViewID=NULL;
+	priv->searchViewID=NULL;
 	priv->dragMode=DRAG_MODE_NONE;
 	priv->dragPreviewIcon=NULL;
 	priv->selectedItem=NULL;
@@ -3819,6 +3837,18 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	 */
 	priv->settings=xfdashboard_core_get_settings();
 	g_object_ref(priv->settings);
+
+	/* Get search manager but take an extra reference because it is saved as
+	 * instance variable. Also connect signals to get notified about active
+	 * state changes.
+	 */
+	priv->searchManager=xfdashboard_core_get_search_manager();
+	g_object_ref(priv->searchManager);
+
+	g_signal_connect_swapped(priv->searchManager,
+								"notify::active",
+								G_CALLBACK(_xfdashboard_quicklaunch_on_search_active_state_changed),
+								self);
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -3896,7 +3926,7 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 								G_BINDING_SYNC_CREATE | G_BINDING_BIDIRECTIONAL);
 
 	/* Get application tracker but take an extra reference because it is saved
-	 * as instance variable. Also connect singals to recognize other running
+	 * as instance variable. Also connect signals to recognize other running
 	 * application which are not known favourites.
 	 */
 	priv->appTracker=xfdashboard_core_get_application_tracker();

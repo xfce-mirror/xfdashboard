@@ -151,12 +151,8 @@ static void _xfdashboard_edit_box_perform_action(XfdashboardEditBox *self,
 													XfdashboardEditBoxAction inAction,
 													const gchar *inSource)
 {
-	XfdashboardEditBoxPrivate		*priv;
-
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
 	g_return_if_fail(inSource);
-
-	priv=self->priv;
 
 	/* Perform action */
 	switch(inAction)

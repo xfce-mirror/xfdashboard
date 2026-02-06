@@ -56,18 +56,38 @@
 struct _XfdashboardSearchManagerPrivate
 {
 	/* Instance related */
-	GList		*registeredProviders;
+	GList				*registeredProviders;
+
+	gboolean			isActive;
+	gchar				*searchText;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardSearchManager,
 							xfdashboard_search_manager,
 							G_TYPE_OBJECT)
 
+/* Properties */
+enum
+{
+	PROP_0,
+
+	PROP_ACTIVE,
+	PROP_SEARCH_TEXT,
+
+	PROP_LAST
+};
+
+static GParamSpec* XfdashboardSearchManagerProperties[PROP_LAST]={ 0, };
+
 /* Signals */
 enum
 {
 	SIGNAL_REGISTERED,
 	SIGNAL_UNREGISTERED,
+
+	SIGNAL_BEGIN,
+	SIGNAL_END,
+	SIGNAL_UPDATE,
 
 	SIGNAL_LAST
 };
@@ -77,6 +97,37 @@ static guint XfdashboardSearchManagerSignals[SIGNAL_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* Set new active search state */
+static void _xfdashboard_search_manager_set_active(XfdashboardSearchManager *self, gboolean inIsActive)
+{
+	XfdashboardSearchManagerPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->isActive!=inIsActive)
+	{
+		/* Set value */
+		priv->isActive=inIsActive;
+
+		/* If new active state is TRUE, then emit "begin" signal. Otherwise
+		 * the new state is FALSE and we emit "end" signal instead.
+		 */
+		if(priv->isActive)
+		{
+			g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_BEGIN], 0);
+		}
+			else
+			{
+				g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_END], 0);
+			}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchManagerProperties[PROP_ACTIVE]);
+	}
+}
 
 
 /* IMPLEMENTATION: GObject */
@@ -94,6 +145,12 @@ static void _xfdashboard_search_manager_dispose(GObject *inObject)
 		priv->registeredProviders=NULL;
 	}
 
+	if(priv->searchText)
+	{
+		g_free(priv->searchText);
+		priv->searchText=NULL;
+	}
+
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_search_manager_parent_class)->dispose(inObject);
 }
@@ -108,6 +165,33 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_search_manager_dispose;
+
+	/* Define properties */
+	/**
+	 * XfdashboardSearchManager:active:
+	 *
+	 * A flag indicating if a search is active at search manager.
+	 */
+	XfdashboardSearchManagerProperties[PROP_ACTIVE]=
+		g_param_spec_boolean("active",
+								"Active",
+								"Whether a search is active",
+								FALSE,
+								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	* XfdashboardSearchManager:search-text:
+	*
+	* The current search text for active search.
+	*/
+	XfdashboardSearchManagerProperties[PROP_SEARCH_TEXT]=
+		g_param_spec_string("search-text",
+							"Search text",
+							"The current search text for active search",
+							"",
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardSearchManagerProperties);
 
 	/* Define signals */
 	/**
@@ -155,6 +239,62 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 						2,
 						G_TYPE_STRING,
 						XFDASHBOARD_TYPE_SEARCH_PROVIDER);
+
+	/**
+	 * XfdashboardSearchManager::begin:
+	 * @self: The search manager sending this signal
+	 *
+	 * This signal is emitted whenever a search at search manager at @self has
+	 * started, i.e. an empty search text was replaced with a non-empty one.
+	 */
+	XfdashboardSearchManagerSignals[SIGNAL_BEGIN]=
+		g_signal_new("begin",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, begin),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
+						0);
+
+	/**
+	 * XfdashboardSearchManager::end:
+	 * @self: The search manager sending this signal
+	 *
+	 * This signal is emitted whenever a search at search manager at @self has
+	 * ended, i.e. a non-empty search text was replaced with an empty one.
+	 */
+	XfdashboardSearchManagerSignals[SIGNAL_END]=
+		g_signal_new("end",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, end),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
+						0);
+
+	/**
+	 * XfdashboardSearchManager::update:
+	 * @self: The search manager sending this signal
+	 * @inSearchText: The new search text
+	 *
+	 * This signal is emitted whenever the search text at search manager at
+	 * @self has changed. The new search text is passed at @inSearchText.
+	 */
+	XfdashboardSearchManagerSignals[SIGNAL_UPDATE]=
+		g_signal_new("update",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, update),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__STRING,
+						G_TYPE_NONE,
+						1,
+						G_TYPE_STRING);
 }
 
 /* Object initialization
@@ -168,6 +308,8 @@ static void xfdashboard_search_manager_init(XfdashboardSearchManager *self)
 
 	/* Set default values */
 	priv->registeredProviders=NULL;
+	priv->isActive=FALSE;
+	priv->searchText=g_strdup("");
 }
 
 
@@ -356,13 +498,10 @@ GList* xfdashboard_search_manager_get_registered(XfdashboardSearchManager *self)
  */
 gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self, const gchar *inID)
 {
-	XfdashboardSearchManagerPrivate		*priv;
 	XfdashboardSearchProvider			*provider;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), FALSE);
 	g_return_val_if_fail(inID && *inID, FALSE);
-
-	priv=self->priv;
 
 	/* Check if search provider with ID is registered by getting the search
 	 * provider with requested ID from list of registered search providers.
@@ -373,7 +512,6 @@ gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *
 	/* If we get here, we did not find a search provider for requested ID */
 	return(FALSE);
 }
-
 
 /**
  * xfdashboard_search_manager_get_registered_id:
@@ -418,4 +556,82 @@ XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(Xfdashbo
 
 	/* Return found search provider which may be NULL if not found */
 	return(foundProvider);
+}
+
+/**
+ * xfdashboard_search_manager_get_active:
+ * @self: A #XfdashboardSearchManager
+ *
+ * Retrieves whether a search is currently active at @self.
+ *
+ * Returns: Returns %TRUE if a search is active, otherwise %FALSE.
+ */
+gboolean xfdashboard_search_manager_get_active(XfdashboardSearchManager *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), FALSE);
+
+	return(self->priv->isActive);
+}
+
+
+
+
+
+void xfdashboard_search_manager_update(XfdashboardSearchManager *self, const gchar *inSearchText)
+{
+	XfdashboardSearchManagerPrivate		*priv;
+	gboolean							currentSearchTextEmpty;
+	gboolean							newSearchTextEmpty;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
+	g_return_if_fail(inSearchText);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(g_strcmp0(priv->searchText, inSearchText))
+	{
+		/* Determine if current and new search texts are empty */
+		if(!priv->searchText || *priv->searchText==0) currentSearchTextEmpty=TRUE;
+			else currentSearchTextEmpty=FALSE;
+
+		if(!inSearchText || *inSearchText==0) newSearchTextEmpty=TRUE;
+			else newSearchTextEmpty=FALSE;
+
+		/* Check if a search begins, then set active state which will emit the
+		 * "begin" signal.
+		 */
+		if(currentSearchTextEmpty!=newSearchTextEmpty &&
+			!newSearchTextEmpty)
+		{
+			_xfdashboard_search_manager_set_active(self, TRUE);
+		}
+
+		/* Update search text, emit "changed" signal with new search text and
+		 * notify about property change.
+		 */
+		if(priv->searchText)
+		{
+			g_free(priv->searchText);
+			priv->searchText=NULL;
+		}
+
+		if(inSearchText)
+		{
+			priv->searchText=g_strdup(inSearchText);
+		}
+
+		g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_UPDATE], 0, priv->searchText);
+
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchManagerProperties[PROP_SEARCH_TEXT]);
+
+		/* Check if a search ends, then unset active state which will emit the
+		 * "end" signal.
+		 */
+		if(currentSearchTextEmpty!=newSearchTextEmpty &&
+			newSearchTextEmpty)
+		{
+			_xfdashboard_search_manager_set_active(self, FALSE);
+		}
+	}
 }

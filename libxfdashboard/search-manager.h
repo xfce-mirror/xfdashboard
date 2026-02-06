@@ -80,6 +80,10 @@ struct _XfdashboardSearchManagerClass
 	/* Signals */
 	void (*registered)(XfdashboardSearchManager *self, XfdashboardSearchProvider *inProvider);
 	void (*unregistered)(XfdashboardSearchManager *self, XfdashboardSearchProvider *inProvider);
+
+	void (*begin)(XfdashboardSearchManager *self);
+	void (*end)(XfdashboardSearchManager *self);
+	void (*update)(XfdashboardSearchManager *self, const gchar *inSearchText);
 };
 
 
@@ -91,6 +95,10 @@ gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self, c
 GList* xfdashboard_search_manager_get_registered(XfdashboardSearchManager *self);
 gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self, const gchar *inID);
 XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(XfdashboardSearchManager *self, const gchar *inID);
+
+gboolean xfdashboard_search_manager_get_active(XfdashboardSearchManager *self);
+
+void xfdashboard_search_manager_update(XfdashboardSearchManager *self, const gchar *inSearchText);
 
 G_END_DECLS
 
