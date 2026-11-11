@@ -55,6 +55,7 @@
 
 #include <libxfdashboard/application-tracker.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/desktop-app-info.h>
 #include <libxfdashboard/utils.h>
 
 

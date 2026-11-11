@@ -212,7 +212,7 @@ static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(Xfdashboard
 	/* Create private data if none was set at object yet */
 	if(!priv)
 	{
-		/* Creata private data structure */
+		/* Create private data structure */
 		priv=g_slice_new0(XfdashboardStylablePrivate);
 
 		/* Get current classes and pseudo-classes of widget if it is derived

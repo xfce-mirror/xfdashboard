@@ -70,6 +70,10 @@ guint xfdashboard_populate_popup_window_menu_items_for_app_info(XfdashboardPopup
 guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(XfdashboardPopupMenu *inMenu,
 																		GAppInfo *inAppInfo);
 
+gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight);
+
+guint xfdashboard_variant_hash(gconstpointer inValue);
+
 #if !GLIB_CHECK_VERSION(2, 80, 0)
 /**
  * GTYPE_TO_POINTER:

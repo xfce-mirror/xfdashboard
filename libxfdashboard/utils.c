@@ -873,3 +873,105 @@ guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(Xfdashboar
 	/* Return number of menu items added to pop-up menu */
 	return(numberItems);
 }
+
+/**
+ * xfdashboard_strcmp0_utf8_nocase:
+ * @inLeft: (nullable): an UTF-8 encoded string
+ * @inRight: (nullable): an UTF-8 encoded string
+ *
+ * Compares the UTF-8 encoded strings at @inLeft and @inRight like `g_strcmp0()`
+ * but in a case-insensitive way.
+ *
+ * Returns: 0 if both are equal, a negative value if term in @inLeft is "smaller"
+ *   and a positive value if @inRight is smaller.
+ */
+gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight)
+{
+	gchar		*lowerLeft;
+	gchar		*lowerRight;
+	gint		result;
+
+	/* First compare NULL-strings */
+	if(!inLeft) return(-(inLeft!=inRight));
+	if(!inRight) return(inLeft!=inRight);
+
+	/* Get lower-case strings to test */
+	lowerLeft=g_utf8_strdown(inLeft, -1);
+	lowerRight=g_utf8_strdown(inRight, -1);
+
+	/* Compare both lower-case strings */
+	result=g_strcmp0(lowerLeft, lowerRight);
+
+	/* Release allocated resources */
+	if(lowerLeft) g_free(lowerLeft);
+	if(lowerRight) g_free(lowerRight);
+
+	/* Return comparison result */
+	return(result);
+}
+
+
+
+/**
+ * xfdashboard_variant_hash:
+ * @inValue: A #GVariant to hash
+ *
+ * Computes a hash value for @inValue that is consistent with g_variant_equal().
+ * Basic types are hashed with g_variant_hash(). Container types are hashed
+ * recursively: the type string of the container is hashed first, then each
+ * child is hashed in order and the results are combined.
+ *
+ * Dictionaries (arrays of dictionary entries) need no special handling, since
+ * each entry is a container with two children, a key and a value.
+ *
+ * The hash depends on the order of the children. Two dictionaries with the same
+ * entries in a different order therefore produce different hash values,
+ * matching the behavior of g_variant_equal().
+ *
+ * This function is suitable for use as a #GHashFunc, for example in
+ * g_hash_table_new(). It is not intended to produce stable values across
+ * process runs or GLib versions.
+ *
+ * Returns: The hash value of @inValue
+ */
+guint xfdashboard_variant_hash(gconstpointer inValue)
+{
+	guint		hash;
+	gsize		numberChildren, i;
+	GVariant	*child;
+
+	g_return_val_if_fail(inValue, 0);
+
+	/* If variant is not a container, it is a base type and we can use the
+	 * default hashing function for variants and return its hash.
+	 */
+	if(!g_variant_is_container(inValue))
+	{
+		hash=g_variant_hash(inValue);
+		return(hash);
+	}
+
+	/* First hash the type of variant. This way even empty arrays of different
+	 * types are not equal.
+	 */
+	hash=g_str_hash(g_variant_get_type_string(inValue));
+
+	/* Iterate through all children of container variant and hash each child by
+	 * calling ourselve recursively.
+	 */
+	numberChildren=g_variant_n_children(inValue);
+	for(i=0; i<numberChildren; i++)
+	{
+		/* Get currently iterated child in container variant */
+		child=g_variant_get_child_value(inValue, i);
+
+		/* Get hash of currently iterated child by calling ourselve */
+		hash=(hash*31)+xfdashboard_variant_hash(child);
+
+		/* Release reference taken above at g_variant_get_child_value() */
+		g_variant_unref(child);
+	}
+
+	/* Return calculated hash from container variant */
+	return(hash);
+}

@@ -1,6 +1,6 @@
 /*
- * search-manager: Single-instance managing search providers and handling search
- *                 requests
+ * search-manager: Single-instance managing registration of search providers and
+ *                 contexts
  *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
@@ -24,20 +24,36 @@
 
 /**
  * SECTION:search-manager
- * @short_description: A manager to manage search providers and to handle search
- *   requests
+ * @short_description: Manages the registration of search providers and contexts
  * @include: libxfdashboard/libxfdashboard.h
  *
- * The search managers manages, keeps and provides a list of registered search
- * providers. It allows to register a #GType, which must be a subclass of
- * #XfdashboardSearchProvider, with an ID by calling the function
- * xfdashboard_search_manager_register() and to unregister this provider type by
- * its ID with xfdashboard_search_manager_unregister().
+ * #XfdashboardSearchManager keeps track of the search providers available to
+ * the application. It does not perform searches itself. Searches are started
+ * and observed through a #XfdashboardSearchContext, which the manager creates
+ * for the caller.
  *
- * Objects interested in a list of registered search providers can obtain a list
- * with xfdashboard_search_manager_get_registered() and to create an object
- * instance of a requested search provider the function
- * xfdashboard_search_manager_create_provider() should be called.
+ * Search providers are registered by their #GType, which must be a subclass
+ * of #XfdashboardSearchProvider. Each registration is identified by a unique
+ * ID. Call xfdashboard_search_manager_register() to add a provider type and
+ * xfdashboard_search_manager_unregister() with the same ID to remove it.
+ *
+ * To find out which providers are currently registered, call
+ * xfdashboard_search_manager_get_registered(). To use an instance of a
+ * registered provider, call xfdashboard_search_manager_get_provider_by_id()
+ * with its ID.
+ *
+ * To run a search, obtain a context with xfdashboard_search_manager_get_context()
+ * or xfdashboard_search_manager_get_context_for_widget(). See
+ * #XfdashboardSearchContext for how to set search terms and receive results.
+ * #XfdashboardSearchManager does not keep a reference to the context it
+ * returns. Obtain a context with xfdashboard_search_manager_get_context() or
+ * xfdashboard_search_manager_get_context_for_widget(). If the manager has no
+ * context yet, it creates a new one. Otherwise it returns the existing context
+ * with an additional reference. In both cases the caller owns one reference
+ * and must release it with g_object_unref() when the context is no longer
+ * needed. A context can be shared by several callers, each holding its own
+ * reference. When the last reference is released, the context is destroyed
+ * and removed from the list of the search manager.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -49,6 +65,7 @@
 #include <glib/gi18n-lib.h>
 
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -57,27 +74,12 @@ struct _XfdashboardSearchManagerPrivate
 {
 	/* Instance related */
 	GList				*registeredProviders;
-
-	gboolean			isActive;
-	gchar				*searchText;
+	GList				*registeredContexts;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardSearchManager,
 							xfdashboard_search_manager,
 							G_TYPE_OBJECT)
-
-/* Properties */
-enum
-{
-	PROP_0,
-
-	PROP_ACTIVE,
-	PROP_SEARCH_TEXT,
-
-	PROP_LAST
-};
-
-static GParamSpec* XfdashboardSearchManagerProperties[PROP_LAST]={ 0, };
 
 /* Signals */
 enum
@@ -85,9 +87,8 @@ enum
 	SIGNAL_REGISTERED,
 	SIGNAL_UNREGISTERED,
 
-	SIGNAL_BEGIN,
-	SIGNAL_END,
-	SIGNAL_UPDATE,
+	SIGNAL_CONTEXT_ADDED,
+	SIGNAL_CONTEXT_REMOVED,
 
 	SIGNAL_LAST
 };
@@ -97,46 +98,74 @@ static guint XfdashboardSearchManagerSignals[SIGNAL_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Set new active search state */
-static void _xfdashboard_search_manager_set_active(XfdashboardSearchManager *self, gboolean inIsActive)
+/* Context data stored at context object */
+typedef struct _XfdashboardSearchManagerContextData		XfdashboardSearchManagerContextData;
+struct _XfdashboardSearchManagerContextData
 {
-	XfdashboardSearchManagerPrivate		*priv;
+	XfdashboardSearchManager		*manager;
+	XfdashboardSearchContext		*context;
+	gchar							*id;
+};
 
-	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
+/* Quark declarations */
+#define XFDASHBOARD_SEARCH_MANAGER_CONTEXT_DATA_QUARK		(_xfdashboard_search_manager_context_data_quark())
 
+static GQuark _xfdashboard_search_manager_context_data_quark(void)
+{
+	return(g_quark_from_static_string("xfdashboard-search-manager-context-data-quark"));
+}
+
+/* A context was removed */
+static void _xfdashboard_search_manager_context_data_removed(gpointer inData)
+{
+	XfdashboardSearchManager				*self;
+	XfdashboardSearchManagerPrivate			*priv;
+	XfdashboardSearchContext				*context;
+	XfdashboardSearchManagerContextData		*data;
+
+	g_return_if_fail(inData);
+
+	data=(XfdashboardSearchManagerContextData*)inData;
+	self=data->manager;
 	priv=self->priv;
+	context=data->context;
 
-	/* Set value if changed */
-	if(priv->isActive!=inIsActive)
-	{
-		/* Set value */
-		priv->isActive=inIsActive;
+	/* Remove context from registered list of contexts. No need to unref the
+	 * context as this signal should only be send from context dispose()
+	 * function, so it has no reference count anymore.
+	 */
+	priv->registeredContexts=g_list_remove(priv->registeredContexts, context);
 
-		/* If new active state is TRUE, then emit "begin" signal. Otherwise
-		 * the new state is FALSE and we emit "end" signal instead.
-		 */
-		if(priv->isActive)
-		{
-			g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_BEGIN], 0);
-		}
-			else
-			{
-				g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_END], 0);
-			}
+	/* Release allocated resources */
+	if(data->id) g_free(data->id);
 
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchManagerProperties[PROP_ACTIVE]);
-	}
+	/* Release data object */
+	g_slice_free(XfdashboardSearchManagerContextData, data);
 }
 
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
+static void _xfdashboard_search_manager_dispose_context_data(gpointer inData,
+																gpointer inUserData)
+{
+	XfdashboardSearchContext				*context;
+	XfdashboardSearchManagerContextData		*data;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_CONTEXT(inData));
+
+	context=XFDASHBOARD_SEARCH_CONTEXT(inData);
+
+	/* Get context data from context and release context */
+	data=g_object_get_qdata(G_OBJECT(context), XFDASHBOARD_SEARCH_MANAGER_CONTEXT_DATA_QUARK);
+	if(data && data->context) g_object_unref(data->context);
+}
+
 static void _xfdashboard_search_manager_dispose(GObject *inObject)
 {
 	XfdashboardSearchManager			*self=XFDASHBOARD_SEARCH_MANAGER(inObject);
-	XfdashboardSearchManagerPrivate	*priv=self->priv;
+	XfdashboardSearchManagerPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
 	if(priv->registeredProviders)
@@ -145,58 +174,23 @@ static void _xfdashboard_search_manager_dispose(GObject *inObject)
 		priv->registeredProviders=NULL;
 	}
 
-	if(priv->searchText)
+	if(priv->registeredContexts)
 	{
-		g_free(priv->searchText);
-		priv->searchText=NULL;
+		/* Do not use g_list_free_full() here as the list will be modified by
+		 * as soon g_object_unref() is called on a XfdashboardSearchContext and
+		 * its reference counter drop to zero. The g_list_free() after
+		 * g_list_foreach() is safe as if "registeredContexts" is NULL because
+		 * all context datas were remove, this function does nothing.
+		 */
+		g_list_foreach(priv->registeredContexts,
+						(GFunc)_xfdashboard_search_manager_dispose_context_data,
+						NULL);
+		g_list_free(priv->registeredContexts);
+		priv->registeredContexts=NULL;
 	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_search_manager_parent_class)->dispose(inObject);
-}
-
-/* Set properties */
-static void _xfdashboard_search_manager_set_property(GObject *inObject,
-														guint inPropID,
-														const GValue *inValue,
-														GParamSpec *inSpec)
-{
-	XfdashboardSearchManager		*self=XFDASHBOARD_SEARCH_MANAGER(inObject);
-
-	switch(inPropID)
-	{
-		case PROP_SEARCH_TEXT:
-			xfdashboard_search_manager_update(self, g_value_get_string(inValue));
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
-}
-
-/* Get properties */
-static void _xfdashboard_search_manager_get_property(GObject *inObject,
-														guint inPropID,
-														GValue *outValue,
-														GParamSpec *inSpec)
-{
-	XfdashboardSearchManager		*self=XFDASHBOARD_SEARCH_MANAGER(inObject);
-
-	switch(inPropID)
-	{
-		case PROP_ACTIVE:
-			g_value_set_boolean(outValue, self->priv->isActive);
-			break;
-
-		case PROP_SEARCH_TEXT:
-			g_value_set_string(outValue, self->priv->searchText);
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
 }
 
 /* Class initialization
@@ -208,47 +202,18 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 	GObjectClass		*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	gobjectClass->set_property=_xfdashboard_search_manager_set_property;
-	gobjectClass->get_property=_xfdashboard_search_manager_get_property;
 	gobjectClass->dispose=_xfdashboard_search_manager_dispose;
-
-	/* Define properties */
-	/**
-	 * XfdashboardSearchManager:active:
-	 *
-	 * A flag indicating if a search is active at search manager.
-	 */
-	XfdashboardSearchManagerProperties[PROP_ACTIVE]=
-		g_param_spec_boolean("active",
-								"Active",
-								"Whether a search is active",
-								FALSE,
-								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	* XfdashboardSearchManager:search-text:
-	*
-	* The current search text for active search.
-	*/
-	XfdashboardSearchManagerProperties[PROP_SEARCH_TEXT]=
-		g_param_spec_string("search-text",
-							"Search text",
-							"The current search text for active search",
-							"",
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardSearchManagerProperties);
 
 	/* Define signals */
 	/**
 	 * XfdashboardSearchManager::registered:
 	 * @self: The search manager sending this signal
 	 * @inID: The ID of search provider registered
-	 * @inTypeID: The #GType ID of search provider registered
+	 * @inProvider: The search provider of type #XfdashboardSearchProvider registered
 	 *
 	 * This signal is emitted whenever a new search provider was registered at
-	 * search manager at @self. The ID is passed at @inID and the #GType at
-	 * @inTypeID.
+	 * search manager at @self. The ID of the new search provider is passed at
+	 * @inID and the search provider itself at @inProvider.
 	 */
 	XfdashboardSearchManagerSignals[SIGNAL_REGISTERED]=
 		g_signal_new("registered",
@@ -267,11 +232,11 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 	 * XfdashboardSearchManager::unregistered:
 	 * @self: The search manager sending this signal
 	 * @inID: The ID of search provider unregistered
-	 * @inTypeID: The #GType ID of search provider unregistered
+	 * @inProvider: The search provider of type #XfdashboardSearchProvider unregistered
 	 *
 	 * This signal is emitted whenever a search provider was unregistered at
-	 * search manager at @self. The ID is passed at @inID and the #GType at
-	 * @inTypeID.
+	 * search manager at @self. The ID of the new search provider is passed at
+	 * @inID and the search provider itself at @inProvider.
 	 */
 	XfdashboardSearchManagerSignals[SIGNAL_UNREGISTERED]=
 		g_signal_new("unregistered",
@@ -287,60 +252,44 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
 						XFDASHBOARD_TYPE_SEARCH_PROVIDER);
 
 	/**
-	 * XfdashboardSearchManager::begin:
-	 * @self: The search manager sending this signal
+	 * XfdashboardSearchManager::context-added:
+	 * @self: The search amanger sending this signal
+	 * @inContext: The search context added
 	 *
-	 * This signal is emitted whenever a search at search manager at @self has
-	 * started, i.e. an empty search text was replaced with a non-empty one.
+	 * This signal is emitted when a new search context at @inContext was added
+	 * to the search manager at @self.
 	 */
-	XfdashboardSearchManagerSignals[SIGNAL_BEGIN]=
-		g_signal_new("begin",
+	XfdashboardSearchManagerSignals[SIGNAL_CONTEXT_ADDED]=
+		g_signal_new("context-added",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, begin),
+						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, context_added),
 						NULL,
 						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	/**
-	 * XfdashboardSearchManager::end:
-	 * @self: The search manager sending this signal
-	 *
-	 * This signal is emitted whenever a search at search manager at @self has
-	 * ended, i.e. a non-empty search text was replaced with an empty one.
-	 */
-	XfdashboardSearchManagerSignals[SIGNAL_END]=
-		g_signal_new("end",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, end),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	/**
-	 * XfdashboardSearchManager::update:
-	 * @self: The search manager sending this signal
-	 * @inSearchText: The new search text
-	 *
-	 * This signal is emitted whenever the search text at search manager at
-	 * @self has changed. The new search text is passed at @inSearchText.
-	 */
-	XfdashboardSearchManagerSignals[SIGNAL_UPDATE]=
-		g_signal_new("update",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, update),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__STRING,
+						g_cclosure_marshal_VOID__OBJECT,
 						G_TYPE_NONE,
 						1,
-						G_TYPE_STRING);
+						XFDASHBOARD_TYPE_SEARCH_CONTEXT);
+
+	/**
+	 * XfdashboardSearchManager::context-removed:
+	 * @self: The search manager sending this signal
+	 * @inContext: The search context removed
+	 *
+	 * This signal is emitted when the search context at @inContext is removed
+	 * removed from the search manager at @self.
+	 */
+	XfdashboardSearchManagerSignals[SIGNAL_CONTEXT_REMOVED]=
+		g_signal_new("context-removed",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchManagerClass, context_removed),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__OBJECT,
+						G_TYPE_NONE,
+						1,
+						XFDASHBOARD_TYPE_SEARCH_CONTEXT);
 }
 
 /* Object initialization
@@ -354,8 +303,7 @@ static void xfdashboard_search_manager_init(XfdashboardSearchManager *self)
 
 	/* Set default values */
 	priv->registeredProviders=NULL;
-	priv->isActive=FALSE;
-	priv->searchText=g_strdup("");
+	priv->registeredContexts=NULL;
 }
 
 
@@ -364,7 +312,7 @@ static void xfdashboard_search_manager_init(XfdashboardSearchManager *self)
 /**
  * xfdashboard_search_manager_register:
  * @self: A #XfdashboardSearchManager
- * @inID: The requested ID to register
+ * @inID: The requested ID of the search provider to register
  * @inProviderType: The #GType of search provider to register
  *
  * Registers the search provider type at @inProviderType with the requested ID
@@ -372,9 +320,11 @@ static void xfdashboard_search_manager_init(XfdashboardSearchManager *self)
  * @inProviderType must contain a #Gtype describing a class type derived from
  * #XFDASHBOARD_TYPE_SEARCH_PROVIDER.
  *
- * Returns: %TRUE if search provider type could be registered or %FALSE if not.
+ * Returns: %TRUE if search provider type could be registered or %FALSE if not
  */
-gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self, const gchar *inID, GType inProviderType)
+gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self,
+												const gchar *inID,
+												GType inProviderType)
 {
 	XfdashboardSearchManagerPrivate		*priv;
 	GList								*iter;
@@ -404,7 +354,7 @@ gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self, con
 		/* Get currently iterated search provider and if it matches the ID the
 		 * new search provider should be registered with, return with error.
 		 */
-		if(!iter->data || XFDASHBOARD_IS_SEARCH_PROVIDER(iter->data)) continue;
+		if(!iter->data || !XFDASHBOARD_IS_SEARCH_PROVIDER(iter->data)) continue;
 
 		provider=XFDASHBOARD_SEARCH_PROVIDER(iter->data);
 		if(xfdashboard_search_provider_has_id(provider, inID))
@@ -418,7 +368,7 @@ gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self, con
 	}
 
 	/* Register search provider */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, SEARCH,
 						"Registering search provider '%s' of type %s",
 						inID,
 						g_type_name(inProviderType));
@@ -444,14 +394,15 @@ gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self, con
 /**
  * xfdashboard_search_manager_unregister:
  * @self: A #XfdashboardSearchManager
- * @inID: The requested ID to unregister
+ * @inID: The requested ID of the search provider to unregister
  *
  * Unregisters the search provider type with the requested ID at @inID from
  * search manager at @self.
  *
- * Returns: %TRUE if search provider type could be unregistered or %FALSE if not.
+ * Returns: %TRUE if search provider type could be unregistered or %FALSE if not
  */
-gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self, const gchar *inID)
+gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self,
+												const gchar *inID)
 {
 	XfdashboardSearchManagerPrivate		*priv;
 	XfdashboardSearchProvider			*foundProvider;
@@ -463,7 +414,7 @@ gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self, c
 	foundProvider=NULL;
 
 	/* Check if search provider is registered  */
-	foundProvider=xfdashboard_search_manager_get_registered_id(self, inID);
+	foundProvider=xfdashboard_search_manager_get_provider_by_id(self, inID);
 
 	/* If we did not find the search provider, return here with error */
 	if(!foundProvider)
@@ -473,7 +424,7 @@ gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self, c
 	}
 
 	/* Remove from list of registered search providers and emit signal */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, SEARCH,
 						"Unregistering search provider '%s' of type %s",
 						inID,
 						G_OBJECT_TYPE_NAME(foundProvider));
@@ -534,7 +485,7 @@ GList* xfdashboard_search_manager_get_registered(XfdashboardSearchManager *self)
 /**
  * xfdashboard_search_manager_has_registered_id:
  * @self: A #XfdashboardSearchManager
- * @inID: The requested ID
+ * @inID: The requested ID of the search provider
  *
  * Checks if a search provider with the requested ID at @inID was registered at
  * search manager at @self.
@@ -542,7 +493,8 @@ GList* xfdashboard_search_manager_get_registered(XfdashboardSearchManager *self)
  * Returns: %TRUE if a search provider was registered with the requested ID or
  *   %FALSE if not.
  */
-gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self, const gchar *inID)
+gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self,
+														const gchar *inID)
 {
 	XfdashboardSearchProvider			*provider;
 
@@ -552,7 +504,7 @@ gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *
 	/* Check if search provider with ID is registered by getting the search
 	 * provider with requested ID from list of registered search providers.
 	 */
-	provider=xfdashboard_search_manager_get_registered_id(self, inID);
+	provider=xfdashboard_search_manager_get_provider_by_id(self, inID);
 	if(provider) return(TRUE);
 
 	/* If we get here, we did not find a search provider for requested ID */
@@ -560,17 +512,18 @@ gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *
 }
 
 /**
- * xfdashboard_search_manager_get_registered_id:
+ * xfdashboard_search_manager_get_provider_by_id:
  * @self: A #XfdashboardSearchManager
- * @inID: The requested ID
+ * @inID: The requested ID of the search provider
  *
- * Checks if a search provider with the requested ID at @inID was registered at
- * search manager at @self.
+ * Get the search provider registered with the requested ID at @inID at search
+ * manager at @self.
  *
- * Returns: %TRUE if a search provider was registered with the requested ID or
- *   %FALSE if not.
+ * Returns: (transfer none): Search provider of type #XfdashboardSearchProvider
+ *   if found or %NULL if not found.
  */
-XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(XfdashboardSearchManager *self, const gchar *inID)
+XfdashboardSearchProvider* xfdashboard_search_manager_get_provider_by_id(XfdashboardSearchManager *self,
+																			const gchar *inID)
 {
 	XfdashboardSearchManagerPrivate		*priv;
 	GList								*iter;
@@ -589,13 +542,12 @@ XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(Xfdashbo
 		/* Get currently iterated search provider and if its ID does not match
 		 * the search provider with the ID to unregister, keep iterating.
 		 */
-		if(!iter->data || XFDASHBOARD_IS_SEARCH_PROVIDER(iter->data)) continue;
+		if(!iter->data || !XFDASHBOARD_IS_SEARCH_PROVIDER(iter->data)) continue;
 
 		provider=XFDASHBOARD_SEARCH_PROVIDER(iter->data);
 		if(!xfdashboard_search_provider_has_id(provider, inID)) continue;
 
-		/* If we found the search provider, remember it and stop iterating.
-		 */
+		/* If we found the search provider, remember it and stop iterating */
 		foundProvider=provider;
 		break;
 	}
@@ -605,90 +557,204 @@ XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(Xfdashbo
 }
 
 /**
- * xfdashboard_search_manager_get_active:
+ * xfdashboard_search_manager_get_context:
  * @self: A #XfdashboardSearchManager
+ * @inContextID: (nullable): The identifier of the search context to retrieve,
+ *   or %NULL to use the default context (whose ID is an empty string).
  *
- * Retrieves whether a search is currently active at @self.
+ * Retrieves a search context based on its ID at @inContextID from the search
+ * manager at @self. If %NULL is used for the ID at @inContextID, the default
+ * context with an empty string ("") as the ID is retrieved.
  *
- * Returns: Returns %TRUE if a search is active, otherwise %FALSE.
+ * If no context with the specified ID is currently registered, a new
+ * #XfdashboardSearchContext is created with that ID, added to the list of
+ * registered contexts of the search manager, and returned.
+ *
+ * The caller is responsible to free the returned context after use with
+ * g_object_unref().
+ *
+ * Returns: (transfer full): A #XfdashboardSearchContext for the requested ID or
+ *   %NULL if the creation of a new context fails.
  */
-gboolean xfdashboard_search_manager_get_active(XfdashboardSearchManager *self)
+XfdashboardSearchContext* xfdashboard_search_manager_get_context(XfdashboardSearchManager *self,
+																	const gchar *inContextID)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), FALSE);
+	XfdashboardSearchManagerPrivate			*priv;
+	GList									*iter;
+	XfdashboardSearchContext				*context;
+	XfdashboardSearchManagerContextData		*data;
 
-	return(self->priv->isActive);
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// TODO: API documentation
-void xfdashboard_search_manager_update(XfdashboardSearchManager *self, const gchar *inSearchText)
-{
-	XfdashboardSearchManagerPrivate		*priv;
-	gboolean							currentSearchTextEmpty;
-	gboolean							newSearchTextEmpty;
-
-	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
-	g_return_if_fail(inSearchText);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), NULL);
 
 	priv=self->priv;
 
-	/* Set value if changed */
-	if(g_strcmp0(priv->searchText, inSearchText))
+	/* If no context ID is given, use default and empty ID */
+	if(!inContextID) inContextID="";
+
+	/* Iterate through list of registered contexts and return a reference to
+	 * existing context if found.
+	 */
+	for(iter=priv->registeredContexts; iter; iter=g_list_next(iter))
 	{
-		/* Determine if current and new search texts are empty */
-		if(!priv->searchText || *priv->searchText==0) currentSearchTextEmpty=TRUE;
-			else currentSearchTextEmpty=FALSE;
+		/* Get currently iterated context */
+		if(!iter->data || !XFDASHBOARD_IS_SEARCH_CONTEXT(iter->data)) continue;
+		context=XFDASHBOARD_SEARCH_CONTEXT(iter->data);
 
-		if(!inSearchText || *inSearchText==0) newSearchTextEmpty=TRUE;
-			else newSearchTextEmpty=FALSE;
-
-		/* Check if a search begins, then set active state which will emit the
-		 * "begin" signal.
+		/* If currently iterated context matches the one to lookup, take
+		 * reference and return it.
 		 */
-		if(currentSearchTextEmpty!=newSearchTextEmpty &&
-			!newSearchTextEmpty)
+		data=g_object_get_qdata(G_OBJECT(context), XFDASHBOARD_SEARCH_MANAGER_CONTEXT_DATA_QUARK);
+		if(g_strcmp0(data->id, inContextID)==0)
 		{
-			_xfdashboard_search_manager_set_active(self, TRUE);
-		}
-
-		/* Update search text, emit "changed" signal with new search text and
-		 * notify about property change.
-		 */
-		if(priv->searchText)
-		{
-			g_free(priv->searchText);
-			priv->searchText=NULL;
-		}
-
-		if(inSearchText)
-		{
-			priv->searchText=g_strdup(inSearchText);
-		}
-
-		g_signal_emit(self, XfdashboardSearchManagerSignals[SIGNAL_UPDATE], 0, priv->searchText);
-
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchManagerProperties[PROP_SEARCH_TEXT]);
-
-		/* Check if a search ends, then unset active state which will emit the
-		 * "end" signal.
-		 */
-		if(currentSearchTextEmpty!=newSearchTextEmpty &&
-			newSearchTextEmpty)
-		{
-			_xfdashboard_search_manager_set_active(self, FALSE);
+			g_object_ref(context);
+			return(context);
 		}
 	}
+
+	/* If we get here, we did not find a matching search context, so create
+	 * a new context, set ID, add it to list of registered ones and return it.
+	 */
+	context=g_object_new(XFDASHBOARD_TYPE_SEARCH_CONTEXT, NULL);
+	if(!context)
+	{
+		g_critical("Could not create context with ID '%s'" , inContextID);
+		return(NULL);
+	}
+
+	data=g_slice_new0(XfdashboardSearchManagerContextData);
+	if(!data)
+	{
+		g_critical("Could not create context data for context with ID '%s'" , inContextID);
+
+		/* Release allocated resources */
+		g_object_unref(context);
+
+		return(NULL);
+	}
+
+	data->manager=self;
+	data->context=context;
+	data->id=g_strdup(inContextID);
+	g_object_set_qdata_full(G_OBJECT(context),
+							XFDASHBOARD_SEARCH_MANAGER_CONTEXT_DATA_QUARK,
+							data,
+							(GDestroyNotify)_xfdashboard_search_manager_context_data_removed);
+
+	priv->registeredContexts=g_list_prepend(priv->registeredContexts, context);
+
+	XFDASHBOARD_DEBUG(self, SEARCH,
+						"Created search context %p with ID '%s'",
+						context,
+						inContextID);
+
+	return(context);
+}
+
+/**
+ * xfdashboard_search_manager_get_context_for_widget:
+ * @self: A #XfdashboardSearchManager
+ * @inContextID: (nullable): The identifier of the search context to retrieve,
+ *   or %NULL to use the default context (whose ID is an empty string).
+ *   The ID may contain templates that are resolved using @inWidget.
+ * @inWidget: (transfer none): The source #GtkWidget to resolve a templated
+ *   context ID at @inContextID.
+ *
+ * Retrieves a search context based on its potentially templated context ID at
+ * @inContextID from the search manager at @self. If %NULL is used for the ID at
+ * @inContextID, the default context with an empty string ("") as the ID is
+ * retrieved.
+ *
+ * If no context with the specified ID is currently registered, a new
+ * #XfdashboardSearchContext is created with that ID, added to the list of
+ * registered contexts of the search manager, and returned.
+ *
+ * Unlike xfdashboard_search_manager_get_context(), this function accepts
+ * template markers in @inContextID. A marker is a "%" followed by a letter.
+ * Before the lookup, each marker is replaced by a value derived from
+ * @inWidget. The following markers are supported:
+ *
+ *   %s: Replaced by the unique ID of the #XfdashboardScene that contains
+ *       @inWidget.
+ *
+ * The caller is responsible to free the returned context after use with
+ * g_object_unref().
+ *
+ * Returns: (transfer full): A #XfdashboardSearchContext associated with the 
+ *   requested ID or %NULL if the creation of a new context fails.
+ */
+XfdashboardSearchContext* xfdashboard_search_manager_get_context_for_widget(XfdashboardSearchManager *self,
+																			const gchar *inContextID,
+																			GtkWidget *inWidget)
+{
+	gchar								*id;
+	XfdashboardSearchContext			*context;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), NULL);
+	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), NULL);
+
+	/* If a context ID is provided, lookup markers and replace them */
+	id=NULL;
+	if(inContextID)
+	{
+		GString							*idReplaced;
+		const gchar						*iter;
+		gunichar						c;
+
+		/* Iterate through provided context ID and replace %-escaped marker
+		 * known with the corresponding string.
+		 */
+		iter=inContextID;
+		idReplaced=g_string_new(NULL);
+		while(*iter)
+		{
+			/* Get currently iterated UTF-8 character */
+			c=g_utf8_get_char_validated(iter, -1);
+
+			/* If we got the escape character "%", then get next character to
+			 * determine if and how to replace this marker. If we cannot
+			 * replace the marker, add the escaped sequence as-is.
+			 */
+			if(c=='%')
+			{
+				/* Get next character */
+				iter=g_utf8_next_char(iter);
+				c=g_utf8_get_char_validated(iter, -1);
+
+				/* Replace the marker but the default is to add the marker
+				 * sequence as-is.
+				 */
+				switch(c)
+				{
+					/* Replace "%s" with address of parent scene of widget */
+					case 's':
+						g_string_append_printf(idReplaced,
+												"scene%p", xfdashboard_get_scene_of_widget(inWidget));
+						break;
+
+					/* The default is to add the marker sequence as-is as it
+					 * could not be replace with anything known.
+					 */
+					default:
+						g_string_append_c(idReplaced, '%');
+						g_string_append_unichar(idReplaced, c);
+						break;
+				}
+			}
+
+			/* Move to next UTF-8 character in string */
+			iter=g_utf8_next_char(iter);
+		}
+
+		/* Get new (modified) context ID */
+		id=g_string_free(idReplaced, FALSE);
+	}
+
+	/* Lookup context with (modified) ID */
+	context=xfdashboard_search_manager_get_context(self, id);
+
+	/* Release allocated resources */
+	if(id) g_free(id);
+
+	/* Return context found */
+	return(context);
 }

@@ -1,6 +1,6 @@
 /*
- * search-manager: Single-instance managing search providers and handling search
- *                 requests
+ * search-manager: Single-instance managing registration of search providers and
+ *                 contexts
  *
  * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
@@ -32,6 +32,7 @@
 #include <glib-object.h>
 
 #include <libxfdashboard/search-provider.h>
+#include <libxfdashboard/search-context.h>
 
 G_BEGIN_DECLS
 
@@ -67,6 +68,8 @@ struct _XfdashboardSearchManager
  * XfdashboardSearchManagerClass:
  * @registered: Class handler for the #XfdashboardSearchManagerClass::registered signal
  * @unregistered: Class handler for the #XfdashboardSearchManagerClass::unregistered signal
+ * @context_added: Class handler for the #XfdashboardSearchManagerClass::context-added signal
+ * @context_removed: Class handler for the #XfdashboardSearchManagerClass::context-removed signal
  *
  * The #XfdashboardSearchManagerClass structure contains only private data
  */
@@ -81,24 +84,30 @@ struct _XfdashboardSearchManagerClass
 	void (*registered)(XfdashboardSearchManager *self, XfdashboardSearchProvider *inProvider);
 	void (*unregistered)(XfdashboardSearchManager *self, XfdashboardSearchProvider *inProvider);
 
-	void (*begin)(XfdashboardSearchManager *self);
-	void (*end)(XfdashboardSearchManager *self);
-	void (*update)(XfdashboardSearchManager *self, const gchar *inSearchText);
+	void (*context_added)(XfdashboardSearchManager *self, XfdashboardSearchContext *inContext);
+	void (*context_removed)(XfdashboardSearchManager *self, XfdashboardSearchContext *inContext);
 };
 
 
 /* Public API */
 GType xfdashboard_search_manager_get_type(void) G_GNUC_CONST;
 
-gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self, const gchar *inID, GType inProviderType);
-gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self, const gchar *inID);
+gboolean xfdashboard_search_manager_register(XfdashboardSearchManager *self,
+												const gchar *inID,
+												GType inProviderType);
+gboolean xfdashboard_search_manager_unregister(XfdashboardSearchManager *self,
+												const gchar *inID);
 GList* xfdashboard_search_manager_get_registered(XfdashboardSearchManager *self);
-gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self, const gchar *inID);
-XfdashboardSearchProvider* xfdashboard_search_manager_get_registered_id(XfdashboardSearchManager *self, const gchar *inID);
+gboolean xfdashboard_search_manager_has_registered_id(XfdashboardSearchManager *self,
+														const gchar *inID);
+XfdashboardSearchProvider* xfdashboard_search_manager_get_provider_by_id(XfdashboardSearchManager *self,
+																			const gchar *inID);
 
-gboolean xfdashboard_search_manager_get_active(XfdashboardSearchManager *self);
-
-void xfdashboard_search_manager_update(XfdashboardSearchManager *self, const gchar *inSearchText);
+XfdashboardSearchContext* xfdashboard_search_manager_get_context(XfdashboardSearchManager *self,
+																	const gchar *inContextID);
+XfdashboardSearchContext* xfdashboard_search_manager_get_context_for_widget(XfdashboardSearchManager *self,
+																			const gchar *inContextID,
+																			GtkWidget *inWidget);
 
 G_END_DECLS
 

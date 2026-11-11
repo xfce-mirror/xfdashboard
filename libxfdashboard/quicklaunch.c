@@ -93,6 +93,8 @@ struct _XfdashboardQuicklaunchPrivate
 	gchar							*windowsViewID;
 	gchar							*searchViewID;
 
+	gchar							*searchContextID;
+
 	/* Instance related */
 	GBinding						*settingsFavouritesBinding;
 
@@ -111,7 +113,7 @@ struct _XfdashboardQuicklaunchPrivate
 	XfdashboardApplicationDatabase	*appDB;
 	XfdashboardApplicationTracker	*appTracker;
 
-	XfdashboardSearchManager		*searchManager;
+	XfdashboardSearchContext		*searchContext;
 
 	XfdashboardSettings				*settings;
 };
@@ -138,6 +140,7 @@ enum
 	PROP_APPLICATIONS_VIEW_ID,
 	PROP_WINDOWS_VIEW_ID,
 	PROP_SEARCH_VIEW_ID,
+	PROP_SEARCH_CONTEXT_ID,
 
 	PROP_LAST
 };
@@ -2559,7 +2562,7 @@ static void _xfdashboard_quicklaunch_update_show_apps_state(XfdashboardQuicklaun
 		/* If a search is in progress, add class for running search. Otherwise
 		 * remove the class.
 		 */
-		if(xfdashboard_search_manager_get_active(priv->searchManager))
+		if(xfdashboard_search_context_get_active(priv->searchContext))
 		{
 			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->appsButton), "search-active");
 		}
@@ -2572,7 +2575,6 @@ static void _xfdashboard_quicklaunch_update_show_apps_state(XfdashboardQuicklaun
 
 /* Called whenever the active search state at search manager changed */
 static void _xfdashboard_quicklaunch_on_search_active_state_changed(XfdashboardQuicklaunch *self,
-																	GParamSpec *inSpec,
 																	gpointer inUserData)
 {
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
@@ -2620,7 +2622,7 @@ static void _xfdashboard_quicklaunch_on_apps_button_toggle(XfdashboardQuicklaunc
 		/* If search is in progress, switch to search view, otherwise switch to
 		 * windows view.
 		 */
-		if(xfdashboard_search_manager_get_active(priv->searchManager)) switchToView=priv->searchViewID;
+		if(xfdashboard_search_context_get_active(priv->searchContext)) switchToView=priv->searchViewID;
 			else switchToView=priv->windowsViewID;
 	}
 		/* Otherwise the toggle state is unset and should be set, which will
@@ -2784,7 +2786,7 @@ static void _xfdashboard_quicklaunch_set_windows_view_id(XfdashboardQuicklaunch 
 	}
 }
 
-/* Set searcg view ID to manage */
+/* Set search view ID to manage */
 static void _xfdashboard_quicklaunch_set_search_view_id(XfdashboardQuicklaunch *self,
 														const gchar *inID)
 {
@@ -2813,6 +2815,57 @@ static void _xfdashboard_quicklaunch_set_search_view_id(XfdashboardQuicklaunch *
 	}
 }
 
+/* Set search context ID this quicklaunch is associated to which is used to
+ * determine if a search request is running or not.
+ */
+static void _xfdashboard_quicklaunch_set_search_context_id(XfdashboardQuicklaunch *self,
+															const gchar *inID)
+{
+	XfdashboardQuicklaunchPrivate		*priv;
+	XfdashboardSearchManager			*searchManager;
+
+	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
+	g_return_if_fail(inID);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(g_strcmp0(priv->searchContextID, inID)!=0)
+	{
+		/* Release old value */
+		if(priv->searchContext)
+		{
+			g_signal_handlers_disconnect_by_data(priv->searchContext, self);
+			g_object_unref(priv->searchContext);
+			priv->searchContext=NULL;
+		}
+
+		if(priv->searchContextID)
+		{
+			g_free(priv->searchContextID);
+			priv->searchContextID=NULL;
+		}
+
+		/* Set new value */
+		priv->searchContextID=g_strdup(inID);
+
+		/* Get new search context from search manager and connect signals to get
+		 * notified about active state changes.
+		 */
+		searchManager=xfdashboard_core_get_search_manager();
+
+		priv->searchContext=xfdashboard_search_manager_get_context_for_widget(searchManager,
+																				priv->searchContextID,
+																				GTK_WIDGET(self));
+		g_signal_connect_swapped(priv->searchContext,
+									"active-changed",
+									G_CALLBACK(_xfdashboard_quicklaunch_on_search_active_state_changed),
+									self);
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardQuicklaunchProperties[PROP_SEARCH_CONTEXT_ID]);
+	}
+}
 
 
 /* IMPLEMENTATION: XfdashboardActor */
@@ -3292,10 +3345,17 @@ static void _xfdashboard_quicklaunch_dispose(GObject *inObject)
 		priv->settingsFavouritesBinding=NULL;
 	}
 
-	if(priv->searchManager)
+	if(priv->searchContext)
 	{
-		g_object_unref(priv->searchManager);
-		priv->searchManager=NULL;
+		g_signal_handlers_disconnect_by_data(priv->searchContext, self);
+		g_object_unref(priv->searchContext);
+		priv->searchContext=NULL;
+	}
+
+	if(priv->searchContextID)
+	{
+		g_free(priv->searchContextID);
+		priv->searchContextID=NULL;
 	}
 
 	if(priv->appTracker)
@@ -3378,6 +3438,10 @@ static void _xfdashboard_quicklaunch_set_property(GObject *inObject,
 			_xfdashboard_quicklaunch_set_search_view_id(self, g_value_get_string(inValue));
 			break;
 
+		case PROP_SEARCH_CONTEXT_ID:
+			_xfdashboard_quicklaunch_set_search_context_id(self, g_value_get_string(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -3431,6 +3495,9 @@ static void _xfdashboard_quicklaunch_get_property(GObject *inObject,
 			g_value_set_string(outValue, priv->searchViewID);
 			break;
 
+		case PROP_SEARCH_CONTEXT_ID:
+			g_value_set_string(outValue, priv->searchContextID);
+			break;
 
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
@@ -3589,6 +3656,19 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 								"builtin.search",
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
+	/**
+	* XfdashboardQuicklaunch:search-context-id:
+	*
+	* The search context ID this quicklaunch is associated to and which is used
+	* to determine an active search request.
+	*/
+	XfdashboardQuicklaunchProperties[PROP_SEARCH_CONTEXT_ID]=
+		g_param_spec_string("search-context-id",
+								"Search context ID",
+								"The search context ID this quicklaunch is associated to",
+								"",
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardQuicklaunchProperties);
 
 	/* Define stylable properties */
@@ -3599,6 +3679,7 @@ static void xfdashboard_quicklaunch_class_init(XfdashboardQuicklaunchClass *klas
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_APPLICATIONS_VIEW_ID]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_WINDOWS_VIEW_ID]);
 	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SEARCH_VIEW_ID]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardQuicklaunchProperties[PROP_SEARCH_CONTEXT_ID]);
 
 	/* Define signals */
 	/**
@@ -3825,6 +3906,8 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->dragPreviewIcon=NULL;
 	priv->selectedItem=NULL;
 	priv->appsButtonActiveViewChangedID=0;
+	priv->searchContext=NULL;
+	priv->searchContextID=NULL;
 
 	/* Get application database but take an extra reference because it is saved
 	 * as instance variable.
@@ -3837,18 +3920,6 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	 */
 	priv->settings=xfdashboard_core_get_settings();
 	g_object_ref(priv->settings);
-
-	/* Get search manager but take an extra reference because it is saved as
-	 * instance variable. Also connect signals to get notified about active
-	 * state changes.
-	 */
-	priv->searchManager=xfdashboard_core_get_search_manager();
-	g_object_ref(priv->searchManager);
-
-	g_signal_connect_swapped(priv->searchManager,
-								"notify::active",
-								G_CALLBACK(_xfdashboard_quicklaunch_on_search_active_state_changed),
-								self);
 
 	/* Set up this widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);

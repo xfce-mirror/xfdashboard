@@ -225,6 +225,10 @@ XDT_CHECK_PACKAGE([GLIB], [glib-2.0], [glib_minimum_version], [
 
 	XDT_PROG_PKG_CONFIG()
 
+	GLIB_INSTALLED_VERSION=$(pkg-config --modversion glib-2.0 | cut -f1,2 -d. | tr '.' '_')
+	AC_DEFINE_UNQUOTED([GLIB_VERSION_MIN_REQUIRED], [GLIB_VERSION_${GLIB_INSTALLED_VERSION}], [Minimum GLib version installed and available])
+	AC_DEFINE_UNQUOTED([GLIB_VERSION_MAX_ALLOWED], [GLIB_VERSION_${GLIB_INSTALLED_VERSION}], [Maximum GLib version installed and allowed])
+
 	GLIB_MKENUMS=`$PKG_CONFIG --variable=glib_mkenums glib-2.0`
 	AC_SUBST(GLIB_MKENUMS)
 

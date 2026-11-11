@@ -161,7 +161,9 @@ static void _xfdashboard_applications_menu_model_clear(XfdashboardApplicationsMe
 
 	priv=self->priv;
 
-	/* Unset filter (forces all rows being accessible and not being skipped/filtered) */
+	/* Unset filter which forces all rows being accessible and not being skipped
+	 * or filtered.
+	 */
 	xfdashboard_model_set_filter(XFDASHBOARD_MODEL(self), NULL, NULL, NULL);
 
 	/* Clean up and remove all rows */
@@ -206,7 +208,7 @@ static gboolean _xfdashboard_applications_menu_model_filter_by_menu(XfdashboardM
 		return(FALSE);
 	}
 
-	/* If menu element is a menu check if it's parent menu is the requested one */
+	/* If menu element is a menu, check if parent menu is the requested one */
 	if(GARCON_IS_MENU(item->menuElement))
 	{
 		if(requestedParentMenu==item->parentMenu ||
@@ -256,7 +258,9 @@ static gboolean _xfdashboard_applications_menu_model_filter_by_section(Xfdashboa
 	/* Get menu element at iterator */
 	item=(XfdashboardApplicationsMenuModelItem*)xfdashboard_model_iter_get(inIter);
 
-	/* If menu element is a menu check if root menu is parent menu and root menu is requested */
+	/* If menu element is a menu, check if root menu is parent menu and root
+	 * menu is requested.
+	 */
 	if((item->section && item->section==requestedSection) ||
 		(!item->section && requestedSection==modelPriv->rootMenu))
 	{
@@ -273,7 +277,9 @@ static gboolean _xfdashboard_applications_menu_model_filter_empty(XfdashboardMod
 	g_return_val_if_fail(XFDASHBOARD_IS_MODEL_ITER(inIter), FALSE);
 	g_return_val_if_fail(GARCON_IS_MENU(inUserData), FALSE);
 
-	/* This functions always returns FALSE because each entry is considered empty and hidden */
+	/* This functions always returns FALSE because each entry is considered
+	 * empty and hidden.
+	 */
 	return(FALSE);
 }
 
@@ -394,10 +400,10 @@ static GarconMenu* _xfdashboard_applications_menu_model_find_section(Xfdashboard
 
 	priv=self->priv;
 
-	/* Finding section is technically the same as looking up similar menu
-	 * but only at top-level menus. So iterate through all parent menu
-	 * until menu is found which parent menu is root menu. That is the
-	 * section and we need to check for a similar one at that level.
+	/* Finding section is technically the same as looking up similar menu but
+	 * only at top-level menus. So iterate through all parent menu until menu is
+	 * found which parent menu is root menu. That is the section and we need to
+	 * check for a similar one at that level.
 	 */
 	sectionMenu=inMenu;
 	do
@@ -444,7 +450,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 	/* Increase reference on menu going to be processed to keep it alive */
 	g_object_ref(inMenu);
 
-	/* Skip additional check on root menu as it must be processed normally and non-disruptively */
+	/* Skip additional check on root menu as it must be processed normally and
+	 * non-disruptively.
+	 */
 	if(inMenu!=priv->rootMenu)
 	{
 		/* Find section to add menu to */
@@ -458,8 +466,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 			gchar									*description;
 			const gchar								*temp;
 
-			/* To increase performance when sorting of filtering this model by title or description
-			 * in a case-insensitive way store title and description in lower case.
+			/* To increase performance when sorting of filtering this model by
+			 * title or description in a case-insensitive way store title and
+			 * description in lower case.
 			 */
 			temp=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(inMenu));
 			if(temp) title=g_utf8_strdown(temp, -1);
@@ -527,8 +536,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 			gchar									*description;
 			const gchar								*temp;
 
-			/* To increase performance when sorting of filtering this model by title or description
-			 * in a case-insensitive way store title and description in lower case.
+			/* To increase performance when sorting of filtering this model by
+			 * title or description in a case-insensitive way store title and
+			 * description in lower case.
 			 */
 			temp=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(menuElement));
 			if(temp) title=g_utf8_strdown(temp, -1);
@@ -576,7 +586,7 @@ static void _xfdashboard_applications_menu_model_fill_model(XfdashboardApplicati
 	_xfdashboard_applications_menu_model_clear(self);
 
 	/* Clear garcon's menu item cache otherwise some items will not be loaded
-	 * if this is a reload of the model or a second(, third, ...) instance of model
+	 * if this is a reload of the model or another instance of model.
 	 */
 	cache=garcon_menu_item_cache_get_default();
 	garcon_menu_item_cache_invalidate(cache);

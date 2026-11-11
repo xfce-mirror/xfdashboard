@@ -43,13 +43,13 @@
 #include <garcon/garcon.h>
 // TODO: #include <libxfce4ui/libxfce4ui.h>
 
+#include <libxfdashboard/applications-search-provider.h>
 #include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/debug.h>
 
-// TODO: #include <libxfdashboard/applications-search-provider.h>
 // TODO: #include <libxfdashboard/search-view.h>
 
 
@@ -586,7 +586,7 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 
 	if(priv->searchManager)
 	{
-		/* Unregisters all remaining registered views. There is no need to
+		/* Unregisters all remaining registered providers. There is no need to
 		 * unregister them here.
 		 */
 		g_object_unref(priv->searchManager);
@@ -1131,6 +1131,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 										{ "windows", XFDASHBOARD_DEBUG_WINDOWS },
 										{ "window-tracker", XFDASHBOARD_DEBUG_WINDOWS },
 										{ "windows-deep-debug", XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG },
+										{ "search", XFDASHBOARD_DEBUG_SEARCH },
 										{ "animation", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "animations", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "plugin", XFDASHBOARD_DEBUG_PLUGINS },
@@ -1296,7 +1297,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	/* Register built-in search providers */
 	priv->searchManager=XFDASHBOARD_SEARCH_MANAGER(g_object_new(XFDASHBOARD_TYPE_SEARCH_MANAGER, NULL));
 
-	// TODO: xfdashboard_search_manager_register(priv->searchManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER);
+	xfdashboard_search_manager_register(priv->searchManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER);
 
 	/* Create single-instance of focus manager to keep it alive while
 	 * application is running.

@@ -428,8 +428,6 @@ static gint _xfdashboard_applications_view_on_all_applications_sort_app_info(Xfd
 	GAppInfo		*rightAppInfo;
 	GFile			*leftFile;
 	GFile			*rightFile;
-	gchar			*leftValue;
-	gchar			*rightValue;
 	gint			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO(inLeft), 1);
@@ -450,39 +448,24 @@ static gint _xfdashboard_applications_view_on_all_applications_sort_app_info(Xfd
 	leftAppInfo=G_APP_INFO(inLeft);
 	rightAppInfo=G_APP_INFO(inRight);
 
-	leftValue=g_utf8_strdown(g_app_info_get_name(leftAppInfo), -1);
-	rightValue=g_utf8_strdown(g_app_info_get_name(rightAppInfo), -1);
-	result=g_strcmp0(leftValue, rightValue);
-	g_free(rightValue);
-	g_free(leftValue);
+	result=xfdashboard_strcmp0_utf8_nocase(g_app_info_get_name(leftAppInfo),
+											g_app_info_get_name(rightAppInfo));
 	if(result!=0) return(result);
 
-	leftValue=g_utf8_strdown(g_app_info_get_display_name(leftAppInfo), -1);
-	rightValue=g_utf8_strdown(g_app_info_get_display_name(rightAppInfo), -1);
-	result=g_strcmp0(leftValue, rightValue);
-	g_free(rightValue);
-	g_free(leftValue);
+	result=xfdashboard_strcmp0_utf8_nocase(g_app_info_get_display_name(leftAppInfo),
+											g_app_info_get_display_name(rightAppInfo));
 	if(result!=0) return(result);
 
-	leftValue=g_utf8_strdown(g_app_info_get_description(leftAppInfo), -1);
-	rightValue=g_utf8_strdown(g_app_info_get_description(rightAppInfo), -1);
-	result=g_strcmp0(leftValue, rightValue);
-	g_free(rightValue);
-	g_free(leftValue);
+	result=xfdashboard_strcmp0_utf8_nocase(g_app_info_get_description(leftAppInfo),
+											g_app_info_get_description(rightAppInfo));
 	if(result!=0) return(result);
 
-	leftValue=g_utf8_strdown(g_app_info_get_executable(leftAppInfo), -1);
-	rightValue=g_utf8_strdown(g_app_info_get_executable(rightAppInfo), -1);
-	result=g_strcmp0(leftValue, rightValue);
-	g_free(rightValue);
-	g_free(leftValue);
+	result=xfdashboard_strcmp0_utf8_nocase(g_app_info_get_executable(leftAppInfo),
+											g_app_info_get_executable(rightAppInfo));
 	if(result!=0) return(result);
 
-	leftValue=g_utf8_strdown(g_app_info_get_commandline(leftAppInfo), -1);
-	rightValue=g_utf8_strdown(g_app_info_get_commandline(rightAppInfo), -1);
-	result=g_strcmp0(leftValue, rightValue);
-	g_free(rightValue);
-	g_free(leftValue);
+	result=xfdashboard_strcmp0_utf8_nocase(g_app_info_get_commandline(leftAppInfo),
+											g_app_info_get_commandline(rightAppInfo));
 	if(result!=0) return(result);
 
 	/* If we get here both desktop app infos are equal because all checks passed */

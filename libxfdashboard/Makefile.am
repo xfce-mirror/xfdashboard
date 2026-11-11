@@ -1,4 +1,5 @@
 AUTOMAKE_OPTIONS = subdir-objects
+AUTOMAKE_OPTIONS = subdir-objects
 
 SUBDIRS =
 
@@ -34,6 +35,7 @@ libxfdashboard_la_headers = \
 	application-database.h \
 	application-tracker.h \
 	applications-menu-model.h \
+	applications-search-provider.h \
 	applications-view.h \
 	binding.h \
 	bindings-pool.h \
@@ -82,8 +84,11 @@ libxfdashboard_la_headers = \
 	scene.h \
 	scrollbar.h \
 	search-box.h \
+	search-context.h \
 	search-manager.h \
 	search-provider.h \
+	search-result-set.h \
+	search-terms.h \
 	selection-controller.h \
 	settings.h \
 	stage.h \
@@ -121,6 +126,7 @@ libxfdashboard_la_SOURCES = \
 	application-database.c \
 	application-tracker.c \
 	applications-menu-model.c \
+	applications-search-provider.c \
 	applications-view.c \
 	binding.c \
 	bindings-pool.c \
@@ -169,8 +175,11 @@ libxfdashboard_la_SOURCES = \
 	scene.c \
 	scrollbar.c \
 	search-box.c \
+	search-context.c \
 	search-manager.c \
 	search-provider.c \
+	search-result-set.c \
+	search-terms.c \
 	selection-controller.c \
 	settings.c \
 	stage.c \

@@ -118,9 +118,6 @@ GParamSpec* xfdashboard_param_spec_image_info(const gchar *inName,
 XfdashboardImageInfo* xfdashboard_value_get_image_info(const GValue *inValue);
 void xfdashboard_value_set_image_info(GValue *ioValue, XfdashboardImageInfo *inImageInfo);
 
-G_END_DECLS
-
-
 
 /* Errors */
 /**
@@ -146,5 +143,7 @@ typedef enum /*< prefix=XFDASHBOARD_IMAGE_INFO_ERROR >*/
 	XFDASHBOARD_IMAGE_INFO_ERROR_ERROR,
 	XFDASHBOARD_IMAGE_INFO_ERROR_PARSE_ERROR,
 } XfdashboardImageInfoError;
+
+G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_IMAGE_INFO__ */

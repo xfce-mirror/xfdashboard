@@ -22,7 +22,7 @@
  */
 
 /**
- * SECTION:gradient-color
+ * SECTION:image-info
  * @short_description: Image info aboud icons, images and pixbufs
  * @include: libxfdashboard/libxfdashboard.h
  *
@@ -168,6 +168,7 @@ static gboolean _xfdashboard_image_info_parse_token_size(const gchar *inIconStri
 	 */
 	iter=inIconString;
 	inQuote=FALSE;
+	quoteChar=0;
 	inEscape=FALSE;
 	stringToken=g_string_new(NULL);
 	while(*iter)

@@ -783,7 +783,7 @@ XfdashboardImageInfo* xfdashboard_view_get_icon(XfdashboardView *self)
 }
 
 /**
- * xfdashboard_view_set_name:
+ * xfdashboard_view_set_icon:
  * @self: A #XfdashboardView
  * @inIcon: A #XfdashboardImageInfo used for view's icon
  *

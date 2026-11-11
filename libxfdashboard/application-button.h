@@ -32,8 +32,6 @@
 #include <garcon/garcon.h>
 
 #include <libxfdashboard/button.h>
-#include <libxfdashboard/desktop-app-info.h>
-#include <libxfdashboard/popup-menu.h>
 
 G_BEGIN_DECLS
 
