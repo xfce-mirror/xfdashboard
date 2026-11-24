@@ -41,7 +41,7 @@
  * These views should connect to the following signals of #XfdashboardViewMode
  * at each created view mode: #XfdashboardViewMode::activate,
  * #XfdashboardViewMode::deactivate, #XfdashboardViewMode::layout-changed,
- * #XfdashboardViewMode::prepare-child and #XfdashboardViewMode::find-child.
+ * #XfdashboardViewMode::create-child and #XfdashboardViewMode::find-child.
  */
 
 #ifdef HAVE_CONFIG_H
@@ -108,7 +108,7 @@ enum
 	ACTION_ACTIVATE,
 	ACTION_DEACTIVATE,
 	ACTION_LAYOUT_CHANGED,
-	ACTION_PREPARE_CHILD,
+	ACTION_CREATE_CHILD,
 	ACTION_FIND_CHILD,
 
 	SIGNAL_LAST
@@ -592,30 +592,31 @@ static void xfdashboard_view_mode_class_init(XfdashboardViewModeClass *klass)
 						0);
 
 	/**
-	 * XfdashboardViewMode::prepare-child:
+	 * XfdashboardViewMode::create-child:
 	 * @self: A #XfdashboardViewMode
-	 * @inChild: A #GtkWidget
 	 * @inHint: A pointer containing a hint for prepare or %NULL
 	 *
-	 * The ::prepare-child signal is an action and when emitted the connected
-	 * signal handlers should set up the widget at @inChild for use with the
+	 * The ::create-child signal is an action and when emitted the connected
+	 * signal handlers should create and set up a #GtkWidget for use with the
 	 * view mode at @self. The hint at @inHint can be of any type (converted to
-	 * a #GPOINTER) and is view-mode specific.
+	 * a #GPOINTER) and is view specific but will provided additional
+	 * information what the widget is used for.
 	 *
-	 * This action is usually called by a view when it creates a new widget
-	 * which is going zo be added to the view.
+	 * This action is usually called by a view when it needs to create a new
+	 * widget which is going zo be added to the view.
+	 *
+	 * Returns: The #GtkWidget
 	 */
-	XfdashboardViewModeSignals[ACTION_PREPARE_CHILD]=
-		g_signal_new("prepare-child",
+	XfdashboardViewModeSignals[ACTION_CREATE_CHILD]=
+		g_signal_new("create-child",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
 						0,
 						NULL,
 						NULL,
-						_xfdashboard_marshal_VOID__OBJECT_POINTER,
-						G_TYPE_NONE,
-						2,
+						_xfdashboard_marshal_OBJECT__POINTER,
 						GTK_TYPE_WIDGET,
+						1,
 						G_TYPE_POINTER);
 
 	/**

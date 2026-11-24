@@ -154,6 +154,7 @@ static void _xfdashboard_selection_controller_on_selection_destroy(XfdashboardSe
 	g_return_if_fail(GTK_IS_WIDGET(inUserData));
 
 	/* Call default handler for selection being not available anymore */
+g_print("SELECTION DESTROYED %s@%p\n", G_OBJECT_TYPE_NAME(inUserData), inUserData);
 	_xfdashboard_selection_controller_handle_unavailable_selection(self);
 }
 
@@ -165,6 +166,7 @@ static void _xfdashboard_selection_controller_on_selection_hide(XfdashboardSelec
 	g_return_if_fail(GTK_IS_WIDGET(inUserData));
 
 	/* Call default handler for selection being not available anymore */
+g_print("SELECTION HIDDEN %s@%p\n", G_OBJECT_TYPE_NAME(inUserData), inUserData);
 	_xfdashboard_selection_controller_handle_unavailable_selection(self);
 }
 

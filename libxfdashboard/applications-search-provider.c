@@ -304,8 +304,8 @@ static gint _xfdashboard_applications_search_provider_sort_result_set(GVariant *
 	priv=self->priv;
 
 	/* Get desktop IDs of both items */
-	leftID=g_variant_get_string(inLeft, NULL);
-	rightID=g_variant_get_string(inRight, NULL);
+	g_variant_get(inLeft, "&s", &leftID);
+	g_variant_get(inRight, "&s", &rightID);
 
 	/* Get desktop application information of both items */
 	leftAppInfo=xfdashboard_application_database_lookup_desktop_id(priv->appDB, leftID);
@@ -331,21 +331,18 @@ static gint _xfdashboard_applications_search_provider_sort_result_set(GVariant *
 static GAppInfo* _xfdashboard_applications_search_provider_appinfo_from_result_item(XfdashboardApplicationsSearchProvider* inProvider,
 																					GVariant *inResultItem)
 {
-	gchar		*desktopID;
-	GAppInfo	*appInfo;
+	const gchar		*desktopID;
+	GAppInfo		*appInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
 	g_return_val_if_fail(inResultItem, NULL);
 
 	/* Get desktop application ID from result item */
-	g_variant_get_child(inResultItem, 0, "s", &desktopID);
+	g_variant_get(inResultItem, "&s", &desktopID);
 	if(!desktopID) return(NULL);
 
 	/* Get desktop app info from ID */
 	appInfo=xfdashboard_desktop_app_info_new_from_desktop_id(desktopID);
-
-	/* Release allocated resources */
-	g_free(desktopID);
 
 	/* Return desktop app info */
 	return(appInfo);
@@ -455,11 +452,11 @@ static gboolean _xfdashboard_applications_search_provider_launch_from_result_ite
 	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
 	if(!appInfo)
 	{
-		gchar										*desktopID;
+		const gchar									*desktopID;
 
 		/* Get desktop ID from result ID for error messages */
 		desktopID=NULL;
-		g_variant_get_child(inResultItem, 0, "s", &desktopID);
+		g_variant_get(inResultItem, "&s", &desktopID);
 
 		/* Send notification */
 		notification=xfdashboard_notification_new();
@@ -482,9 +479,6 @@ static gboolean _xfdashboard_applications_search_provider_launch_from_result_ite
 					desktopID,
 					"No information available for application");
 
-		/* Release allocated resources */
-		if(desktopID) g_free(desktopID);
-
 		/* Return FALSE to indicate that application was not started */
 		return(FALSE);
 	}
@@ -497,6 +491,20 @@ static gboolean _xfdashboard_applications_search_provider_launch_from_result_ite
 
 	/* Return started flag */
 	return(started);
+}
+
+/* User clicked a result item widget to activate selection */
+static void _xfdashboard_applications_search_provider_on_setup_widget_clicked(GtkWidget *inWidget,
+																				gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+
+	g_return_if_fail(inUserData);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Launch application */
+	_xfdashboard_applications_search_provider_launch_appinfo(actionData->self, actionData->appInfo);
 }
 
 /* User selected an application to launch at pop-up menu */
@@ -659,8 +667,9 @@ static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get
 		if(score>=0.0f)
 		{
 			/* Create and add result item to result set */
-			xfdashboard_search_result_set_add_item(resultSet,
-													g_variant_new("(sd)", g_app_info_get_id(G_APP_INFO(appInfo)), score));
+			xfdashboard_search_result_set_add_item_with_data(resultSet,
+																g_variant_new("s", g_app_info_get_id(G_APP_INFO(appInfo))),
+																g_variant_new("d", score));
 		}
 	}
 
@@ -675,11 +684,11 @@ static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get
 }
 
 /* Get display name (title) from result item */
-static const gchar* _xfdashboard_applications_search_provider_get_result_name(XfdashboardSearchProvider *inProvider,
+static gchar* _xfdashboard_applications_search_provider_get_result_name(XfdashboardSearchProvider *inProvider,
 																				GVariant *inResultItem)
 {
 	XfdashboardApplicationsSearchProvider	*self;
-	const gchar								*name;
+	gchar									*name;
 	GAppInfo								*appInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
@@ -690,21 +699,21 @@ static const gchar* _xfdashboard_applications_search_provider_get_result_name(Xf
 
 	/* Get desktop app info from result item */
 	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
-	if(appInfo) name=g_app_info_get_name(appInfo);
+	if(appInfo) name=g_strdup(g_app_info_get_name(appInfo));
 
 	/* Release allocated resources */
 	if(appInfo) g_object_unref(appInfo);
 
 	/* Return result extracted from desktop app info or empty string at least */
-	return(name ? name : "");
+	return(name);
 }
 
 /* Get description from result item */
-static const gchar* _xfdashboard_applications_search_provider_get_result_description(XfdashboardSearchProvider *inProvider,
+static gchar* _xfdashboard_applications_search_provider_get_result_description(XfdashboardSearchProvider *inProvider,
 																						GVariant *inResultItem)
 {
 	XfdashboardApplicationsSearchProvider	*self;
-	const gchar								*description;
+	gchar									*description;
 	GAppInfo								*appInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
@@ -715,13 +724,13 @@ static const gchar* _xfdashboard_applications_search_provider_get_result_descrip
 
 	/* Get desktop app info from result item */
 	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
-	if(appInfo) description=g_app_info_get_description(appInfo);
+	if(appInfo) description=g_strdup(g_app_info_get_description(appInfo));
 
 	/* Release allocated resources */
 	if(appInfo) g_object_unref(appInfo);
 
 	/* Return result extracted from desktop app info or empty string at least */
-	return(description ? description : "");
+	return(description);
 }
 
 /* Get icon from result item */
@@ -757,7 +766,7 @@ static XfdashboardImageInfo* _xfdashboard_applications_search_provider_get_resul
  */
 static gboolean _xfdashboard_applications_search_provider_setup_result_widget(XfdashboardSearchProvider *inProvider,
 																				GVariant *inResultItem,
-																				GtkWidget *inWidget,
+																				XfdashboardSearchResultActor *inWidget,
 																				XfdashboardViewMode *inViewMode)
 {
 	XfdashboardApplicationsSearchProvider				*self;
@@ -767,33 +776,25 @@ static gboolean _xfdashboard_applications_search_provider_setup_result_widget(Xf
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), FALSE);
 	g_return_val_if_fail(inResultItem, FALSE);
-	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_ACTOR(inWidget), FALSE);
 	g_return_val_if_fail(!inViewMode || XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
 
 	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
-
-	/* If widget is not an actor, then we cannot set up the widget and ignore it
-	 * but that means to return TRUE for success (in ignoring it).
-	 */
-	if(!XFDASHBOARD_IS_ACTOR(inWidget)) return(TRUE);
 
 	/* Get desktop app info from result item */
 	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
 	if(!appInfo)
 	{
-		gchar											*desktopID;
+		const gchar										*desktopID;
 
 		/* Get desktop application ID from result item for error messages */
 		desktopID=NULL;
-		g_variant_get_child(inResultItem, 0, "s", &desktopID);
+		g_variant_get(inResultItem, "&s", &desktopID);
 
 		/* Print warning */
-		g_warning("Could not find application with ID '%s' to set up result item widget for search provider '%s'",
+		g_warning("Could not find application with ID '%s' to set up result item widget for search provider ID '%s'",
 					desktopID ? desktopID : "unknown application ID",
-					xfdashboard_search_provider_get_name(inProvider));
-
-		/* Release allocated resources */
-		if(desktopID) g_free(desktopID);
+					xfdashboard_search_provider_get_id(inProvider));
 
 		/* Return FALSE to indicate that we could not set up widget */
 		return(FALSE);
@@ -813,6 +814,12 @@ static gboolean _xfdashboard_applications_search_provider_setup_result_widget(Xf
 							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_ACTION_DATA_QUARK,
 							data,
 							(GDestroyNotify)_xfdashboard_applications_search_provider_free_action_data);
+
+	/* Connect signal handler for "simple" click events */
+	g_signal_connect(inWidget,
+						"clicked",
+						G_CALLBACK(_xfdashboard_applications_search_provider_on_setup_widget_clicked),
+						data);
 
 	/* Set up and add pop-up menu action */
 	action=xfdashboard_popup_action_new();

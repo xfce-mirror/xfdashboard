@@ -614,7 +614,6 @@ gboolean xfdashboard_application_button_get_show_description(XfdashboardApplicat
  * If @inShowDescription is %TRUE the title and the description of the application
  * will be displayed and the format string of property XfdashboardApplicationButton:format-title-description
  * will be used. See also xfdashboard_application_button_set_format_title_description().
-
  */
 void xfdashboard_application_button_set_show_description(XfdashboardApplicationButton *self, gboolean inShowDescription)
 {

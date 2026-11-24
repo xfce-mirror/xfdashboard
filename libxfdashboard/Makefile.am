@@ -84,11 +84,14 @@ libxfdashboard_la_headers = \
 	scene.h \
 	scrollbar.h \
 	search-box.h \
+	search-container.h \
 	search-context.h \
 	search-manager.h \
 	search-provider.h \
+	search-result-actor.h \
 	search-result-set.h \
 	search-terms.h \
+	search-view.h \
 	selection-controller.h \
 	settings.h \
 	stage.h \
@@ -175,11 +178,14 @@ libxfdashboard_la_SOURCES = \
 	scene.c \
 	scrollbar.c \
 	search-box.c \
+	search-container.c \
 	search-context.c \
 	search-manager.c \
 	search-provider.c \
+	search-result-actor.c \
 	search-result-set.c \
 	search-terms.c \
+	search-view.c \
 	selection-controller.c \
 	settings.c \
 	stage.c \

@@ -31,6 +31,7 @@
 #include <gtk/gtk.h>
 
 #include <libxfdashboard/image-info.h>
+#include <libxfdashboard/search-result-actor.h>
 #include <libxfdashboard/search-result-set.h>
 #include <libxfdashboard/search-terms.h>
 #include <libxfdashboard/view-mode.h>
@@ -83,26 +84,21 @@ struct _XfdashboardSearchProviderClass
 												XfdashboardSearchResultSet *inPreviousResultSet,
 												GError **outError);
 
-	const gchar* (*get_result_name)(XfdashboardSearchProvider *self,
-									GVariant *inResultItem);
-	const gchar* (*get_result_description)(XfdashboardSearchProvider *self,
-											GVariant *inResultItem);
+	gchar* (*get_result_name)(XfdashboardSearchProvider *self,
+								GVariant *inResultItem);
+	gchar* (*get_result_description)(XfdashboardSearchProvider *self,
+										GVariant *inResultItem);
 	XfdashboardImageInfo* (*get_result_icon)(XfdashboardSearchProvider *self,
 												GVariant *inResultItem);
 
-
-	gboolean (*supports_view_mode)(XfdashboardSearchProvider *self,
-									XfdashboardViewMode *inViewMode);
-	GtkWidget* (*create_result_widget)(XfdashboardSearchProvider *self,
-										GVariant *inResultItem,
-										XfdashboardViewMode *inViewMode);
 	gboolean (*setup_result_widget)(XfdashboardSearchProvider *self,
 									GVariant *inResultItem,
-									GtkWidget *inWidget,
+									XfdashboardSearchResultActor *inWidget,
 									XfdashboardViewMode *inViewMode);
 
 	gboolean (*launch_search)(XfdashboardSearchProvider *self,
-								XfdashboardSearchTerms *inTerms);
+								XfdashboardSearchTerms *inTerms,
+								GError **outErrpr);
 
 	gboolean (*activate_result)(XfdashboardSearchProvider* self,
 								GVariant *inResultItem,
@@ -132,26 +128,21 @@ XfdashboardSearchResultSet* xfdashboard_search_provider_get_results(XfdashboardS
 																	XfdashboardSearchResultSet *inPreviousResultSet,
 																	GError **outError);
 
-const gchar* xfdashboard_search_provider_get_result_name(XfdashboardSearchProvider *self,
+gchar* xfdashboard_search_provider_get_result_name(XfdashboardSearchProvider *self,
+													GVariant *inResultItem);
+gchar* xfdashboard_search_provider_get_result_description(XfdashboardSearchProvider *self,
 															GVariant *inResultItem);
-const gchar* xfdashboard_search_provider_get_result_description(XfdashboardSearchProvider *self,
-																GVariant *inResultItem);
 XfdashboardImageInfo* xfdashboard_search_provider_get_result_icon(XfdashboardSearchProvider *self,
 																	GVariant *inResultItem);
 
-gboolean xfdashboard_search_provider_supports_view_mode(XfdashboardSearchProvider *self,
-														XfdashboardViewMode *inViewMode);
-
-GtkWidget* xfdashboard_search_provider_create_result_widget(XfdashboardSearchProvider *self,
-															GVariant *inResultItem,
-															XfdashboardViewMode *inViewMode);
 gboolean xfdashboard_search_provider_setup_result_widget(XfdashboardSearchProvider *self,
 															GVariant *inResultItem,
-															GtkWidget *inWidget,
+															XfdashboardSearchResultActor *inWidget,
 															XfdashboardViewMode *inViewMode);
 
 gboolean xfdashboard_search_provider_launch_search(XfdashboardSearchProvider *self,
-													XfdashboardSearchTerms *inTerms);
+													XfdashboardSearchTerms *inTerms,
+													GError **outError);
 
 gboolean xfdashboard_search_provider_activate_result(XfdashboardSearchProvider* self,
 														GVariant *inResultItem,

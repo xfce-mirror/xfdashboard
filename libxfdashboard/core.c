@@ -46,6 +46,7 @@
 #include <libxfdashboard/applications-search-provider.h>
 #include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/search-view.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/debug.h>
@@ -1287,14 +1288,14 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 		return(FALSE);
 	}
 
-	/* Register built-in views (order of registration is important) */
+	/* Create view manager and register built-in views (order is important) */
 	priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
 
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
-	// TODO: xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
+	xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
 
-	/* Register built-in search providers */
+	/* Create search manager and register built-in search providers */
 	priv->searchManager=XFDASHBOARD_SEARCH_MANAGER(g_object_new(XFDASHBOARD_TYPE_SEARCH_MANAGER, NULL));
 
 	xfdashboard_search_manager_register(priv->searchManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER);

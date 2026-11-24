@@ -46,9 +46,15 @@
  * #XfdashboardSearchContext::search-begin is emitted, and the search terms are
  * passed to every provider. Each provider reports its results with
  * #XfdashboardSearchContext::provider-finished, or a failure with
- * #XfdashboardSearchContext::provider-error. When the search text is cleared,
- * the context becomes inactive and #XfdashboardSearchContext::search-end is
- * emitted. See xfdashboard_search_context_update() for more details.
+ * #XfdashboardSearchContext::provider-error, always paired with a preceding
+ * #XfdashboardSearchContext::provider-searching. When the search text is
+ * cleared, the context becomes inactive and #XfdashboardSearchContext::search-end
+ * is emitted. See xfdashboard_search_context_update() for more details.
+ *
+ * The search ID is a sequence number and is increased before each search
+ * related signal is emitted, before #XfdashboardSearchContext::search-begin,
+ * #XfdashboardSearchContext::search-end and before the first
+ * #XfdashboardSearchContext::provider-searching of all search providers.
  *
  * Objects interested in the progress of a search connect to the signals of the
  * context. The signal #XfdashboardSearchContext::active-changed is emitted
@@ -196,6 +202,20 @@ static XfdashboardSearchContextProviderData* _xfdashboard_search_context_provide
 	return(NULL);
 }
 
+/* Increate search ID because search related signal(s) will be emitted */
+static void _xfdashboard_search_context_emitting_search_signal(XfdashboardSearchContext *self)
+{
+	XfdashboardSearchContextPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_CONTEXT(self));
+
+	priv=self->priv;
+
+	/* Increase search ID and notify about property change */
+	priv->searchID++;
+	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchContextProperties[PROP_SEARCH_ID]);
+}
+
 #ifdef ENABLE_SEARCH_ASYNC
 /* Starts or queues a search request at requested search provider
  * asynchronously.
@@ -257,6 +277,7 @@ static void _xfdashboard_search_context_query_provider(XfdashboardSearchContext 
 	/* First determine if this search can be done incremental or if to perform
 	 * a full search.
 	 */
+	// TODO: THIS IS INCORRECT AND WILL NOT DETERMINE INCREMENTAL SEARCH POSSIBILITY CORRECTLY!!!!
 	if(xfdashboard_search_terms_compare(inProviderData->lastSearchTerms, priv->searchTerms)>0)
 	{
 		XFDASHBOARD_DEBUG(self, SEARCH,
@@ -585,42 +606,6 @@ static void xfdashboard_search_context_class_init(XfdashboardSearchContextClass 
 
 	/* Define signals */
 	/**
-	 * XfdashboardSearchContext::search-begin:
-	 * @self: The search context sending this signal
-	 *
-	 * This signal is emitted whenever a new search session begins, i.e. the
-	 * active state of search context at @self changed to %TRUE.
-	 */
-	XfdashboardSearchContextSignals[SIGNAL_SEARCH_BEGIN]=
-		g_signal_new("search-begin",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardSearchContextClass, search_begin),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	/**
-	 * XfdashboardSearchContext::search-end:
-	 * @self: The search context sending this signal
-	 *
-	 * This signal is emitted whenever a search session has ended, i.e. the
-	 * active state of search context at @self changed to %FALSE.
-	 */
-	XfdashboardSearchContextSignals[SIGNAL_SEARCH_END]=
-		g_signal_new("search-end",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardSearchContextClass, search_end),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	/**
 	 * XfdashboardSearchContext::active-changed:
 	 * @self: The search context sending this signal
 	 *
@@ -721,6 +706,27 @@ static void xfdashboard_search_context_class_init(XfdashboardSearchContextClass 
 						XFDASHBOARD_TYPE_SEARCH_PROVIDER);
 
 	/**
+	 * XfdashboardSearchContext::search-begin:
+	 * @self: The search context sending this signal
+	 * @inSearchID: The search ID of search ended
+	 *
+	 * This signal is emitted whenever a new search session begins, i.e. the
+	 * active state of search context at @self changed to %TRUE. The search is
+	 * identified by @inSearchID.
+	 */
+	XfdashboardSearchContextSignals[SIGNAL_SEARCH_BEGIN]=
+		g_signal_new("search-begin",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchContextClass, search_begin),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__ULONG,
+						G_TYPE_NONE,
+						1,
+						G_TYPE_ULONG);
+
+	/**
 	 * XfdashboardSearchContext::provider-searching:
 	 * @self: The search context sending this signal
 	 * @inProvider: The search provider of type #XfdashboardSearchProvider that
@@ -739,7 +745,7 @@ static void xfdashboard_search_context_class_init(XfdashboardSearchContextClass 
 						G_STRUCT_OFFSET(XfdashboardSearchContextClass, provider_searching),
 						NULL,
 						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
+						_xfdashboard_marshal_VOID__OBJECT_ULONG_BOXED,
 						G_TYPE_NONE,
 						3,
 						XFDASHBOARD_TYPE_SEARCH_PROVIDER,
@@ -803,6 +809,28 @@ static void xfdashboard_search_context_class_init(XfdashboardSearchContextClass 
 						XFDASHBOARD_TYPE_SEARCH_PROVIDER,
 						G_TYPE_ULONG,
 						G_TYPE_ERROR);
+
+	/**
+	 * XfdashboardSearchContext::search-end:
+	 * @self: The search context sending this signal
+	 * @inSearchID: The search ID of search ended
+	 *
+	 * This signal is emitted whenever a search session has ended, i.e. the
+	 * active state of search context at @self changed to %FALSE. The search is
+	 * identified by @inSearchID.
+	 */
+	XfdashboardSearchContextSignals[SIGNAL_SEARCH_END]=
+		g_signal_new("search-end",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardSearchContextClass, search_end),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__ULONG,
+						G_TYPE_NONE,
+						1,
+						G_TYPE_ULONG);
+
 }
 
 /* Object initialization
@@ -870,7 +898,7 @@ GList* xfdashboard_search_context_get_providers(XfdashboardSearchContext *self)
 	GList									*iter;
 	XfdashboardSearchContextProviderData	*providerData;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTEXT(self), NULL);
 
 	priv=self->priv;
 
@@ -1050,7 +1078,8 @@ void xfdashboard_search_context_update(XfdashboardSearchContext *self, const gch
 			g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_ACTIVE_CHANGED], 0);
 
 			/* Emit signal that the current search session ended */
-			g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_SEARCH_END], 0);
+			_xfdashboard_search_context_emitting_search_signal(self);
+			g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_SEARCH_END], 0, priv->searchID);
 		}
 
 		/* Search ended, all done, so return here */
@@ -1093,10 +1122,6 @@ void xfdashboard_search_context_update(XfdashboardSearchContext *self, const gch
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchContextProperties[PROP_SEARCH_TERMS]);
 	g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_TERMS_CHANGED], 0, priv->searchTerms);
 
-	/* Increase search ID and notify about property change */
-	priv->searchID++;
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchContextProperties[PROP_SEARCH_ID]);
-
 	/* If we get here, the search terms changed, so we have to start or update
 	 * a search request. Begin with setting active flag, if no set.
 	 */
@@ -1110,8 +1135,14 @@ void xfdashboard_search_context_update(XfdashboardSearchContext *self, const gch
 		g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_ACTIVE_CHANGED], 0);
 
 		/* Emit signal that a new search session begins */
-		g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_SEARCH_BEGIN], 0);
+		_xfdashboard_search_context_emitting_search_signal(self);
+		g_signal_emit(self, XfdashboardSearchContextSignals[SIGNAL_SEARCH_BEGIN], 0, priv->searchID);
 	}
+
+	/* All following signal emissions will belong to the same search ID, so
+	 * increase ID now once for all providers.
+	 */
+	_xfdashboard_search_context_emitting_search_signal(self);
 
 	/* Start or queue search request at all registered search providers */
 	XFDASHBOARD_DEBUG(self, SEARCH,

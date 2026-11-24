@@ -71,12 +71,23 @@ XfdashboardSearchResultSet* xfdashboard_search_result_set_new(void);
 
 guint xfdashboard_search_result_set_get_size(XfdashboardSearchResultSet *self);
 
-gboolean xfdashboard_search_result_set_add_item(XfdashboardSearchResultSet *self, GVariant *inItem);
-gboolean xfdashboard_search_result_set_has_item(XfdashboardSearchResultSet *self, GVariant *inItem);
-GList* xfdashboard_search_result_set_get_all(XfdashboardSearchResultSet *self);
+gboolean xfdashboard_search_result_set_add_item(XfdashboardSearchResultSet *self,
+												GVariant *inItem);
+gboolean xfdashboard_search_result_set_add_item_with_data(XfdashboardSearchResultSet *self,
+															GVariant *inItem,
+															GVariant *inData);
+gboolean xfdashboard_search_result_set_has_item(XfdashboardSearchResultSet *self,
+												GVariant *inItem);
+GVariant* xfdashboard_search_result_set_get_item_data(XfdashboardSearchResultSet *self,
+														GVariant *inItem);
 
-GList* xfdashboard_search_result_set_intersect(XfdashboardSearchResultSet *self, XfdashboardSearchResultSet *inOtherSet);
-GList* xfdashboard_search_result_set_complement(XfdashboardSearchResultSet *self, XfdashboardSearchResultSet *inOtherSet);
+GList* xfdashboard_search_result_set_all(XfdashboardSearchResultSet *self);
+GList* xfdashboard_search_result_set_intersect(XfdashboardSearchResultSet *self,
+												XfdashboardSearchResultSet *inOtherSet);
+GList* xfdashboard_search_result_set_complement(XfdashboardSearchResultSet *self,
+												XfdashboardSearchResultSet *inOtherSet);
+GList* xfdashboard_search_result_set_union(XfdashboardSearchResultSet *self,
+											XfdashboardSearchResultSet *inOtherSet);
 
 typedef gint (*XfdashboardSearchResultSetCompareFunc)(GVariant *inLeft, GVariant *inRight, gpointer inUserData);
 void xfdashboard_search_result_set_set_sort_func(XfdashboardSearchResultSet *self,

@@ -208,23 +208,17 @@ static XfdashboardSearchResultSet* _xfdashboard_search_provider_get_results_real
 																					XfdashboardSearchResultSet *inPreviousResultSet,
 																					GError **outError)
 {
-	const gchar				*providerID;
-
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
 	g_return_val_if_fail(inTerms, NULL);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, NULL);
 
 	/* Set error */
-	providerID=xfdashboard_search_provider_get_name(self);
-	if(!providerID) providerID=xfdashboard_search_provider_get_id(self);
-
 	g_set_error(outError,
 				G_IO_ERROR,
 				G_IO_ERROR_NOT_SUPPORTED,
-				_("Search provider '%s' does not implement search function."),
-				providerID);
+				_("Search function is not implemented"));
 
-	/* Print missing implmentation warning and return */
+	/* Print missing implementation warning and return */
 	XFDASHBOARD_SEARCH_PROVIDER_WARN_NOT_IMPLEMENTED(self, "get_results");
 	return(NULL);
 }
@@ -232,7 +226,7 @@ static XfdashboardSearchResultSet* _xfdashboard_search_provider_get_results_real
 /* Default implementation of get_result_name() which should be overridden by
  * sub-classes.
  */
-static const gchar* _xfdashboard_search_provider_get_result_name_real(XfdashboardSearchProvider *self,
+static gchar* _xfdashboard_search_provider_get_result_name_real(XfdashboardSearchProvider *self,
 																		GVariant *inResultItem)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
@@ -245,7 +239,7 @@ static const gchar* _xfdashboard_search_provider_get_result_name_real(Xfdashboar
 /* Default implementation of get_result_description() which should be overridden by
  * sub-classes.
  */
-static const gchar* _xfdashboard_search_provider_get_result_description_real(XfdashboardSearchProvider *self,
+static gchar* _xfdashboard_search_provider_get_result_description_real(XfdashboardSearchProvider *self,
 																				GVariant *inResultItem)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
@@ -268,50 +262,17 @@ static XfdashboardImageInfo* _xfdashboard_search_provider_get_result_icon_real(X
 	return(NULL);
 }
 
-/* Default implementation of supports_view_mode() which should be overridden by
- * sub-classes.
- */
-static gboolean _xfdashboard_search_provider_supports_view_mode_real(XfdashboardSearchProvider *self,
-																		XfdashboardViewMode *inViewMode)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
-
-	/* This virtual function is optional, but if not overridden it will not
-	 * support any view modes directly and relies on fallback mode of the widget
-	 * showing this provider's results as by default it will return FALSE.
-	 * Therefore no missing implementation warning is printed.
-	 */
-	return(FALSE);
-}
-
-/* Default implementation of create_result_widget() which should be overridden
- * by sub-classes.
- */
-static GtkWidget* _xfdashboard_search_provider_create_result_widget_real(XfdashboardSearchProvider *self,
-																			GVariant *inResultItem,
-																			XfdashboardViewMode *inViewMode)
-{
-
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
-	g_return_val_if_fail(inResultItem, NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inViewMode), NULL);
-
-	XFDASHBOARD_SEARCH_PROVIDER_WARN_NOT_IMPLEMENTED(self, "create_result_widget");
-	return(NULL);
-}
-
 /* Default implementation of setup_result_widget() which should be overridden
  * by sub-classes.
  */
 static gboolean _xfdashboard_search_provider_setup_result_widget_real(XfdashboardSearchProvider *self,
 																		GVariant *inResultItem,
-																		GtkWidget *inWidget,
+																		XfdashboardSearchResultActor *inWidget,
 																		XfdashboardViewMode *inViewMode)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inResultItem, FALSE);
-	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_ACTOR(inWidget), FALSE);
 	g_return_val_if_fail(!inViewMode || XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
 
 	/* By default we do not set up any widget and it does not need to for
@@ -325,11 +286,25 @@ static gboolean _xfdashboard_search_provider_setup_result_widget_real(Xfdashboar
  * sub-classes.
  */
 static gboolean _xfdashboard_search_provider_launch_search_real(XfdashboardSearchProvider *self,
-																XfdashboardSearchTerms *inTerms)
+																XfdashboardSearchTerms *inTerms,
+																GError **outError)
 {
+	const gchar				*providerID;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inTerms, FALSE);
+	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
 
+	/* Set error */
+	providerID=xfdashboard_search_provider_get_name(self);
+	if(!providerID) providerID=xfdashboard_search_provider_get_id(self);
+
+	g_set_error(outError,
+				G_IO_ERROR,
+				G_IO_ERROR_NOT_SUPPORTED,
+				_("Launching search is not implemented."));
+
+	/* Print missing implementation warning and return */
 	XFDASHBOARD_SEARCH_PROVIDER_WARN_NOT_IMPLEMENTED(self, "launch_search");
 	return(FALSE);
 }
@@ -489,8 +464,6 @@ static void xfdashboard_search_provider_class_init(XfdashboardSearchProviderClas
 	klass->get_result_name=_xfdashboard_search_provider_get_result_name_real;
 	klass->get_result_description=_xfdashboard_search_provider_get_result_description_real;
 	klass->get_result_icon=_xfdashboard_search_provider_get_result_icon_real;
-	klass->supports_view_mode=_xfdashboard_search_provider_supports_view_mode_real;
-	klass->create_result_widget=_xfdashboard_search_provider_create_result_widget_real;
 	klass->setup_result_widget=_xfdashboard_search_provider_setup_result_widget_real;
 	klass->launch_search=_xfdashboard_search_provider_launch_search_real;
 	klass->activate_result=_xfdashboard_search_provider_activate_result_real;
@@ -827,17 +800,11 @@ XfdashboardSearchResultSet* xfdashboard_search_provider_get_results(XfdashboardS
 	 */
 	if(!resultSet && !error)
 	{
-		const gchar					*providerID;
-
-		providerID=xfdashboard_search_provider_get_name(self);
-		if(!providerID) providerID=xfdashboard_search_provider_get_id(self);
-
 		/* No result set exists but also no error is set, so set generic one */
 		g_set_error(&error,
 					G_IO_ERROR,
 					G_IO_ERROR_FAILED,
-					_("Search provider '%s' failed to perform search"),
-					providerID);
+					_("Failed to perform search"));
 	}
 
 	g_assert((resultSet && !error) || (!resultSet && error));
@@ -859,11 +826,13 @@ XfdashboardSearchResultSet* xfdashboard_search_provider_get_results(XfdashboardS
  * returned by a search request as the result set from
  * xfdashboard_search_provider_get_results().
  *
+ * The caller is responsible to free returned string with g_free().
+ *
  * Returns: The name of the result item or %NULL if the implementation does not
  *   provide this information or in case of errors.
  */
-const gchar* xfdashboard_search_provider_get_result_name(XfdashboardSearchProvider *self,
-															GVariant *inResultItem)
+gchar* xfdashboard_search_provider_get_result_name(XfdashboardSearchProvider *self,
+													GVariant *inResultItem)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
 	g_return_val_if_fail(inResultItem, NULL);
@@ -882,11 +851,13 @@ const gchar* xfdashboard_search_provider_get_result_name(XfdashboardSearchProvid
  * result set returned by a search request as the result set from
  * xfdashboard_search_provider_get_results().
  *
+ * The caller is responsible to free returned string with g_free().
+ *
  * Returns: The description of the result item or %NULL if the implementation
  *   does not provide this information or in case of errors.
  */
-const gchar* xfdashboard_search_provider_get_result_description(XfdashboardSearchProvider *self,
-																GVariant *inResultItem)
+gchar* xfdashboard_search_provider_get_result_description(XfdashboardSearchProvider *self,
+															GVariant *inResultItem)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
 	g_return_val_if_fail(inResultItem, NULL);
@@ -905,8 +876,11 @@ const gchar* xfdashboard_search_provider_get_result_description(XfdashboardSearc
  * returned by a search request as the result set from
  * xfdashboard_search_provider_get_results().
  *
- * Returns: The icon of the result item or %NULL if the implementation does not
- *   provide this information or in case of errors.
+ * The caller is responsible to free returned icon with
+ * xfdashboard_image_info_unref().
+ *
+ * Returns: (transfer full) (nullable): The icon of the result item or %NULL if
+ *   the implementation does not provide this information or in case of errors.
  */
 XfdashboardImageInfo* xfdashboard_search_provider_get_result_icon(XfdashboardSearchProvider *self,
 																	GVariant *inResultItem)
@@ -920,83 +894,21 @@ XfdashboardImageInfo* xfdashboard_search_provider_get_result_icon(XfdashboardSea
 }
 
 /**
- * xfdashboard_search_provider_supports_view_mode:
- * @self: A #XfdashboardSearchProvider
- * @inViewMode: A #XfdashboardViewMode to ask for support
- *
- * Queries whether the search provider at @self supports creating custom result
- * widgets for result items in the specified view mode at @inViewMode using its
- * function create_result_widget().
- *
- * If this function returns %TRUE, the displaying actor will likely call the
- * function create_result_widget() to obtain a custom widget for displaying each
- * result item.
- *
- * If this function returns %FALSE, the displaying actor is responsible for
- * creating a fallback widget with the information from get_result_name(),
- * get_result_description() and get_result_icon().
- *
- * Returns: %TRUE if custom result widgets for the view mode are supported,
- *   otherwise %FALSE
- */
-gboolean xfdashboard_search_provider_supports_view_mode(XfdashboardSearchProvider *self,
-														XfdashboardViewMode *inViewMode)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
-
-	/* Call virtual function */
-	return(XFDASHBOARD_SEARCH_PROVIDER_GET_CLASS(self)->supports_view_mode(self, inViewMode));
-}
-
-/**
- * xfdashboard_search_provider_create_result_widget:
- * @self: A #XfdashboardSearchProvider
- * @inResultItem: A #GVariant representing a search result item
- * @inViewMode: A #XfdashboardViewMode to obtain the search result widget for
- *
- * Creates a custom #GtkWidget from the search provider at @self to display the
- * search result itm at @inResultItem in the specified view mode at @inViewMode.
- * This function should only create the widget but not set up interactions with
- * it, e.g. applying actions to handle clicks or drag-and-drop.
- *
- * The caller should first check that the view mode is supported by calling
- * xfdashboard_search_provider_supports_view_mode() before invoking this
- * function.
- *
- * This function will return %NULL if the view mode is not supported or if it
- * failed to create the widget. The caller is then responsible to provide
- * a fallback widget to display with the information from get_result_name(),
- * get_result_description() and get_result_icon().
- *
- * Returns: (transfer full): The #GtkWidget representing the search result item
- *   for the view mode or %NULL if view mode is not supported or widget creation
- *   failed
- */
-GtkWidget* xfdashboard_search_provider_create_result_widget(XfdashboardSearchProvider *self,
-															GVariant *inResultItem,
-															XfdashboardViewMode *inViewMode)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), NULL);
-	g_return_val_if_fail(inResultItem, NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inViewMode), NULL);
-
-	/* Call virtual function */
-	return(XFDASHBOARD_SEARCH_PROVIDER_GET_CLASS(self)->create_result_widget(self, inResultItem, inViewMode));
-}
-
-/**
  * xfdashboard_search_provider_setup_result_widget:
  * @self: A #XfdashboardSearchProvider
  * @inResultItem: A #GVariant representing a search result item
- * @inWidget: The #GtkWidget of the search result item
+ * @inWidget: The #XfdashboardSearchResultActor of the search result item
  * @inViewMode: (nullable): The #XfdashboardViewMode the widget was created for
  *
- * Sets up the #GtkWidget at @inWidget for the search result item @inResultItem
- * from the search provider at @self for interactions like handling clicks or
- * drag-and-drop etc. The widget can be of any kind as it might be created by
- * xfdashboard_search_provider_create_result_widget() or it might be a fallback
- * widget created by the caller.
+ * Sets up the #XfdashboardSearchResultActor at @inWidget for the search result
+ * item @inResultItem from the search provider at @self for interactions like
+ * handling clicks or drag-and-drop etc.
+ *
+ * This function should only be called if the view mode creating the widget for
+ * a search result item was not provided by the search provider and therefore it
+ * must be a widget derived from äXfdashboardSearchResultActor. If the view mode
+ * was provided by this search, its widget creation function should have
+ * returned a fully set up widget.
  *
  * The @inViewMode parameter provides context about the view mode the widget was
  * created for and may be used by the provider for additional handling.
@@ -1005,12 +917,12 @@ GtkWidget* xfdashboard_search_provider_create_result_widget(XfdashboardSearchPro
  */
 gboolean xfdashboard_search_provider_setup_result_widget(XfdashboardSearchProvider *self,
 															GVariant *inResultItem,
-															GtkWidget *inWidget,
+															XfdashboardSearchResultActor *inWidget,
 															XfdashboardViewMode *inViewMode)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inResultItem, FALSE);
-	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_ACTOR(inWidget), FALSE);
 	g_return_val_if_fail(!inViewMode || XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
 
 	/* Call virtual function */
@@ -1021,6 +933,7 @@ gboolean xfdashboard_search_provider_setup_result_widget(XfdashboardSearchProvid
  * xfdashboard_search_provider_launch_search:
  * @self: A #XfdashboardSearchProvider
  * @inTerms: A #XfdashboardSearchTerms
+ * @outError: (nullable): A return location for a #GError or %NULL
  *
  * Launches an external search in a service or application the search provider
  * at @self relies on using the search keywords from @inTerms.
@@ -1029,16 +942,53 @@ gboolean xfdashboard_search_provider_setup_result_widget(XfdashboardSearchProvid
  * a search in the external service, e.g. opening a web search in the default
  * browser for a web search provider.
  *
- * Returns: %TRUE if external search was successfully launched, otherwise %FALSE
- */
+ * If the provider fails to launch the search, it will return %FALSE and the
+ * error message will be placed inside error at @outError, if not %NULL.
+ *
+ * Returns: %TRUE if external search was successfully launched, or %FALSE in
+ *   case of errors and error is stored at @outError.
+ */ 
 gboolean xfdashboard_search_provider_launch_search(XfdashboardSearchProvider *self,
-													XfdashboardSearchTerms *inTerms)
+													XfdashboardSearchTerms *inTerms,
+													GError **outError)
 {
+	GError							*error;
+	gboolean						success;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inTerms, FALSE);
+	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
+
+	error=NULL;
 
 	/* Call virtual function */
-	return(XFDASHBOARD_SEARCH_PROVIDER_GET_CLASS(self)->launch_search(self, inTerms));
+	success=XFDASHBOARD_SEARCH_PROVIDER_GET_CLASS(self)->launch_search(self, inTerms, &error);
+
+	/* Check and correct result. On success, "error" must be NULL but on failure
+	 * it must be set. We have to guarantee consistent return values, so correct
+	 * them if needed. So first check if error is set and ensure FALSE.
+	 */
+	if(error && success) success=FALSE;
+
+	/* Now check for failure and that an error is set. If no error is set, set a
+	 * generic error message.
+	 */
+	if(!success && !error)
+	{
+		/* It failed but also no error is set, so set generic one */
+		g_set_error(&error,
+					G_IO_ERROR,
+					G_IO_ERROR_FAILED,
+					_("Failed to launch search"));
+	}
+
+	g_assert((success && !error) || (!success && error));
+
+	/* Propagate error if any exists */
+	if(error) g_propagate_error(outError, error);
+
+	/* Return result */
+	return(success);
 }
 
 /**

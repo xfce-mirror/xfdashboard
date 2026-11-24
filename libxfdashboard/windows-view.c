@@ -32,6 +32,11 @@
  *
  * It also allows to change the active workspace by scrolling with the mouse
  * wheel, if enabled.
+ * 
+ * <note><para>
+ * This view is an internal view and registered by #XfdashboardCore. You should
+ * not register an additional instance of this view at #XfdashboardViewManager.
+ * </para></note>
  */
 
 #ifdef HAVE_CONFIG_H

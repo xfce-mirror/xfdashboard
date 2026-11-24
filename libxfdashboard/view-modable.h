@@ -100,9 +100,8 @@ XfdashboardViewMode* xfdashboard_view_modable_get_active_view_mode(XfdashboardVi
 void xfdashboard_view_modable_set_active_view_mode(XfdashboardViewModable *self, XfdashboardViewMode *inViewMode);
 
 void xfdashboard_view_modable_layout_changed(XfdashboardViewModable *self);
-void xfdashboard_view_modable_prepare_child(XfdashboardViewModable *self,
-											GtkWidget *inChild,
-											gpointer inHint);
+GtkWidget* xfdashboard_view_modable_create_child(XfdashboardViewModable *self,
+													gpointer inHint);
 GtkWidget* xfdashboard_view_modable_find_child(XfdashboardViewModable *self,
 												GtkWidget *inChild,
 												XfdashboardSelectionTarget inDirection);

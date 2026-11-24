@@ -156,23 +156,23 @@ static void _xfdashboard_search_box_set_search_context_id(XfdashboardSearchBox *
 	if(g_strcmp0(priv->searchContextID, inID)!=0)
 	{
 		/* Release old value */
-	if(priv->searchContext)
-	{
-		if(priv->searchTextChangedID)
+		if(priv->searchContext)
 		{
-			g_signal_handler_disconnect(priv->searchContext, priv->searchTextChangedID);
-			priv->searchTextChangedID=0L;
-		}
+			if(priv->searchTextChangedID)
+			{
+				g_signal_handler_disconnect(priv->searchContext, priv->searchTextChangedID);
+				priv->searchTextChangedID=0L;
+			}
 
-		if(priv->searchActiveChangedID)
-		{
-			g_signal_handler_disconnect(priv->searchContext, priv->searchActiveChangedID);
-			priv->searchActiveChangedID=0L;
-		}
+			if(priv->searchActiveChangedID)
+			{
+				g_signal_handler_disconnect(priv->searchContext, priv->searchActiveChangedID);
+				priv->searchActiveChangedID=0L;
+			}
 
-		g_object_unref(priv->searchContext);
-		priv->searchContext=NULL;
-	}
+			g_object_unref(priv->searchContext);
+			priv->searchContext=NULL;
+		}
 
 		if(priv->searchContextID)
 		{

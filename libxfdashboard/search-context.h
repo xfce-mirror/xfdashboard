@@ -86,14 +86,15 @@ struct _XfdashboardSearchContextClass
 
 	/*< public >*/
 	/* Signals */
-	void (*search_begin)(XfdashboardSearchContext *self);
-	void (*search_end)(XfdashboardSearchContext *self);
 	void (*active_changed)(XfdashboardSearchContext *self);
 	void (*text_changed)(XfdashboardSearchContext *self, const gchar *inSearchText);
 	void (*terms_changed)(XfdashboardSearchContext *self, XfdashboardSearchTerms *inSearchTerms);
 
 	void (*provider_added)(XfdashboardSearchContext *self, XfdashboardSearchProvider *inProvider);
 	void (*provider_removed)(XfdashboardSearchContext *self, XfdashboardSearchProvider *inProvider);
+
+	void (*search_begin)(XfdashboardSearchContext *self,
+							gulong inSearchID);
 	void (*provider_searching)(XfdashboardSearchContext *self,
 								XfdashboardSearchProvider *inProvider,
 								gulong inSearchID,
@@ -106,6 +107,8 @@ struct _XfdashboardSearchContextClass
 							XfdashboardSearchProvider *inProvider,
 							gulong inSearchID,
 							GError *inError);
+	void (*search_end)(XfdashboardSearchContext *self,
+						gulong inSearchID);
 };
 
 

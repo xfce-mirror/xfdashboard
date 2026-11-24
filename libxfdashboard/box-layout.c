@@ -125,7 +125,7 @@ static void _xfdashboard_box_layout_count_visible_and_expand_children(Xfdashboar
 	for(child=gtk_widget_get_first_child(priv->widget); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Skip hidden widgets */
-		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) return;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Count visible widget */
 		*outVisibleChildren+=1;

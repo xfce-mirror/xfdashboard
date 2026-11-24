@@ -225,7 +225,7 @@ static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFoc
 	}
 
 	/* Return list of targets found */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Target list for action '%s' and target class '%s' has %d entries",
 						xfdashboard_binding_get_action(inBinding),
 						xfdashboard_binding_get_target(inBinding),
@@ -778,7 +778,7 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 	{
 		gint						insertPosition;
 
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Registering focusable %s",
 							G_OBJECT_TYPE_NAME(inFocusable));
 
@@ -844,7 +844,7 @@ void xfdashboard_focus_manager_unregister(XfdashboardFocusManager *self, Xfdashb
 	 */
 	if(g_list_find(priv->registeredFocusables, inFocusable)!=NULL)
 	{
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Unregistering focusable %s",
 							G_OBJECT_TYPE_NAME(inFocusable));
 
@@ -1054,7 +1054,7 @@ GSList* xfdashboard_focus_manager_get_targets(XfdashboardFocusManager *self, con
 	}
 
 	/* Return list of targets found */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Target list for target class '%s' has %d entries",
 						g_type_name(targetType),
 						g_slist_length(targets));
@@ -1142,13 +1142,13 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 		newFocusable=xfdashboard_focus_manager_get_next_focusable(self, inFocusable);
 		if(!newFocusable)
 		{
-			XFDASHBOARD_DEBUG(self, MISC,
+			XFDASHBOARD_DEBUG(self, FOCUS,
 								"Requested focusable widget '%s' cannot be focused but no other focusable widget was found",
 								G_OBJECT_TYPE_NAME(inFocusable));
 			return;
 		}
 
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Requested focusable widget '%s' cannot be focused - moving focus to '%s'",
 							G_OBJECT_TYPE_NAME(inFocusable),
 							newFocusable ? G_OBJECT_TYPE_NAME(newFocusable) : "<nothing>");
@@ -1159,7 +1159,7 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 	oldFocusable=priv->currentFocus;
 	if(oldFocusable==inFocusable)
 	{
-		XFDASHBOARD_DEBUG(self, MISC, "Current focused widget and new one are the same, so do nothing.");
+		XFDASHBOARD_DEBUG(self, FOCUS, "Current focused widget and new one are the same, so do nothing.");
 		return;
 	}
 
@@ -1173,7 +1173,7 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 	/* Set focus to new focusable widget */
 	priv->currentFocus=inFocusable;
 	_xfdashboard_focus_manager_set_focus_at_focusable(priv->currentFocus);
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Moved focus from '%s' to '%s'",
 						oldFocusable ? G_OBJECT_TYPE_NAME(oldFocusable) : "<nothing>",
 						G_OBJECT_TYPE_NAME(priv->currentFocus));
@@ -1411,7 +1411,7 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 		detail=splitAction[1];
 
 		/* Emit action of binding to each actor in target list just build up */
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Target list for action '%s' has %d actors",
 							action,
 							g_slist_length(targetFocusables));

@@ -56,8 +56,9 @@
  * ]|
  *
  * It also provides set operations as xfdashboard_search_result_set_intersect()
- * and xfdashboard_search_result_set_complement() to combine or compare multiple
- * result sets while a full list of all items can be retrieved via
+ * xfdashboard_search_result_set_complement() and
+ * xfdashboard_search_result_set_union() to combine or compare multiple result
+ * sets while a full list of all items can be retrieved via
  * xfdashboard_search_result_set_get_all(). These set operations will return a
  * list, optional sorted using a configured sort function if one was set with
  * xfdashboard_search_result_set_set_sort_func() or
@@ -97,7 +98,8 @@ G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardSearchResultSet,
 typedef struct _XfdashboardSearchResultSetItemData		XfdashboardSearchResultSetItemData;
 struct _XfdashboardSearchResultSetItemData
 {
-	gint									refCount;
+	gint			refCount;
+	GVariant		*data;
 };
 
 /* Create data for an item */
@@ -105,11 +107,11 @@ static XfdashboardSearchResultSetItemData* _xfdashboard_search_result_set_item_d
 {
 	XfdashboardSearchResultSetItemData	*data;
 
-	/* Create statistics data */
+	/* Create result item data */
 	data=g_new0(XfdashboardSearchResultSetItemData, 1);
 	if(!data) return(NULL);
 
-	/* Set up statistics data */
+	/* Set up result item data */
 	data->refCount=1;
 
 	return(data);
@@ -121,6 +123,7 @@ static void _xfdashboard_search_result_set_item_data_free(XfdashboardSearchResul
 	g_return_if_fail(inData);
 
 	/* Release common allocated resources */
+	if(inData->data) g_variant_unref(inData->data);
 	g_free(inData);
 }
 
@@ -229,7 +232,7 @@ static void xfdashboard_search_result_set_init(XfdashboardSearchResultSet *self)
 	priv=self->priv=xfdashboard_search_result_set_get_instance_private(self);
 
 	/* Set default values */
-	priv->set=g_hash_table_new_full(xfdashboard_variant_hash,
+	priv->set=g_hash_table_new_full((GHashFunc)xfdashboard_variant_hash,
 									g_variant_equal,
 									(GDestroyNotify)g_variant_unref,
 									(GDestroyNotify)_xfdashboard_search_result_set_item_data_unref);
@@ -270,17 +273,16 @@ guint xfdashboard_search_result_set_get_size(XfdashboardSearchResultSet *self)
  * @self: A #XfdashboardSearchResultSet
  * @inItem: A #GVariant to add
  *
- * Adds the item of type #GVariant at @inItem to the tesult set @self.
+ * Adds the item of type #GVariant at @inItem to the result set @self.
  *
  * If the item at @inItem could be added to the result set, it will take the
- * owenership of the floating #GVariant at @inItem and returns %TRUE.
+ * ownership of the floating #GVariant at @inItem and returns %TRUE.
  *
  * If the item at @inItem is a duplicate or if an error occurs, the item will
  * not be added to the result set and the caller is responsible to free the
  * item. In this case %FALSE will returned.
  *
  * A typical usage is:
- * 
  *
  * |[<!-- language="C" -->
  *   XfdashboardSearchResultSet *set;
@@ -318,6 +320,70 @@ gboolean xfdashboard_search_result_set_add_item(XfdashboardSearchResultSet *self
 }
 
 /**
+ * xfdashboard_search_result_set_add_item_with_data:
+ * @self: A #XfdashboardSearchResultSet
+ * @inItem: A #GVariant to add
+ * @inData: (nullable): A #GVariant with additional data
+ *
+ * Adds the item of type #GVariant at @inItem to the result set @self.
+ *
+ * If the item at @inItem could be added to the result set, it will take the
+ * ownership of the floating #GVariant at @inItem and returns %TRUE. If @inData
+ * is set, it will take the ownership of the floating #GVariant and store it as
+ * data beside @inItem in result set and can be retrieved with
+ * xfdashboard_search_result_set_get_item_data().
+ *
+ * If the item at @inItem is a duplicate or if an error occurs, the item and the
+ * data will not be added to the result set and the caller is responsible to
+ * free the item and the data. In this case %FALSE will returned.
+ *
+ * A typical usage is:
+ *
+ * |[<!-- language="C" -->
+ *   XfdashboardSearchResultSet *set;
+ *   GVariant                   *item;
+ *   GVariant                   *data;
+ *
+ *   item=g_variant_new(...);
+ *   data=g_variant_new(...);
+ *   if(!xfdashboard_search_result_set_add_item_with_data(set, item, data))
+ *   {
+ *     g_variant_unref(item);
+ *     g_variant_unref(data);
+ *   }
+ * ]|
+ *
+ * Returns: %TRUE if item and data was added to result set and %FALSE if item is
+ *   a duplicate (more likely) or in case of errors
+ */
+gboolean xfdashboard_search_result_set_add_item_with_data(XfdashboardSearchResultSet *self,
+															GVariant *inItem,
+															GVariant *inData)
+{
+	XfdashboardSearchResultSetPrivate		*priv;
+	XfdashboardSearchResultSetItemData		*itemData;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_SET(self), FALSE);
+	g_return_val_if_fail(inItem, FALSE);
+
+	priv=self->priv;
+
+	/* Check if item is already in hash table and is a duplicate. If so, stop
+	 * further processing and return FALSE.
+	 */
+	if(g_hash_table_lookup_extended(priv->set, inItem, NULL, (gpointer*)&itemData)) return(FALSE);
+
+	/* Create data for item, add item as key and data for item as value to hash
+	 * table of result set and return TRUE to indicate success.
+	 */
+	itemData=_xfdashboard_search_result_set_item_data_new();
+	if(inData) itemData->data=g_variant_ref(inData);
+	g_hash_table_insert(priv->set, g_variant_ref_sink(inItem), itemData);
+
+	return(TRUE);
+}
+
+/**
  * xfdashboard_search_result_set_has_item:
  * @self: A #XfdashboardSearchResultSet
  * @inItem: The #GVariant to check
@@ -343,7 +409,37 @@ gboolean xfdashboard_search_result_set_has_item(XfdashboardSearchResultSet *self
 }
 
 /**
- * xfdashboard_search_result_set_get_all:
+ * xfdashboard_search_result_set_get_item_data:
+ * @self: A #XfdashboardSearchResultSet
+ * @inItem: The #GVariant to check
+ *
+ * Returns the data of type #GVariant stored for the item @inItem. It returns
+ * %NULL if either item does not exist in result set or if no data was stored
+ * for the item. So the return value cannot be used to check for existence of
+ * @inItem in result set. Use xfdashboard_search_result_set_has_item() instead.
+ *
+ * Returns: (transfer none): The data #GVariant stored for item or %NULL if
+ *   item does not exist or no data was stored.
+ */
+GVariant* xfdashboard_search_result_set_get_item_data(XfdashboardSearchResultSet *self, GVariant *inItem)
+{
+	XfdashboardSearchResultSetItemData		*itemData;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_SET(self), FALSE);
+	g_return_val_if_fail(inItem, FALSE);
+
+	/* Get result item data of requested item. If item is not found, return
+	 * NULL.
+	 */
+	itemData=_xfdashboard_search_result_set_item_data_get(self, inItem);
+	if(!itemData) return(NULL);
+
+	/* Return the item data stored for item */
+	return(itemData->data);
+}
+
+/**
+ * xfdashboard_search_result_set_all:
  * @self: A #XfdashboardSearchResultSet
  *
  * Retrieves the list of all items in the result set at @self.
@@ -355,7 +451,7 @@ gboolean xfdashboard_search_result_set_has_item(XfdashboardSearchResultSet *self
  *   #GVariant. The caller is responsible to free the returned list with
  *   g_list_free_full(list, g_variant_unref).
  */
-GList* xfdashboard_search_result_set_get_all(XfdashboardSearchResultSet *self)
+GList* xfdashboard_search_result_set_all(XfdashboardSearchResultSet *self)
 {
 	XfdashboardSearchResultSetPrivate		*priv;
 	GHashTableIter							iter;
@@ -379,8 +475,11 @@ GList* xfdashboard_search_result_set_get_all(XfdashboardSearchResultSet *self)
 	/* If a sorting function was set then sort result list */
 	if(list && priv->sortCallback)
 	{
-		list=g_list_sort_with_data(list, (GCompareDataFunc)priv->sortCallback, priv->sortUserData);
+		list=g_list_sort_with_data(list,
+									(GCompareDataFunc)priv->sortCallback,
+									priv->sortUserData);
 	}
+		else list=g_list_reverse(list);
 
 	/* Return result */
 	return(list);
@@ -431,8 +530,11 @@ GList* xfdashboard_search_result_set_intersect(XfdashboardSearchResultSet *self,
 	/* If a sorting function was set then sort result list */
 	if(list && priv->sortCallback)
 	{
-		list=g_list_sort_with_data(list, (GCompareDataFunc)priv->sortCallback, priv->sortUserData);
+		list=g_list_sort_with_data(list,
+									(GCompareDataFunc)priv->sortCallback,
+									priv->sortUserData);
 	}
+		else list=g_list_reverse(list);
 
 	/* Return result */
 	return(list);
@@ -474,9 +576,6 @@ GList* xfdashboard_search_result_set_complement(XfdashboardSearchResultSet *self
 	g_hash_table_iter_init(&iter, inOtherSet->priv->set);
 	while(g_hash_table_iter_next(&iter, (gpointer*)&key, NULL))
 	{
-		/* Lookup key in other result set's hash table and in case it does not
-		 * exist then add a reference of the key to result.
-		 */
 		if(!g_hash_table_lookup_extended(priv->set, key, NULL, NULL))
 		{
 			list=g_list_prepend(list, g_variant_ref(key));
@@ -490,6 +589,71 @@ GList* xfdashboard_search_result_set_complement(XfdashboardSearchResultSet *self
 									(GCompareDataFunc)inOtherSet->priv->sortCallback,
 									inOtherSet->priv->sortUserData);
 	}
+		else list=g_list_reverse(list);
+
+	/* Return result */
+	return(list);
+}
+
+/**
+ * xfdashboard_search_result_set_union:
+ * @self: A #XfdashboardSearchResultSet
+ * @inOtherSet: A #XfdashboardSearchResultSet
+ *
+ * Retrieves the list of all items of result set at @self and all items of
+ * @inOtherSet that do not exist in the result set at @self.
+ *
+ * If a sort function is set at @inOtherSet, the items in the returned list will
+ * be sorted using the sorting function of @inOtherSet.
+ *
+ * Returns: (element-type GVariant) (transfer full): The list of items of type
+ *   #GVariant. The caller is responsible to free the returned list with
+ *   g_list_free_full(list, g_variant_unref).
+ */
+GList* xfdashboard_search_result_set_union(XfdashboardSearchResultSet *self, XfdashboardSearchResultSet *inOtherSet)
+{
+	XfdashboardSearchResultSetPrivate		*priv;
+	GHashTableIter							iter;
+	GList									*list;
+	GVariant								*key;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_SET(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_SET(inOtherSet), NULL);
+
+	priv=self->priv;
+
+	/* Iterate through our hash table of this result set, take a reference of
+	 * key of this result set's hash table item and add list to result list.
+	 */
+	list=NULL;
+	g_hash_table_iter_init(&iter, priv->set);
+	while(g_hash_table_iter_next(&iter, (gpointer*)&key, NULL))
+	{
+		list=g_list_prepend(list, g_variant_ref(key));
+	}
+
+	/* Now iterate through hash table of other result set at inOtherSet and
+	 * lookup its keys at this result set's hash table at self. If it does not
+	 * exists take a reference of key of the other result set's hash table item
+	 * and add it to result list also.
+	 */
+	g_hash_table_iter_init(&iter, inOtherSet->priv->set);
+	while(g_hash_table_iter_next(&iter, (gpointer*)&key, NULL))
+	{
+		if(!g_hash_table_lookup_extended(priv->set, key, NULL, NULL))
+		{
+			list=g_list_prepend(list, g_variant_ref(key));
+		}
+	}
+
+	/* If a sorting function is set, sort result list */
+	if(list && priv->sortCallback)
+	{
+		list=g_list_sort_with_data(list,
+									(GCompareDataFunc)priv->sortCallback,
+									priv->sortUserData);
+	}
+		else list=g_list_reverse(list);
 
 	/* Return result */
 	return(list);

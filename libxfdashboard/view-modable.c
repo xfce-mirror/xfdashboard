@@ -754,31 +754,39 @@ void xfdashboard_view_modable_layout_changed(XfdashboardViewModable *self)
 }
 
 /**
- * xfdashboard_view_modable_prepare_child:
+ * xfdashboard_view_modable_create_child:
  * @self: A #XfdashboardViewModable
  * @inChild: A #GtkWidget
  * @inHint: A pointer containing a hint for prepare or %NULL
  *
- * Tells the active view mode at view at @self to prepare the child widget at
- * @inChild. The caller of this function may provide a hint @inHint whose value
+ * Tells the active view mode at view at @self to create a widget for use in
+ * view. The caller of this function may provide a hint @inHint whose value
  * is caller dependent or %NULL if no hint was provided.
+ *
+ * It returns %NULL if widget creation fails.
+ *
+ * Returns: (transfer full): The #GtkWidget found or %NULL if widget could not
+ *   be created
  */
-void xfdashboard_view_modable_prepare_child(XfdashboardViewModable *self,
-											GtkWidget *inChild,
-											gpointer inHint)
+GtkWidget* xfdashboard_view_modable_create_child(XfdashboardViewModable *self,
+													gpointer inHint)
 {
 	XfdashboardViewModablePrivate		*priv;
+	GtkWidget							*child;
 
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self));
-	g_return_if_fail(GTK_IS_WIDGET(inChild));
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODABLE(self), NULL);
 
 	priv=_xfdashboard_view_modable_get_private(self);
+	child=NULL;
 
-	/* Call virtual prepare-child function of current active view mode */
+	/* Call virtual create-child function of current active view mode */
 	if(priv->activeViewMode)
 	{
-		g_signal_emit_by_name(priv->activeViewMode, "prepare-child", inChild, inHint);
+		g_signal_emit_by_name(priv->activeViewMode, "create-child", inHint, &child);
 	}
+
+	/* Return the created widget */
+	return(child);
 }
 
 /**

@@ -33,12 +33,12 @@
  *
  * Like a #GtkWidget in GTK also a #XfdashboardActor can act like a container
  * with children. Also the common #GtkWidget functions to manage adding and
- * removing other #GtkWidget as children to this actor, it is advise to use
+ * removing other #GtkWidget as children to this actor work, it is advise to use
  * the functions of #XfdashboardActor like xfdashboard_actor_add_child() to add
  * a widget to this actor and xfdashboard_actor_remove_child() to removed a
  * child from this actor, as these ones ensure that the signals ::child-added
  * and ::child-removed are emitted. It is also possible to add a child widget at
- * a given or before or after a widget.
+ * a given position or before or after a widget.
  *
  * To iterate over all children of a #XfdashboardActor use the GTK functions,
  * i.e. gtk_widget_get_first() etc.
@@ -50,7 +50,7 @@
  * Also each actor can have a #XfdashboardContent. A #XfdashboardContent is a
  * delegate object that takes over the painting operations of these actors it is
  * attached to. The #XfdashboardContent painting will be performed on top of the
- * background of #XfdashboardActor and before calling the actor's virutual
+ * background of #XfdashboardActor and before calling the actor's virtual
  * function #XfdashboardActor.snapshot_children() to paint its children, so the
  * children are always above the content.
  *
@@ -64,8 +64,8 @@
  * #XfdashboardLayoutManager and xfdashboard_actor_should_layout() will return
  * %FALSE.
  *
- * When subclassing #Xfdashboard to create a new custom actor, only the virtual
- * functions of #XfdashboardActor should be overwritten and the virtual
+ * When subclassing #XfdashboardActor to create a new custom actor, only the
+ * virtual functions of #XfdashboardActor should be overwritten and the virtual
  * functions of #GtkWidget should be left untouched or they have to be chained
  * up.
  */

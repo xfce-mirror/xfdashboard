@@ -36,6 +36,15 @@
  * description can be formatted with
  * xfdashboard_applications_view_set_format_title_only() and
  * xfdashboard_applications_view_set_format_title_description().
+ *
+ * This view supports view modes. Custom view modes should return actors
+ * subcalling #XfdashboardButton when their creation function is called for
+ * proper signal connection.
+ *
+ * <note><para>
+ * This view is an internal view and registered by #XfdashboardCore. You should
+ * not register an additional instance of this view at #XfdashboardViewManager.
+ * </para></note>
  */
 
 #ifdef HAVE_CONFIG_H
@@ -106,7 +115,6 @@ enum
 {
 	PROP_0,
 
-	PROP_ACTIVE_VIEW_MODE,
 	PROP_SPACING,
 
 	PROP_PARENT_MENU_ICON,
@@ -114,6 +122,9 @@ enum
 	PROP_FORMAT_TITLE_DESCRIPTION,
 
 	PROP_SHOW_ALL_APPS,
+
+	/* Overriden properties of interface: XfdashboardViewModable */
+	PROP_ACTIVE_VIEW_MODE,
 
 	PROP_LAST
 };
@@ -472,16 +483,105 @@ static gint _xfdashboard_applications_view_on_all_applications_sort_app_info(Xfd
 	return(0);
 }
 
+/* Determine if provided object supports the "clicked" signal */
+static gboolean _xfdashboard_applications_view_widget_supports_clicked(GtkWidget *inWidget)
+{
+	guint					signalID;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), FALSE);
+
+	/* Lookup signal ID of signal "clicked" at object */
+	signalID=g_signal_lookup("clicked", G_TYPE_FROM_INSTANCE(inWidget));
+
+	/* If we got a signal ID, return TRUE; otherwise FALSE */
+	return(signalID ? TRUE : FALSE);
+}
+
+/* Create plain widget based on creation hints */
+static GtkWidget* _xfdashboard_applications_view_create_view_mode_widget(XfdashboardApplicationsView *self,
+																			XfdashboardApplicationsViewCreationHints *inCreationHints)
+{
+	XfdashboardApplicationsViewPrivate		*priv;
+	GtkWidget								*widget;
+	XfdashboardImageInfo					*imageInfo;
+	const gchar								*iconName;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self), NULL);
+	g_return_val_if_fail(inCreationHints, NULL);
+
+	priv=self->priv;
+	widget=NULL;
+
+	/* Create widget based on creation hints */
+	switch(inCreationHints->type)
+	{
+		/* Create a menu item widget based on desktop app info */
+		case XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO:
+			widget=xfdashboard_application_button_new_from_app_info(inCreationHints->appInfo);
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
+			break;
+
+		/* Create (sub-)menu entry based on garcon menu */
+		case XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU:
+			widget=xfdashboard_button_new();
+			iconName=garcon_menu_element_get_icon_name(GARCON_MENU_ELEMENT(inCreationHints->menu));
+			if(iconName)
+			{
+				imageInfo=xfdashboard_image_info_new_from_icon_name(iconName);
+				xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
+				xfdashboard_image_info_unref(imageInfo);
+
+				xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
+			}
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
+			break;
+
+		/* Create a parent menu entry widget */
+		case XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU:
+			widget=xfdashboard_button_new();
+			if(priv->parentMenuIcon)
+			{
+				xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), priv->parentMenuIcon);
+				xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
+			}
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "parent-menu");
+			break;
+
+		/* Create a menu widget for "all applications" */
+		case XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU:
+			widget=xfdashboard_button_new();
+
+			imageInfo=xfdashboard_image_info_new_from_icon_name(ALL_APPLICATIONS_MENU_ICON);
+			xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
+			xfdashboard_image_info_unref(imageInfo);
+
+			xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "all-applications-menu");
+			break;
+	}
+
+	/* If no widget was created, it either failed or an invalid type was set */
+	if(!widget)
+	{
+		g_critical("CANNOT CREATE");
+		return(NULL);
+	}
+
+	/* Return the widget created */
+	return(widget);
+}
+
 /* The "all-apps" menu was clicked and all applications should be shown */
 static void _xfdashboard_applications_view_on_all_applications_menu_clicked(XfdashboardApplicationsView *self, gpointer inUserData)
 {
-	XfdashboardApplicationsViewPrivate	*priv;
-	GtkWidget							*widget;
-	GList								*allApps;
-	GList								*iter;
-	XfdashboardDesktopAppInfo			*appInfo;
-	XfdashboardApplicationDatabase		*appDB;
-	XfdashboardAction					*action;
+	XfdashboardApplicationsViewPrivate			*priv;
+	GtkWidget									*widget;
+	GList										*allApps;
+	GList										*iter;
+	XfdashboardDesktopAppInfo					*appInfo;
+	XfdashboardApplicationDatabase				*appDB;
+	XfdashboardAction							*action;
+	XfdashboardApplicationsViewCreationHints	hints;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
 
@@ -494,22 +594,19 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 	priv->inAllAppsMenu=TRUE;
 
 	/* Create parent menu item and add to view */
-	widget=xfdashboard_button_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "parent-menu");
+	memset(&hints, 0, sizeof(hints));
+	hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU;
 
-	if(priv->parentMenuIcon)
-	{
-		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), priv->parentMenuIcon);
-		xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
-	}
-
-	xfdashboard_view_modable_prepare_child(XFDASHBOARD_VIEW_MODABLE(self), widget, NULL);
+	widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
-	g_signal_connect_swapped(widget,
-								"clicked",
-								G_CALLBACK(_xfdashboard_applications_view_on_all_applications_menu_parent_menu_clicked),
-								self);
+	if(_xfdashboard_applications_view_widget_supports_clicked(widget))
+	{
+		g_signal_connect_swapped(widget,
+									"clicked",
+									G_CALLBACK(_xfdashboard_applications_view_on_all_applications_menu_parent_menu_clicked),
+									self);
+	}
 
 	/* Refocus "parent menu" automatically if view has focus */
 	if(xfdashboard_view_has_focus(XFDASHBOARD_VIEW(self)))
@@ -534,20 +631,26 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 			continue;
 		}
 
-		/* Create actor for app info */
-		widget=xfdashboard_application_button_new_from_app_info(G_APP_INFO(appInfo));
-		xfdashboard_application_button_set_show_description(XFDASHBOARD_APPLICATION_BUTTON(widget), TRUE);
-		g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_item_clicked), self);
+		/* Create actor for app info and add to view */
+		memset(&hints, 0, sizeof(hints));
+		hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO;
+		hints.appInfo=G_APP_INFO(appInfo);
+
+		widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
+		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
+
+		if(_xfdashboard_applications_view_widget_supports_clicked(widget))
+		{
+			g_signal_connect_swapped(widget,
+										"clicked",
+										G_CALLBACK(_xfdashboard_applications_view_on_item_clicked),
+										self);
+		}
 
 		/* Set up and add pop-up menu click action */
 		action=xfdashboard_popup_action_new();
 		xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
 		g_signal_connect_swapped(action, "popup", G_CALLBACK(_xfdashboard_applications_view_on_popup_menu), self);
-
-		/* Add to view and layout */
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
-		xfdashboard_view_modable_prepare_child(XFDASHBOARD_VIEW_MODABLE(self), widget, NULL);
-		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
 		/* Add drag action to actor */
 		action=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
@@ -571,13 +674,13 @@ static void _xfdashboard_applications_view_on_all_applications_menu_clicked(Xfda
 /* Filter to display applications has changed */
 static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicationsView *self, gpointer inUserData)
 {
-	XfdashboardApplicationsViewPrivate	*priv;
-	XfdashboardModelIter				*iterator;
-	GtkWidget							*widget;
-	GarconMenuElement					*menuElement;
-	GarconMenu							*parentMenu;
-	XfdashboardAction					*action;
-	GAppInfo							*appInfo;
+	XfdashboardApplicationsViewPrivate			*priv;
+	XfdashboardModelIter						*iterator;
+	GtkWidget									*widget;
+	GarconMenuElement							*menuElement;
+	GarconMenu									*parentMenu;
+	XfdashboardAction							*action;
+	XfdashboardApplicationsViewCreationHints	hints;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(self));
 
@@ -601,20 +704,20 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 	/* If menu element to filter by is not the root menu element, add an "up ..." entry */
 	if(parentMenu)
 	{
-		/* Create and adjust of "parent menu" button to application buttons */
-		widget=xfdashboard_button_new();
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "parent-menu");
+		/* Create "parent menu" widget and add to view */
+		memset(&hints, 0, sizeof(hints));
+		hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU;
 
-		if(priv->parentMenuIcon)
-		{
-			xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), priv->parentMenuIcon);
-			xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
-		}
-
-		xfdashboard_view_modable_prepare_child(XFDASHBOARD_VIEW_MODABLE(self), widget, NULL);
+		widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
 		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
-		g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_parent_menu_clicked), self);
+		if(_xfdashboard_applications_view_widget_supports_clicked(widget))
+		{
+			g_signal_connect_swapped(widget,
+										"clicked",
+										G_CALLBACK(_xfdashboard_applications_view_on_parent_menu_clicked),
+										self);
+		}
 
 		/* Refocus "parent menu" automatically if view has focus */
 		if(xfdashboard_view_has_focus(XFDASHBOARD_VIEW(self)))
@@ -626,22 +729,20 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 	if(priv->showAllAppsMenu &&
 		(!priv->currentRootMenuElement || !parentMenu))
 	{
-		XfdashboardImageInfo			*imageInfo;
+		/* Create "all applications" widget and add to view */
+		memset(&hints, 0, sizeof(hints));
+		hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU;
 
-		/* Create and adjust "all applications" button to application buttons */
-		widget=xfdashboard_button_new();
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "all-applications-menu");
+		widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
+		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
-		imageInfo=xfdashboard_image_info_new_from_icon_name(ALL_APPLICATIONS_MENU_ICON);
-		xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
-		xfdashboard_image_info_unref(imageInfo);
-
-		xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
-
-		xfdashboard_view_modable_prepare_child(XFDASHBOARD_VIEW_MODABLE(self), widget, NULL);
-		xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), widget);
-
-		g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_all_applications_menu_clicked), self);
+		if(_xfdashboard_applications_view_widget_supports_clicked(widget))
+		{
+			g_signal_connect_swapped(widget,
+										"clicked",
+										G_CALLBACK(_xfdashboard_applications_view_on_all_applications_menu_clicked),
+										self);
+		}
 
 		/* Refocus "all applications" automatically if view has focus */
 		if(xfdashboard_view_has_focus(XFDASHBOARD_VIEW(self)))
@@ -666,41 +767,42 @@ static void _xfdashboard_applications_view_on_filter_changed(XfdashboardApplicat
 
 			if(!menuElement) continue;
 
-			/* Create widget for menu element or menu item */
+			/* Create widget for menu element or menu item and add to view */
+			memset(&hints, 0, sizeof(hints));
 			if(GARCON_IS_MENU_ITEM(menuElement))
 			{
-				appInfo=xfdashboard_desktop_app_info_new_from_menu_item(GARCON_MENU_ITEM(menuElement));
-				widget=xfdashboard_application_button_new_from_app_info(appInfo);
-				g_object_unref(appInfo);
+				hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO;
+				hints.appInfo=xfdashboard_desktop_app_info_new_from_menu_item(GARCON_MENU_ITEM(menuElement));
 
-				g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_item_clicked), self);
+				widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
+				xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
+
+				if(_xfdashboard_applications_view_widget_supports_clicked(widget))
+				{
+					g_signal_connect_swapped(widget,
+												"clicked",
+												G_CALLBACK(_xfdashboard_applications_view_on_item_clicked),
+												self);
+				}
+
+				g_object_unref(hints.appInfo);
 			}
 				else
 				{
-					const gchar			*iconName;
+					hints.type=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU;
+					hints.menu=GARCON_MENU(menuElement);
 
-					widget=xfdashboard_button_new();
-					xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
+					widget=xfdashboard_view_modable_create_child(XFDASHBOARD_VIEW_MODABLE(self), &hints);
+					xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(widget));
 
-					iconName=garcon_menu_element_get_icon_name(menuElement);
-					if(iconName)
+					if(_xfdashboard_applications_view_widget_supports_clicked(widget))
 					{
-						XfdashboardImageInfo	*imageInfo;
-
-						imageInfo=xfdashboard_image_info_new_from_icon_name(iconName);
-						xfdashboard_label_set_icon(XFDASHBOARD_LABEL(widget), imageInfo);
-						xfdashboard_image_info_unref(imageInfo);
-
-						xfdashboard_label_set_style(XFDASHBOARD_LABEL(widget), XFDASHBOARD_LABEL_STYLE_BOTH);
+						g_signal_connect(widget,
+											"clicked",
+											G_CALLBACK(_xfdashboard_applications_view_on_menu_clicked),
+											menuElement);
 					}
-
-					g_signal_connect(widget, "clicked", G_CALLBACK(_xfdashboard_applications_view_on_menu_clicked), menuElement);
 				}
-
-			/* Add to view and layout */
-			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "menu-item");
-			xfdashboard_view_modable_prepare_child(XFDASHBOARD_VIEW_MODABLE(self), widget, menuElement);
-			xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), widget);
 
 			/* Add pop-up menu click action and drag action to menu item */
 			if(GARCON_IS_MENU_ITEM(menuElement))
@@ -985,94 +1087,83 @@ static void _xfdashboard_applications_view_list_view_mode_layout_changed(Xfdashb
 		else _xfdashboard_applications_view_on_filter_changed(self, NULL);
 }
 
-/* Prepare the provided child for "list" mode */
-static void _xfdashboard_applications_view_list_view_mode_prepare_child(XfdashboardViewModable *inViewModable,
-																		GtkWidget *inChild,
-																		gpointer inHint,
-																		gpointer inUserData)
+/* Child child for "list" mode */
+static GtkWidget* _xfdashboard_applications_view_list_view_mode_create_child(XfdashboardViewModable *inViewModable,
+																				gpointer inHints,
+																				gpointer inUserData)
 {
-	XfdashboardApplicationsView			*self;
-	XfdashboardApplicationsViewPrivate	*priv;
-	XfdashboardViewMode					*viewMode;
-	XfdashboardStylable					*stylable;
-	gchar								*text;
+	XfdashboardApplicationsView					*self;
+	XfdashboardApplicationsViewPrivate			*priv;
+	XfdashboardApplicationsViewCreationHints	*hints;
+	GtkWidget									*widget;
+	gchar										*text;
 
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(GTK_IS_WIDGET(inChild));
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable), NULL);
+	g_return_val_if_fail(inHints, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData), NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
-	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
+	hints=(XfdashboardApplicationsViewCreationHints*)inHints;
 
-	/* Check if widget is stylable */
-	if(XFDASHBOARD_IS_STYLABLE(inChild))
+	/* Create plain widget */
+	widget=_xfdashboard_applications_view_create_view_mode_widget(self, hints);
+	if(!widget)
 	{
-		/* Get the stylable widget */
-		stylable=XFDASHBOARD_STYLABLE(inChild);
+		g_critical("Could not create widget for list view mode at %s",
+					G_OBJECT_TYPE_NAME(self));
+		return(NULL);
+	}
 
-		/* Check if widget is the parent menu and prepare it */
-		if(xfdashboard_stylable_has_class(stylable, "parent-menu"))
-		{
-			/* Set text at parent menu button */
-			text=g_markup_printf_escaped(priv->formatTitleDescription, _("Back"), _("Go back to previous menu"));
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-			g_free(text);
-		}
+	/* Check if widget is the parent menu and prepare it */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU)
+	{
+		/* Set text at parent menu button */
+		text=g_markup_printf_escaped(priv->formatTitleDescription, _("Back"), _("Go back to previous menu"));
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
+	}
 
-		/* Check if widget is the "all applications" menu and prepare it */
-		if(xfdashboard_stylable_has_class(stylable, "all-applications-menu"))
-		{
-			/* Set text at "all applications" menu button */
-			text=g_markup_printf_escaped(priv->formatTitleDescription, _("All applications"), _("List of all installed applications"));
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-			g_free(text);
-		}
+	/* Check if widget is the "all applications" menu and prepare it */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU)
+	{
+		/* Set text at "all applications" menu button */
+		text=g_markup_printf_escaped(priv->formatTitleDescription, _("All applications"), _("List of all installed applications"));
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
+	}
 
-		/* Check if widget is a menu item */
-		if(xfdashboard_stylable_has_class(stylable, "menu-item"))
-		{
-			/* Set up an application menu item which can be launched */
-			if(XFDASHBOARD_IS_APPLICATION_BUTTON(inChild))
-			{
-				xfdashboard_application_button_set_show_description(XFDASHBOARD_APPLICATION_BUTTON(inChild), TRUE);
-			}
-				/* Set up a menu item for other menu elements */
-				else if(inHint && GARCON_IS_MENU_ELEMENT(inHint))
-				{
-					GarconMenuElement	*menuElement;
-					const gchar			*title;
-					const gchar			*description;
+	/* Check if widget is a menu item */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO)
+	{
+		xfdashboard_application_button_set_show_description(XFDASHBOARD_APPLICATION_BUTTON(widget), TRUE);
+	}
 
-					/* Get menu element */
-					menuElement=GARCON_MENU_ELEMENT(inHint);
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU)
+	{
+		const gchar								*title;
+		const gchar								*description;
 
-					/* Get title and description to set up menu item */
-					title=garcon_menu_element_get_name(menuElement);
-					description=garcon_menu_element_get_comment(menuElement);
+		/* Get title and description to set up menu item */
+		title=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(hints->menu));
+		description=garcon_menu_element_get_comment(GARCON_MENU_ELEMENT(hints->menu));
 
-					/* Set text at menu item */
-					text=g_markup_printf_escaped(priv->formatTitleDescription,
-														title ? title : "",
-														description ? description : "");
-					xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-					g_free(text);
-				}
-				/* If we get here, we cannot handle this menu item */
-				else
-				{
-					g_critical("Cannot prepare child for view mode with ID '%s' at %s as the menu item is unknown",
-								xfdashboard_view_mode_get_id(viewMode),
-								G_OBJECT_TYPE_NAME(self));
-				}
-		}
+		/* Set text at menu item */
+		text=g_markup_printf_escaped(priv->formatTitleDescription,
+										title ? title : "",
+										description ? description : "");
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
 	}
 
 	/* Set widget properties for list entries */
-	gtk_widget_set_halign(inChild, GTK_ALIGN_FILL);
-	gtk_widget_set_valign(inChild, GTK_ALIGN_FILL);
-	gtk_widget_set_hexpand(inChild, TRUE);
-	gtk_widget_set_vexpand(inChild, FALSE);
+	gtk_widget_set_halign(widget, GTK_ALIGN_FILL);
+	gtk_widget_set_valign(widget, GTK_ALIGN_FILL);
+	gtk_widget_set_hexpand(widget, TRUE);
+	gtk_widget_set_vexpand(widget, FALSE);
+
+	/* Return created widget */
+	return(widget);
 }
 
 /* Find next child in target direction in "list" mode */
@@ -1236,92 +1327,81 @@ static void _xfdashboard_applications_view_icon_view_mode_deactivate(Xfdashboard
 }
 
 /* Prepare the provided child for "icon" mode */
-static void _xfdashboard_applications_view_icon_view_mode_prepare_child(XfdashboardViewModable *inViewModable,
-																		GtkWidget *inChild,
-																		gpointer inHint,
-																		gpointer inUserData)
+static GtkWidget* _xfdashboard_applications_view_icon_view_mode_create_child(XfdashboardViewModable *inViewModable,
+																				gpointer inHints,
+																				gpointer inUserData)
 {
-	XfdashboardApplicationsView			*self;
-	XfdashboardApplicationsViewPrivate	*priv;
-	XfdashboardViewMode					*viewMode;
-	XfdashboardStylable					*stylable;
-	gchar								*text;
+	XfdashboardApplicationsView					*self;
+	XfdashboardApplicationsViewPrivate			*priv;
+	XfdashboardApplicationsViewCreationHints	*hints;
+	GtkWidget									*widget;
+	gchar										*text;
 
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable));
-	g_return_if_fail(GTK_IS_WIDGET(inChild));
-	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData));
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inViewModable), NULL);
+	g_return_val_if_fail(inHints, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW_MODE(inUserData), NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inViewModable);
 	priv=self->priv;
-	viewMode=XFDASHBOARD_VIEW_MODE(inUserData);
+	hints=(XfdashboardApplicationsViewCreationHints*)inHints;
 
-	/* Check if widget is stylable */
-	if(XFDASHBOARD_IS_STYLABLE(inChild))
+	/* Create plain widget */
+	widget=_xfdashboard_applications_view_create_view_mode_widget(self, hints);
+	if(!widget)
 	{
-		/* Get the stylable widget */
-		stylable=XFDASHBOARD_STYLABLE(inChild);
+		g_critical("Could not create widget for list view mode at %s",
+					G_OBJECT_TYPE_NAME(self));
+		return(NULL);
+	}
 
-		/* Check if widget is the parent menu and prepare it */
-		if(xfdashboard_stylable_has_class(stylable, "parent-menu"))
-		{
-			/* Set text at parent menu button */
-			text=g_markup_printf_escaped(priv->formatTitleOnly, _("Back"));
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-			g_free(text);
-		}
+	/* Check if widget is the parent menu and prepare it */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU)
+	{
+		/* Set text at parent menu button */
+		text=g_markup_printf_escaped(priv->formatTitleOnly, _("Back"));
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
+	}
 
-		/* Check if widget is the "all applications" menu and prepare it */
-		if(xfdashboard_stylable_has_class(stylable, "all-applications-menu"))
-		{
-			/* Set text at "all applications" menu button */
-			text=g_markup_printf_escaped(priv->formatTitleOnly, _("All applications"));
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-			g_free(text);
-		}
+	/* Check if widget is the "all applications" menu and prepare it */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU)
+	{
+		/* Set text at "all applications" menu button */
+		text=g_markup_printf_escaped(priv->formatTitleOnly, _("All applications"));
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
+	}
 
-		/* Check if widget is a menu item */
-		if(xfdashboard_stylable_has_class(stylable, "menu-item"))
-		{
-			/* Set up an application menu item which can be launched */
-			if(XFDASHBOARD_IS_APPLICATION_BUTTON(inChild))
-			{
-				xfdashboard_application_button_set_show_description(XFDASHBOARD_APPLICATION_BUTTON(inChild), FALSE);
-			}
-				/* Set up a menu item for other menu elements */
-				else if(inHint && GARCON_IS_MENU_ELEMENT(inHint))
-				{
-					GarconMenuElement	*menuElement;
-					const gchar			*title;
+	/* Check if widget is a menu item */
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO)
+	{
+		xfdashboard_application_button_set_show_description(XFDASHBOARD_APPLICATION_BUTTON(widget), FALSE);
+	}
 
-					/* Get menu element */
-					menuElement=GARCON_MENU_ELEMENT(inHint);
+	if(hints->type==XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU)
+	{
+		const gchar								*title;
 
-					/* Get title to set up menu item */
-					title=garcon_menu_element_get_name(menuElement);
+		/* Get title to set up menu item */
+		title=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(hints->menu));
 
-					/* Set text at menu item */
-					text=g_markup_printf_escaped(priv->formatTitleOnly,
-													title ? title : "");
-					xfdashboard_label_set_text(XFDASHBOARD_LABEL(inChild), text);
-					g_free(text);
-				}
-				/* If we get here, we cannot handle this menu item */
-				else
-				{
-					g_critical("Cannot prepare child for view mode with ID '%s' at %s as the menu item is unknown",
-								xfdashboard_view_mode_get_id(viewMode),
-								G_OBJECT_TYPE_NAME(self));
-				}
-		}
+		/* Set text at menu item */
+		text=g_markup_printf_escaped(priv->formatTitleOnly,
+										title ? title : "");
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(widget), text);
+		g_free(text);
 	}
 
 	/* Set widget properties for icon entries */
-	gtk_widget_set_hexpand(inChild, TRUE);
-	gtk_widget_set_vexpand(inChild, TRUE);
-	gtk_widget_set_halign(inChild, GTK_ALIGN_FILL);
-	gtk_widget_set_valign(inChild, GTK_ALIGN_FILL);
-	xfdashboard_label_set_icon_align(XFDASHBOARD_LABEL(inChild), GTK_ALIGN_CENTER);
-	xfdashboard_label_set_text_align(XFDASHBOARD_LABEL(inChild), GTK_ALIGN_CENTER);
+	gtk_widget_set_hexpand(widget, TRUE);
+	gtk_widget_set_vexpand(widget, TRUE);
+	gtk_widget_set_halign(widget, GTK_ALIGN_FILL);
+	gtk_widget_set_valign(widget, GTK_ALIGN_FILL);
+	xfdashboard_label_set_icon_align(XFDASHBOARD_LABEL(widget), GTK_ALIGN_CENTER);
+	xfdashboard_label_set_text_align(XFDASHBOARD_LABEL(widget), GTK_ALIGN_CENTER);
+
+	/* Return created widget */
+	return(widget);
 }
 
 /* Find next child in target direction in "icon" mode */
@@ -1714,7 +1794,7 @@ void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInt
 
 /* IMPLEMENTATION: Interface XfdashboardViewModable */
 
-/* */
+/* The active view mode changed */
 static void _xfdashboard_applications_view_view_modable_view_mode_changed(XfdashboardViewModable *inViewModable,
 																			XfdashboardViewMode *inOldViewMode)
 {
@@ -1810,10 +1890,6 @@ static void _xfdashboard_applications_view_set_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_ACTIVE_VIEW_MODE:
-			xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), g_value_get_object(inValue));
-			break;
-
 		case PROP_SPACING:
 			xfdashboard_applications_view_set_spacing(self, g_value_get_int(inValue));
 			break;
@@ -1832,6 +1908,11 @@ static void _xfdashboard_applications_view_set_property(GObject *inObject,
 
 		case PROP_SHOW_ALL_APPS:
 			xfdashboard_applications_view_set_show_all_apps(self, g_value_get_boolean(inValue));
+			break;
+
+		/* Overriden properties of interface: XfdashboardViewModable */
+		case PROP_ACTIVE_VIEW_MODE:
+			xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), g_value_get_object(inValue));
 			break;
 
 		default:
@@ -1854,10 +1935,6 @@ static void _xfdashboard_applications_view_get_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_ACTIVE_VIEW_MODE:
-			g_value_set_object(outValue, xfdashboard_view_modable_get_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self)));
-			break;
-
 		case PROP_SPACING:
 			g_value_set_int(outValue, priv->spacing);
 			break;
@@ -1878,6 +1955,11 @@ static void _xfdashboard_applications_view_get_property(GObject *inObject,
 			g_value_set_boolean(outValue, priv->showAllAppsMenu);
 			break;
 
+		/* Overriden properties of interface: XfdashboardViewModable */
+		case PROP_ACTIVE_VIEW_MODE:
+			g_value_set_object(outValue, xfdashboard_view_modable_get_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self)));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1890,8 +1972,8 @@ static void _xfdashboard_applications_view_get_property(GObject *inObject,
  */
 static void xfdashboard_applications_view_class_init(XfdashboardApplicationsViewClass *klass)
 {
-	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
-	XfdashboardViewModableInterface	*viewModableIface;
+	GObjectClass						*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardViewModableInterface		*viewModableIface;
 
 	/* Get interface class of XfdashboardViewModable */
 	viewModableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_VIEW_MODABLE);
@@ -1902,15 +1984,6 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 	gobjectClass->get_property=_xfdashboard_applications_view_get_property;
 
 	/* Define properties */
-	/**
-	 * XfdashboardApplicationsView:active-view-mode:
-	 *
-	 * The current active view mode of type #XfdashnoardViewMode
-	 */
-	XfdashboardApplicationsViewProperties[PROP_ACTIVE_VIEW_MODE]=
-		g_param_spec_override("active-view-mode",
-								g_object_interface_find_property(viewModableIface, "active-view-mode"));
-
 	/**
 	 * XfdashboardApplicationsView:spacing:
 	 *
@@ -1949,7 +2022,7 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	* XfdashboardApplicationButton:format-title-description:
+	* XfdashboardApplicationsView:format-title-description:
 	*
 	* The markup format string used when to show the title and the description
 	* at menu items.
@@ -1962,7 +2035,7 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	* XfdashboardApplicationButton:show-all-app:
+	* XfdashboardApplicationsView:show-all-app:
 	*
 	* Whether to show a menu for all installed applications at root menu.
 	*/
@@ -1972,6 +2045,15 @@ static void xfdashboard_applications_view_class_init(XfdashboardApplicationsView
 								"Whether to show a menu for all installed applications at root menu",
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardApplicationsView:active-view-mode:
+	 *
+	 * The current active view mode of type #XfdashnoardViewMode
+	 */
+	XfdashboardApplicationsViewProperties[PROP_ACTIVE_VIEW_MODE]=
+		g_param_spec_override("active-view-mode",
+								g_object_interface_find_property(viewModableIface, "active-view-mode"));
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardApplicationsViewProperties);
 
@@ -2027,7 +2109,7 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	g_signal_connect_swapped(viewMode, "activate", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_activate), self);
 	g_signal_connect_swapped(viewMode, "deactivate", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_deactivate), self);
 	g_signal_connect_swapped(viewMode, "layout-changed", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_layout_changed), self);
-	g_signal_connect_swapped(viewMode, "prepare-child", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_prepare_child), self);
+	g_signal_connect_swapped(viewMode, "create-child", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_create_child), self);
 	g_signal_connect_swapped(viewMode, "find-child", G_CALLBACK(_xfdashboard_applications_view_list_view_mode_find_child), self);
 
 	xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), viewMode);
@@ -2039,7 +2121,7 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	g_signal_connect_swapped(viewMode, "activate", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_activate), self);
 	g_signal_connect_swapped(viewMode, "deactivate", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_deactivate), self);
 	g_signal_connect_swapped(viewMode, "layout-changed", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_layout_changed), self);
-	g_signal_connect_swapped(viewMode, "prepare-child", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_prepare_child), self);
+	g_signal_connect_swapped(viewMode, "create-child", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_create_child), self);
 	g_signal_connect_swapped(viewMode, "find-child", G_CALLBACK(_xfdashboard_applications_view_icon_view_mode_find_child), self);
 
 	/* Connect signals */

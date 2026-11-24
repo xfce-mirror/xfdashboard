@@ -910,8 +910,6 @@ gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight)
 	return(result);
 }
 
-
-
 /**
  * xfdashboard_variant_hash:
  * @inValue: A #GVariant to hash
@@ -934,7 +932,7 @@ gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight)
  *
  * Returns: The hash value of @inValue
  */
-guint xfdashboard_variant_hash(gconstpointer inValue)
+guint xfdashboard_variant_hash(GVariant *inValue)
 {
 	guint		hash;
 	gsize		numberChildren, i;

@@ -28,9 +28,55 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
+#include <garcon/garcon.h>
+
 #include <libxfdashboard/view.h>
 
 G_BEGIN_DECLS
+
+/* Public definitions */
+/**
+ * XfdashboardApplicationsViewCreationHintsType:
+ * @XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO: A widget for a#GAppInfo should be created.
+ *   See #XfdashboardApplicationsViewCreationHints.appInfo.
+ * @XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU: A widget for a #GarconMenu should be created.
+ *   See #XfdashboardApplicationsViewCreationHints.menu.
+ * @XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU: A widget for a "parent-menu" entry should be created.
+ * @XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU: A widget for a "all application" entry should be created.
+ *
+ * Determines how a view should fit into a view embedder.
+ */
+typedef enum /*< prefix=XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE >*/
+{
+	XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO,
+	XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU,
+	XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_PARENT_MENU,
+	XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_ALL_APPLICATIONS_MENU
+} XfdashboardApplicationsViewCreationHintsType;
+
+/**
+ * XfdashboardApplicationsViewCreationHints:
+ * @type: The kind of widget to create, see
+ *   #XfdashboardApplicationsViewCreationHintsType.
+ * @appInfo: (nullable): The #GAppInfo to create a widget for and required if
+ *   @type is  %XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_APP_INFO,
+ *   otherwise it should be %NULL. The structure does not take ownership of it.
+ * @menu: (nullable): The #GarconMenu to create a widget for and required if
+ *   @type is %XFDASHBOARD_APPLICATIONS_VIEW_CREATION_HINTS_TYPE_MENU,
+ *   otherwise it should be %NULL. The structure does not take ownership of it.
+ *
+ * Holds the information needed by the view mode widget creation function to
+ * create a widget for an application, a menu or a parent menu in the
+ * applications view.
+ */
+typedef struct _XfdashboardApplicationsViewCreationHints		XfdashboardApplicationsViewCreationHints;
+struct _XfdashboardApplicationsViewCreationHints
+{
+	XfdashboardApplicationsViewCreationHintsType	type;
+	GAppInfo										*appInfo;
+	GarconMenu										*menu;
+};
+
 
 /* Object declaration */
 #define XFDASHBOARD_TYPE_APPLICATIONS_VIEW				(xfdashboard_applications_view_get_type())

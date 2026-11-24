@@ -108,15 +108,15 @@ struct _XfdashboardViewClass
 
 	/*< public >*/
 	/* Virtual functions */
-	gboolean (*activating)(XfdashboardView *self);
-	gboolean (*activated)(XfdashboardView *self);
-	gboolean (*deactivating)(XfdashboardView *self);
-	gboolean (*deactivated)(XfdashboardView *self);
+	void (*activating)(XfdashboardView *self);
+	void (*activated)(XfdashboardView *self);
+	void (*deactivating)(XfdashboardView *self);
+	void (*deactivated)(XfdashboardView *self);
 
-	gboolean (*enabling)(XfdashboardView *self);
-	gboolean (*enabled)(XfdashboardView *self);
-	gboolean (*disabling)(XfdashboardView *self);
-	gboolean (*disabled)(XfdashboardView *self);
+	void (*enabling)(XfdashboardView *self);
+	void (*enabled)(XfdashboardView *self);
+	void (*disabling)(XfdashboardView *self);
+	void (*disabled)(XfdashboardView *self);
 
 	void (*set_view_fit_mode)(XfdashboardView *self, XfdashboardViewFitMode inFitMode);
 
@@ -160,6 +160,8 @@ void xfdashboard_view_child_ensure_visible(XfdashboardView *self,
 											GtkWidget *inChild);
 
 gboolean xfdashboard_view_has_focus(XfdashboardView *self);
+
+gboolean xfdashboard_view_activate(XfdashboardView *self);
 
 G_END_DECLS
 

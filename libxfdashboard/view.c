@@ -143,97 +143,59 @@ static gboolean _xfdashboard_view_activate_view(XfdashboardView *self,
 												XfdashboardFocusable *inSource,
 												const gchar *inAction)
 {
-	XfdashboardViewPrivate		*priv;
-	XfdashboardViewEmbeddable	*viewEmbedder;
+	gboolean		activated;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), GDK_EVENT_PROPAGATE);
 
-	priv=self->priv;
-
-	/* Only enabled views can be activated */
-	if(!priv->isEnabled) return(GDK_EVENT_STOP);
-
-	/* Find widget embedding this view */
-	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
-	if(!viewEmbedder)
-	{
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Cannot find the embedder of view %s to activate view",
-							G_OBJECT_TYPE_NAME(self));
-		return(GDK_EVENT_STOP);
-	}
-
-	/* Activate view at view embedder if this view is not the active one */
-	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
-	{
-		xfdashboard_view_embeddable_set_active_view(viewEmbedder, self);
-	}
-
-	/* Set focus to view if it has not the focus */
-	if(XFDASHBOARD_IS_FOCUSABLE(self) &&
-		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
-	{
-		xfdashboard_focusable_move_focus_to(XFDASHBOARD_FOCUSABLE(self));
-	}
+	/* Activate view */
+	activated=xfdashboard_view_activate(self);
 
 	/* Action handled */
-	return(GDK_EVENT_STOP);
+	return(activated ? GDK_EVENT_STOP : GDK_EVENT_PROPAGATE);
 }
 
 /* This view was enabled */
-static gboolean _xfdashboard_view_enabled(XfdashboardView *self)
+static void _xfdashboard_view_enabled(XfdashboardView *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
 	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
 	 * and we have to fallback to a default behaviour, i.e. showing this widget.
 	 */
 	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
-
-	/* We have handled this signal */
-	return(TRUE);
 }
 
 /* This view was disabled */
-static gboolean _xfdashboard_view_disabled(XfdashboardView *self)
+static void _xfdashboard_view_disabled(XfdashboardView *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
 	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
 	 * and we have to fallback to a default behaviour, i.e. hiding this widget.
 	 */
 	gtk_widget_set_visible(GTK_WIDGET(self), FALSE);
-
-	/* We have handled this signal */
-	return(TRUE);
 }
 
 /* This view was activated */
-static gboolean _xfdashboard_view_activated(XfdashboardView *self)
+static void _xfdashboard_view_activated(XfdashboardView *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
 	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
 	 * and we have to fallback to a default behaviour, i.e. showing this widget.
 	 */
 	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
-
-	/* We have handled this signal */
-	return(TRUE);
 }
 
 /* This view was deactivated */
-static gboolean _xfdashboard_view_deactivated(XfdashboardView *self)
+static void _xfdashboard_view_deactivated(XfdashboardView *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
 	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
 	 * and we have to fallback to a default behaviour, i.e. hiding this widget.
 	 */
 	gtk_widget_set_visible(GTK_WIDGET(self), FALSE);
-
-	/* We have handled this signal */
-	return(TRUE);
 }
 
 /* Set view ID */
@@ -460,10 +422,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, activating),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -477,10 +439,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, activated),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -495,10 +457,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, deactivating),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -512,10 +474,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, deactivated),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -529,10 +491,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, enabling),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -546,10 +508,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, enabled),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -563,10 +525,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, disabling),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -580,10 +542,10 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardViewClass, disabled),
-						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__VOID,
-						G_TYPE_BOOLEAN,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
 						0);
 
 	/**
@@ -901,15 +863,23 @@ void xfdashboard_view_set_enabled(XfdashboardView *self, gboolean inIsEnabled)
 	/* Set value if changed */
 	if(priv->isEnabled!=inIsEnabled)
 	{
-		/* Get signal ID to emit depending on enabled state */
-		signalID=(inIsEnabled==TRUE ? SIGNAL_ENABLED : SIGNAL_DISABLED);
+		/* Get signal ID to emit depending on enabled state to reach before
+		 * the state is changed, then emit the signal,
+		 */
+		signalID=(inIsEnabled==TRUE ? SIGNAL_ENABLING : SIGNAL_DISABLING);
+		g_signal_emit(self, XfdashboardViewSignals[signalID], 0);
 
 		/* Set new enabled state */
 		priv->isEnabled=inIsEnabled;
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_ENABLED]);
-		g_signal_emit(self, XfdashboardViewSignals[signalID], 0, self);
+
+		/* Get signal ID to emit depending on enabled state to reach after
+		 * the new enabled state was set.
+		 */
+		signalID=(inIsEnabled==TRUE ? SIGNAL_ENABLED : SIGNAL_DISABLED);
+		g_signal_emit(self, XfdashboardViewSignals[signalID], 0);
 	}
 }
 
@@ -1070,5 +1040,53 @@ gboolean xfdashboard_view_has_focus(XfdashboardView *self)
 	}
 
 	/* All tests passed so this view has the focus */
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_view_activate:
+ * @self: A #XfdashboardView
+ *
+ * Tries to activate the view  at @self to become the active view. A view can
+ * only be activated if the view is enabled.
+ *
+ * Returns: %TRUE if view was activated, otherwise %FALSE 
+ */
+gboolean xfdashboard_view_activate(XfdashboardView *self)
+{
+	XfdashboardViewPrivate		*priv;
+	XfdashboardViewEmbeddable	*viewEmbedder;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+
+	priv=self->priv;
+
+	/* Only enabled views can be activated */
+	if(!priv->isEnabled) return(FALSE);
+
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to activate view",
+							G_OBJECT_TYPE_NAME(self));
+		return(FALSE);
+	}
+
+	/* Activate view at view embedder if this view is not the active one */
+	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
+	{
+		xfdashboard_view_embeddable_set_active_view(viewEmbedder, self);
+	}
+
+	/* Set focus to view if it has not the focus */
+	if(XFDASHBOARD_IS_FOCUSABLE(self) &&
+		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
+	{
+		xfdashboard_focusable_move_focus_to(XFDASHBOARD_FOCUSABLE(self));
+	}
+
+	/* View was activated */
 	return(TRUE);
 }

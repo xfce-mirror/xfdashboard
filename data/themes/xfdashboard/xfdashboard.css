@@ -441,48 +441,91 @@ XfdashboardViewModeSelector XfdashboardToggleButton:checked
 }
 
 /* Search view */
-XfdashboardSearchView XfdashboardSearchResultContainer
+XfdashboardSearchView XfdashboardSearchContainer
 {
+/*
 	title-format: "<b><big>%s</big></b>";
 	view-mode: list;
 	spacing: 4;
+*/
 	padding: 4;
 }
 
-XfdashboardSearchView XfdashboardSearchResultContainer .title
+XfdashboardSearchView XfdashboardSearchContainer .provider-header
 {
 	background-type: border;
 	border-color: #e0e0e0;
 	border-borders: bottom;
+	spacing: 8;
+	font: 16;
+	padding-bottom: 4;
+	margin-bottom: 4;
 }
 
-XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardApplicationButton.result-item
+XfdashboardSearchView XfdashboardSearchContainer .provider-error
+{
+	background-type: border fill;
+	border-color: #ff0000ff;
+	border-borders: all;
+	border-width: 2;
+	background-color: #ff5555c0;
+	spacing: 8;
+	padding: 4;
+	label-style: both;
+	icon: "dialog-error";
+	icon-size: 16;
+}
+
+XfdashboardSearchView XfdashboardSearchContainer XfdashboardViewMode.list
+{
+	name: "List";
+	icon: "format-indent-more";
+}
+
+XfdashboardSearchView XfdashboardSearchContainer XfdashboardViewMode.icon
+{
+	name: "Icon";
+	icon: "image";
+}
+
+XfdashboardSearchView XfdashboardSearchContainer XfdashboardSearchResultActor.result-item
 {
 	format-title-only: "<b>%s</b>";
 	format-title-description: "<b><big>%s</big></b>\n\n%s";
 }
 
-XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item.view-mode-icon
+XfdashboardSearchView XfdashboardSearchContainer.view-mode-list XfdashboardSearchResultActor
 {
-	button-style: both;
-	icon-size: 64;
-	single-line: false;
-	sync-icon-size: false;
-	icon-position: top;
-	text-justify: center;
-}
-
-XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item.view-mode-list
-{
+/*
+	show-description: true;
+*/
 	button-style: both;
 	icon-size: 64;
 	single-line: false;
 	sync-icon-size: false;
 	icon-position: left;
 	text-justify: left;
+	spacing: 8;
+	padding-top: 2;
+	padding-bottom: 2;
 }
 
-XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton.result-item:hover
+XfdashboardSearchView XfdashboardSearchContainer.view-mode-icon XfdashboardSearchResultActor
+{
+	show-description: false;
+	button-style: both;
+	icon-size: 64;
+	single-line: false;
+	sync-icon-size: false;
+	icon-position: top;
+	text-justify: center;
+	ellipsize-mode: none;
+	padding: 4;
+	spacing: 8;
+}
+
+XfdashboardSearchView XfdashboardSearchContainer.view-mode-list XfdashboardSearchResultActor:hover,
+XfdashboardSearchView XfdashboardSearchContainer.view-mode-icon XfdashboardSearchResultActor:hover
 {
 	background-type: fill rounded-corners;
 	background-color: @background;
@@ -539,6 +582,7 @@ XfdashboardApplicationsView.view-mode-icon XfdashboardButton
 	text-justify: center;
 	ellipsize-mode: none;
 	padding: 4;
+	spacing: 8;
 }
 
 XfdashboardApplicationsView.view-mode-list XfdashboardButton
@@ -549,6 +593,7 @@ XfdashboardApplicationsView.view-mode-list XfdashboardButton
 	sync-icon-size: false;
 	icon-position: left;
 	text-justify: left;
+	spacing: 8;
 }
 
 XfdashboardApplicationsView XfdashboardButton:hover
@@ -646,7 +691,7 @@ XfdashboardApplicationsView XfdashboardButton:selected
 	corners-radius: 4.0;
 }
 
-XfdashboardSearchView XfdashboardSearchResultContainer XfdashboardButton:selected
+XfdashboardSearchView XfdashboardSearchContainer XfdashboardSearchResultActor:selected
 {
 	background-type: fill border rounded-corners;
 	background-color: @background;

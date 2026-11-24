@@ -520,7 +520,7 @@ static void _xfdashboard_view_selector_add_view(XfdashboardViewSelector *self,
 
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Added %s button for added and %s view '%s' to view selector",
-						xfdashboard_view_get_enabled(inView) ? "visible" : "hidden",
+						gtk_widget_get_visible(entry->widget) ? "visible" : "hidden",
 						xfdashboard_view_get_enabled(inView) ? "enabled" : "disabled",
 						xfdashboard_view_get_id(inView));
 }

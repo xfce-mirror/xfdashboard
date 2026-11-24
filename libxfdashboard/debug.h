@@ -43,9 +43,11 @@ G_BEGIN_DECLS
  * @XFDASHBOARD_DEBUG_IMAGES: Images related debug message (image cache etc.)
  * @XFDASHBOARD_DEBUG_WINDOWS: Windows related debug message (window tracker, workspaces, windows, monitors etc.)
  * @XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG: Windows related debug message, intended for deeper debugging (windows content drawing etc.)
+ * @XFDASHBOARD_DEBUG_SEARCH: Search related debug message
  * @XFDASHBOARD_DEBUG_PLUGINS: Plug-ins related debug message (plugin manager and plugin base class)
  * @XFDASHBOARD_DEBUG_ANIMATION: Animation related debug message
  * @XFDASHBOARD_DEBUG_ACTION: Action related debug message
+ * @XFDASHBOARD_DEBUG_FOCUS: Focus related debug message (mainly focus manager)
  *
  * Debug categories
  */
@@ -62,7 +64,8 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 	XFDASHBOARD_DEBUG_SEARCH				= 1 << 8,
 	XFDASHBOARD_DEBUG_PLUGINS				= 1 << 9,
 	XFDASHBOARD_DEBUG_ANIMATION				= 1 << 10,
-	XFDASHBOARD_DEBUG_ACTION				= 1 << 11
+	XFDASHBOARD_DEBUG_ACTION				= 1 << 11,
+	XFDASHBOARD_DEBUG_FOCUS					= 1 << 12
 } XfdashboardDebugFlags;
 
 
