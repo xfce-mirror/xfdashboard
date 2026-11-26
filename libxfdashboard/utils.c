@@ -973,3 +973,39 @@ guint xfdashboard_variant_hash(GVariant *inValue)
 	/* Return calculated hash from container variant */
 	return(hash);
 }
+
+/**
+ * xfdashboard_stage_of_widget:
+ * @inWidget: A #GtkWidget
+ *
+ * Determine the stage of type #XfdashboardStage the widget at @inWidget belongs
+ * to. If the stage cannot be determined, %NULL is returned.
+ *
+ * Returns: (nullable) (transfer none): The #XfdashboardStage or %NULL
+ */
+XfdashboardStage* xfdashboard_stage_of_widget(GtkWidget *inWidget)
+{
+	GtkWidget					*parent;
+
+	g_return_val_if_fail(GTK_IS_WIDGET(inWidget), NULL);
+
+	/* Iterate through all parent widget and return the first one matching
+	 * the type of a stage.
+	 */
+	parent=gtk_widget_get_parent(inWidget);
+	while(parent)
+	{
+		/* Check if currently iterated parent widget is a stage and return it
+		 * if it matches.
+		 */
+		if(XFDASHBOARD_IS_STAGE(parent)) return(XFDASHBOARD_STAGE(parent));
+
+		/* The currently iterated parent widget is not a stage, so check next
+		 * parent widget.
+		 */
+		parent=gtk_widget_get_parent(parent);
+	}
+
+	/* If we get here, we did not find any stage, so return NULL */
+	return(NULL);
+}

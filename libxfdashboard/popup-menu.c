@@ -1724,7 +1724,7 @@ void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self,
 
 	/* Add pop-up menu to stage */
 	priv->stage=xfdashboard_core_get_stage();
-	xfdashboard_stage_add_to_stage(priv->stage, GTK_WIDGET(self));
+	xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(priv->stage), GTK_WIDGET(self), NULL);
 
 	/* Now start capturing event in "capture" phase to stop propagating event to
 	 * other actors except this one while popup menu is active.

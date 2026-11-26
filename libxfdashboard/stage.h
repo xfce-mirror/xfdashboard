@@ -28,7 +28,7 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <gtk/gtk.h>
+#include <libxfdashboard/actor.h>
 
 G_BEGIN_DECLS
 
@@ -69,7 +69,7 @@ struct _XfdashboardStage
 {
 	/*< private >*/
 	/* Parent instance */
-	GtkWindow								parent_instance;
+	XfdashboardActor						parent_instance;
 
 	/* Private structure */
 	XfdashboardStagePrivate					*priv;
@@ -84,30 +84,18 @@ struct _XfdashboardStageClass
 {
 	/*< private >*/
 	/* Parent class */
-	GtkWindowClass							parent_class;
+	XfdashboardActorClass					parent_class;
 
 	/*< public >*/
 	/* Signals */
-	// TODO: void (*actor_created)(XfdashboardStage *self, ClutterActor *inActor);
-
-	// TODO: void (*search_started)(XfdashboardStage *self);
-	// TODO: void (*search_changed)(XfdashboardStage *self, gchar *inText);
-	// TODO: void (*search_ended)(XfdashboardStage *self);
 };
 
 
 /* Public API */
 GType xfdashboard_stage_get_type(void) G_GNUC_CONST;
 
-GtkWidget* xfdashboard_stage_new(void);
-
-// TODO: XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self);
-// TODO: void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType);
-
-// TODO: const gchar* xfdashboard_stage_get_switch_to_view(XfdashboardStage *self);
-// TODO: void xfdashboard_stage_set_switch_to_view(XfdashboardStage *self, const gchar *inViewInternalName);
-
-void xfdashboard_stage_add_to_stage(XfdashboardStage *self, GtkWidget *inWidget);
+XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self);
+void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType);
 
 G_END_DECLS
 

@@ -397,19 +397,6 @@ static void _xfdashboard_core_gvalue_transform_font_description_to_string(const 
 	// TODO: return(CLUTTER_EVENT_STOP);
 // TODO: }
 
-/* A stage window should be destroyed */
-static gboolean _xfdashboard_core_on_close_stage(XfdashboardCore *self,
-													gpointer inUserData)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), FALSE);
-
-	/* Quit application */
-	xfdashboard_core_quit(self);
-
-	/* Prevent the default handler being called */
-	return(FALSE);
-}
-
 /* Set theme name and reload theme */
 static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar *inThemeName)
 {
@@ -544,7 +531,8 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 	 */
 	if(priv->stage)
 	{
-		g_object_unref(priv->stage);
+		g_object_remove_weak_pointer(G_OBJECT(priv->stage), (gpointer*)&priv->stage);
+		gtk_widget_unparent(GTK_WIDGET(priv->stage));
 		priv->stage=NULL;
 	}
 
@@ -568,12 +556,6 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 	{
 		g_object_unref(priv->notificationManager);
 		priv->notificationManager=NULL;
-	}
-
-	if(priv->themeChangedBinding)
-	{
-		g_object_unref(priv->themeChangedBinding);
-		priv->themeChangedBinding=NULL;
 	}
 
 	if(priv->viewManager)
@@ -639,11 +621,17 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		priv->settings=NULL;
 	}
 
-	/* Unset singleton */
-	if(G_LIKELY(G_OBJECT(_xfdashboard_core)==inObject)) _xfdashboard_core=NULL;
+	if(priv->themeChangedBinding)
+	{
+		g_object_unref(priv->themeChangedBinding);
+		priv->themeChangedBinding=NULL;
+	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_core_parent_class)->dispose(inObject);
+
+	/* Unset singleton */
+	if(G_LIKELY(G_OBJECT(_xfdashboard_core)==inObject)) _xfdashboard_core=NULL;
 }
 
 /* Set properties */
@@ -1359,11 +1347,8 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	if(!priv->theme) return(FALSE);
 
 	/* Create stage containing all monitors */
-	priv->stage=XFDASHBOARD_STAGE(xfdashboard_stage_new());
-	g_signal_connect_swapped(priv->stage,
-								"close-request",
-								G_CALLBACK(_xfdashboard_core_on_close_stage),
-								self);
+	priv->stage=XFDASHBOARD_STAGE(g_object_new(XFDASHBOARD_TYPE_STAGE, NULL));
+	g_object_add_weak_pointer(G_OBJECT(priv->stage), (gpointer*)&priv->stage);
 
 	/* Emit signal 'theme-changed' to get current theme loaded at each stage created */
 	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);

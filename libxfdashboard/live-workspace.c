@@ -1469,15 +1469,18 @@ void xfdashboard_live_workspace_set_background_image_type(XfdashboardLiveWorkspa
 				 * to check each following window opened for being the desktop
 				 * window we are looking for.
 				 */
-				_xfdashboard_live_workspace_unset_desktop_window(self);
+				if(!foundWindow)
+				{
+					_xfdashboard_live_workspace_unset_desktop_window(self);
 
-				priv->desktopWindowOpenedSignalID=g_signal_connect_swapped(priv->windowTracker,
-																	"window-opened",
-																	G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
-																	self);
-				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Desktop window was not found. Setting up signal to get notified when desktop window might be opened for workspace '%s'",
-									xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+					priv->desktopWindowOpenedSignalID=g_signal_connect_swapped(priv->windowTracker,
+																		"window-opened",
+																		G_CALLBACK(_xfdashboard_live_workspace_on_desktop_window_opened),
+																		self);
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Desktop window was not found. Setting up signal to get notified when desktop window might be opened for workspace '%s'",
+										xfdashboard_window_tracker_workspace_get_name(priv->workspace));
+				}
 				break;
 			}
 			

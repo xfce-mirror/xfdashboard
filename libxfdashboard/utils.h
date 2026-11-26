@@ -35,6 +35,7 @@
 #include <libxfdashboard/popup-menu.h>
 #include <libxfdashboard/window-tracker-workspace.h>
 #include <libxfdashboard/scene.h>
+#include <libxfdashboard/stage.h>
 
 G_BEGIN_DECLS
 
@@ -73,6 +74,8 @@ guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(Xfdashboar
 gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight);
 
 guint xfdashboard_variant_hash(GVariant *inValue);
+
+XfdashboardStage* xfdashboard_stage_of_widget(GtkWidget *inWidget);
 
 #if !GLIB_CHECK_VERSION(2, 80, 0)
 /**

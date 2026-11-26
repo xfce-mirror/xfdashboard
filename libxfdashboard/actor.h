@@ -33,7 +33,6 @@
 #include <libxfdashboard/action.h>
 #include <libxfdashboard/content.h>
 #include <libxfdashboard/layout-manager.h>
-#include <libxfdashboard/stage.h>
 
 G_BEGIN_DECLS
 
@@ -133,8 +132,6 @@ struct _XfdashboardActorClass
 GType xfdashboard_actor_get_type(void) G_GNUC_CONST;
 
 GtkWidget* xfdashboard_actor_new(void);
-
-XfdashboardStage* xfdashboard_actor_get_stage(XfdashboardActor *self);
 
 void xfdashboard_actor_add_child(XfdashboardActor *self, GtkWidget *inChild);
 void xfdashboard_actor_insert_child_after(XfdashboardActor *self,

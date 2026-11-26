@@ -1,5 +1,5 @@
 /*
- * scene: A top-level actor for a monitor at stage
+ * scene: A top-level actor for a monitor on stage
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -83,12 +83,6 @@ GtkWidget* xfdashboard_scene_new(void);
 
 XfdashboardWindowTrackerMonitor* xfdashboard_scene_get_monitor(XfdashboardScene *self);
 void xfdashboard_scene_set_monitor(XfdashboardScene *self, XfdashboardWindowTrackerMonitor *inMonitor);
-
-// TODO: XfdashboardStageBackgroundImageType xfdashboard_scene_get_background_image_type(XfdashboardScene *self);
-// TODO: void xfdashboard_scene_set_background_image_type(XfdashboardScene *self, XfdashboardStageBackgroundImageType inType);
-
-// TODO: ClutterColor* xfdashboard_scene_get_background_color(XfdashboardScene *self);
-// TODO: void xfdashboard_scene_set_background_color(XfdashboardScene *self, const ClutterColor *inColor);
 
 G_END_DECLS
 

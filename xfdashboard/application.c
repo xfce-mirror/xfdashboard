@@ -44,6 +44,7 @@ struct _XfdashboardApplicationPrivate
 	gboolean							forcedNewInstance;
 
 	XfdashboardCore						*core;
+	GtkWidget							*window;
 
 	// TODO: XfceSMClient						*sessionManagementClient;
 };
@@ -128,16 +129,16 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 }
 
 /* The session is going to quit */
-static void _xfdashboard_application_on_session_quit(XfdashboardApplication *self,
-														gpointer inUserData)
-{
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+// TODO: static void _xfdashboard_application_on_session_quit(XfdashboardApplication *self,
+														// TODO: gpointer inUserData)
+// TODO: {
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
 	// TODO: g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
 
-	/* Force application to quit */
-	XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
-	_xfdashboard_application_quit_intern(self, TRUE);
-}
+	// TODO: /* Force application to quit */
+	// TODO: XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
+	// TODO: _xfdashboard_application_quit_intern(self, TRUE);
+// TODO: }
 
 /* The core instance asks for suspend/resume support */
 static gboolean _xfdashboard_application_on_core_can_suspend(XfdashboardApplication *self, gpointer inUserData)
@@ -168,6 +169,17 @@ static void _xfdashboard_application_on_simple_action_quit(XfdashboardApplicatio
 
 	/* Force quit */
 	_xfdashboard_application_quit_intern(self, TRUE);
+}
+
+/* The application was closed */
+static void _xfdashboard_application_on_window_closed(XfdashboardApplication *self,
+														gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+	g_return_if_fail(GTK_IS_WINDOW(inUserData));
+
+	/* Quit application */
+	_xfdashboard_application_quit_intern(self, FALSE);
 }
 
 /* Create and set up settings object for xfdashboard */
@@ -364,6 +376,11 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 	GError							*error;
 	// TODO: XfceSMClientRestartStyle		sessionManagementRestartStyle;
 	XfdashboardSettings				*settings;
+	XfdashboardStage				*stage;
+	GtkRequisition					naturalSize;
+#ifdef DEBUG
+	gchar							*title;
+#endif
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION(self), FALSE);
 
@@ -417,6 +434,26 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 		g_clear_error(&error);
 		return(FALSE);
 	}
+
+	/* Create and set up application window */
+	stage=xfdashboard_core_get_stage();
+	gtk_widget_get_preferred_size(GTK_WIDGET(stage), NULL, &naturalSize);
+
+	priv->window=gtk_window_new();
+#ifdef DEBUG
+	title=g_strdup_printf("%s-%s", PACKAGE_NAME, PACKAGE_VERSION);
+	gtk_window_set_title(GTK_WINDOW(priv->window), title);
+	g_free(title);
+#else
+	gtk_window_set_title(GTK_WINDOW(priv->window), PACKAGE_NAME);
+#endif
+	gtk_window_set_child(GTK_WINDOW(priv->window), GTK_WIDGET(stage));
+	gtk_window_set_resizable(GTK_WINDOW(priv->window), TRUE);
+
+	g_signal_connect_swapped(priv->window,
+								"destroy",
+								G_CALLBACK(_xfdashboard_application_on_window_closed),
+								self);
 
 	return(TRUE);
 }
@@ -709,19 +746,15 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 		/* Show application if not started daemonized */
 		if(!priv->isDaemon)
 		{
-			XfdashboardStage* 		stage;
-
-			/* Get stage to show */
-			stage=xfdashboard_core_get_stage();
-			if(!stage)
+			/* Show stage */
+			if(!priv->window)
 			{
 				g_critical("No stage available to show at start-up of standalone application");
 
 				return(XFDASHBOARD_APPLICATION_ERROR_FAILED);
 			}
 
-			/* Show stage */
-			gtk_window_present(GTK_WINDOW(stage));
+			gtk_window_present(GTK_WINDOW(priv->window));
 		}
 
 		/* Take extra reference on the application to keep application in
@@ -888,8 +921,16 @@ static void _xfdashboard_application_dispose(GObject *inObject)
 	XfdashboardApplicationPrivate	*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->window)
+	{
+		g_signal_handlers_disconnect_by_data(priv->window, self);
+		gtk_window_destroy(GTK_WINDOW(priv->window));
+		priv->window=NULL;
+	}
+
 	if(priv->core)
 	{
+		g_signal_handlers_disconnect_by_data(priv->core, self);
 		g_object_unref(priv->core);
 		priv->core=NULL;
 	}
@@ -981,6 +1022,8 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
 	priv->initialized=FALSE;
 	// TODO: priv->sessionManagementClient=NULL;
 	priv->forcedNewInstance=FALSE;
+	priv->core=NULL;
+	priv->window=NULL;
 
 	/* Add callable DBUS actions for this application */
 	action=g_simple_action_new("Quit", NULL);

@@ -426,6 +426,7 @@ static void _xfdashboard_collapse_box_allocate(XfdashboardActor *inActor,
 	XfdashboardCollapseBoxPrivate	*priv;
 	GtkSizeRequestMode				requestMode;
 	GtkAllocation					childAllocation={ 0, };
+	GdkRectangle					clip;
 
 	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
 	g_return_if_fail(inAllocation);
@@ -455,27 +456,46 @@ static void _xfdashboard_collapse_box_allocate(XfdashboardActor *inActor,
 				childAllocation.width=inAllocation->width;
 			}
 
-		/* Set up origin of child's allocation */
+		/* Set up origin of child's allocation and its clip if collapsed */
 		childAllocation.x=inAllocation->x;
 		childAllocation.y=inAllocation->y;
+
+		clip.x=inAllocation->x;
+		clip.y=inAllocation->y;
+
 		if(priv->isCollapsed)
 		{
 			switch(priv->expandDirection)
 			{
 				case GTK_POS_LEFT:
+					/* Do nothing as origin is already set but set clip */
+					clip.width=priv->collapsedSize;
+					break;
+
 				case GTK_POS_TOP:
-					/* Do nothing as origin is already set */
+					/* Do nothing as origin is already set but set clip */
+					clip.height=priv->collapsedSize;
 					break;
 
 				case GTK_POS_RIGHT:
 					childAllocation.x-=(childAllocation.width-priv->collapsedSize);
+					clip.width=priv->collapsedSize;
 					break;
 
 				case GTK_POS_BOTTOM:
 					childAllocation.y-=(childAllocation.height-priv->collapsedSize);
+					clip.height=priv->collapsedSize;
 					break;
 			}
+
+			/* Set clip */
+			xfdashboard_actor_set_clip(inActor, &clip);
 		}
+			else
+			{
+				/* It is expanded, so remove clip */
+				xfdashboard_actor_set_clip(inActor, NULL);
+			}
 
 		/* Set allocation at child */
 		gtk_widget_size_allocate(priv->child, &childAllocation, inBaseline);

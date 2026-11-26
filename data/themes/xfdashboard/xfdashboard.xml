@@ -100,12 +100,16 @@
 				</child>
 
 				<child>
-					<object class="XfdashboardCollapseBox" id="workspace-selector-collapse-box">
+					<object class="XfdashboardCollapseBox">
 						<property name="y-expand">true</property>
+						<property name="collapsed-size">64</property>
+						<property name="expand-direction">left</property>
 
 						<child>
 							<object class="XfdashboardWorkspaceSelector" id="workspace-selector">
 								<property name="y-expand">true</property>
+								<property name="border-borders">top left bottom</property>
+								<property name="corners">left</property>
 								<property name="show-current-monitor-only">true</property>
 							</object>
 						</child>

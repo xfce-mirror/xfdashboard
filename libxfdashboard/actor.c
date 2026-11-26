@@ -372,8 +372,12 @@ static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
 												gdouble inPointerY,
 												gpointer inUserData)
 {
+	XfdashboardActorPrivate		*priv;
+
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_MOTION(inUserData));
+
+	priv=self->priv;
 
 	/* Add pseudo-class ":hover" because pointer entered actor */
 	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
@@ -2458,42 +2462,6 @@ GtkWidget* xfdashboard_actor_new(void)
 }
 
 /**
- * xfdashboard_actor_get_stage:
- * @self: A #XfdashboardActor
- *
- * Determine the stage of type #XfdashboardStage the actor at @self belongs to.
- * If the stage cannot be determined, %NULL is returned.
- *
- * Returns: (nullable) (transfer none): The #XfdashboardStage or %NULL
- */
-XfdashboardStage* xfdashboard_actor_get_stage(XfdashboardActor *self)
-{
-	GtkWidget					*parent;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_ACTOR(self), NULL);
-
-	/* Iterate through all parent widget and return the first one matching
-	 * the type of a stage.
-	 */
-	parent=gtk_widget_get_parent(GTK_WIDGET(self));
-	while(parent)
-	{
-		/* Check if currently iterated parent widget is a stage and return it
-		 * if it matches.
-		 */
-		if(XFDASHBOARD_IS_STAGE(parent)) return(XFDASHBOARD_STAGE(parent));
-
-		/* The currently iterated parent widget is not a stage, so check next
-		 * parent widget.
-		 */
-		parent=gtk_widget_get_parent(parent);
-	}
-
-	/* If we get here, we did not find any stage, so return NULL */
-	return(NULL);
-}
-
-/**
  * xfdashboard_container_get_layout_manager:
  * @self: A #XfdashboardActor
  *
@@ -3585,10 +3553,12 @@ void xfdashboard_actor_set_clip(XfdashboardActor *self,
 			priv->clip.origin.y=inClip->y;
 			priv->clip.size.width=inClip->width;
 			priv->clip.size.height=inClip->height;
+			gtk_widget_set_overflow(GTK_WIDGET(self), GTK_OVERFLOW_HIDDEN);
 		}
 			else
 			{
 				priv->hasClip=FALSE;
+				gtk_widget_set_overflow(GTK_WIDGET(self), GTK_OVERFLOW_VISIBLE);
 			}
 
 		/* Force a redraw of this actor because of changed clip */

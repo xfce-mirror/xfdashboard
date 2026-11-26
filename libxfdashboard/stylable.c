@@ -174,14 +174,18 @@ static void _xfdashboard_stylable_on_widget_parent_changed(GObject *inObject,
 															GParamSpec *inSpec,
 															gpointer inUserData)
 {
+	GtkWidget		*parent;
+
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inObject));
 	g_return_if_fail(GTK_IS_WIDGET(inObject));
 
 	/* Invalide styling to get it recomputed because the widget path (from point
 	 * of view of css) has changed. Also invalidate children as they might
-	 * reference the old, invalid parent or the new, valid one.
+	 * reference the old, invalid parent or the new, valid one. But only if the
+	 * widget has any parent.
 	 */
-	_xfdashboard_stylable_invalidate_recursive(G_OBJECT(inObject));
+	parent=gtk_widget_get_parent(GTK_WIDGET(inObject));
+	if(parent) _xfdashboard_stylable_invalidate_recursive(G_OBJECT(inObject));
 }
 
 /* Destroy private data of stylable object */

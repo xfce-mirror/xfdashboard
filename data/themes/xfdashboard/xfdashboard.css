@@ -349,7 +349,7 @@ XfdashboardApplicationButton.running
 */
 }
 
-/* Workspace selector (incl. collapse box) */
+/* Workspace selector */
 XfdashboardWorkspaceSelector
 {
 	spacing: 8;
@@ -357,17 +357,9 @@ XfdashboardWorkspaceSelector
 	background-color: @background;
 	border-color: #5792e2ff;
 	border-width: 0.5;
-	border-borders: top left bottom;
-	corners: left;
 	orientation: vertical;
 	max-fraction: 0.20;
 	orientation: vertical;
-}
-
-#workspace-selector-collapse-box
-{
-	collapsed-size: 64;
-	expand-direction: left;
 }
 
 /* Search text box */
