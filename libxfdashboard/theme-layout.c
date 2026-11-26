@@ -1,42 +1,42 @@
 /*
  * theme-layout: A theme used for build and layout objects by XML files
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 /**
  * SECTION:theme-layout
  * @short_description: A theme layout resource manager
- * @include: libxfdashboard/theme-layout.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardThemeLayout is used to load layout XML files into a theme,
  * to parse the XML file and to set up a definition how to create custom
- * actors, so called interfaces in layout, with all its children, constraints,
- * layout manager, static properties values etc.
+ * widgets, so called interfaces in layout, with all its children, layout
+ * manager, static properties values etc.
  *
  * Layout resources are loaded from a list provided by a theme index file
  * as describe at <link linkend="XfdashboardTheme.File-location-and-structure">
  * File location and structure</link>. But additional resources can be
  * loaded with xfdashboard_theme_layout_add_file().
  *
- * To create a custom actors call xfdashboard_theme_layout_build_interface()
+ * To create a custom widgets call xfdashboard_theme_layout_build_interface()
  * with the ID of the interface to build.
  *
  * ## Note about resources parser
@@ -108,22 +108,20 @@
  * </warning>
  *
  * Objects are described by an `<object>` element which can contain `<property>`
- * elements, `<constraint>` elements, at most one `<layout>` element and `<child>`
- * elements. `<constraint>`, `<layout>` and `<child>` contain again exactly one
- * `<object>` element.
+ * elements, at most one `<layout>` element and `<child>` elements. `<layout>`
+ * and `<child>` contain again exactly one `<object>` element.
  *
  * `<object>` elements must at least specify the `<class>` attribute to let the
  * builder know what type of object to create. If `<object>` is a child element
- * of `<constraint>` the class specified must be derived from #ClutterConstraint,
- * if it is a child element of `<layout>` the class specified must be derived
- * from #ClutterLayoutManager and if it is a child element of `<child>` the class
- * specified must be derived from #ClutterActor. The `<id>` attribute is optional
- * but must be set to a unique identifier within the interface if the object is
- * referenced in any property, means the object is used as property value, or if
- * the `<object>` is a child of `<interface>` because each interface must have an
- * identifier and it must be unique among all interfaces described. The `<id>`
- * attribute (if set) will also be set as name of an actor if the value of
- * property `<name>` is not set explicitly.
+ * of `<layout>` the class specified must be derived from #GtkLayoutManager and
+ * if it is a child element of `<child>` the class specified must be derived
+ * from #GtkWidget. The `<id>` attribute is optional but must be set to a unique
+ * identifier within the interface if the object is referenced in any property,
+ * means the object is used as property value, or if the `<object>` is a child
+ * of `<interface>` because each interface must have an identifier and it must
+ * be unique among all interfaces described. The `<id>` attribute (if set) will
+ * also be set as name of an widget if the value of property `<name>` is not set
+ * explicitly.
  *
  * Properties of an object are easy to set. For each property to set just add a
  * `<property>` element as a child of the `<object>` element. The `<name>`
@@ -137,15 +135,15 @@
  * references to objects that means that the object in question does not need to
  * be described and created before first use.
  *
- * If any object should be focusable (for keyboard navigation) the property
- * `can-focus` of that object must be set to true. The order of focuable objects
- * can be specified by a `<focuables>` element which must be a child of the
- * element `<interface>` and can only exists once. The `<focuables>` element
- * contains a `<focus>` element with `<ref>` attribute containing the ID of the
- * object to refer to for each focuable object. The first `<focus>` element is
- * the object which gains the focus first but can be changed by setting the
- * `<selected>` attribute at the `<focus>` element which should gain the focus
- * first.
+ * If any object with the ability to be focused should be focusable (for
+ * keyboard navigation) it must be listed in the one and only `<focuables>`
+ * element at an element `<interface>` which must also be a child of this
+ * element.  The order of focuable objects can be specified at `<focuables>`
+ * element and can only exists once. The `<focuables>` element contains a
+ * `<focus>` element with `<ref>` attribute containing the ID of the object to
+ * refer to for each focuable object. The first `<focus>` element is* the object
+ * which gains the focus first but can be changed by setting the* `<selected>`
+ * attribute at the `<focus>` element which should gain the focus first.
  *
  * The format for the XML file can be described with the following simple but
  * not fully accurate DTD:
@@ -154,7 +152,7 @@
  *   <!ELEMENT interface  (object|focusables)>
  *   <!ATTLIST interface  id             ID           #IMPLIED>
  *
- *   <!ELEMENT object     (property*|constraint*|layout|child*)>
+ *   <!ELEMENT object     (property*|layout|child*)>
  *   <!ATTLIST object     id             ID           #IMPLIED
  *                        class          CDATA        #REQUIRED>
  *
@@ -163,7 +161,6 @@
  *                        translatable   (yes | no)   'no'
  *                        ref            IDREF        #IMPLIED>
  *
- *   <!ELEMENT constraint (object)>
  *   <!ELEMENT layout     (object)>
  *   <!ELEMENT child      (object)>
  *
@@ -194,21 +191,21 @@
  *
  *     The workspace selector
  *
- *   * `searchbox` of class #XfdashboardTextBox
+ *   * `searchbox` of class #XfdashboardEditBox
  *
  *     The text box used to enter keywords for search
  *
- *   * `notification` of class #XfdashboardTextBox
+ *   * `notification` of class #XfdashboardEditBox
  *
  *     The text box used for notifications
  *
- *   * `tooltip` of class #XfdashboardTextBox
+ *   * `tooltip` of class #XfdashboardEditBox
  *
  *     The text box used for tooltips.
  *     <note>
  *       <para>
- *         Do not use any `&lt;constraint&gt;` or `&lt;layout&gt;` objects because
- *         the tooltip needs to float on stage freely.
+ *         Do not use any `&lt;layout&gt;` objects because the tooltip needs
+ *         to float on stage freely.
  *       </para>
  *      </note>
  *
@@ -235,22 +232,11 @@
  *     on non-primary monitors will not be shown in any other windows view.
  *   </para>
  * </warning>
- *
- * ## Reserved actor names
- *
- * An object of class #XfdashboardQuicklaunch creates the following named actors
- * by itself:
- *
- *   * `applications-button` of class #XfdashboardToggleButton
- *
- *     The application button in quicklaunch to switch between windows view
- *     and applications/search view.
- *
- *   * `trash-button` of class #XfdashboardToggleButton
- *
- *     The trash button in quicklaunch which will be shown when reordering the
- *     favourites in quicklaunch.
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/theme-layout.h>
 
@@ -258,6 +244,7 @@
 #include <glib.h>
 #include <gio/gio.h>
 
+#include <libxfdashboard/actor.h>
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
@@ -283,6 +270,7 @@ G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardThemeLayout,
 							xfdashboard_theme_layout,
 							G_TYPE_OBJECT)
 
+
 /* IMPLEMENTATION: Private variables and methods */
 enum
 {
@@ -291,7 +279,6 @@ enum
 	TAG_OBJECT,
 	TAG_CHILD,
 	TAG_PROPERTY,
-	TAG_CONSTRAINT,
 	TAG_LAYOUT,
 	TAG_FOCUSABLES,
 	TAG_FOCUS
@@ -334,7 +321,6 @@ struct _XfdashboardThemeLayoutParsedObject
 	gchar								*id;
 	GType								classType;
 	GSList								*properties;	/* 0, 1 or more entries of XfdashboardThemeLayoutTagData */
-	GSList								*constraints;	/* 0, 1 or more entries of XfdashboardThemeLayoutParsedObject */
 	XfdashboardThemeLayoutParsedObject	*layout;		/* 0 or 1 entry of XfdashboardThemeLayoutParsedObject */
 	GSList								*children;		/* 0, 1 or more entries of XfdashboardThemeLayoutParsedObject */
 	GPtrArray							*focusables;	/* 0, 1 or more entries of XfdashboardThemeLayoutTagData (only used at <interface>) */
@@ -395,14 +381,13 @@ static void _xfdashboard_theme_layout_print_parsed_objects_internal(XfdashboardT
 	g_return_if_fail(inPrefix);
 
 	INDENT(inDepth, indention);
-	g_print("# %s %p[%s] with id '%s' at depth %d (ref-count=%d, properties=%d, constraints=%d, layouts=%d, children=%d)\n",
+	g_print("# %s %p[%s] with id '%s' at depth %d (ref-count=%d, properties=%d, layouts=%d, children=%d)\n",
 				inPrefix,
 				inData, g_type_name(inData->classType),
 				inData->id ? inData->id : "<none>",
 				inDepth,
 				inData->refCount,
 				g_slist_length(inData->properties),
-				g_slist_length(inData->constraints),
 				inData->layout ? 1 : 0,
 				g_slist_length(inData->children));
 
@@ -418,15 +403,6 @@ static void _xfdashboard_theme_layout_print_parsed_objects_internal(XfdashboardT
 							tagData->refCount,
 							tagData->tag.property.translatable ? "yes" : "no",
 							tagData->tag.property.refID);
-			});
-
-	j=1;
-	LOOP(inData->constraints,
-			objectData, XfdashboardThemeLayoutParsedObject,
-			{
-				prefix=g_strdup_printf("Constraint %d:", j++);
-				_xfdashboard_theme_layout_print_parsed_objects_internal(objectData, inDepth+1, prefix);
-				g_free(prefix);
 			});
 
 	if(inData->layout)
@@ -559,7 +535,6 @@ static gint _xfdashboard_theme_layout_get_tag_by_name(const gchar *inTag)
 	if(g_strcmp0(inTag, "object")==0) return(TAG_OBJECT);
 	if(g_strcmp0(inTag, "child")==0) return(TAG_CHILD);
 	if(g_strcmp0(inTag, "property")==0) return(TAG_PROPERTY);
-	if(g_strcmp0(inTag, "constraint")==0) return(TAG_CONSTRAINT);
 	if(g_strcmp0(inTag, "layout")==0) return(TAG_LAYOUT);
 	if(g_strcmp0(inTag, "focusables")==0) return(TAG_FOCUSABLES);
 	if(g_strcmp0(inTag, "focus")==0) return(TAG_FOCUS);
@@ -587,9 +562,6 @@ static const gchar* _xfdashboard_theme_layout_get_tag_by_id(guint inTagType)
 
 		case TAG_PROPERTY:
 			return("property");
-
-		case TAG_CONSTRAINT:
-			return("constraint");
 
 		case TAG_LAYOUT:
 			return("layout");
@@ -737,7 +709,6 @@ static void _xfdashboard_theme_layout_object_data_free(XfdashboardThemeLayoutPar
 	/* Release allocated resources */
 	if(inData->id) g_free(inData->id);
 	if(inData->properties) g_slist_free_full(inData->properties, (GDestroyNotify)_xfdashboard_theme_layout_tag_data_unref);
-	if(inData->constraints) g_slist_free_full(inData->constraints, (GDestroyNotify)_xfdashboard_theme_layout_object_data_unref);
 	if(inData->layout) _xfdashboard_theme_layout_object_data_unref(inData->layout);
 	if(inData->children) g_slist_free_full(inData->children, (GDestroyNotify)_xfdashboard_theme_layout_object_data_unref);
 	if(inData->focusables) g_ptr_array_unref(inData->focusables);
@@ -786,8 +757,8 @@ static void _xfdashboard_theme_layout_create_object_free_unresolved(gpointer inD
 	g_free(unresolved);
 }
 
-/* Resolve all "unresolved" properties (properties which refer to other objects) and
- * set the pointer to resolved object at the associated property.
+/* Resolve all "unresolved" properties (properties which refer to other objects)
+ * and set the pointer to resolved object at the associated property.
  */
 static void _xfdashboard_theme_layout_create_object_resolve_unresolved(XfdashboardThemeLayout *self,
 																		GHashTable *inIDs,
@@ -798,7 +769,7 @@ static void _xfdashboard_theme_layout_create_object_resolve_unresolved(Xfdashboa
 	XfdashboardThemeLayoutUnresolvedBuildID		*unresolvedID;
 	GObject										*refObject;
 	GPtrArray									*focusTable;
-	ClutterActor								*focusSelected;
+	GtkWidget									*focusSelected;
 	gint										extraDataID;
 	gpointer									*extraDataStorage;
 
@@ -844,25 +815,25 @@ static void _xfdashboard_theme_layout_create_object_resolve_unresolved(Xfdashboa
 				/* Get referenced object */
 				refObject=g_hash_table_lookup(inIDs, unresolvedID->property->tag.focus.refID);
 
-				/* Store reference object in list of focusable actors */
+				/* Store reference object in list of focusable widgets */
 				if(!focusTable) focusTable=g_ptr_array_new();
 				g_ptr_array_add(focusTable, refObject);
 
 				XFDASHBOARD_DEBUG(self, THEME,
-									"Added resolved focusable actor %s with reference ID '%s' to focusable list at target object %s ",
+									"Added resolved focusable widget %s with reference ID '%s' to focusable list at target object %s ",
 									refObject ? G_OBJECT_TYPE_NAME(refObject) : "<unknown object>",
 									unresolvedID->property->tag.focus.refID,
 									unresolvedID->targetObject ? G_OBJECT_TYPE_NAME(unresolvedID->targetObject) : "<unknown object>");
 
-				/* If focusable actor is pre-selected and no other pre-selected
+				/* If focusable widget is pre-selected and no other pre-selected
 				 * one was seen so far, remember it now.
 				 */
 				if(!focusSelected && unresolvedID->property->tag.focus.selected)
 				{
-					focusSelected=CLUTTER_ACTOR(g_object_ref(refObject));
+					focusSelected=GTK_WIDGET(g_object_ref(refObject));
 
 					XFDASHBOARD_DEBUG(self, THEME,
-										"Remember resolved focusable actor %s with reference ID '%s' as pre-selected actor at target object %s ",
+										"Remember resolved focusable widget %s with reference ID '%s' as pre-selected widget at target object %s ",
 										refObject ? G_OBJECT_TYPE_NAME(refObject) : "<unknown object>",
 										unresolvedID->property->tag.focus.refID,
 										unresolvedID->targetObject ? G_OBJECT_TYPE_NAME(unresolvedID->targetObject) : "<unknown object>");
@@ -924,7 +895,7 @@ static void _xfdashboard_theme_layout_create_object_resolve_unresolved(Xfdashboa
 	if(focusSelected) g_object_unref(focusSelected);
 }
 
-/* Create object with all its constraints, layout and children recursively.
+/* Create object with all its layout and children recursively.
  * Set up all properties which do not reference any other object at creation of object
  * but remember all "unresolved" properties (which do reference other objects).
  */
@@ -976,9 +947,9 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 		}
 	}
 
-	/* Create instance of object type and before handling error or success
-	 * of creation release allocated resources for properties as they are
-	 * not needed anymore.
+	/* Create instance of object type and before handling error or success of
+	 * creation release allocated resources for properties as they are not
+	 * needed anymore.
 	 */
 	object=g_object_new_with_properties(inObjectData->classType,
 										usedProperties,
@@ -1009,13 +980,13 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 						object,
 						G_OBJECT_TYPE_NAME(object));
 
-	/* If object created has an ID and is derived from ClutterActor
-	 * then set ID as name of actor if name was not set by any property.
-	 * Otherwise only remember created ID.
+	/* If object created has an ID and is derived from GtkWidget, then set ID as
+	 * name of widget if name was not set by any property. Otherwise only
+	 * remember created ID.
 	 */
 	if(inObjectData->id)
 	{
-		if(CLUTTER_IS_ACTOR(object))
+		if(GTK_IS_WIDGET(object))
 		{
 			gchar							*name;
 
@@ -1042,35 +1013,38 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 		childObjectData=(XfdashboardThemeLayoutParsedObject*)iter->data;
 
-		/* Create child actor */
+		/* Create child widget */
 		child=_xfdashboard_theme_layout_create_object(self, childObjectData, ioIDs, ioUnresolvedIDs);
-		if(!child || !CLUTTER_IS_ACTOR(child))
+		if(!child || !GTK_IS_WIDGET(child))
 		{
 			if(child)
 			{
 				XFDASHBOARD_DEBUG(self, THEME,
-									"Child %s is not an actor and cannot be added to actor %s",
+									"Child %s is not an widget and cannot be added to widget %s",
 									G_OBJECT_TYPE_NAME(child),
 									G_OBJECT_TYPE_NAME(object));
 			}
 				else
 				{
 					XFDASHBOARD_DEBUG(self, THEME,
-										"Failed to create child for actor %s",
+										"Failed to create child for widget %s",
 										G_OBJECT_TYPE_NAME(object));
 				}
 
 			/* Release allocated resources */
 			if(child) g_object_unref(child);
+
+			if(g_object_is_floating(object)) g_object_ref_sink(object);
 			g_object_unref(object);
 
 			/* Return NULL indicating error */
 			return(NULL);
 		}
 
-		/* Add successfully created child actor to this actor */
+		/* Add successfully created child widget to this widget */
 		if(childObjectData->id) g_hash_table_insert(ioIDs, g_strdup(childObjectData->id), child);
-		clutter_actor_add_child(CLUTTER_ACTOR(object), CLUTTER_ACTOR(child));
+		if(XFDASHBOARD_IS_ACTOR(object)) xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(object), GTK_WIDGET(child));
+			else if(GTK_IS_WIDGET(object)) gtk_widget_insert_before(GTK_WIDGET(child), GTK_WIDGET(object), NULL);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Created child %s and added to object %s",
 							G_OBJECT_TYPE_NAME(child),
@@ -1087,79 +1061,88 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 		/* Create layout */
 		layout=_xfdashboard_theme_layout_create_object(self, layoutObjectData, ioIDs, ioUnresolvedIDs);
-		if(!layout || !CLUTTER_IS_LAYOUT_MANAGER(layout))
+		if(!layout ||
+			(!GTK_IS_LAYOUT_MANAGER(layout) && !XFDASHBOARD_IS_LAYOUT_MANAGER(layout)))
 		{
 			if(layout)
 			{
 				XFDASHBOARD_DEBUG(self, THEME,
-									"Layout %s is not a layout manager and cannot be set at actor %s",
+									"Layout %s is not a layout manager and cannot be set at widget %s",
 									G_OBJECT_TYPE_NAME(layout),
 									G_OBJECT_TYPE_NAME(object));
 			}
 				else
 				{
 					XFDASHBOARD_DEBUG(self, THEME,
-										"Failed to create layout manager for actor %s",
+										"Failed to create layout manager for widget %s",
 										G_OBJECT_TYPE_NAME(object));
 				}
 
 			/* Release allocated resources */
 			if(layout) g_object_unref(layout);
+
+			if(g_object_is_floating(object)) g_object_ref_sink(object);
 			g_object_unref(object);
 
 			/* Return NULL indicating error */
 			return(NULL);
 		}
 
-		/* Add successfully created child actor to this actor */
+		/* Add successfully created child widget to this widget */
 		if(layoutObjectData->id) g_hash_table_insert(ioIDs, g_strdup(layoutObjectData->id), layout);
-		clutter_actor_set_layout_manager(CLUTTER_ACTOR(object), CLUTTER_LAYOUT_MANAGER(layout));
+
+		/* If object is not a widget, we cannot add the layout manager */
+		if(!GTK_IS_WIDGET(object))
+		{
+			XFDASHBOARD_DEBUG(self, THEME,
+								"Layout %s cannot be set as layout manager at widget %s as it not a sub-class of %s",
+								G_OBJECT_TYPE_NAME(layout),
+								G_OBJECT_TYPE_NAME(object),
+								g_type_name(GTK_TYPE_WIDGET));
+
+			/* Release allocated resources */
+			g_object_unref(layout);
+
+			if(g_object_is_floating(object)) g_object_ref_sink(object);
+			g_object_unref(object);
+
+			/* Return NULL indicating error */
+			return(NULL);
+		}
+
+		/* If widget is an actor and layout object is not a GTK but derived from
+		 * our layout manager base class, set it at actor directly.
+		 */
+		if(XFDASHBOARD_IS_ACTOR(object) && XFDASHBOARD_IS_LAYOUT_MANAGER(layout))
+		{
+			xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(object), XFDASHBOARD_LAYOUT_MANAGER(layout));
+		}
+			/* Otherwise if it is GTK layout manager, set it at widget */
+			else if(GTK_IS_LAYOUT_MANAGER(layout))
+			{
+				gtk_widget_set_layout_manager(GTK_WIDGET(object), GTK_LAYOUT_MANAGER(layout));
+			}
+			/* Otherwise we cannot set layout manager object */
+			else
+			{
+				XFDASHBOARD_DEBUG(self, THEME,
+									"Cannot set layout %s as layout manager at widget %s as no method matches",
+									G_OBJECT_TYPE_NAME(layout),
+									G_OBJECT_TYPE_NAME(object));
+
+				/* Release allocated resources */
+				g_object_unref(layout);
+
+				if(g_object_is_floating(object)) g_object_ref_sink(object);
+				g_object_unref(object);
+
+				/* Return NULL indicating error */
+				return(NULL);
+			}
+
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Created layout manager %s and set at object %s",
 							G_OBJECT_TYPE_NAME(layout),
-							G_OBJECT_TYPE_NAME(object));
-	}
-
-	/* Create constraints */
-	for(iter=inObjectData->constraints; iter; iter=g_slist_next(iter))
-	{
-		XfdashboardThemeLayoutParsedObject	*constraintObjectData;
-		GObject								*constraint;
-
-		constraintObjectData=(XfdashboardThemeLayoutParsedObject*)iter->data;
-
-		/* Create constraint */
-		constraint=_xfdashboard_theme_layout_create_object(self, constraintObjectData, ioIDs, ioUnresolvedIDs);
-		if(!constraint || !CLUTTER_IS_CONSTRAINT(constraint))
-		{
-			if(constraint)
-			{
-				XFDASHBOARD_DEBUG(self, THEME,
-									"Constraint %s is not a constraint and cannot be added to actor %s",
-									G_OBJECT_TYPE_NAME(constraint),
-									G_OBJECT_TYPE_NAME(object));
-			}
-				else
-				{
-					XFDASHBOARD_DEBUG(self, THEME,
-										"Failed to create constraint for actor %s",
-										G_OBJECT_TYPE_NAME(object));
-				}
-
-			/* Release allocated resources */
-			if(constraint) g_object_unref(constraint);
-			g_object_unref(object);
-
-			/* Return NULL indicating error */
-			return(NULL);
-		}
-
-		/* Add successfully created constraint to this actor */
-		if(constraintObjectData->id) g_hash_table_insert(ioIDs, g_strdup(constraintObjectData->id), constraint);
-		clutter_actor_add_constraint(CLUTTER_ACTOR(object), CLUTTER_CONSTRAINT(constraint));
-		XFDASHBOARD_DEBUG(self, THEME,
-							"Created constraint %s and added to object %s",
-							G_OBJECT_TYPE_NAME(constraint),
 							G_OBJECT_TYPE_NAME(object));
 	}
 
@@ -1204,13 +1187,13 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 
 			/* Add to list of unresolved IDs.
 			 * It is important to add it at the end of list to keep order
-			 * of focusable actors.
+			 * of focusable widgets.
 			 */
 			*ioUnresolvedIDs=g_slist_append(*ioUnresolvedIDs, unresolved);
 		}
 	}
 
-	/* Return created actor */
+	/* Return created widget */
 	return(object);
 }
 
@@ -1390,17 +1373,16 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 	}
 
 	/* Check if element name is <object> and follows expected parent tags:
-	 * <interface>, <child>, <constraint>, <layout>
+	 * <interface>, <child>, <layout>
 	 */
 	if(nextTag==TAG_OBJECT &&
 		(currentTag==TAG_INTERFACE ||
 			currentTag==TAG_CHILD ||
-			currentTag==TAG_CONSTRAINT ||
 			currentTag==TAG_LAYOUT))
 	{
 		XfdashboardThemeLayoutTagData		*tagData;
 		XfdashboardThemeLayoutParsedObject	*objectData;
-		GType								expectedClassType=G_TYPE_INVALID;
+		GType								expectedClassType[2]={ G_TYPE_INVALID, G_TYPE_INVALID };
 
 		/* Create tag and object data */
 		tagData=_xfdashboard_theme_layout_tag_data_new(inContext, nextTag, &error);
@@ -1484,22 +1466,28 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 			return;
 		}
 
-		if(currentTag==TAG_INTERFACE) expectedClassType=CLUTTER_TYPE_ACTOR;
-			else if(currentTag==TAG_CHILD) expectedClassType=CLUTTER_TYPE_ACTOR;
-			else if(currentTag==TAG_CONSTRAINT) expectedClassType=CLUTTER_TYPE_CONSTRAINT;
-			else if(currentTag==TAG_LAYOUT) expectedClassType=CLUTTER_TYPE_LAYOUT_MANAGER;
+		if(currentTag==TAG_INTERFACE) expectedClassType[0]=XFDASHBOARD_TYPE_ACTOR;
+			else if(currentTag==TAG_CHILD) expectedClassType[0]=GTK_TYPE_WIDGET;
+			else if(currentTag==TAG_LAYOUT)
+			{
+				expectedClassType[0]=XFDASHBOARD_TYPE_LAYOUT_MANAGER;
+				expectedClassType[1]=GTK_TYPE_LAYOUT_MANAGER;
+			}
 
-		g_assert(expectedClassType!=G_TYPE_INVALID);
-		if(!g_type_is_a(objectData->classType, expectedClassType))
+		g_assert(expectedClassType[0]!=G_TYPE_INVALID);
+		if(!g_type_is_a(objectData->classType, expectedClassType[0]) &&
+			(expectedClassType[1]!=G_TYPE_INVALID && !g_type_is_a(objectData->classType, expectedClassType[1])))
 		{
 			_xfdashboard_theme_layout_parse_set_error(data,
 														inContext,
 														outError,
 														XFDASHBOARD_THEME_LAYOUT_ERROR_MALFORMED,
-														"Invalid class %s in object for parent tag <%s> - expecting class derived from %s",
+														"Invalid class %s in object for parent tag <%s> - expecting class derived from %s%s%s",
 														tagData->tag.object.class,
 														_xfdashboard_theme_layout_get_tag_by_id(currentTag),
-														g_type_name(expectedClassType));
+														g_type_name(expectedClassType[0]),
+														expectedClassType[1]!=G_TYPE_INVALID ? " or " : "",
+														expectedClassType[1]!=G_TYPE_INVALID ? g_type_name(expectedClassType[1]) : "");
 			_xfdashboard_theme_layout_tag_data_unref(tagData);
 			_xfdashboard_theme_layout_object_data_unref(objectData);
 			return;
@@ -1513,19 +1501,21 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 		return;
 	}
 
-	/* Check if element name is <child>, <layout> or <constraint> and follows expected parent tags:
+	/* Check if element name is <child> or <layout> and follows expected parent tags:
 	 * <object>
 	 */
-	if((nextTag==TAG_CHILD || nextTag==TAG_LAYOUT || nextTag==TAG_CONSTRAINT) &&
+	if((nextTag==TAG_CHILD || nextTag==TAG_LAYOUT) &&
 		currentTag==TAG_OBJECT)
 	{
 		XfdashboardThemeLayoutTagData		*tagData;
 		XfdashboardThemeLayoutParsedObject	*parentObject;
 
-		/* <layout> and <constraint> can only be set for parent objects derived of type ClutterActor */
+		/* <layout> can only be set for parent objects derived from type
+		 * XfdashboardContainer or implements the interface XfdashboardActor.
+		 */
 		parentObject=(XfdashboardThemeLayoutParsedObject*)g_queue_peek_tail(data->stackObjects);
 		if(!parentObject ||
-			!g_type_is_a(parentObject->classType, CLUTTER_TYPE_ACTOR))
+			!g_type_is_a(parentObject->classType, GTK_TYPE_WIDGET))
 		{
 			_xfdashboard_theme_layout_parse_set_error(data,
 														inContext,
@@ -1534,7 +1524,7 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 														"Tag <%s> can only be set at <%s> creating objects derived from class %s",
 														inElementName,
 														_xfdashboard_theme_layout_get_tag_by_id(currentTag),
-														g_type_name(CLUTTER_TYPE_ACTOR));
+														g_type_name(GTK_TYPE_WIDGET));
 			return;
 		}
 
@@ -1675,7 +1665,7 @@ static void _xfdashboard_theme_layout_parse_general_start(GMarkupParseContext *i
 
 		/* Create array to store focusables at. An empty array will at least
 		 * indicate that theme wanted to define focusables, in this case
-		 * no focusable actors at all.
+		 * no focusable widgets at all.
 		 */
 		data->focusables=g_ptr_array_new_with_free_func((GDestroyNotify)_xfdashboard_theme_layout_tag_data_unref);
 
@@ -1798,14 +1788,6 @@ static void _xfdashboard_theme_layout_parse_general_end(GMarkupParseContext *inC
 			parentObjectData->children=g_slist_append(parentObjectData->children, _xfdashboard_theme_layout_object_data_ref(objectData));
 		}
 
-		/* Object is a child of <constraint> */
-		if(tagData->tagType==TAG_CONSTRAINT)
-		{
-			g_assert(parentObjectData!=NULL);
-
-			parentObjectData->constraints=g_slist_append(parentObjectData->constraints, _xfdashboard_theme_layout_object_data_ref(objectData));
-		}
-
 		/* Object is a child of <layout> */
 		if(tagData->tagType==TAG_LAYOUT)
 		{
@@ -1856,8 +1838,8 @@ static void _xfdashboard_theme_layout_parse_general_end(GMarkupParseContext *inC
 
 		g_assert(data->focusables);
 
-		/* Check if an actor was already marked as selected and print a warning
-		 * if now multiple actors are marked as selected.
+		/* Check if an widget was already marked as selected and print a warning
+		 * if now multiple widgets are marked as selected.
 		 */
 		if(subTagData->tag.focus.selected)
 		{
@@ -1882,24 +1864,24 @@ static void _xfdashboard_theme_layout_parse_general_end(GMarkupParseContext *inC
 									subTagData->tag.focus.refID,
 									priv->focusSelected->tag.focus.refID);
 			}
-				/* Remember actor as pre-selected focus */
+				/* Remember widget as pre-selected focus */
 				else
 				{
 					priv->focusSelected=_xfdashboard_theme_layout_tag_data_ref(subTagData);
 				}
 		}
 
-		/* Add focusable actor to parser data */
+		/* Add focusable widget to parser data */
 		g_ptr_array_add(data->focusables, _xfdashboard_theme_layout_tag_data_ref(subTagData));
 		XFDASHBOARD_DEBUG(data->self, THEME,
-							"Adding focusable actor referenced by ID '%s' to parser data",
+							"Adding focusable widget referenced by ID '%s' to parser data",
 							subTagData->tag.focus.refID);
 	}
 
 	/* Handle end of element <interface> */
 	if(subTagData->tagType==TAG_INTERFACE)
 	{
-		/* Take reference on focusable actors list if available */
+		/* Take reference on focusable widgets list if available */
 		if(data->focusables)
 		{
 			g_assert(data->interface);
@@ -1907,7 +1889,7 @@ static void _xfdashboard_theme_layout_parse_general_end(GMarkupParseContext *inC
 
 			data->interface->focusables=g_ptr_array_ref(data->focusables);
 			XFDASHBOARD_DEBUG(data->self, THEME,
-								"Will resolve %d focusable actor IDs to interface '%s'",
+								"Will resolve %d focusable widget IDs to interface '%s'",
 								data->interface->focusables->len,
 								data->interface->id);
 		}
@@ -1957,9 +1939,6 @@ static void _xfdashboard_theme_layout_check_refids(gpointer inData, gpointer inU
 			}
 	}
 
-	/* Call ourselve for each constraint object */
-	g_slist_foreach(object->constraints, _xfdashboard_theme_layout_check_refids, inUserData);
-
 	/* Call ourselve for layout object */
 	if(object->layout) _xfdashboard_theme_layout_check_refids(object->layout, inUserData);
 
@@ -2007,9 +1986,6 @@ static void _xfdashboard_theme_layout_check_ids(gpointer inData, gpointer inUser
 									count);
 			}
 	}
-
-	/* Call ourselve for each constraint object */
-	g_slist_foreach(object->constraints, _xfdashboard_theme_layout_check_ids, inUserData);
 
 	/* Call ourselve for layout object */
 	if(object->layout) _xfdashboard_theme_layout_check_ids(object->layout, inUserData);
@@ -2328,10 +2304,10 @@ G_DEFINE_QUARK(xfdashboard-theme-layout-error-quark, xfdashboard_theme_layout_er
  *
  * Creates a new #XfdashboardThemeLayout object. It is neccessary to call
  * xfdashboard_theme_layout_add_file() for each layout resource to load
- * before any actor can be build from layout definition with
+ * before any widget can be build from layout definition with
  * xfdashboard_theme_layout_build_interface().
  *
- * Return value: An initialized and empty #XfdashboardThemeLayout
+ * Returns: (transfer full): An initialized and empty #XfdashboardThemeLayout
  */
 XfdashboardThemeLayout* xfdashboard_theme_layout_new(void)
 {
@@ -2349,8 +2325,8 @@ XfdashboardThemeLayout* xfdashboard_theme_layout_new(void)
  * If loading theme layout resource fails, the error message will be placed
  * inside error at @outError (if not %NULL).
  *
- * Return value: %TRUE if layout XML file could be loaded or %FALSE if not and
- *   error is stored at @outError.
+ * Returns: %TRUE if layout XML file could be loaded or %FALSE if not and error
+ *   is stored at @outError.
  */
 gboolean xfdashboard_theme_layout_add_file(XfdashboardThemeLayout *self,
 											const gchar *inPath,
@@ -2392,24 +2368,24 @@ gboolean xfdashboard_theme_layout_add_file(XfdashboardThemeLayout *self,
 /**
  * xfdashboard_theme_layout_build_interface:
  * @self: A #XfdashboardThemeLayout
- * @inID: The ID as set in layout XML file of actor to construct
+ * @inID: The ID as set in layout XML file of widget to construct
  * @...: Pair of request type of type #XfdashboardThemeLayoutBuildGet followed
  *   by pointer where to store the data requested. The pair list must be
  *   terminated with -1
  *
- * Build requested actor from theme layout object at @self with the requested
+ * Build requested widget from theme layout object at @self with the requested
  * ID provided at @inID. Additional construct data can be retrieved by setting
  * @... with pairs of request type of type #XfdashboardThemeLayoutBuildGet and
  * a pointer to store the requested data at. Even if no additional construct
  * data is requested this list must be terminated with -1 as request type.
  *
  * |[<!-- language="C" -->
- *   actorNoData=
+ *   widgetNoData=
  *     xfdashboard_theme_layout_build_interface(themeLayout,
  *                                              "ID",
  *                                              -1);
  *
- *   actorWithData=
+ *   widgetWithData=
  *     xfdashboard_theme_layout_build_interface(themeLayout,
  *                                              "ID",
  *                                               XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &focusables,
@@ -2417,17 +2393,17 @@ gboolean xfdashboard_theme_layout_add_file(XfdashboardThemeLayout *self,
  *                                               -1);
  * ]|
  *
- * Return value: (transfer full): A constructed actor derived from #ClutterActor
- *   or %NULL if building requested actor failed.
+ * Returns: (transfer full): A constructed widget derived from #GtkWidget
+ *   or %NULL if building requested widget failed.
  */
-ClutterActor* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *self,
-														const gchar *inID,
-														...)
+GtkWidget* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *self,
+													const gchar *inID,
+													...)
 {
 	XfdashboardThemeLayoutPrivate				*priv;
 	GSList										*iter;
 	XfdashboardThemeLayoutParsedObject			*interfaceData;
-	GObject										*actor;
+	GObject										*widget;
 	GHashTable									*ids;
 	GSList										*unresolved;
 
@@ -2475,18 +2451,18 @@ ClutterActor* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *s
 	ids=g_hash_table_new_full(g_str_hash, g_str_equal, g_free, NULL);
 	unresolved=NULL;
 
-	/* Create actor */
-	actor=_xfdashboard_theme_layout_create_object(self, interfaceData, ids, &unresolved);
-	if(actor)
+	/* Create widget */
+	widget=_xfdashboard_theme_layout_create_object(self, interfaceData, ids, &unresolved);
+	if(widget)
 	{
-		/* Check if really an actor was created */
-		if(CLUTTER_IS_ACTOR(actor))
+		/* Check if really an widget was created */
+		if(GTK_IS_WIDGET(widget))
 		{
 			va_list								args;
 
 			XFDASHBOARD_DEBUG(self, THEME,
-								"Created actor %s for interface '%s'",
-								G_OBJECT_TYPE_NAME(actor),
+								"Created widget %s for interface '%s'",
+								G_OBJECT_TYPE_NAME(widget),
 								inID);
 
 			/* Resolved unresolved properties of newly created object */
@@ -2497,20 +2473,20 @@ ClutterActor* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *s
 			else
 			{
 				XFDASHBOARD_DEBUG(self, THEME,
-									"Failed to create actor for interface '%s' because object of type %s is not derived from %s",
+									"Failed to create widget for interface '%s' because object of type %s is not derived from %s",
 									inID,
-									G_OBJECT_TYPE_NAME(actor),
-									g_type_name(CLUTTER_TYPE_ACTOR));
+									G_OBJECT_TYPE_NAME(widget),
+									g_type_name(GTK_TYPE_WIDGET));
 
-				/* Release object which is not an actor */
-				g_object_unref(actor);
-				actor=NULL;
+				/* Release object which is not an widget */
+				g_object_unref(widget);
+				widget=NULL;
 			}
 	}
 		else
 		{
 			XFDASHBOARD_DEBUG(self, THEME,
-								"Failed to create actor for interface '%s'",
+								"Failed to create widget for interface '%s'",
 								inID);
 		}
 
@@ -2521,6 +2497,6 @@ ClutterActor* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *s
 	/* Release extra reference taken at interface object data */
 	_xfdashboard_theme_layout_object_data_unref(interfaceData);
 
-	/* Return created actor */
-	return(actor ? CLUTTER_ACTOR(actor) : NULL);
+	/* Return created widget */
+	return(widget ? GTK_WIDGET(widget) : NULL);
 }

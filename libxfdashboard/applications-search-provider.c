@@ -1,6 +1,5 @@
 /*
- * applications-search-provider: Search provider for searching installed
- *                               applications
+ * applications-search-provider: Search provider querying installed applications
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -22,663 +21,91 @@
  * 
  */
 
-#undef ENABLE_STATISTICS_FILE
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/applications-search-provider.h>
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <errno.h>
 
 #include <libxfdashboard/application-database.h>
-#include <libxfdashboard/application-button.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/desktop-app-info.h>
 #include <libxfdashboard/drag-action.h>
-#include <libxfdashboard/click-action.h>
-#include <libxfdashboard/popup-menu.h>
-#include <libxfdashboard/popup-menu-item-button.h>
+#include <libxfdashboard/notification.h>
+#include <libxfdashboard/popup-action.h>
+#include <libxfdashboard/popup-menu-item-label.h>
 #include <libxfdashboard/popup-menu-item-separator.h>
-#include <libxfdashboard/application-tracker.h>
+#include <libxfdashboard/search-terms.h>
 #include <libxfdashboard/utils.h>
-#include <libxfdashboard/enums.h>
 #include <libxfdashboard/debug.h>
 
+
+/**
+ * SECTION:applications-search-provider
+ * @short_description: Search provider querying installed applications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardApplicationsSearchProvider is a search provider using the
+ * desktop application information of installed application as source to query.
+ */
 
 /* Define this class in GObject system */
 struct _XfdashboardApplicationsSearchProviderPrivate
 {
-	/* Properties related */
-	XfdashboardApplicationsSearchProviderSortMode	nextSortMode;
-
 	/* Instance related */
 	XfdashboardApplicationDatabase					*appDB;
 	guint											applicationAddedID;
 	guint											applicationRemovedID;
 
 	GList											*allApps;
-
-	GBinding										*sortModeBinding;
-	XfdashboardApplicationsSearchProviderSortMode	currentSortMode;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardApplicationsSearchProvider,
 							xfdashboard_applications_search_provider,
 							XFDASHBOARD_TYPE_SEARCH_PROVIDER)
 
-/* Properties */
-enum
-{
-	PROP_0,
-
-	PROP_SORT_MODE,
-
-	PROP_LAST
-};
-
-static GParamSpec* XfdashboardApplicationsSearchProviderProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
-#define DEFAULT_DELIMITERS														"\t\n\r "
 
-typedef struct _XfdashboardApplicationsSearchProviderGlobal			XfdashboardApplicationsSearchProviderGlobal;
-struct _XfdashboardApplicationsSearchProviderGlobal
+/* Data structure used for actions when setting up result item widgets */
+typedef struct _XfdashboardApplicationsSearchProviderActionData		XfdashboardApplicationsSearchProviderActionData;
+struct _XfdashboardApplicationsSearchProviderActionData
 {
-	gchar								*filename;
-
-	GHashTable							*stats;
-
-	guint								shutdownSignalID;
-	guint								applicationLaunchedSignalID;
-
-	guint								maxUsedCounter;
+	XfdashboardApplicationsSearchProvider	*self;
+	GVariant								*resultItem;
+	XfdashboardActor						*widget;
+	GAppInfo								*appInfo;
+	XfdashboardImageInfo					*appImageInfo;
 };
 
-#ifdef ENABLE_STATISTICS_FILE
+/* Quark declarations */
+#define XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_ACTION_DATA_QUARK		(_xfdashboard_applications_search_provider_action_data_ref_quark())
 
-#define XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_FILE				"applications-search-provider-statistics.ini"
-#define XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_GROUP		"Entries"
-#define XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_COUNT		"Count"
-#define XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_USED_COUNTER_GROUP	"Used Counters"
-
-
-G_LOCK_DEFINE_STATIC(_xfdashboard_applications_search_provider_statistics_lock);
-XfdashboardApplicationsSearchProviderGlobal		_xfdashboard_applications_search_provider_statistics={0, };
-
-typedef struct _XfdashboardApplicationsSearchProviderStatistics		XfdashboardApplicationsSearchProviderStatistics;
-struct _XfdashboardApplicationsSearchProviderStatistics
+static GQuark _xfdashboard_applications_search_provider_action_data_ref_quark(void)
 {
-	gint								refCount;
-
-	guint								usedCounter;
-};
-
-/* Create, destroy, ref and unref statistics data */
-static XfdashboardApplicationsSearchProviderStatistics* _xfdashboard_applications_search_provider_statistics_new(void)
-{
-	XfdashboardApplicationsSearchProviderStatistics	*data;
-
-	/* Create statistics data */
-	data=g_new0(XfdashboardApplicationsSearchProviderStatistics, 1);
-	if(!data) return(NULL);
-
-	/* Set up statistics data */
-	data->refCount=1;
-
-	return(data);
+	return(g_quark_from_static_string("xfdashboard-applications-search-provider-action-data-quark"));
 }
 
-static void _xfdashboard_applications_search_provider_statistics_free(XfdashboardApplicationsSearchProviderStatistics *inData)
+/* Destroy action data attached to a result item widget */
+static void _xfdashboard_applications_search_provider_free_action_data(XfdashboardApplicationsSearchProviderActionData *inData)
 {
-	g_return_if_fail(inData);
+	/* Do nothing if no data was passed */
+	if(!inData) return;
 
-	/* Release common allocated resources */
-	g_free(inData);
+	/* Free data in action data */
+	if(inData->resultItem) g_variant_unref(inData->resultItem);
+	if(inData->appInfo) g_object_unref(inData->appInfo);
+	if(inData->appImageInfo) xfdashboard_image_info_unref(inData->appImageInfo);
+
+	/* Free action data structure */
+	g_slice_free(XfdashboardApplicationsSearchProviderActionData, inData);
 }
 
-static XfdashboardApplicationsSearchProviderStatistics* _xfdashboard_applications_search_provider_statistics_ref(XfdashboardApplicationsSearchProviderStatistics *inData)
-{
-	g_return_val_if_fail(inData, NULL);
-
-	inData->refCount++;
-	return(inData);
-}
-
-static void _xfdashboard_applications_search_provider_statistics_unref(XfdashboardApplicationsSearchProviderStatistics *inData)
-{
-	g_return_if_fail(inData);
-
-	inData->refCount--;
-	if(inData->refCount==0) _xfdashboard_applications_search_provider_statistics_free(inData);
-}
-
-static XfdashboardApplicationsSearchProviderStatistics* _xfdashboard_applications_search_provider_statistics_get(const gchar *inAppID)
-{
-	XfdashboardApplicationsSearchProviderStatistics		*stats;
-
-	g_return_val_if_fail(_xfdashboard_applications_search_provider_statistics.stats, NULL);
-	g_return_val_if_fail(inAppID && *inAppID, NULL);
-
-	/* Lookup statistics data by application ID. If this application could not be found,
-	 * then return NULL pointer.
-	 */
-	if(!g_hash_table_lookup_extended(_xfdashboard_applications_search_provider_statistics.stats, inAppID, NULL, (gpointer*)&stats))
-	{
-		stats=NULL;
-	}
-
-	/* Return statistics data or NULL */
-	return(stats);
-}
-
-/* An application was launched successfully */
-static void _xfdashboard_applications_search_provider_on_application_launched(XfdashboardCore *inCore,
-																				GAppInfo *inAppInfo,
-																				gpointer inUserData)
-{
-	const gchar											*appID;
-	XfdashboardApplicationsSearchProviderStatistics		*stats;
-
-	g_return_if_fail(G_IS_APP_INFO(inAppInfo));
-
-	/* Lock for thread-safety */
-	G_LOCK(_xfdashboard_applications_search_provider_statistics_lock);
-
-	/* Get application ID which is used to lookup and store statistics */
-	appID=g_app_info_get_id(inAppInfo);
-
-	/* Create new statistics data if application is new, otherwise take an extra
-	 * reference on statistics data to keep it alive as it will be removed and
-	 * re-added when updating and the removal may decrease the reference counter
-	 * to zero which destroys the statistics data.
-	 */
-	stats=_xfdashboard_applications_search_provider_statistics_get(appID);
-	if(!stats) stats=_xfdashboard_applications_search_provider_statistics_new();
-		else _xfdashboard_applications_search_provider_statistics_ref(stats);
-
-	/* Increase launch counter and remember it has highest launch counter if it
-	 * is now higher than the one we remembered.
-	 */
-	stats->usedCounter++;
-	if(stats->usedCounter>_xfdashboard_applications_search_provider_statistics.maxUsedCounter)
-	{
-		_xfdashboard_applications_search_provider_statistics.maxUsedCounter=stats->usedCounter;
-	}
-
-	/* Store updated statistics */
-	g_hash_table_insert(_xfdashboard_applications_search_provider_statistics.stats,
-						g_strdup(appID),
-						_xfdashboard_applications_search_provider_statistics_ref(stats));
-
-	/* Release extra reference we took to keep this statistics data alive */
-	_xfdashboard_applications_search_provider_statistics_unref(stats);
-
-	/* Unlock for thread-safety */
-	G_UNLOCK(_xfdashboard_applications_search_provider_statistics_lock);
-}
-
-/* Save statistics to file */
-static gboolean _xfdashboard_applications_search_provider_save_statistics(GError **outError)
-{
-	GKeyFile												*keyFile;
-	gchar													*keyFileData;
-	gsize													keyFileLength;
-	GList													*allAppIDs;
-	GList													*iter;
-	guint													entriesCount;
-	gchar													*fileFolder;
-	GError													*error;
-
-	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
-
-	error=NULL;
-
-	/* If we have no filename do not store statistics but do not return error */
-	if(!_xfdashboard_applications_search_provider_statistics.filename) return(TRUE);
-
-	/* Create parent folders for key file if not available */
-	fileFolder=g_path_get_dirname(_xfdashboard_applications_search_provider_statistics.filename);
-	if(g_mkdir_with_parents(fileFolder, 0700)<0)
-	{
-		int											errno_save;
-
-		/* Get error code */
-		errno_save=errno;
-
-		/* Set error */
-		g_set_error(outError,
-						G_IO_ERROR,
-						g_io_error_from_errno(errno_save),
-						"Could not create configuration folder for applications search provider at %s: %s",
-						fileFolder,
-						g_strerror(errno_save));
-
-		/* Release allocated resources */
-		if(fileFolder) g_free(fileFolder);
-
-		return(FALSE);
-	}
-
-	/* Create and set up key file to store statistics */
-	keyFile=g_key_file_new();
-
-	/* Get list of all applications from statistics hash table, iterate through
-	 * all applications and store them in key file.
-	 */
-	allAppIDs=g_hash_table_get_keys(_xfdashboard_applications_search_provider_statistics.stats);
-
-	g_key_file_set_integer(keyFile,
-							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_GROUP,
-							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_COUNT,
-							g_list_length(allAppIDs));
-
-	entriesCount=0;
-	for(iter=allAppIDs; iter; iter=g_list_next(iter))
-	{
-		gchar												*name;
-		const gchar											*appID;
-		XfdashboardApplicationsSearchProviderStatistics		*stats;
-
-		/* Get current iterated application desktop ID */
-		appID=(const gchar*)iter->data;
-
-		/* Get statistics data (it must exist because we got a list of all keys) */
-		stats=_xfdashboard_applications_search_provider_statistics_get(appID);
-		g_assert(stats!=NULL);
-
-		/* Store application desktop ID in "entries" overview group and increase counter */
-		entriesCount++;
-
-		name=g_strdup_printf("%d", entriesCount);
-		g_key_file_set_string(keyFile,
-								XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_GROUP,
-								name,
-								appID);
-		g_free(name);
-
-		/* Store statistics in key file in their groups but try to avoid to store
-		 * default values to keep key file small.
-		 */
-		if(stats->usedCounter>0)
-		{
-			g_key_file_set_integer(keyFile,
-									XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_USED_COUNTER_GROUP,
-									appID,
-									stats->usedCounter);
-		}
-	}
-
-	/* Store key file for statistics in file */
-	keyFileData=g_key_file_to_data(keyFile, &keyFileLength, NULL);
-	if(!g_file_set_contents(_xfdashboard_applications_search_provider_statistics.filename, keyFileData, keyFileLength, &error))
-	{
-		/* Propagate error */
-		g_propagate_error(outError, error);
-
-		/* Release allocated resources */
-		if(fileFolder) g_free(fileFolder);
-		if(keyFileData) g_free(keyFileData);
-		if(keyFile) g_key_file_free(keyFile);
-
-		return(FALSE);
-	}
-
-	/* Release allocated resources */
-	if(fileFolder) g_free(fileFolder);
-	if(keyFileData) g_free(keyFileData);
-	if(keyFile) g_key_file_free(keyFile);
-
-	/* If we get here saving statistics file was successful */
-	return(TRUE);
-}
-
-/* Load statistics from file */
-static gboolean _xfdashboard_applications_search_provider_load_statistics(XfdashboardApplicationsSearchProvider *self,
-																			GError **outError)
-{
-	GKeyFile												*keyFile;
-	GList													*allAppIDs;
-	GList													*iter;
-	guint													entriesCount;
-	GError													*error;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), FALSE);
-	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
-
-	error=NULL;
-
-	/* If no statistics were set up, we cannot load from file */
-	if(!_xfdashboard_applications_search_provider_statistics.stats)
-	{
-			/* Set error */
-			g_set_error(outError,
-							G_IO_ERROR,
-							G_IO_ERROR_FAILED,
-							"Statistics were not initialized");
-
-			return(FALSE);
-	}
-
-	/* Get path to statistics file to load statistics from */
-	if(!_xfdashboard_applications_search_provider_statistics.filename)
-	{
-		XfdashboardSettings									*settings;
-		const gchar											*dataPath;
-
-		settings=xfdashboard_core_get_settings(NULL);
-		dataPath=xfdashboard_settings_get_data_path(settings);
-
-		if(dataPath)
-		{
-			_xfdashboard_applications_search_provider_statistics.filename=
-				g_build_filename(dataPath,
-									XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_FILE,
-									NULL);
-		}
-
-		if(!_xfdashboard_applications_search_provider_statistics.filename)
-		{
-			/* Set error */
-			g_set_error(outError,
-							G_IO_ERROR,
-							G_IO_ERROR_NOT_FOUND,
-							"Could not build path to statistics file of applications search provider");
-
-			return(FALSE);
-		}
-	}
-	XFDASHBOARD_DEBUG(self, APPLICATIONS,
-						"Will load statistics of applications search provider from %s",
-						_xfdashboard_applications_search_provider_statistics.filename);
-
-	/* If statistics file does not exist then return immediately but with success */
-	if(!g_file_test(_xfdashboard_applications_search_provider_statistics.filename, G_FILE_TEST_EXISTS | G_FILE_TEST_IS_REGULAR))
-	{
-		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Statistics file %s does not exists. Will create empty statistics database for applications search provider",
-							_xfdashboard_applications_search_provider_statistics.filename);
-
-		return(TRUE);
-	}
-
-	/* Load statistics from key file */
-	keyFile=g_key_file_new();
-	if(!g_key_file_load_from_file(keyFile, _xfdashboard_applications_search_provider_statistics.filename, G_KEY_FILE_NONE, &error))
-	{
-		/* Propagate error */
-		g_propagate_error(outError, error);
-
-		/* Release allocated resources */
-		if(keyFile) g_key_file_free(keyFile);
-
-		return(FALSE);
-	}
-
-	/* Get number of applications and their application desktop IDs from key file */
-	entriesCount=g_key_file_get_integer(keyFile,
-										XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_GROUP,
-										XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_COUNT,
-										&error);
-	if(error)
-	{
-		/* Propagate error */
-		g_propagate_error(outError, error);
-
-		/* Release allocated resources */
-		if(keyFile) g_key_file_free(keyFile);
-
-		return(FALSE);
-	}
-	XFDASHBOARD_DEBUG(self, APPLICATIONS,
-						"Will load statistics for %d applications",
-						entriesCount);
-
-	allAppIDs=NULL;
-	while(entriesCount>0)
-	{
-		gchar											*name;
-		gchar											*appID;
-
-		/* Get application desktop ID */
-		name=g_strdup_printf("%d", entriesCount);
-		appID=g_key_file_get_string(keyFile,
-									XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_ENTRIES_GROUP,
-									name,
-									&error);
-		g_free(name);
-
-		if(error)
-		{
-			/* Propagate error */
-			g_propagate_error(outError, error);
-
-			/* Release allocated resources */
-			if(appID) g_free(appID);
-			if(allAppIDs) g_list_free_full(allAppIDs, g_free);
-			if(keyFile) g_key_file_free(keyFile);
-
-			return(FALSE);
-		}
-
-		/* Store application desktop ID in list to iterate */
-		allAppIDs=g_list_prepend(allAppIDs, appID);
-		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Will load statistics for application '%s'",
-							appID);
-
-		/* Continue with next application in entries group */
-		entriesCount--;
-	}
-
-	/* Iterate through all application desktop IDs and create statistics data
-	 * with default values for each one first. Then try to load stored values
-	 * from key file.
-	 */
-	for(iter=allAppIDs; iter; iter=g_list_next(iter))
-	{
-		const gchar											*appID;
-		XfdashboardApplicationsSearchProviderStatistics		*stats;
-
-		/* Get current iterated application desktop ID */
-		appID=(const gchar*)iter->data;
-
-		/* Create statistics data for application with default values */
-		stats=_xfdashboard_applications_search_provider_statistics_new();
-		if(!stats)
-		{
-			g_critical("Could not create statistics data for application '%s' of applications search provider", appID);
-			continue;
-		}
-
-		/* Try to load stored values for application from key file */
-		if(g_key_file_has_key(keyFile, XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_USED_COUNTER_GROUP, appID, NULL))
-		{
-			stats->usedCounter=g_key_file_get_integer(keyFile,
-														XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_USED_COUNTER_GROUP,
-														appID,
-														&error);
-			if(error)
-			{
-				g_critical("Could not get value from group [%s] for application %s from statistics file of applications search provider: %s",
-							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_STATISTICS_USED_COUNTER_GROUP,
-							appID,
-							error->message);
-				g_clear_error(&error);
-			}
-
-			if(stats->usedCounter>_xfdashboard_applications_search_provider_statistics.maxUsedCounter)
-			{
-				_xfdashboard_applications_search_provider_statistics.maxUsedCounter=stats->usedCounter;
-			}
-		}
-
-		/* Store statistics data for application in hash-table */
-		g_hash_table_insert(_xfdashboard_applications_search_provider_statistics.stats, g_strdup(appID), _xfdashboard_applications_search_provider_statistics_ref(stats));
-		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Loaded and stored statistics for '%s' for applications search provider",
-							appID);
-
-		/* Release allocated resources */
-		_xfdashboard_applications_search_provider_statistics_unref(stats);
-	}
-
-	/* Release allocated resources */
-	if(allAppIDs) g_list_free_full(allAppIDs, g_free);
-	if(keyFile) g_key_file_free(keyFile);
-
-	/* If we get here saving statistics file was successful */
-	XFDASHBOARD_DEBUG(self, APPLICATIONS,
-						"Loaded statistics of applications search provider from %s",
-						_xfdashboard_applications_search_provider_statistics.filename);
-
-	return(TRUE);
-}
-
-/* Destroy statistics for this search provider */
-static void _xfdashboard_applications_search_provider_destroy_statistics(void)
-{
-	XfdashboardCore					*core;
-	GError							*error;
-
-	error=NULL;
-
-	/* Only existing statistics can be destroyed */
-	if(!_xfdashboard_applications_search_provider_statistics.stats) return;
-
-	/* Lock for thread-safety */
-	G_LOCK(_xfdashboard_applications_search_provider_statistics_lock);
-
-	/* Get core instance */
-	core=xfdashboard_core_get_default();
-
-	/* Disconnect core "shutdown" signal handler */
-	if(_xfdashboard_applications_search_provider_statistics.shutdownSignalID)
-	{
-		g_signal_handler_disconnect(core, _xfdashboard_applications_search_provider_statistics.shutdownSignalID);
-		_xfdashboard_applications_search_provider_statistics.shutdownSignalID=0;
-	}
-
-	/* Disconnect core "application-launched" signal handler */
-	if(_xfdashboard_applications_search_provider_statistics.applicationLaunchedSignalID)
-	{
-		g_signal_handler_disconnect(core, _xfdashboard_applications_search_provider_statistics.applicationLaunchedSignalID);
-		_xfdashboard_applications_search_provider_statistics.applicationLaunchedSignalID=0;
-	}
-
-	/* Save statistics to file */
-	if(!_xfdashboard_applications_search_provider_save_statistics(&error))
-	{
-		g_critical("Failed to save statistics of applications search provider to %s: %s",
-					_xfdashboard_applications_search_provider_statistics.filename,
-					error ? error->message : "Unknown error");
-		if(error) g_clear_error(&error);
-	}
-
-	/* Destroy statistics */
-	XFDASHBOARD_DEBUG(NULL, APPLICATIONS, "Destroying statistics of applications search provider");
-	g_hash_table_destroy(_xfdashboard_applications_search_provider_statistics.stats);
-	_xfdashboard_applications_search_provider_statistics.stats=NULL;
-
-	/* Destroy filename for statistics */
-	if(_xfdashboard_applications_search_provider_statistics.filename)
-	{
-		g_free(_xfdashboard_applications_search_provider_statistics.filename);
-		_xfdashboard_applications_search_provider_statistics.filename=NULL;
-	}
-
-	/* Reset other variables */
-	_xfdashboard_applications_search_provider_statistics.maxUsedCounter=0;
-
-	/* Unlock for thread-safety */
-	G_UNLOCK(_xfdashboard_applications_search_provider_statistics_lock);
-}
-
-/* Create and load statistics for this search provider if not done already */
-static void _xfdashboard_applications_search_provider_create_statistics(XfdashboardApplicationsSearchProvider *self)
-{
-	XfdashboardCore					*core;
-	GError							*error;
-
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self));
-
-	error=NULL;
-
-	/* Statistics were already set up */
-	if(_xfdashboard_applications_search_provider_statistics.stats) return;
-
-	g_assert(!_xfdashboard_applications_search_provider_statistics.shutdownSignalID);
-	g_assert(!_xfdashboard_applications_search_provider_statistics.applicationLaunchedSignalID);
-
-	/* Lock for thread-safety */
-	G_LOCK(_xfdashboard_applications_search_provider_statistics_lock);
-
-	/* Initialize non-critical variables */
-	_xfdashboard_applications_search_provider_statistics.maxUsedCounter=0;
-
-	/* Create hash-table for statistics */
-	_xfdashboard_applications_search_provider_statistics.stats=
-		g_hash_table_new_full(g_str_hash,
-								g_str_equal,
-								g_free,
-								(GDestroyNotify)_xfdashboard_applications_search_provider_statistics_unref);
-	XFDASHBOARD_DEBUG(self, APPLICATIONS, "Created statistics of applications search provider");
-
-	/* Load statistics from file */
-	if(!_xfdashboard_applications_search_provider_load_statistics(self, &error))
-	{
-		g_critical("Failed to load statistics of applications search provider from %s: %s",
-					_xfdashboard_applications_search_provider_statistics.filename,
-					error ? error->message : "Unknown error");
-		if(error) g_clear_error(&error);
-
-		/* Destroy hash-table to avoid the half-loaded hash-table being stored again
-		 * and overriding existing statistics file (even if it may be broken).
-		 * Also release 
-		 */
-		if(_xfdashboard_applications_search_provider_statistics.stats)
-		{
-			g_hash_table_destroy(_xfdashboard_applications_search_provider_statistics.stats);
-			_xfdashboard_applications_search_provider_statistics.stats=NULL;
-		}
-
-		if(_xfdashboard_applications_search_provider_statistics.filename)
-		{
-			g_free(_xfdashboard_applications_search_provider_statistics.filename);
-			_xfdashboard_applications_search_provider_statistics.filename=NULL;
-		}
-
-		/* Unlock for thread-safety */
-		G_UNLOCK(_xfdashboard_applications_search_provider_statistics_lock);
-
-		/* Return here to prevent further initializations of statistics
-		 * which are not used and not deinitialized in 'destroy' function.
-		 */
-		return;
-	}
-
-	/* Get core instance */
-	core=xfdashboard_core_get_default();
-
-	/* Connect to "shutdown" signal of core to clean up statistics */
-	_xfdashboard_applications_search_provider_statistics.shutdownSignalID=
-		g_signal_connect(core,
-							"shutdown",
-							G_CALLBACK(_xfdashboard_applications_search_provider_destroy_statistics),
-							NULL);
-
-	/* Connect to "application-launched" signal of core to track app launches */
-	_xfdashboard_applications_search_provider_statistics.applicationLaunchedSignalID=
-		g_signal_connect(core,
-							"application-launched",
-							G_CALLBACK(_xfdashboard_applications_search_provider_on_application_launched),
-							NULL);
-
-	/* Unlock for thread-safety */
-	G_UNLOCK(_xfdashboard_applications_search_provider_statistics_lock);
-}
-#endif
-
-/* An application was added to database */
-static void _xfdashboard_applications_search_provider_on_application_added(XfdashboardApplicationsSearchProvider *self,
+/* An application was added to or removed from applications database */
+static void _xfdashboard_applications_search_provider_on_application_changed(XfdashboardApplicationsSearchProvider *self,
 																			GAppInfo *inAppInfo,
 																			gpointer inUserData)
 {
@@ -699,273 +126,49 @@ static void _xfdashboard_applications_search_provider_on_application_added(Xfdas
 	priv->allApps=xfdashboard_application_database_get_all_applications(priv->appDB);
 }
 
-/* An application was removed to database */
-static void _xfdashboard_applications_search_provider_on_application_removed(XfdashboardApplicationsSearchProvider *self,
-																				GAppInfo *inAppInfo,
-																				gpointer inUserData)
-{
-	XfdashboardApplicationsSearchProviderPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self));
-
-	priv=self->priv;
-
-	/* Release current list of all installed applications */
-	if(priv->allApps)
-	{
-		g_list_free_full(priv->allApps, g_object_unref);
-		priv->allApps=NULL;
-	}
-
-	/* Get new list of all installed applications */
-	priv->allApps=xfdashboard_application_database_get_all_applications(priv->appDB);
-}
-
-/* User selected to open a new window or to launch that application at pop-up menu */
-static void _xfdashboard_applications_search_provider_on_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
-																				gpointer inUserData)
-{
-	GAppInfo							*appInfo;
-	XfdashboardApplicationTracker		*appTracker;
-	GIcon								*gicon;
-	const gchar							*iconName;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	g_return_if_fail(G_IS_APP_INFO(inUserData));
-
-	appInfo=G_APP_INFO(inUserData);
-	iconName=NULL;
-
-	/* Get icon of application */
-	gicon=g_app_info_get_icon(appInfo);
-	if(gicon) iconName=g_icon_to_string(gicon);
-
-	/* Check if we should launch that application or to open a new window */
-	appTracker=xfdashboard_core_get_application_tracker(NULL);
-	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
-	{
-		GAppLaunchContext			*context;
-		GError						*error;
-
-		/* Create context to start application at */
-		context=xfdashboard_create_app_context(NULL);
-
-		/* Try to launch application */
-		error=NULL;
-		if(!g_app_info_launch(appInfo, NULL, context, &error))
-		{
-			/* Show notification about failed application launch */
-			xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-								iconName,
-								_("Launching application '%s' failed: %s"),
-								g_app_info_get_display_name(appInfo),
-								(error && error->message) ? error->message : _("unknown error"));
-			g_warning("Launching application '%s' failed: %s",
-						g_app_info_get_display_name(appInfo),
-						(error && error->message) ? error->message : "unknown error");
-			if(error) g_error_free(error);
-		}
-			else
-			{
-				/* Show notification about successful application launch */
-				xfdashboard_notify(CLUTTER_ACTOR(inMenuItem),
-									iconName,
-									_("Application '%s' launched"),
-									g_app_info_get_display_name(appInfo));
-
-				/* Emit signal for successful application launch */
-				g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", appInfo);
-
-				/* Quit application */
-				xfdashboard_core_quit(NULL);
-			}
-
-		/* Release allocated resources */
-		g_object_unref(context);
-	}
-
-	/* Release allocated resources */
-	g_object_unref(appTracker);
-	g_object_unref(gicon);
-}
-
-/* A right-click might have happened on an application icon */
-static void _xfdashboard_applications_search_provider_on_popup_menu(XfdashboardApplicationsSearchProvider *self,
-																	ClutterActor *inActor,
-																	gpointer inUserData)
-{
-	XfdashboardApplicationButton				*button;
-	XfdashboardClickAction						*action;
-
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inActor));
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
-
-	button=XFDASHBOARD_APPLICATION_BUTTON(inActor);
-	action=XFDASHBOARD_CLICK_ACTION(inUserData);
-
-	/* Check if right button was used when the application button was clicked */
-	if(xfdashboard_click_action_get_button(action)==XFDASHBOARD_CLICK_ACTION_RIGHT_BUTTON)
-	{
-		ClutterActor							*popup;
-		ClutterActor							*menuItem;
-		GAppInfo								*appInfo;
-		XfdashboardApplicationTracker			*appTracker;
-		gchar									*sourceStyleClass;
-
-		/* Get app info for application button as it is needed most the time */
-		appInfo=xfdashboard_application_button_get_app_info(button);
-		if(!appInfo)
-		{
-			g_critical("No application information available for clicked application button.");
-			return;
-		}
-
-		/* Create pop-up menu */
-		popup=xfdashboard_popup_menu_new();
-		xfdashboard_popup_menu_set_destroy_on_cancel(XFDASHBOARD_POPUP_MENU(popup), TRUE);
-		xfdashboard_popup_menu_set_title(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_display_name(appInfo));
-		xfdashboard_popup_menu_set_title_gicon(XFDASHBOARD_POPUP_MENU(popup), g_app_info_get_icon(appInfo));
-
-		/* Add each open window to pop-up of application */
-		if(xfdashboard_application_button_add_popup_menu_items_for_windows(button, XFDASHBOARD_POPUP_MENU(popup))>0)
-		{
-			/* Add a separator to split windows from other actions in pop-up menu */
-			menuItem=xfdashboard_popup_menu_item_separator_new();
-			clutter_actor_set_x_expand(menuItem, TRUE);
-			xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-		}
-
-		/* Add menu item to launch application if it is not running */
-		appTracker=xfdashboard_core_get_application_tracker(NULL);
-		if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, appInfo))
-		{
-			menuItem=xfdashboard_popup_menu_item_button_new();
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
-			clutter_actor_set_x_expand(menuItem, TRUE);
-			xfdashboard_popup_menu_add_item(XFDASHBOARD_POPUP_MENU(popup), XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-
-			g_signal_connect(menuItem,
-								"activated",
-								G_CALLBACK(_xfdashboard_applications_search_provider_on_popup_menu_item_launch),
-								appInfo);
-		}
-		g_object_unref(appTracker);
-
-		/* Add application actions */
-		xfdashboard_application_button_add_popup_menu_items_for_actions(button, XFDASHBOARD_POPUP_MENU(popup));
-
-		/* Set style class as pop-up menu has no source set to create style
-		 * class automatically because this class is not derived from an actor
-		 * class.
-		 */
-		sourceStyleClass=g_strdup_printf("popup-menu-source-%s", G_OBJECT_TYPE_NAME(self));
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(popup), sourceStyleClass);
-		g_free(sourceStyleClass);
-
-		/* Activate pop-up menu */
-		xfdashboard_popup_menu_activate(XFDASHBOARD_POPUP_MENU(popup));
-	}
-}
-
-/* Drag of an menu item begins */
-static void _xfdashboard_applications_search_provider_on_drag_begin(ClutterDragAction *inAction,
-																	ClutterActor *inActor,
-																	gfloat inStageX,
-																	gfloat inStageY,
-																	ClutterModifierType inModifiers,
-																	gpointer inUserData)
-{
-	GAppInfo							*appInfo;
-	ClutterActor						*dragHandle;
-	ClutterStage						*stage;
-
-	g_return_if_fail(CLUTTER_IS_DRAG_ACTION(inAction));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inActor));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inUserData));
-
-	/* Get stage */
-	stage=CLUTTER_STAGE(clutter_actor_get_stage(inActor));
-
-	/* Create a application icon for drag handle */
-	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(inActor));
-
-	dragHandle=xfdashboard_application_button_new_from_app_info(appInfo);
-	clutter_actor_set_position(dragHandle, inStageX, inStageY);
-	clutter_actor_add_child(CLUTTER_ACTOR(stage), dragHandle);
-
-	clutter_drag_action_set_drag_handle(inAction, dragHandle);
-}
-
-/* Drag of a result item ends */
-static void _xfdashboard_applications_search_provider_on_drag_end(ClutterDragAction *inAction,
-																	ClutterActor *inActor,
-																	gfloat inStageX,
-																	gfloat inStageY,
-																	ClutterModifierType inModifiers,
-																	gpointer inUserData)
-{
-	ClutterActor					*dragHandle;
-
-	g_return_if_fail(CLUTTER_IS_DRAG_ACTION(inAction));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inActor));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inUserData));
-
-	/* Destroy clone of application icon used as drag handle */
-	dragHandle=clutter_drag_action_get_drag_handle(inAction);
-	if(dragHandle)
-	{
-		clutter_drag_action_set_drag_handle(inAction, NULL);
-		xfdashboard_actor_destroy(dragHandle);
-	}
-}
-
 /* Check if given app info matches search terms and return score as fraction
  * between 0.0and 1.0 - so called "relevance". A negative score means that
  * the given app info does not match at all.
  */
-static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplicationsSearchProvider *self,
-																gchar **inSearchTerms,
+static gdouble _xfdashboard_applications_search_provider_score(XfdashboardApplicationsSearchProvider *self,
+																XfdashboardSearchTerms *inSearchTerms,
 																GAppInfo *inAppInfo)
 {
-	XfdashboardApplicationsSearchProviderPrivate			*priv;
-	gchar													*title;
-	gchar													*description;
-	GList													*keywords;
-	const gchar												*command;
-	const gchar												*value;
-	gint													matchesFound, matchesExpected;
-	gfloat													pointsSearch;
-	gfloat													score;
+	gchar											*title;
+	gchar											*description;
+	GList											*keywords;
+	const gchar										*command;
+	const gchar										*value;
+	gint											matchesFound, matchesExpected;
+	gint											iterIndex;
+	gdouble											pointsSearch;
+	gdouble											score;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), -1.0f);
+	g_return_val_if_fail(inSearchTerms, -1.0f);
 	g_return_val_if_fail(G_IS_APP_INFO(inAppInfo), -1.0f);
 
-	priv=self->priv;
 	score=-1.0f;
 	keywords=NULL;
 
 	/* Empty search term matches no menu item */
-	if(!inSearchTerms) return(0.0f);
-
-	matchesExpected=g_strv_length(inSearchTerms);
+	matchesExpected=xfdashboard_search_terms_get_terms_count(inSearchTerms);
 	if(matchesExpected==0) return(0.0f);
 
-	/* Calculate the highest score points possible which is the highest
-	 * launch count among all applications, display name matches all search terms,
-	 * description matches all search terms and also the command matches all
-	 * search terms.
+	/* Calculate the highest score points possible which is the display name
+	 * matches all search terms, description matches all search terms and also
+	 * the command matches all search terms.
 	 *
-	 * But a matching display names weights more than a matching description and
-	 * also a matching command or keyword weights more than a matching description.
-	 * So the weights are 0.4 for matching display names, 0.25 for matching commands,
-	 * 0.25 for matching keywords and 0.1 for matching descriptions.
+	 * But matching display names weights more than aatching descriptions and
+	 * also matching commands or keywords weights more than matching
+	 * descriptions. So the weights are 0.4 for matching display names, 0.25 for
+	 * matching commands, 0.25 for matching keywords and 0.1 for matching
+	 * descriptions.
 	 *
 	 * While iterating through all search terms we add the weights "points" for
-	 * each matching item and when we iterated through all search terms we divide
-	 * the total weight "points" by the number of search terms to get the average
-	 * which is also the result score when *not* taking the launch count of
-	 * application into account.
+	 * each matching item and when we iterated through all search terms, we
+	 * divide the total weight "points" by the number of search terms to get the
+	 * average weight.
 	 */
 	value=g_app_info_get_display_name(inAppInfo);
 	if(value) title=g_utf8_strdown(value, -1);
@@ -979,8 +182,8 @@ static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplica
 
 	if(XFDASHBOARD_IS_DESKTOP_APP_INFO(inAppInfo))
 	{
-		const GList											*appKeywords;
-		const GList											*iter;
+		const GList									*appKeywords;
+		const GList									*iter;
 
 		appKeywords=xfdashboard_desktop_app_info_get_keywords(XFDASHBOARD_DESKTOP_APP_INFO(inAppInfo));
 		for(iter=appKeywords; iter; iter=g_list_next(iter))
@@ -991,19 +194,23 @@ static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplica
 
 	matchesFound=0;
 	pointsSearch=0.0f;
-	while(*inSearchTerms)
+	for(iterIndex=0; iterIndex<matchesExpected; iterIndex++)
 	{
-		gboolean											termMatch;
-		gchar												*commandPos;
-		gfloat												pointsTerm;
+		gboolean									termMatch;
+		gchar										*commandPos;
+		gdouble										pointsTerm;
+		gchar										*iterTerm;
 
 		/* Reset "found" indicator and score of current search term */
 		termMatch=FALSE;
 		pointsTerm=0.0f;
 
+		/* Get currently iterated search term to test in lower-case */
+		iterTerm=g_utf8_strdown(xfdashboard_search_terms_get_term(inSearchTerms, iterIndex), -1);
+
 		/* Check for current search term */
 		if(title &&
-			g_strstr_len(title, -1, *inSearchTerms))
+			g_strstr_len(title, -1, iterTerm))
 		{
 			pointsTerm+=0.4;
 			termMatch=TRUE;
@@ -1016,7 +223,7 @@ static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplica
 			for(iter=keywords; iter; iter=g_list_next(iter))
 			{
 				if(iter->data &&
-					g_strstr_len(iter->data, -1, *inSearchTerms))
+					g_strstr_len(iter->data, -1, iterTerm))
 				{
 					pointsTerm+=0.25;
 					termMatch=TRUE;
@@ -1027,7 +234,7 @@ static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplica
 
 		if(command)
 		{
-			commandPos=g_strstr_len(command, -1, *inSearchTerms);
+			commandPos=g_strstr_len(command, -1, iterTerm);
 			if(commandPos &&
 				(commandPos==command || *(commandPos-1)==G_DIR_SEPARATOR))
 			{
@@ -1037,65 +244,32 @@ static gfloat _xfdashboard_applications_search_provider_score(XfdashboardApplica
 		}
 
 		if(description &&
-			g_strstr_len(description, -1, *inSearchTerms))
+			g_strstr_len(description, -1, iterTerm))
 		{
 			pointsTerm+=0.1;
 			termMatch=TRUE;
 		}
 
-		/* Increase match counter if we found a match */
+		/* Increase match counter and sum up points, if we found a match */
 		if(termMatch)
 		{
 			matchesFound++;
 			pointsSearch+=pointsTerm;
 		}
 
-		/* Continue with next search term */
-		inSearchTerms++;
+		/* Release allocated resources */
+		if(iterTerm) g_free(iterTerm);
 	}
 
-	/* If we got a match in either title, description or command for each search term
-	 * then calculate score and also check if we should take the number of
-	 * launches of this application into account.
+	/* If we got a match in either title, description or command for each search
+	 * term, so calculate score.
 	 */
 	if(matchesFound>=matchesExpected)
 	{
-		gfloat												currentPoints;
-		gfloat												maxPoints;
-
-		currentPoints=0.0f;
-		maxPoints=0.0f;
-
-		/* Set maximum points to the number of expected number of matches
-		 * if we should take title, description and command into calculation.
+		/* Calculate score from weight of points collected from search and
+		 * the maximum points from number of expected number of matches.
 		 */
-		if(priv->currentSortMode & XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NAMES)
-		{
-			currentPoints+=pointsSearch;
-			maxPoints+=matchesExpected*1.0f;
-		}
-
-#ifdef ENABLE_STATISTICS_FILE
-		/* If used counter should be taken into calculation add the highest number
-		 * of any application to the highest points possible and also add the number
-		 * of launches of this application to the total points we got so far.
-		 */
-		if(priv->currentSortMode & XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_MOST_USED)
-		{
-			XfdashboardApplicationsSearchProviderStatistics	*stats;
-
-			maxPoints+=(_xfdashboard_applications_search_provider_statistics.maxUsedCounter*1.0f);
-
-			stats=_xfdashboard_applications_search_provider_statistics_get(g_app_info_get_id(inAppInfo));
-			if(stats) currentPoints+=(stats->usedCounter*1.0f);
-		}
-#endif
-
-		/* Calculate score but if maximum points is still zero we should do a simple
-		 * match by setting score to 1.
-		 */
-		if(maxPoints>0.0f) score=currentPoints/maxPoints;
-			else score=1.0f;
+		score=MIN(pointsSearch/(matchesExpected*1.0f), 1.0f);
 	}
 
 	/* Release allocated resources */
@@ -1120,8 +294,6 @@ static gint _xfdashboard_applications_search_provider_sort_result_set(GVariant *
 	GAppInfo											*rightAppInfo;
 	const gchar											*leftName;
 	const gchar											*rightName;
-	gchar												*lowerLeftName;
-	gchar												*lowerRightName;
 	gint												result;
 
 	g_return_val_if_fail(inLeft, 0);
@@ -1132,8 +304,8 @@ static gint _xfdashboard_applications_search_provider_sort_result_set(GVariant *
 	priv=self->priv;
 
 	/* Get desktop IDs of both items */
-	leftID=g_variant_get_string(inLeft, NULL);
-	rightID=g_variant_get_string(inRight, NULL);
+	g_variant_get(inLeft, "&s", &leftID);
+	g_variant_get(inRight, "&s", &rightID);
 
 	/* Get desktop application information of both items */
 	leftAppInfo=xfdashboard_application_database_lookup_desktop_id(priv->appDB, leftID);
@@ -1145,101 +317,335 @@ static gint _xfdashboard_applications_search_provider_sort_result_set(GVariant *
 		else rightName=NULL;
 
 	/* Get result of comparing both desktop application information objects */
-	if(leftName) lowerLeftName=g_utf8_strdown(leftName, -1);
-		else lowerLeftName=NULL;
-
-	if(rightName) lowerRightName=g_utf8_strdown(rightName, -1);
-		else lowerRightName=NULL;
-
-	result=g_strcmp0(lowerLeftName, lowerRightName);
+	result=xfdashboard_strcmp0_utf8_nocase(leftName, rightName);
 
 	/* Release allocated resources */
 	if(rightAppInfo) g_object_unref(rightAppInfo);
 	if(leftAppInfo) g_object_unref(leftAppInfo);
-	if(lowerLeftName) g_free(lowerLeftName);
-	if(lowerRightName) g_free(lowerRightName);
 
 	/* Return result */
 	return(result);
 }
 
+/* Get desktop app info from result item */
+static GAppInfo* _xfdashboard_applications_search_provider_appinfo_from_result_item(XfdashboardApplicationsSearchProvider* inProvider,
+																					GVariant *inResultItem)
+{
+	const gchar		*desktopID;
+	GAppInfo		*appInfo;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
+	g_return_val_if_fail(inResultItem, NULL);
+
+	/* Get desktop application ID from result item */
+	g_variant_get(inResultItem, "&s", &desktopID);
+	if(!desktopID) return(NULL);
+
+	/* Get desktop app info from ID */
+	appInfo=xfdashboard_desktop_app_info_new_from_desktop_id(desktopID);
+
+	/* Return desktop app info */
+	return(appInfo);
+}
+
+/* Lauch application from desktop app info */
+static gboolean _xfdashboard_applications_search_provider_launch_appinfo(XfdashboardApplicationsSearchProvider *self,
+																			GAppInfo *inAppInfo)
+{
+	gboolean							started;
+	XfdashboardApplicationTracker		*appTracker;
+	XfdashboardImageInfo				*icon;
+	XfdashboardNotification				*notification;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), FALSE);
+	g_return_val_if_fail(G_IS_APP_INFO(inAppInfo), FALSE);
+
+	started=FALSE;
+
+	/* Check if we should launch that application or to open a new window */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, inAppInfo))
+	{
+		GAppLaunchContext			*context;
+		GError						*error;
+
+		/* Create context to start application at */
+		context=xfdashboard_create_app_context(NULL);
+
+		/* Try to launch application */
+		error=NULL;
+		if(!g_app_info_launch(inAppInfo, NULL, context, &error))
+		{
+			/* Send notification about failed application launch */
+			notification=xfdashboard_notification_new();
+			xfdashboard_notification_set_subject_va(notification,
+													_("Launching application '%s' failed"),
+													g_app_info_get_display_name(inAppInfo));
+			xfdashboard_notification_set_message(notification,
+													(error && error->message) ? error->message : _("Unknown error"));
+
+			icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(inAppInfo));
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
+
+			/* Show warning */
+			g_warning("Launching application '%s' failed: %s",
+						g_app_info_get_display_name(inAppInfo),
+						error ? error->message : "Unknown error");
+			if(error) g_error_free(error);
+		}
+			else
+			{
+				/* Send notification about successful application launch */
+				notification=xfdashboard_notification_new();
+				xfdashboard_notification_set_subject_va(notification,
+														_("Application '%s' launched"),
+														g_app_info_get_display_name(inAppInfo));
+
+				icon=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(inAppInfo));
+				xfdashboard_notification_set_icon(notification, icon);
+				xfdashboard_image_info_unref(icon);
+
+				xfdashboard_notification_send(notification);
+				g_object_unref(notification);
+
+				/* Emit signal for successful application launch */
+				g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", inAppInfo);
+
+				/* Request core to quit */
+				xfdashboard_core_quit(NULL);
+
+				/* Set flag that launching application was successfully */
+				started=TRUE;
+			}
+
+		/* Release allocated resources */
+		g_object_unref(context);
+	}
+
+	/* Release allocated resources */
+	g_object_unref(appTracker);
+
+	/* Return "started" state */
+	return(started);
+}
+
+/* Lauch application from result item */
+static gboolean _xfdashboard_applications_search_provider_launch_from_result_item(XfdashboardApplicationsSearchProvider *self,
+																					GVariant *inResultItem)
+{
+	gboolean							started;
+	GAppInfo							*appInfo;
+	XfdashboardImageInfo				*icon;
+	XfdashboardNotification				*notification;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), FALSE);
+	g_return_val_if_fail(inResultItem, FALSE);
+
+	started=FALSE;
+	appInfo=NULL;
+
+	/* Get desktop app info from result item to launch */
+	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
+	if(!appInfo)
+	{
+		const gchar									*desktopID;
+
+		/* Get desktop ID from result ID for error messages */
+		desktopID=NULL;
+		g_variant_get(inResultItem, "&s", &desktopID);
+
+		/* Send notification */
+		notification=xfdashboard_notification_new();
+
+		icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject_va(notification,
+												_("Launching application '%s' failed"),
+												desktopID ? desktopID : _("Unknown application"));
+		xfdashboard_notification_set_message_va(notification,
+												_("No information available for application with ID '%s'"),
+												desktopID ? desktopID : _("Unknown application"));
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Show warning */
+		g_warning("Launching application with ID '%s' failed: %s",
+					desktopID,
+					"No information available for application");
+
+		/* Return FALSE to indicate that application was not started */
+		return(FALSE);
+	}
+
+	/* Launch application by desktop app info */
+	started=_xfdashboard_applications_search_provider_launch_appinfo(self, appInfo);
+
+	/* Release allocated resources */
+	g_object_unref(appInfo);
+
+	/* Return started flag */
+	return(started);
+}
+
+/* User clicked a result item widget to activate selection */
+static void _xfdashboard_applications_search_provider_on_setup_widget_clicked(GtkWidget *inWidget,
+																				gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+
+	g_return_if_fail(inUserData);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Launch application */
+	_xfdashboard_applications_search_provider_launch_appinfo(actionData->self, actionData->appInfo);
+}
+
+/* User selected an application to launch at pop-up menu */
+static void _xfdashboard_applications_search_provider_on_popup_menu_item_launch(XfdashboardPopupMenuItem *inMenuItem,
+																				gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+
+	g_return_if_fail(inUserData);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Launch application */
+	_xfdashboard_applications_search_provider_launch_appinfo(actionData->self, actionData->appInfo);
+}
+
+/* Populate pop-up menu */
+static gboolean _xfdashboard_applications_search_provider_on_popup_menu(XfdashboardPopupAction *inAction,
+																		XfdashboardPopupMenu *inMenu,
+																		gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+	GtkWidget											*source;
+	GtkWidget											*menuItem;
+	XfdashboardApplicationTracker						*appTracker;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_ACTION(inAction), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), FALSE);
+	g_return_val_if_fail(inUserData, FALSE);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Get source widget which send the pop-up action */
+	source=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inAction));
+
+	/* Set up pop-up menu */
+	xfdashboard_popup_menu_set_source(inMenu, source);
+
+	xfdashboard_popup_menu_set_title(inMenu, g_app_info_get_display_name(actionData->appInfo));
+	xfdashboard_popup_menu_set_title_icon(inMenu, actionData->appImageInfo);
+
+	/* Add each open window to pop-up of application */
+	if(xfdashboard_populate_popup_window_menu_items_for_app_info(inMenu, actionData->appInfo)>0)
+	{
+		/* Add a separator to split windows from other actions in pop-up menu */
+		menuItem=xfdashboard_popup_menu_item_separator_new();
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+	}
+
+	/* Add menu item to launch application if it is not running */
+	appTracker=xfdashboard_core_get_application_tracker();
+	if(!xfdashboard_application_tracker_is_running_by_app_info(appTracker, actionData->appInfo))
+	{
+		menuItem=xfdashboard_popup_menu_item_label_new();
+		xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), _("Launch"));
+		gtk_widget_set_hexpand(menuItem, TRUE);
+		xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
+
+		g_signal_connect(menuItem,
+							"activate",
+							G_CALLBACK(_xfdashboard_applications_search_provider_on_popup_menu_item_launch),
+							actionData);
+	}
+
+	/* Add application actions */
+	xfdashboard_populate_popup_window_menu_items_for_desktop_action(inMenu, actionData->appInfo);
+
+	/* Pop-up menu is populated, so signal the action that we allow the pop-up
+	 * menu to be shown.
+	 */
+	return(TRUE);
+}
+
+/* Drag of a result item widget begins */
+static void _xfdashboard_applications_search_provider_on_drag_begin(XfdashboardDragAction *inAction,
+																	GtkWidget *inWidget,
+																	gint inStageX,
+																	gint inStageY,
+																	gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+	gint												iconSize;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+	g_return_if_fail(inUserData);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Prevent signal "clicked" from being emitted on dragged icon */
+	// TODO: g_signal_handlers_block_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
+
+	/* Set up drag handle from widget button being dragged */
+	iconSize=MIN(gtk_widget_get_width(inWidget), gtk_widget_get_height(inWidget));
+	iconSize=MAX(1, iconSize);
+
+	xfdashboard_drag_action_set_drag_icon(inAction, actionData->appImageInfo);
+	xfdashboard_drag_action_set_drag_icon_size(inAction, iconSize);
+}
+
+/* Drag of a quicklaunch icon ends */
+static void _xfdashboard_applications_search_provider_on_drag_end(XfdashboardDragAction *inAction,
+																	GtkWidget *inWidget,
+																	gint inX,
+																	gint inY,
+																	gpointer inUserData)
+{
+	XfdashboardApplicationsSearchProviderActionData		*actionData;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(inUserData);
+
+	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
+
+	/* Allow signal "clicked" from being emitted again */
+	// TODO: g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
+}
+
+
 /* IMPLEMENTATION: XfdashboardSearchProvider */
-static void _xfdashboard_applications_search_provider_initialize(XfdashboardSearchProvider *inProvider)
-{
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider));
-
-#ifdef ENABLE_STATISTICS_FILE
-	/* Create and load statistics hash-table (will only be done once) */
-	_xfdashboard_applications_search_provider_create_statistics(XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider));
-#endif
-}
-
-/* Get display name for this search provider */
-static const gchar* _xfdashboard_applications_search_provider_get_name(XfdashboardSearchProvider *inProvider)
-{
-	return(_("Applications"));
-}
-
-/* Get icon-name for this search provider */
-static const gchar* _xfdashboard_applications_search_provider_get_icon(XfdashboardSearchProvider *inProvider)
-{
-	return("go-home");
-}
 
 /* Get result set for requested search terms */
-static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get_result_set(XfdashboardSearchProvider *inProvider,
-																							const gchar **inSearchTerms,
-																							XfdashboardSearchResultSet *inPreviousResultSet)
+static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get_results(XfdashboardSearchProvider *inProvider,
+																							XfdashboardSearchTerms *inTerms,
+																							XfdashboardSearchResultSet *inPreviousResultSet,
+																							GError **outError)
 {
 	XfdashboardApplicationsSearchProvider				*self;
 	XfdashboardApplicationsSearchProviderPrivate		*priv;
 	XfdashboardSearchResultSet							*resultSet;
 	GList												*iter;
-	guint												numberTerms;
-	gchar												**terms, **termsIter;
 	XfdashboardDesktopAppInfo							*appInfo;
-	gfloat												score;
+	gdouble												score;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
+	g_return_val_if_fail(inTerms, NULL);
+	g_return_val_if_fail(outError==NULL || *outError==NULL, NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
 	priv=self->priv;
-
-	/* Set new match mode */
-	priv->currentSortMode=priv->nextSortMode;
-
-	/* To perform case-insensitive searches through model convert all search terms
-	 * to lower-case before starting search.
-	 * Remember that string list must be NULL terminated.
-	 */
-	numberTerms=g_strv_length((gchar**)inSearchTerms);
-	if(numberTerms==0)
-	{
-		/* If we get here no search term is given, return no result set */
-		return(NULL);
-	}
-
-	terms=g_new(gchar*, numberTerms+1);
-	if(!terms)
-	{
-		g_critical("Could not allocate memory to copy search criteria for case-insensitive search");
-		return(NULL);
-	}
-
-	termsIter=terms;
-	while(*inSearchTerms)
-	{
-		*termsIter=g_utf8_strdown(*inSearchTerms, -1);
-
-		/* Move to next entry where to store lower-case and
-		 * initialize with NULL for NULL termination of list.
-		 */
-		termsIter++;
-		*termsIter=NULL;
-
-		/* Move to next search term to convert to lower-case */
-		inSearchTerms++;
-	}
 
 	/* Create empty result set to store matching result items */
 	resultSet=xfdashboard_search_result_set_new();
@@ -1257,17 +663,13 @@ static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get
 		}
 
 		/* Check for a match against search terms */
-		score=_xfdashboard_applications_search_provider_score(self, terms, G_APP_INFO(appInfo));
+		score=_xfdashboard_applications_search_provider_score(self, inTerms, G_APP_INFO(appInfo));
 		if(score>=0.0f)
 		{
-			GVariant									*resultItem;
-
-			/* Create result item */
-			resultItem=g_variant_new_string(g_app_info_get_id(G_APP_INFO(appInfo)));
-
-			/* Add result item to result set */
-			xfdashboard_search_result_set_add_item(resultSet, resultItem);
-			xfdashboard_search_result_set_set_item_score(resultSet, resultItem, score);
+			/* Create and add result item to result set */
+			xfdashboard_search_result_set_add_item_with_data(resultSet,
+																g_variant_new("s", g_app_info_get_id(G_APP_INFO(appInfo))),
+																g_variant_new("d", score));
 		}
 	}
 
@@ -1277,87 +679,189 @@ static XfdashboardSearchResultSet* _xfdashboard_applications_search_provider_get
 														g_object_ref(self),
 														g_object_unref);
 
-	/* Release allocated resources */
-	if(terms)
-	{
-		termsIter=terms;
-		while(*termsIter)
-		{
-			g_free(*termsIter);
-			termsIter++;
-		}
-		g_free(terms);
-	}
-
 	/* Return result set */
 	return(resultSet);
 }
 
-/* Create actor for a result item of the result set returned from a search request */
-static ClutterActor* _xfdashboard_applications_search_provider_create_result_actor(XfdashboardSearchProvider *inProvider,
-																					GVariant *inResultItem)
+/* Get display name (title) from result item */
+static gchar* _xfdashboard_applications_search_provider_get_result_name(XfdashboardSearchProvider *inProvider,
+																				GVariant *inResultItem)
 {
-	XfdashboardApplicationsSearchProvider			*self;
-	XfdashboardApplicationsSearchProviderPrivate	*priv;
-	ClutterActor									*actor;
-	ClutterAction									*clickAction;
-	ClutterAction									*dragAction;
-	GAppInfo										*appInfo;
+	XfdashboardApplicationsSearchProvider	*self;
+	gchar									*name;
+	GAppInfo								*appInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
 	g_return_val_if_fail(inResultItem, NULL);
 
 	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
-	priv=self->priv;
+	name=NULL;
 
-	/* Get app info for result item */
-	appInfo=xfdashboard_application_database_lookup_desktop_id(priv->appDB, g_variant_get_string(inResultItem, NULL));
-	if(!appInfo) appInfo=xfdashboard_desktop_app_info_new_from_desktop_id(g_variant_get_string(inResultItem, NULL));
-	if(!appInfo)
-	{
-		g_warning("Cannot create actor for desktop ID '%s' in result set of %s",
-					g_variant_get_string(inResultItem, NULL),
-					G_OBJECT_TYPE_NAME(inProvider));
-		return(NULL);
-	}
-
-	/* Create actor for result item */
-	actor=xfdashboard_application_button_new_from_app_info(appInfo);
-	clutter_actor_show(actor);
-
-	clickAction=xfdashboard_click_action_new();
-	g_signal_connect_swapped(clickAction, "clicked", G_CALLBACK(_xfdashboard_applications_search_provider_on_popup_menu), self);
-	clutter_actor_add_action(actor, clickAction);
-
-	dragAction=xfdashboard_drag_action_new();
-	clutter_drag_action_set_drag_threshold(CLUTTER_DRAG_ACTION(dragAction), -1, -1);
-	clutter_actor_add_action(actor, dragAction);
-	g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_applications_search_provider_on_drag_begin), self);
-	g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_applications_search_provider_on_drag_end), self);
+	/* Get desktop app info from result item */
+	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
+	if(appInfo) name=g_strdup(g_app_info_get_name(appInfo));
 
 	/* Release allocated resources */
-	g_object_unref(appInfo);
+	if(appInfo) g_object_unref(appInfo);
 
-	/* Return created actor */
-	return(actor);
+	/* Return result extracted from desktop app info or empty string at least */
+	return(name);
+}
+
+/* Get description from result item */
+static gchar* _xfdashboard_applications_search_provider_get_result_description(XfdashboardSearchProvider *inProvider,
+																						GVariant *inResultItem)
+{
+	XfdashboardApplicationsSearchProvider	*self;
+	gchar									*description;
+	GAppInfo								*appInfo;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
+	g_return_val_if_fail(inResultItem, NULL);
+
+	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
+	description=NULL;
+
+	/* Get desktop app info from result item */
+	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
+	if(appInfo) description=g_strdup(g_app_info_get_description(appInfo));
+
+	/* Release allocated resources */
+	if(appInfo) g_object_unref(appInfo);
+
+	/* Return result extracted from desktop app info or empty string at least */
+	return(description);
+}
+
+/* Get icon from result item */
+static XfdashboardImageInfo* _xfdashboard_applications_search_provider_get_result_icon(XfdashboardSearchProvider *inProvider,
+																						GVariant *inResultItem)
+{
+	XfdashboardApplicationsSearchProvider	*self;
+	XfdashboardImageInfo					*icon;
+	GAppInfo								*appInfo;
+	GIcon									*appIcon;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), NULL);
+	g_return_val_if_fail(inResultItem, NULL);
+
+	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
+	icon=NULL;
+	appIcon=NULL;
+
+	/* Get desktop app info from result item */
+	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
+	if(appInfo) appIcon=g_app_info_get_icon(appInfo);
+	if(appIcon) icon=xfdashboard_image_info_new_from_gicon(appIcon);
+
+	/* Release allocated resources */
+	if(appInfo) g_object_unref(appInfo);
+
+	/* Return icon for desktop app info */
+	return(icon);
+}
+
+/* Set up the widget which was created for a result item of a result set from
+ * this search provider obtained from a search request.
+ */
+static gboolean _xfdashboard_applications_search_provider_setup_result_widget(XfdashboardSearchProvider *inProvider,
+																				GVariant *inResultItem,
+																				XfdashboardSearchResultActor *inWidget,
+																				XfdashboardViewMode *inViewMode)
+{
+	XfdashboardApplicationsSearchProvider				*self;
+	XfdashboardApplicationsSearchProviderActionData		*data;
+	GAppInfo											*appInfo;
+	XfdashboardAction									*action;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), FALSE);
+	g_return_val_if_fail(inResultItem, FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_ACTOR(inWidget), FALSE);
+	g_return_val_if_fail(!inViewMode || XFDASHBOARD_IS_VIEW_MODE(inViewMode), FALSE);
+
+	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
+
+	/* Get desktop app info from result item */
+	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
+	if(!appInfo)
+	{
+		const gchar										*desktopID;
+
+		/* Get desktop application ID from result item for error messages */
+		desktopID=NULL;
+		g_variant_get(inResultItem, "&s", &desktopID);
+
+		/* Print warning */
+		g_warning("Could not find application with ID '%s' to set up result item widget for search provider ID '%s'",
+					desktopID ? desktopID : "unknown application ID",
+					xfdashboard_search_provider_get_id(inProvider));
+
+		/* Return FALSE to indicate that we could not set up widget */
+		return(FALSE);
+	}
+
+	/* Create data structure with common data used in actions and store newly
+	 * created data structure at object.
+	 */
+	data=g_slice_new0(XfdashboardApplicationsSearchProviderActionData);
+	data->self=self;
+	data->resultItem=g_variant_ref(inResultItem);
+	data->widget=XFDASHBOARD_ACTOR(inWidget);
+	data->appInfo=g_object_ref(appInfo);
+	data->appImageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+
+	g_object_set_qdata_full(G_OBJECT(inWidget),
+							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_ACTION_DATA_QUARK,
+							data,
+							(GDestroyNotify)_xfdashboard_applications_search_provider_free_action_data);
+
+	/* Connect signal handler for "simple" click events */
+	g_signal_connect(inWidget,
+						"clicked",
+						G_CALLBACK(_xfdashboard_applications_search_provider_on_setup_widget_clicked),
+						data);
+
+	/* Set up and add pop-up menu action */
+	action=xfdashboard_popup_action_new();
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(inWidget), action);
+	g_signal_connect(action, "popup", G_CALLBACK(_xfdashboard_applications_search_provider_on_popup_menu), data);
+
+	/* Set up and add drag-and-drop action */
+	action=xfdashboard_drag_action_new();
+	xfdashboard_drag_action_set_drag_threshold(XFDASHBOARD_DRAG_ACTION(action), -1, -1);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(inWidget), action);
+	g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_applications_search_provider_on_drag_begin), data);
+	g_signal_connect(action, "drag-end", G_CALLBACK(_xfdashboard_applications_search_provider_on_drag_end), data);
+
+	/* Release allocated resources */
+	if(appInfo) g_object_unref(appInfo);
+
+	/* Setting up widget was successfully */
+	return(TRUE);
 }
 
 /* Activate result item */
 static gboolean _xfdashboard_applications_search_provider_activate_result(XfdashboardSearchProvider* inProvider,
 																			GVariant *inResultItem,
-																			ClutterActor *inActor,
-																			const gchar **inSearchTerms)
+																			GtkWidget *inWidget,
+																			XfdashboardSearchTerms *inTerms)
 {
-	XfdashboardApplicationButton		*button;
+	XfdashboardApplicationsSearchProvider			*self;
+	gboolean										started;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(inProvider), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inActor), FALSE);
+	g_return_val_if_fail(inResultItem, FALSE);
+	g_return_val_if_fail(!inWidget || GTK_IS_WIDGET(inWidget), FALSE);
 
-	button=XFDASHBOARD_APPLICATION_BUTTON(inActor);
+	self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inProvider);
 
-	/* Launch application */
-	return(xfdashboard_application_button_execute(button, NULL));
+	/* Launch application with the result item */
+	started=_xfdashboard_applications_search_provider_launch_from_result_item(self, inResultItem);
+
+	/* Return status */
+	return(started);
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -1392,54 +896,8 @@ static void _xfdashboard_applications_search_provider_dispose(GObject *inObject)
 		priv->allApps=NULL;
 	}
 
-	if(priv->sortModeBinding)
-	{
-		g_object_unref(priv->sortModeBinding);
-		priv->sortModeBinding=NULL;
-	}
-
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_applications_search_provider_parent_class)->dispose(inObject);
-}
-
-/* Set/get properties */
-static void _xfdashboard_applications_search_provider_set_property(GObject *inObject,
-																	guint inPropID,
-																	const GValue *inValue,
-																	GParamSpec *inSpec)
-{
-	XfdashboardApplicationsSearchProvider			*self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inObject);
-
-	switch(inPropID)
-	{
-		case PROP_SORT_MODE:
-			xfdashboard_applications_search_provider_set_sort_mode(self, g_value_get_flags(inValue));
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
-}
-
-static void _xfdashboard_applications_search_provider_get_property(GObject *inObject,
-																	guint inPropID,
-																	GValue *outValue,
-																	GParamSpec *inSpec)
-{
-	XfdashboardApplicationsSearchProvider			*self=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER(inObject);
-	XfdashboardApplicationsSearchProviderPrivate	*priv=self->priv;
-
-	switch(inPropID)
-	{
-		case PROP_SORT_MODE:
-			g_value_set_flags(outValue, priv->nextSortMode);
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
 }
 
 /* Class initialization
@@ -1453,26 +911,13 @@ static void xfdashboard_applications_search_provider_class_init(XfdashboardAppli
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_applications_search_provider_dispose;
-	gobjectClass->set_property=_xfdashboard_applications_search_provider_set_property;
-	gobjectClass->get_property=_xfdashboard_applications_search_provider_get_property;
 
-	providerClass->initialize=_xfdashboard_applications_search_provider_initialize;
-	providerClass->get_name=_xfdashboard_applications_search_provider_get_name;
-	providerClass->get_icon=_xfdashboard_applications_search_provider_get_icon;
-	providerClass->get_result_set=_xfdashboard_applications_search_provider_get_result_set;
-	providerClass->create_result_actor=_xfdashboard_applications_search_provider_create_result_actor;
+	providerClass->get_results=_xfdashboard_applications_search_provider_get_results;
+	providerClass->get_result_name=_xfdashboard_applications_search_provider_get_result_name;
+	providerClass->get_result_description=_xfdashboard_applications_search_provider_get_result_description;
+	providerClass->get_result_icon=_xfdashboard_applications_search_provider_get_result_icon;
+	providerClass->setup_result_widget=_xfdashboard_applications_search_provider_setup_result_widget;
 	providerClass->activate_result=_xfdashboard_applications_search_provider_activate_result;
-
-	/* Define properties */
-	XfdashboardApplicationsSearchProviderProperties[PROP_SORT_MODE]=
-		g_param_spec_flags("sort-mode",
-							"Sort mode",
-							"Defines how to sort matching applications",
-							XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
-							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardApplicationsSearchProviderProperties);
 }
 
 /* Object initialization
@@ -1481,63 +926,33 @@ static void xfdashboard_applications_search_provider_class_init(XfdashboardAppli
 static void xfdashboard_applications_search_provider_init(XfdashboardApplicationsSearchProvider *self)
 {
 	XfdashboardApplicationsSearchProviderPrivate	*priv;
-	XfdashboardSettings								*settings;
+	XfdashboardImageInfo							*icon;
 
 	self->priv=priv=xfdashboard_applications_search_provider_get_instance_private(self);
 
-	/* Set up default values */
-	priv->currentSortMode=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE;
-	priv->nextSortMode=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE;
+	/* Get application database but take an extra reference because it is saved
+	 * as instance variable and connect signals.
+	 */
+	priv->appDB=xfdashboard_core_get_application_database();
+	g_object_ref(priv->appDB);
 
-	/* Get application database */
-	priv->appDB=xfdashboard_core_get_application_database(NULL);
 	priv->applicationAddedID=g_signal_connect_swapped(priv->appDB,
 														"application-added",
-														G_CALLBACK(_xfdashboard_applications_search_provider_on_application_added),
+														G_CALLBACK(_xfdashboard_applications_search_provider_on_application_changed),
 														self);
 	priv->applicationRemovedID=g_signal_connect_swapped(priv->appDB,
 														"application-removed",
-														G_CALLBACK(_xfdashboard_applications_search_provider_on_application_removed),
+														G_CALLBACK(_xfdashboard_applications_search_provider_on_application_changed),
 														self);
 
 	/* Get list of all installed applications */
 	priv->allApps=xfdashboard_application_database_get_all_applications(priv->appDB);
 
-	/* Bind to settings property to react on changes */
-	settings=xfdashboard_core_get_settings(NULL);
-	priv->sortModeBinding=
-		g_object_bind_property(settings,
-								"applications-search-sort-mode",
-								self,
-								"sort-mode",
-								G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE);
-}
-
-/* IMPLEMENTATION: Public API */
-
-/* Get/set sorting mode */
-XfdashboardApplicationsSearchProviderSortMode xfdashboard_applications_search_provider_get_sort_mode(XfdashboardApplicationsSearchProvider *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE);
-
-	return(self->priv->nextSortMode);
-}
-
-void xfdashboard_applications_search_provider_set_sort_mode(XfdashboardApplicationsSearchProvider *self, const XfdashboardApplicationsSearchProviderSortMode inMode)
-{
-	XfdashboardApplicationsSearchProviderPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->nextSortMode!=inMode)
-	{
-		/* Set value */
-		priv->nextSortMode=inMode;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardApplicationsSearchProviderProperties[PROP_SORT_MODE]);
-	}
+	/* Set provider name and icon */
+	icon=xfdashboard_image_info_new_from_icon_name("go-home");
+	g_object_set(G_OBJECT(self),
+					"provider-name", _("Applications"),
+					"provider-icon", icon,
+					NULL);
+	xfdashboard_image_info_unref(icon);
 }

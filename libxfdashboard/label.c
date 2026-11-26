@@ -1,92 +1,100 @@
 /*
- * label: An actor representing a label and an icon (both optional)
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * label: A widget representing a label and an icon (both optional)
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:label
+ * @title: Label
+ * @short_description: A label
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardLabel is a widget that displays custom text. Optionally it can
+ * show an icon at any position with the xfdashboard_label_set_icon_*()
+ * function family.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/label.h>
 
 #include <glib/gi18n-lib.h>
-#include <gdk/gdk.h>
 #include <math.h>
 
 #include <libxfdashboard/enums.h>
 #include <libxfdashboard/image-content.h>
+#include <libxfdashboard/param-spec-rgba.h>
+#include <libxfdashboard/stylable.h>
 
-
-/* Forward declarations */
-typedef enum /*< skip,prefix=XFDASHBOARD_LABEL_ICON_TYPE >*/
-{
-	XFDASHBOARD_LABEL_ICON_TYPE_ICON_NONE,
-	XFDASHBOARD_LABEL_ICON_TYPE_ICON_NAME,
-	XFDASHBOARD_LABEL_ICON_TYPE_ICON_IMAGE,
-	XFDASHBOARD_LABEL_ICON_TYPE_ICON_GICON
-} XfdashboardLabelIconType;
 
 /* Define this class in GObject system */
 struct _XfdashboardLabelPrivate
 {
 	/* Properties related */
-	gfloat						padding;
-	gfloat						spacing;
+	gint						spacing;
 	XfdashboardLabelStyle		style;
 
-	gchar						*iconName;
-	ClutterImage				*iconImage;
-	GIcon						*iconGIcon;
-	gboolean					iconSyncSize;
+	GtkAlign					iconAlign;
+	XfdashboardImageInfo		*imageInfo;
+	gboolean					syncIconSize;
 	gint						iconSize;
-	XfdashboardOrientation		iconOrientation;
+	GtkPositionType				iconPosition;
 
-	gchar						*font;
-	ClutterColor				*labelColor;
+	GtkAlign					labelAlign;
+	PangoFontDescription		*labelFont;
+	GdkRGBA						*labelColor;
 	PangoEllipsizeMode			labelEllipsize;
 	gboolean					isSingleLineMode;
-	PangoAlignment				textJustification;
+	GtkJustification			labelJustification;
 
 	/* Instance related */
-	ClutterActor				*actorIcon;
-	ClutterActor				*actorLabel;
+	GtkWidget					*widgetIcon;
+	GtkWidget					*widgetLabel;
 
-	XfdashboardLabelIconType	iconType;
+	gchar						*markupText;
+	PangoAttrList				*markupAttrs;
+
+	XfdashboardContent			*imageContent;
+	guint						imageContentInvalidateID;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardLabel,
 							xfdashboard_label,
-							XFDASHBOARD_TYPE_BACKGROUND)
+							XFDASHBOARD_TYPE_ACTOR)
 
 /* Properties */
 enum
 {
 	PROP_0,
 
-	PROP_PADDING,
 	PROP_SPACING,
 	PROP_STYLE,
 
-	PROP_ICON_NAME,
-	PROP_ICON_IMAGE,
-	PROP_ICON_GICON,
-	PROP_ICON_SYNC_SIZE,
+	PROP_ICON,
+	PROP_SYNC_ICON_SIZE,
 	PROP_ICON_SIZE,
-	PROP_ICON_ORIENTATION,
+	PROP_ICON_POSITION,
+	PROP_ICON_ALIGN,
 
 	PROP_TEXT,
 	PROP_TEXT_FONT,
@@ -94,6 +102,7 @@ enum
 	PROP_TEXT_ELLIPSIZE_MODE,
 	PROP_TEXT_SINGLE_LINE,
 	PROP_TEXT_JUSTIFY,
+	PROP_TEXT_ALIGN,
 
 	PROP_LAST
 };
@@ -103,1008 +112,1029 @@ static GParamSpec* XfdashboardLabelProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Get preferred width of icon and label child actors
- * We do not respect paddings here so if height is given it must be
- * reduced by padding on all affected sides. The returned sizes are also
- * without these paddings.
- */
-static void _xfdashboard_label_get_preferred_width_intern(XfdashboardLabel *self,
-															gboolean inGetPreferred,
-															gfloat inForHeight,
-															gfloat *outIconSize,
-															gfloat *outLabelSize)
+/* Default text color */
+static GdkRGBA		_xfdashboard_label_default_text_color={ 0.0f, 0.0f, 0.0f, 1.0f };
+
+/* A locally used structure to represent a rectangle by two X/Y-coordinates */
+typedef struct
+{
+	/* Top-left point */
+	gint		x1;
+	gint		y1;
+
+	/* Bottom-right point */
+	gint		x2;
+	gint		y2;
+} XfdashboardLabelRect;
+
+/* Update the pango attributes to style text in label */
+static void _xfdashboard_label_update_pango_attrs(XfdashboardLabel *self)
 {
 	XfdashboardLabelPrivate		*priv;
-	gfloat						iconWidth, iconHeight, iconScale;
-	gfloat						iconSize, labelSize;
-	gfloat						minSize, naturalSize;
+	PangoAttrList				*attrList;
+	PangoAttribute				*attr;
+	GSList						*markupAttrList;
+	GSList						*iter;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	priv=self->priv;
 
-	/* Initialize sizes */
-	iconSize=labelSize=0.0f;
+	/* Create empty attribute list */
+	attrList=pango_attr_list_new();
 
-	/* Calculate sizes
-	 * No size given so natural layout is requested */
-	if(inForHeight<0.0f)
+	/* Set font at pango attributes if explicitely set */
+	if(priv->labelFont)
 	{
-		/* Special case: both actors visible and icon size
-		 * synchronization is turned on
-		 */
-		if(clutter_actor_is_visible(priv->actorLabel) &&
-			clutter_actor_is_visible(priv->actorIcon) &&
-			priv->iconSyncSize==TRUE)
+		/* Create an empty attribute list if no one was created */
+		if(!attrList) attrList=pango_attr_list_new();
+
+		/* Create font description attribute and add to attribute list */
+		attr=pango_attr_font_desc_new(priv->labelFont);
+		pango_attr_list_insert(attrList, attr);
+	}
+
+	/* Add foreground color to color attribute list if not transparent */
+	if(gdk_rgba_is_opaque(priv->labelColor))
+	{
+		attr=pango_attr_foreground_new(priv->labelColor->red * 0xffff, priv->labelColor->green * 0xffff, priv->labelColor->blue * 0xffff);
+		pango_attr_list_insert(attrList, attr);
+
+		attr=pango_attr_foreground_alpha_new(priv->labelColor->alpha * 0xffff);
+		pango_attr_list_insert(attrList, attr);
+	}
+
+	/* Merge pango attributes of parsed markup text into list */
+	if(priv->markupAttrs)
+	{
+		/* Get list of attributes */
+		markupAttrList=pango_attr_list_get_attributes(priv->markupAttrs);
+
+		/* Iterate through list of attribute and add a copy of each one */
+		for(iter=markupAttrList; iter; iter=g_slist_next(iter))
 		{
-			gfloat		labelHeight;
+			/* Skip empty entry (should not happen) */
+			if(!iter->data) continue;
 
-			/* Get size of label */
-			clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-												inForHeight,
-												&minSize, &naturalSize);
-			labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
+			/* Create copy of currently iterated attribute */
+			attr=pango_attribute_copy(iter->data);
 
-			/* Get size of icon depending on orientation */
-			if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_LEFT ||
-				priv->iconOrientation==XFDASHBOARD_ORIENTATION_RIGHT)
-			{
-				/* Get both sizes of label to calculate icon size */
-				clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-													labelSize,
-													&minSize, &naturalSize);
-				labelHeight=(inGetPreferred==TRUE ? naturalSize : minSize);
-
-				/* Get size of icon depending on opposize size of label */
-				if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-				{
-					clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-														&iconWidth, &iconHeight);
-					iconSize=(iconWidth/iconHeight)*labelHeight;
-				}
-					else iconSize=labelHeight;
-			}
-				else iconSize=labelSize;
+			/* Add copy of attribute to target attribute list. Use the pango
+			 * function pango_attr_list_change() to modify the ranges of the
+			 * initial font and color attributes.
+			 */
+			pango_attr_list_change(attrList, attr);
 		}
-			/* Just get sizes of visible actors */
+
+		/* Release allocated resources */
+		g_slist_free_full(markupAttrList, (GDestroyNotify)pango_attribute_destroy);
+	}
+
+	/* Set new pango attributes at text box */
+	gtk_label_set_attributes(GTK_LABEL(priv->widgetLabel), attrList);
+
+	/* Release allocated resources */
+	pango_attr_list_unref(attrList);
+}
+
+/* Determine the effective state of "sync-icon-size" as it can only be handled
+ * if it is set and both widgets, icon and label, are visible, i.e. the style of
+ * label is "both".
+ */
+static gboolean _xfdashboard_label_should_sync_icon_size(XfdashboardLabel *self)
+{
+	XfdashboardLabelPrivate			*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
+
+	priv=self->priv;
+
+	/* "sync-icon-size" must be set and style must be "both" */
+	if(priv->syncIconSize &&
+		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
+	{
+		return(TRUE);
+	}
+
+	return(FALSE);
+}
+
+/* Get orientation (horizontal, vertical) from requested position (left, right,
+ * top, bottom).
+ */
+static GtkOrientation _xfdashboard_label_get_orientation_from_position(XfdashboardLabel *self,
+																		GtkPositionType inPosition)
+{
+	switch(inPosition)
+	{
+		/* Left and right are horizontal */
+		case GTK_POS_LEFT:
+		case GTK_POS_RIGHT:
+			return(GTK_ORIENTATION_HORIZONTAL);
+
+		/* Top and bottom are vertical */
+		case GTK_POS_TOP:
+		case GTK_POS_BOTTOM:
+			return(GTK_ORIENTATION_VERTICAL);
+	}
+
+	/* We should never get here */
+	g_assert_not_reached();
+}
+
+/* Scale preferred icon size proportional to the requested size in requested
+ * orientation. If icon is visible and set, it will return TRUE and set the
+ * width and height appropiate. If icon is either not visible or not set, then
+ * it will return FALSE and width and height will be set to zero.
+ */
+static gboolean _xfdashboard_label_get_scaled_icon_size(XfdashboardLabel *self,
+														GtkOrientation inOrientation,
+														gint inForSize,
+														gint *outWidth,
+														gint *outHeight)
+{
+	XfdashboardLabelPrivate			*priv;
+	gboolean						success;
+	gint							w, h;
+	XfdashboardContent				*content;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
+
+	priv=self->priv;
+	content=NULL;
+
+	/* Initialize with no size for icon and fail state */
+	w=0;
+	h=0;
+	success=FALSE;
+
+	/* If icon widget is visible, get the content set at icon widget */
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		/* Get (image) content of icon widget to determine its size */
+		content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(priv->widgetIcon));
+		if(!XFDASHBOARD_IS_IMAGE_CONTENT(content))
+		{
+			/* Content is not an image, so set to NULL to prevent to determine
+			 * sizes of unsupported content types.
+			 */
+			 content=NULL;
+		}
+	}
+
+	/* If we got a content, get its preferred size and scale it */
+	if(content &&
+		xfdashboard_content_get_preferred_size(content, -1, -1, &w, &h))
+	{
+		gfloat					aspect;
+
+		/* Scale icon size to requested size in requested orientation */
+		if(inOrientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			aspect=((gfloat)w)/((gfloat)h);
+			w=inForSize;
+			h=w/aspect;
+		}
 			else
 			{
-				/* Get size of label if visible */
-				if(clutter_actor_is_visible(priv->actorLabel))
-				{
-					clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-														inForHeight,
-														&minSize, &naturalSize);
-					labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-				}
-
-				/* Get size of icon if visible */
-				if(clutter_actor_is_visible(priv->actorIcon))
-				{
-					clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorIcon),
-														inForHeight,
-														&minSize, &naturalSize);
-					iconSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-				}
+				aspect=((gfloat)h)/((gfloat)w);
+				h=inForSize;
+				w=h/aspect;
 			}
+
+		/* If we get here, getting size of icon succeeded */
+		success=TRUE;
 	}
-		/* Special case: Size is given, both actors visible,
-		 * icon size synchronization is turned on
-		 */
-		else if(clutter_actor_is_visible(priv->actorLabel) &&
-					clutter_actor_is_visible(priv->actorIcon) &&
-					priv->iconSyncSize==TRUE &&
-					(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM))
+
+	/* Store icon size */
+	if(outWidth) *outWidth=w;
+	if(outHeight) *outHeight=h;
+
+	/* Return success state */
+	return(success);
+}
+
+/* Get size of icon if visible and an icon is set. Returns FALSE and sets
+ * width and height to zero if icon is either hidden or not set. Returns TRUE
+ * if icon is visible and set. The width and height is set icons origin size
+ * if icon size synchronisation was turned on or icon size is set to -1.
+ * Otherwise the width and height is set to icon size set but keeps the aspect
+ * ratio.
+ */
+static gboolean _xfdashboard_label_get_preferred_icon_size(XfdashboardLabel *self,
+															gint *outWidth,
+															gint *outHeight)
+{
+	XfdashboardLabelPrivate			*priv;
+	gboolean						success;
+	gint							w, h;
+	XfdashboardContent				*content;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
+
+	priv=self->priv;
+	content=NULL;
+
+	/* Initialize with no size for icon and fail state */
+	w=0;
+	h=0;
+	success=FALSE;
+
+	/* If icon widget is visible, get the content set at icon widget */
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		/* Get (image) content of icon widget to determine its size */
+		content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(priv->widgetIcon));
+		if(!XFDASHBOARD_IS_IMAGE_CONTENT(content))
 		{
-			gfloat		labelMinimumSize;
-			gfloat		requestSize, newRequestSize;
-
-			/* Reduce size by padding and spacing */
-			inForHeight-=priv->spacing;
-			inForHeight-=2*priv->padding;
-			inForHeight=MAX(0.0f, inForHeight);
-
-			/* Get scale factor of icon */
-			if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-			{
-				clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-													&iconWidth, &iconHeight);
-				iconScale=(iconWidth/iconHeight);
-				iconWidth=(iconHeight/iconWidth)*inForHeight;
-				iconHeight=iconWidth/iconScale;
-			}
-				else iconScale=iconWidth=iconHeight=0.0f;
-
-			/* Get minimum size of label because we should never
-			 * go down below this minimum size
+			/* Content is not an image, so set to NULL to prevent to determine
+			 * sizes of unsupported content types.
 			 */
-			clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-												-1.0f,
-												&labelMinimumSize, NULL);
+			 content=NULL;
+		}
+	}
 
-			/* Initialize height with value if it could occupy 100% width and
-			 * set icon size to negative value to show that its value was not
-			 * found yet
-			 */
-			iconSize=-1.0f;
+	/* If we got a content, get its preferred size */
+	if(content &&
+		xfdashboard_content_get_preferred_size(content, -1, -1, &w, &h))
+	{
+		/* If no icon size synchronisation is turned on and icon size is not set
+		 * to -1, scale size of content to icon size. Otherwise keep determined
+		 * content size unmodified.
+		 */
+		if(!_xfdashboard_label_should_sync_icon_size(self) &&
+			priv->iconSize>=0)
+		{
+			gfloat					aspect;
 
-			clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-												inForHeight,
-												&minSize, &naturalSize);
-			requestSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-
-			if(priv->labelEllipsize==PANGO_ELLIPSIZE_NONE ||
-				clutter_text_get_single_line_mode(CLUTTER_TEXT(priv->actorLabel))==FALSE)
+			if(w>h)
 			{
-				do
-				{
-					/* Get size of icon */
-					iconHeight=requestSize;
-					iconWidth=iconHeight*iconScale;
-
-					/* Reduce size for label by size of icon and
-					 * get its opposize size
-					 */
-					clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-														inForHeight-iconHeight,
-														&minSize, &naturalSize);
-					newRequestSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-
-					/* If new opposite size is equal (or unexpectly lower) than
-					 * initial opposize size we found the sizes
-					 */
-					if(newRequestSize<=requestSize)
-					{
-						iconSize=iconWidth;
-						labelSize=newRequestSize;
-					}
-					requestSize=newRequestSize;
-				}
-				while(iconSize<0.0f && (inForHeight-iconHeight)>labelMinimumSize);
+				aspect=((gfloat)w)/((gfloat)h);
+				w=priv->iconSize;
+				h=w/aspect;
 			}
 				else
 				{
-					/* Get size of icon */
-					iconWidth=requestSize;
-					iconHeight=iconWidth/iconScale;
-					iconSize=iconWidth;
-
-					/* Adjust label size */
-					labelSize=requestSize-iconWidth;
+					aspect=((gfloat)h)/((gfloat)w);
+					h=priv->iconSize;
+					w=h/aspect;
 				}
 		}
-		/* Size is given but nothing special */
-		else
-		{
-			/* Reduce size by padding and if both icon and label are visible
-			 * also reduce by spacing
-			 */
-			if(clutter_actor_is_visible(priv->actorIcon) &&
-				(clutter_actor_is_visible(priv->actorLabel)))
-			{
-				inForHeight-=priv->spacing;
-			}
-			inForHeight-=2*priv->padding;
-			inForHeight=MAX(0.0f, inForHeight);
 
-			/* Get icon size if visible */
-			if(clutter_actor_is_visible(priv->actorIcon))
-			{
-				if(priv->iconSyncSize==TRUE &&
-					(priv->iconOrientation==XFDASHBOARD_ORIENTATION_LEFT ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_RIGHT))
-				{
-					if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-					{
-						/* Get scale factor of icon and scale icon */
-						clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-															&iconWidth, &iconHeight);
-						minSize=naturalSize=inForHeight*(iconWidth/iconHeight);
-					}
-						else minSize=naturalSize=0.0f;
-				}
-					else
-					{
-						clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorIcon),
-															inForHeight,
-															&minSize, &naturalSize);
-					}
+		/* If we get here, getting size of icon succeeded */
+		success=TRUE;
+	}
 
-				iconSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-			}
+	/* Store icon size */
+	if(outWidth) *outWidth=w;
+	if(outHeight) *outHeight=h;
 
-			/* Get label size if visible */
-			if(clutter_actor_is_visible(priv->actorLabel))
-			{
-				if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM)
-				{
-					inForHeight-=iconSize;
-				}
-
-				clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-													inForHeight,
-													&minSize, &naturalSize);
-				labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-			}
-		}
-
-	/* Set computed sizes */
-	if(outIconSize) *outIconSize=iconSize;
-	if(outLabelSize) *outLabelSize=labelSize;
+	/* Return success state */
+	return(success);
 }
 
-/* Get preferred height of icon and label child actors
- * We do not respect paddings here so if width is given it must be
- * reduced by paddings and spacing. The returned sizes are alsowithout
- * these paddings and spacing.
+/* Get minimum and natural sizes of label and icon depending on provided size
+ * in provided orientation.
  */
-static void _xfdashboard_label_get_preferred_height_intern(XfdashboardLabel *self,
-															gboolean inGetPreferred,
-															gfloat inForWidth,
-															gfloat *outIconSize,
-															gfloat *outLabelSize)
+static void _xfdashboard_label_compute_size(XfdashboardLabel *self,
+											GtkOrientation inOrientation,
+											gint inForSize,
+											gint *outMinimumLabelSize,
+											gint *outNaturalLabelSize,
+											gint *outMinimumIconSize,
+											gint *outNaturalIconSize)
 {
 	XfdashboardLabelPrivate		*priv;
-	gfloat						iconWidth, iconHeight, iconScale;
-	gfloat						iconSize, labelSize;
-	gfloat						minSize, naturalSize;
+	gint						minLabelSize, naturalLabelSize;
+	gint						minIconSize, naturalIconSize;
+	gint						iconWidth, iconHeight;
+	GtkOrientation				iconOrientation;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+	g_return_if_fail(inForSize>=-1);
 
 	priv=self->priv;
+	minLabelSize=naturalLabelSize=0;
+	minIconSize=naturalIconSize=0;
 
-	/* Initialize sizes */
-	iconSize=labelSize=0.0f;
+	/* Get minimum and natural size of label in orientation */
+	gtk_widget_measure(priv->widgetLabel,
+						inOrientation,
+						inForSize,
+						&minLabelSize, &naturalLabelSize,
+						NULL, NULL);
 
-	/* Calculate sizes
-	 * No size given so natural layout is requested */
-	if(inForWidth<0.0f)
+	/* If icon synchronisation is turned on, adjust icon size to label size */
+	if(_xfdashboard_label_should_sync_icon_size(self))
 	{
-		/* Special case: both actors visible and icon size
-		 * synchronization is turned on
+		/* If orientation of icon is the same as the requested orientation then
+		 * we can to determine the minimum and natural size of label in the
+		 * opposite orientation and use these values to get minimum and natural
+		 * size of icon.
 		 */
-		if(clutter_actor_is_visible(priv->actorLabel) &&
-			clutter_actor_is_visible(priv->actorIcon) &&
-			priv->iconSyncSize==TRUE)
+		iconOrientation=_xfdashboard_label_get_orientation_from_position(self, priv->iconPosition);
+		if(iconOrientation==inOrientation)
 		{
-			gfloat		labelWidth;
+			GtkOrientation		oppositeOrientation;
+			gint				minOppositeLabelSize, naturalOppositeLabelSize;
 
-			/* Get size of label */
-			clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-												inForWidth,
-												&minSize, &naturalSize);
-			labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
+			/* Get minimum and natural size of label in opposite orientation */
+			oppositeOrientation=(inOrientation==GTK_ORIENTATION_HORIZONTAL ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+			gtk_widget_measure(priv->widgetLabel,
+								oppositeOrientation,
+								minLabelSize,
+								&minOppositeLabelSize, NULL,
+								NULL, NULL);
+			gtk_widget_measure(priv->widgetLabel,
+								oppositeOrientation,
+								naturalLabelSize,
+								NULL, &naturalOppositeLabelSize,
+								NULL, NULL);
 
-			/* Get size of icon depending on orientation */
-			if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-				priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM)
-			{
-				/* Get both sizes of label to calculate icon size */
-				clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-													labelSize,
-													&minSize, &naturalSize);
-				labelWidth=(inGetPreferred==TRUE ? naturalSize : minSize);
+			/* Get preferred icon size */
+			_xfdashboard_label_get_preferred_icon_size(self, &iconWidth, &iconHeight);
 
-				/* Get size of icon depending on opposize size of label */
-				if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-				{
-					clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-														&iconWidth, &iconHeight);
-					iconSize=(iconHeight/iconWidth)*labelWidth;
-				}
-					else iconSize=labelWidth;
-			}
-				else iconSize=labelSize;
-		}
-			/* Just get sizes of visible actors */
-			else
-			{
-				/* Get sizes of visible actors */
-				if(clutter_actor_is_visible(priv->actorIcon))
-				{
-					clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorIcon),
-														inForWidth,
-														&minSize, &naturalSize);
-					iconSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-				}
-
-				if(clutter_actor_is_visible(priv->actorLabel))
-				{
-					clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-														inForWidth,
-														&minSize, &naturalSize);
-					labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-				}
-			}
-	}
-		/* Special case: Size is given, both actors visible,
-		 * icon size synchronization is turned on
-		 */
-		else if(clutter_actor_is_visible(priv->actorLabel) &&
-					clutter_actor_is_visible(priv->actorIcon) &&
-					priv->iconSyncSize==TRUE &&
-					(priv->iconOrientation==XFDASHBOARD_ORIENTATION_LEFT ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_RIGHT))
-		{
-			gfloat		labelMinimumSize;
-			gfloat		requestSize, newRequestSize;
-
-			/* Reduce size by padding and spacing */
-			inForWidth-=priv->spacing;
-			inForWidth-=2*priv->padding;
-			inForWidth=MAX(0.0f, inForWidth);
-
-			/* Get scale factor of icon */
-			if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-			{
-				clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-													&iconWidth, &iconHeight);
-				iconScale=(iconWidth/iconHeight);
-				iconWidth=(iconHeight/iconWidth)*inForWidth;
-				iconHeight=iconWidth/iconScale;
-			}
-				else iconScale=iconWidth=iconHeight=0.0f;
-
-			/* Get minimum size of label because we should never
-			 * go down below this minimum size
+			/* Get minimum size of icon from minimum size of label in opposite
+			 * orientation and natural size of icon from natural size of label
+			 * in opposite orientation. Scaling icon size depends on orientation
+			 * of icon position.
 			 */
-			clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorLabel),
-												-1.0f,
-												&labelMinimumSize, NULL);
-
-			/* Initialize height with value if it could occupy 100% width and
-			 * set icon size to negative value to show that its value was not
-			 * found yet
-			 */
-			iconSize=-1.0f;
-
-			clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-												inForWidth,
-												&minSize, &naturalSize);
-			requestSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-
-			if(priv->labelEllipsize==PANGO_ELLIPSIZE_NONE ||
-				clutter_text_get_single_line_mode(CLUTTER_TEXT(priv->actorLabel))==FALSE)
+			if(iconOrientation==GTK_ORIENTATION_HORIZONTAL)
 			{
-				do
-				{
-					/* Get size of icon */
-					iconHeight=requestSize;
-					iconWidth=iconHeight*iconScale;
-
-					/* Reduce size for label by size of icon and
-					 * get its opposize size
-					 */
-					clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-														inForWidth-iconWidth,
-														&minSize, &naturalSize);
-					newRequestSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-
-					/* If new opposite size is equal (or unexpectly lower) than
-					 * initial opposize size we found the sizes
-					 */
-					if(newRequestSize<=requestSize)
-					{
-						iconSize=iconHeight;
-						labelSize=newRequestSize;
-					}
-					requestSize=newRequestSize;
-				}
-				while(iconSize<0.0f && (inForWidth-iconWidth)>labelMinimumSize);
+				minIconSize=((gfloat)iconHeight)/((gfloat)iconWidth)*minOppositeLabelSize;
+				naturalIconSize=((gfloat)iconHeight)/((gfloat)iconWidth)*naturalOppositeLabelSize;
 			}
 				else
 				{
-					/* Get size of icon */
-					iconHeight=requestSize;
-					iconWidth=iconHeight*iconScale;
-					iconSize=iconHeight;
-
-					/* Adjust label size */
-					labelSize=requestSize-iconHeight;
+					minIconSize=((gfloat)iconWidth)/((gfloat)iconHeight)*minOppositeLabelSize;
+					naturalIconSize=((gfloat)iconWidth)/((gfloat)iconHeight)*naturalOppositeLabelSize;
 				}
 		}
-		/* Size is given but nothing special */
+			/* Otherwise if orientation of icon is in opposize orientation as
+			 * the requested one, use minimum and natural size of label for icon
+			 * as well.
+			 */
+			else
+			{
+				minIconSize=minLabelSize;
+				naturalIconSize=naturalLabelSize;
+			} 
+	}
+		/* If icon synchronisation is turned off, we can return the calculated
+		 * icon size unmodified.
+		 */
 		else
 		{
-			/* Reduce size by padding and if both icon and label are visible
-			 * also reduce by spacing
-			 */
-			if(clutter_actor_is_visible(priv->actorIcon) &&
-				(clutter_actor_is_visible(priv->actorLabel)))
+			/* Get minimum and natural size of icon in orientation */
+			_xfdashboard_label_get_preferred_icon_size(self, &iconWidth, &iconHeight);
+			if(inOrientation==GTK_ORIENTATION_HORIZONTAL)
 			{
-				inForWidth-=priv->spacing;
+				minIconSize=iconWidth;
+				naturalIconSize=iconWidth;
 			}
-			inForWidth-=2*priv->padding;
-			inForWidth=MAX(0.0f, inForWidth);
-
-			/* Get icon size if visible */
-			if(clutter_actor_is_visible(priv->actorIcon))
-			{
-				if(priv->iconSyncSize==TRUE &&
-					(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM))
+				else
 				{
-					if(CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-					{
-						/* Get scale factor of icon and scale icon */
-						clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-															&iconWidth, &iconHeight);
-						minSize=naturalSize=inForWidth*(iconHeight/iconWidth);
-					}
-						else minSize=naturalSize=0.0f;
+					minIconSize=iconHeight;
+					naturalIconSize=iconHeight;
 				}
-					else
-					{
-						clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorIcon),
-															inForWidth,
-															&minSize, &naturalSize);
-					}
-				iconSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-			}
-
-			/* Get label size if visible */
-			if(clutter_actor_is_visible(priv->actorLabel))
-			{
-				if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_LEFT ||
-						priv->iconOrientation==XFDASHBOARD_ORIENTATION_RIGHT)
-				{
-					inForWidth-=iconSize;
-				}
-
-				clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorLabel),
-													inForWidth,
-													&minSize, &naturalSize);
-				labelSize=(inGetPreferred==TRUE ? naturalSize : minSize);
-			}
 		}
-
-	/* Set computed sizes */
-	if(outIconSize) *outIconSize=iconSize;
-	if(outLabelSize) *outLabelSize=labelSize;
-}
-
-/* Update icon */
-static void _xfdashboard_label_update_icon_image_size(XfdashboardLabel *self)
-{
-	XfdashboardLabelPrivate		*priv;
-	gfloat						iconWidth, iconHeight;
-	gfloat						maxSize;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-
-	priv=self->priv;
-	iconWidth=iconHeight=-1.0f;
-	maxSize=0.0f;
-
-	/* Determine maximum size of icon either from label size if icon size
-	 * should be synchronized or to icon size set if greater than zero.
-	 * Otherwise the default size of icon will be set
-	 */
-	if(priv->iconSyncSize)
-	{
-		gfloat					labelWidth, labelHeight;
-
-		/* Get size of label */
-		clutter_actor_get_preferred_size(CLUTTER_ACTOR(priv->actorLabel),
-											NULL, NULL,
-											&labelWidth, &labelHeight);
-
-		if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-			priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM)
-		{
-			maxSize=labelWidth;
-		}
-			else
-			{
-				maxSize=labelHeight;
-			}
-	}
-		else if(priv->iconSize>0.0f) maxSize=priv->iconSize;
-
-	/* Get size of icon if maximum size is set */
-	if(maxSize>0.0f && CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-	{
-		/* Get preferred size of icon */
-		clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-											&iconWidth, &iconHeight);
-
-		/* Determine size of icon */
-		if(iconWidth>iconHeight)
-		{
-			iconHeight=maxSize*(iconHeight/iconWidth);
-			iconWidth=maxSize;
-		}
-			else
-			{
-				iconWidth=maxSize*(iconWidth/iconHeight);
-				iconHeight=maxSize;
-			}
-	}
-
-	/* Update size of icon actor */
-	clutter_actor_set_size(priv->actorIcon, iconWidth, iconHeight);
-
-	/* Queue a redraw as the actors are now available */
-	clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
-}
-
-
-/* IMPLEMENTATION: ClutterActor */
-
-/* Show all children of this actor */
-static void _xfdashboard_label_show_all(ClutterActor *self)
-{
-	XfdashboardLabelPrivate		*priv=XFDASHBOARD_LABEL(self)->priv;
-
-	if(priv->style==XFDASHBOARD_LABEL_STYLE_ICON ||
-		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
-	{
-		clutter_actor_show(CLUTTER_ACTOR(priv->actorIcon));
-	}
-		else clutter_actor_hide(CLUTTER_ACTOR(priv->actorIcon));
-
-	if(priv->style==XFDASHBOARD_LABEL_STYLE_TEXT ||
-		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
-	{
-		clutter_actor_show(CLUTTER_ACTOR(priv->actorLabel));
-	}
-		else clutter_actor_hide(CLUTTER_ACTOR(priv->actorLabel));
-
-	clutter_actor_show(self);
-}
-
-/* Hide all children of this actor */
-static void _xfdashboard_label_hide_all(ClutterActor *self)
-{
-	XfdashboardLabelPrivate		*priv=XFDASHBOARD_LABEL(self)->priv;
-
-	clutter_actor_hide(self);
-	clutter_actor_hide(CLUTTER_ACTOR(priv->actorIcon));
-	clutter_actor_hide(CLUTTER_ACTOR(priv->actorLabel));
-}
-
-/* Get preferred width/height */
-static void _xfdashboard_label_get_preferred_height(ClutterActor *inActor,
-														gfloat inForWidth,
-														gfloat *outMinHeight,
-														gfloat *outNaturalHeight)
-{
-	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inActor);
-	XfdashboardLabelPrivate		*priv=self->priv;
-	gfloat						minHeight, naturalHeight;
-	gfloat						minIconHeight, naturalIconHeight;
-	gfloat						minLabelHeight, naturalLabelHeight;
-	gfloat						spacing=priv->spacing;
-
-	/* Initialize sizes */
-	minHeight=naturalHeight=0.0f;
-	minIconHeight=naturalIconHeight=0.0f;
-	minLabelHeight=naturalLabelHeight=0.0f;
-
-	/* Calculate sizes for requested one (means which can and will be stored) */
-	if(outMinHeight)
-	{
-		_xfdashboard_label_get_preferred_height_intern(self,
-															FALSE,
-															inForWidth,
-															&minIconHeight,
-															&minLabelHeight);
-	}
-
-	if(outNaturalHeight)
-	{
-		_xfdashboard_label_get_preferred_height_intern(self,
-															TRUE,
-															inForWidth,
-															&naturalIconHeight,
-															&naturalLabelHeight);
-	}
-
-	if(clutter_actor_is_visible(priv->actorLabel)!=TRUE ||
-		clutter_actor_is_visible(priv->actorIcon)!=TRUE)
-	{
-		spacing=0.0f;
-	}
-
-	switch(priv->iconOrientation)
-	{
-		case XFDASHBOARD_ORIENTATION_TOP:
-		case XFDASHBOARD_ORIENTATION_BOTTOM:
-			minHeight=minIconHeight+minLabelHeight;
-			naturalHeight=naturalIconHeight+naturalLabelHeight;
-			break;
-			
-		default:
-			minHeight=MAX(minIconHeight, minLabelHeight);
-			naturalHeight=MAX(naturalIconHeight, naturalLabelHeight);
-			break;
-	}
-
-	/* Add spacing to size if orientation is top or bottom.
-	 * Spacing was initially set to spacing in settings but
-	 * resetted to zero if either text or icon is not visible.
-	 */
-	if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_TOP ||
-		priv->iconOrientation==XFDASHBOARD_ORIENTATION_BOTTOM)
-	{
-		minHeight+=spacing;
-		naturalHeight+=spacing;
-	}
-
-	/* Add padding */
-	minHeight+=2*priv->padding;
-	naturalHeight+=2*priv->padding;
 
 	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
+	if(outMinimumLabelSize) *outMinimumLabelSize=minLabelSize;
+	if(outNaturalLabelSize) *outNaturalLabelSize=naturalLabelSize;
+	if(outMinimumIconSize) *outMinimumIconSize=minIconSize;
+	if(outNaturalIconSize) *outNaturalIconSize=naturalIconSize;
+}
+
+/* The image content for icon of label was invalidated */
+static void _xfdashboard_label_on_image_content_invalidated(XfdashboardLabel *self, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	/* Queue redraw of label actor */
+	xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+}
+
+
+/* IMPLEMENTATION: XfdashboardActor */
+
+/* Allocate position and size of actor and its children */
+static void _xfdashboard_label_allocate(XfdashboardActor *inActor,
+										const GtkAllocation *inAllocation,
+										gint inBaseline)
+{
+	XfdashboardLabel			*self;
+	XfdashboardLabelPrivate		*priv;
+	GtkTextDirection			direction;
+	GtkPositionType				iconPosition;
+	gint						spacing;
+	gint						forSize;
+	GtkOrientation				labelIconOrientation;
+	GtkRequisition				minLabel, naturalLabel;
+	GtkRequisition				minIcon, naturalIcon;
+	GtkAllocation				labelAllocation;
+	GtkAllocation				iconAllocation;
+	XfdashboardLabelRect		boundingBox;
+	XfdashboardLabelRect		centerBox;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(inActor));
+	g_return_if_fail(inAllocation);
+	g_return_if_fail(inBaseline>=-1);
+
+	self=XFDASHBOARD_LABEL(inActor);
+	priv=self->priv;
+
+	/* Determine if we need to add spacing between label and icon. If either
+	 * icon or label is not visible reset spacing to zero.
+	 */
+	spacing=priv->spacing;
+	if(!gtk_widget_get_visible(priv->widgetIcon) ||
+		!gtk_widget_get_visible(priv->widgetLabel))
+	{
+		spacing=0;
+	}
+
+	/* Determine orientation of label and icon */
+	labelIconOrientation=_xfdashboard_label_get_orientation_from_position(self, priv->iconPosition);
+
+	/* Adjust icon position temporary depending on text direction */
+	direction=gtk_widget_get_direction(GTK_WIDGET(self));
+	if(direction==GTK_TEXT_DIR_NONE) direction=gtk_widget_get_default_direction();
+
+	iconPosition=priv->iconPosition;
+	if(direction==GTK_TEXT_DIR_RTL)
+	{
+		switch(iconPosition)
+		{
+			case GTK_POS_LEFT:
+				iconPosition=GTK_POS_RIGHT;
+				break;
+
+			case GTK_POS_RIGHT:
+				iconPosition=GTK_POS_LEFT;
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	/* Get preferred size of text and icon in orientation of request mode of
+	 * this widget.
+	 */
+	switch(gtk_widget_get_request_mode(GTK_WIDGET(self)))
+	{
+		/* Handle request mode height-for-width (handle constant size as
+		 * heigh-for-width as well).
+		 */
+		case GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH:
+		case GTK_SIZE_REQUEST_CONSTANT_SIZE:
+			/* Reduce allocation width by spacing if icon position is horizontal
+			 * orientation.
+			 */
+			forSize=inAllocation->width;
+			if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL) forSize-=spacing;
+
+			/* Get height for (reduced) allocation width of label and icon */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minLabel.height, &naturalLabel.height, &minIcon.height, &naturalIcon.height);
+
+			/* Get real width for determined heights of each one, the label and
+			 * the icon.
+			 */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.height, &minLabel.width, &naturalLabel.width, NULL, NULL);
+
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_VERTICAL)
+			{
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minIcon.height, &minIcon.width, NULL);
+				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minIcon.width, &minIcon.height);
+
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalIcon.height, &naturalIcon.width, NULL);
+				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &naturalIcon.width, &naturalIcon.height);
+			}
+				else
+				{
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, minLabel.height, &minIcon.width, &minIcon.height);
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.height, &naturalIcon.width, &naturalIcon.height);
+				}
+			break;
+
+		/* Handle request mode width-for-height */
+		case GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT:
+			/* Reduce allocation height by spacing if icon position is vertical
+			 * orientation.
+			 */
+			forSize=inAllocation->height;
+			if(labelIconOrientation==GTK_ORIENTATION_VERTICAL) forSize-=spacing;
+
+			/* Get width for (reduced) allocation height of label and icon */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_HORIZONTAL, forSize, &minLabel.width, &naturalLabel.width, &minIcon.width, &naturalIcon.width);
+
+			/* Get real height for determined widths of each one, the label and
+			 * the icon.
+			 */
+			_xfdashboard_label_compute_size(self, GTK_ORIENTATION_VERTICAL, naturalLabel.width, &minLabel.height, &naturalLabel.height, NULL, NULL);
+
+			if(!_xfdashboard_label_should_sync_icon_size(self) ||
+				labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+			{
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minIcon.width, NULL, &minIcon.height);
+				if(minIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &minIcon.width, &minIcon.height);
+
+				_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalIcon.width, NULL, &naturalIcon.height);
+				if(naturalIcon.width>forSize) _xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_VERTICAL, forSize, &naturalIcon.width, &naturalIcon.height);
+			}
+				else
+				{
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, minLabel.width, &minIcon.width, &minIcon.height);
+					_xfdashboard_label_get_scaled_icon_size(self, GTK_ORIENTATION_HORIZONTAL, naturalLabel.width, &naturalIcon.width, &naturalIcon.height);
+				}
+			break;
+	}
+
+	/* If label is not visible, reset its minimum and natural to zero for
+	 * further calculations.
+	 */
+	if(!gtk_widget_get_visible(priv->widgetLabel))
+	{
+		minLabel.width=minLabel.height=0;
+		naturalLabel.width=naturalLabel.height=0;
+	}
+	
+	/* If icon is not visible, reset its minimum and natural to zero for further
+	 * calculations.
+	 */
+	if(!gtk_widget_get_visible(priv->widgetIcon))
+	{
+		minIcon.width=minIcon.height=0;
+		naturalIcon.width=naturalIcon.height=0;
+	}
+
+	/* Calculate allocation of label if visible but we prefer that the icon is
+	 * fully visible over the label.
+	 */
+	labelAllocation.x=labelAllocation.y=0;
+	labelAllocation.width=labelAllocation.height=0;
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			labelAllocation.width=inAllocation->width-naturalIcon.width;
+			labelAllocation.width-=spacing;
+			labelAllocation.width=MAX(0, labelAllocation.width);
+			labelAllocation.width=MIN(naturalLabel.width, labelAllocation.width);
+
+			labelAllocation.height=MAX(0, naturalLabel.height);
+			labelAllocation.height=MIN(naturalLabel.height, inAllocation->height);
+		}
+			else
+			{
+				labelAllocation.width=MAX(0, naturalLabel.width);
+				labelAllocation.width=MIN(naturalLabel.width, inAllocation->width);
+
+				labelAllocation.height=inAllocation->height-naturalIcon.height;
+				labelAllocation.height-=spacing;
+				labelAllocation.height=MAX(0, labelAllocation.height);
+				labelAllocation.height=MIN(naturalLabel.height, labelAllocation.height);
+			}
+	}
+
+	/* Calculate allocation of icon if visible */
+	iconAllocation.x=iconAllocation.y=0;
+	iconAllocation.width=iconAllocation.height=0;
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		iconAllocation.width=naturalIcon.width;
+		iconAllocation.height=naturalIcon.height;
+	}
+
+	/* Move allocation of label and icon depending on icon position if both are
+	 * visible. If any is not visible then use the allocation calculated so far
+	 * as they are at origin (0,0) coordiante.
+	 */
+	if(gtk_widget_get_visible(priv->widgetLabel) &&
+		gtk_widget_get_visible(priv->widgetIcon))
+	{
+		switch(iconPosition)
+		{
+			case GTK_POS_LEFT:
+				iconAllocation.x=labelAllocation.x-spacing-iconAllocation.width;
+				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
+				break;
+
+			case GTK_POS_RIGHT:
+				iconAllocation.x=labelAllocation.x+labelAllocation.width+spacing;
+				iconAllocation.y=labelAllocation.y+((labelAllocation.height-iconAllocation.height)/2);
+				break;
+
+			case GTK_POS_TOP:
+				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
+				iconAllocation.y=labelAllocation.y-spacing-iconAllocation.height;
+				break;
+
+			case GTK_POS_BOTTOM:
+				iconAllocation.x=labelAllocation.x+((labelAllocation.width-iconAllocation.width)/2);
+				iconAllocation.y=labelAllocation.y+labelAllocation.height+spacing;
+				break;
+		}
+	}
+
+	/* Calculate bounding box of visible widgets */
+	boundingBox.x1=boundingBox.y1=G_MAXINT;
+	boundingBox.x2=boundingBox.y2=-G_MAXINT;
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		boundingBox.x1=MIN(boundingBox.x1, labelAllocation.x);
+		boundingBox.y1=MIN(boundingBox.y1, labelAllocation.y);
+		boundingBox.x2=MAX(boundingBox.x2, (labelAllocation.x+labelAllocation.width));
+		boundingBox.y2=MAX(boundingBox.y2, (labelAllocation.y+labelAllocation.height));
+	}
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		boundingBox.x1=MIN(boundingBox.x1, iconAllocation.x);
+		boundingBox.y1=MIN(boundingBox.y1, iconAllocation.y);
+		boundingBox.x2=MAX(boundingBox.x2, (iconAllocation.x+iconAllocation.width));
+		boundingBox.y2=MAX(boundingBox.y2, (iconAllocation.y+iconAllocation.height));
+	}
+
+	/* Align the visible widgets in available space and orientation, expand if
+	 * necessary and set allocation of visible widgets.
+	 */
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_HORIZONTAL))
+	{
+		centerBox.x1=0;
+		centerBox.x2=inAllocation->width;
+	}
+		else
+		{
+			centerBox.x1=(inAllocation->width-(boundingBox.x2-boundingBox.x1))/2;
+			centerBox.x2=centerBox.x1+(boundingBox.x2-boundingBox.x1);
+		}
+
+	if(gtk_widget_compute_expand(GTK_WIDGET(self), GTK_ORIENTATION_VERTICAL))
+	{
+		centerBox.y1=0;
+		centerBox.y2=inAllocation->height;
+	}
+		else
+		{
+			centerBox.y1=(inAllocation->height-(boundingBox.y2-boundingBox.y1))/2;
+			centerBox.y2=centerBox.y1+(boundingBox.y2-boundingBox.y1);
+		}
+
+	if(gtk_widget_get_visible(priv->widgetLabel))
+	{
+		/* Align label horizontal if icon-label orientation is vertical */
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL)
+		{
+			switch(priv->labelAlign)
+			{
+				case GTK_ALIGN_START:
+					labelAllocation.x=centerBox.x1;
+					break;
+
+				case GTK_ALIGN_END:
+					labelAllocation.x=(centerBox.x2-labelAllocation.width);
+					break;
+
+				default:
+					labelAllocation.x=((centerBox.x1+centerBox.x2)/2)-(labelAllocation.width/2);
+					break;
+			}
+		}
+			else labelAllocation.x=centerBox.x1+(labelAllocation.x-boundingBox.x1);
+
+		if(direction==GTK_TEXT_DIR_RTL) labelAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-labelAllocation.x);
+		labelAllocation.x+=inAllocation->x;
+
+		/* Align label vertically if icon-label orientation is horizontal */
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			switch(priv->labelAlign)
+			{
+				case GTK_ALIGN_START:
+					labelAllocation.y=centerBox.y1+inAllocation->y;
+					break;
+					
+				case GTK_ALIGN_END:
+					labelAllocation.y=(centerBox.y2-labelAllocation.height)+inAllocation->y;
+					break;
+
+				default:
+					labelAllocation.y=((centerBox.y1+centerBox.y2)/2)-(labelAllocation.height/2)+inAllocation->y;
+					break;
+			}
+		}
+			else labelAllocation.y=centerBox.y1+(labelAllocation.y-boundingBox.y1)+inAllocation->y;
+
+		/* Set (aligned) allocation at label */
+		gtk_widget_size_allocate(priv->widgetLabel, &labelAllocation, inBaseline);
+	}
+
+	if(gtk_widget_get_visible(priv->widgetIcon))
+	{
+		/* Align icon horizontal if icon-label orientation is vertical */
+		if(labelIconOrientation==GTK_ORIENTATION_VERTICAL)
+		{
+			switch(priv->iconAlign)
+			{
+				case GTK_ALIGN_START:
+					iconAllocation.x=centerBox.x1;
+					break;
+
+				case GTK_ALIGN_END:
+					iconAllocation.x=(centerBox.x2-iconAllocation.width);
+					break;
+
+				default:
+					iconAllocation.x=((centerBox.x1+centerBox.x2)/2)-(iconAllocation.width/2);
+					break;
+			}
+		}
+			else iconAllocation.x=centerBox.x1+(iconAllocation.x-boundingBox.x1);
+
+		if(direction==GTK_TEXT_DIR_RTL) iconAllocation.x=inAllocation->width-((boundingBox.x2-boundingBox.x1)-iconAllocation.x);
+		iconAllocation.x+=inAllocation->x;
+
+		/* Align icon vertically if icon-label orientation is horizontal */
+		if(labelIconOrientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			switch(priv->iconAlign)
+			{
+				case GTK_ALIGN_START:
+					iconAllocation.y=centerBox.y1+inAllocation->y;
+					break;
+
+				case GTK_ALIGN_END:
+					iconAllocation.y=(centerBox.y2-iconAllocation.height)+inAllocation->y;
+					break;
+
+				default:
+					iconAllocation.y=((centerBox.y1+centerBox.y2)/2)-(iconAllocation.height/2)+inAllocation->y;
+					break;
+			}
+		}
+			else iconAllocation.y=centerBox.y1+(iconAllocation.y-boundingBox.y1)+inAllocation->y;
+
+		/* Set (aligned) allocation at icon */
+		gtk_widget_size_allocate(priv->widgetIcon, &iconAllocation, inBaseline);
+	}
+}
+
+/* Get preferred height of widget */
+static void _xfdashboard_label_get_preferred_height(XfdashboardActor *inActor,
+													gint inForWidth,
+													gint *outMinimumHeight,
+													gint *outNaturalHeight)
+{
+	XfdashboardLabel			*self;
+	XfdashboardLabelPrivate		*priv;
+	gint						minHeight, naturalHeight;
+	gint						minIconHeight, naturalIconHeight;
+	gint						minLabelHeight, naturalLabelHeight;
+	gint						spacing;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(inActor));
+
+	self=XFDASHBOARD_LABEL(inActor);
+	priv=self->priv;
+
+	/* Initialize sizes */
+	minHeight=naturalHeight=0;
+	minIconHeight=naturalIconHeight=0;
+	minLabelHeight=naturalLabelHeight=0;
+	spacing=priv->spacing;
+
+	/* Calculate sizes for label and icon */
+	_xfdashboard_label_compute_size(self,
+									GTK_ORIENTATION_VERTICAL,
+									inForWidth,
+									&minLabelHeight,
+									&naturalLabelHeight,
+									&minIconHeight,
+									&naturalIconHeight);
+
+	/* Calculate minimum and natural size of this widget. Also add spacing if
+	 * orientation is left or right but only if both icon and label are visible.
+	 */
+	if(!gtk_widget_get_visible(priv->widgetLabel) ||
+		!gtk_widget_get_visible(priv->widgetIcon))
+	{
+		spacing=0;
+	}
+
+	switch(priv->iconPosition)
+	{
+		case GTK_POS_TOP:
+		case GTK_POS_BOTTOM:
+			minHeight=minLabelHeight+minIconHeight+spacing;
+			naturalHeight=naturalLabelHeight+naturalIconHeight+spacing;
+			break;
+
+		default:
+			minHeight=MAX(minLabelHeight, minIconHeight);
+			naturalHeight=MAX(naturalLabelHeight, naturalIconHeight);
+			break;
+	}
+
+	/* Store sizes computed */
+	if(outMinimumHeight) *outMinimumHeight=minHeight;
 	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
 }
 
-static void _xfdashboard_label_get_preferred_width(ClutterActor *inActor,
-													gfloat inForHeight,
-													gfloat *outMinWidth,
-													gfloat *outNaturalWidth)
+/* Get preferred width of widget */
+static void _xfdashboard_label_get_preferred_width(XfdashboardActor *inActor,
+													gint inForHeight,
+													gint *outMinimumWidth,
+													gint *outNaturalWidth)
 {
-	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inActor);
-	XfdashboardLabelPrivate		*priv=self->priv;
-	gfloat						minWidth, naturalWidth;
-	gfloat						minIconWidth, naturalIconWidth;
-	gfloat						minLabelWidth, naturalLabelWidth;
-	gfloat						spacing=priv->spacing;
+	XfdashboardLabel			*self;
+	XfdashboardLabelPrivate		*priv;
+	gint						minWidth, naturalWidth;
+	gint						minLabelWidth, naturalLabelWidth;
+	gint						minIconWidth, naturalIconWidth;
+	gint						spacing;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(inActor));
+
+	self=XFDASHBOARD_LABEL(inActor);
+	priv=self->priv;
 
 	/* Initialize sizes */
-	minWidth=naturalWidth=0.0f;
-	minIconWidth=naturalIconWidth=0.0f;
-	minLabelWidth=naturalLabelWidth=0.0f;
+	minWidth=naturalWidth=0;
+	minLabelWidth=naturalLabelWidth=0;
+	minIconWidth=naturalIconWidth=0;
+	spacing=priv->spacing;
 
-	/* Calculate sizes for requested one (means which can and will be stored) */
-	if(outMinWidth)
-	{
-		_xfdashboard_label_get_preferred_width_intern(self,
-															FALSE,
-															inForHeight,
-															&minIconWidth,
-															&minLabelWidth);
-	}
+	/* Calculate sizes for label and icon */
+	_xfdashboard_label_compute_size(self,
+									GTK_ORIENTATION_HORIZONTAL,
+									inForHeight,
+									&minLabelWidth,
+									&naturalLabelWidth,
+									&minIconWidth,
+									&naturalIconWidth);
 
-	if(outNaturalWidth)
-	{
-		_xfdashboard_label_get_preferred_width_intern(self,
-															TRUE,
-															inForHeight,
-															&naturalIconWidth,
-															&naturalLabelWidth);
-	}
-
-	if(clutter_actor_is_visible(priv->actorLabel)!=TRUE ||
-		clutter_actor_is_visible(priv->actorIcon)!=TRUE)
-	{
-		spacing=0.0f;
-	}
-
-	switch(priv->iconOrientation)
-	{
-		case XFDASHBOARD_ORIENTATION_LEFT:
-		case XFDASHBOARD_ORIENTATION_RIGHT:
-			minWidth=minIconWidth+minLabelWidth;
-			naturalWidth=naturalIconWidth+naturalLabelWidth;
-			break;
-			
-		default:
-			minWidth=MAX(minIconWidth, minLabelWidth);
-			naturalWidth=MAX(naturalIconWidth, naturalLabelWidth);
-			break;
-	}
-
-	/* Add spacing to size if orientation is left or right.
-	 * Spacing was initially set to spacing in settings but
-	 * resetted to zero if either text or icon is not visible.
+	/* Calculate minimum and natural size of this widget. Also add spacing if
+	 * orientation is left or right but only if both icon and label are visible.
 	 */
-	if(priv->iconOrientation==XFDASHBOARD_ORIENTATION_LEFT ||
-		priv->iconOrientation==XFDASHBOARD_ORIENTATION_RIGHT)
+	if(!gtk_widget_get_visible(priv->widgetLabel) ||
+		!gtk_widget_get_visible(priv->widgetIcon))
 	{
-		minWidth+=spacing;
-		naturalWidth+=spacing;
+		spacing=0;
 	}
 
-	/* Add padding */
-	minWidth+=2*priv->padding;
-	naturalWidth+=2*priv->padding;
+	switch(priv->iconPosition)
+	{
+		case GTK_POS_LEFT:
+		case GTK_POS_RIGHT:
+			minWidth=minLabelWidth+minIconWidth+spacing;
+			naturalWidth=naturalLabelWidth+naturalIconWidth+spacing;
+			break;
+
+		default:
+			minWidth=MAX(minLabelWidth, minIconWidth);
+			naturalWidth=MAX(naturalLabelWidth, naturalIconWidth);
+			break;
+	}
 
 	/* Store sizes computed */
-	if(outMinWidth) *outMinWidth=minWidth;
+	if(outMinimumWidth) *outMinimumWidth=minWidth;
 	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_label_allocate(ClutterActor *inActor,
-											const ClutterActorBox *inBox,
-											ClutterAllocationFlags inFlags)
+
+/* IMPLEMENTATION: GtkWidget */
+
+/* Show all children of this widget */
+static void _xfdashboard_label_show(GtkWidget *inWidget)
 {
-	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inActor);
-	XfdashboardLabelPrivate		*priv=self->priv;
-	ClutterActorBox				*boxLabel=NULL;
-	ClutterActorBox				*boxIcon=NULL;
-	gfloat						left, right, top, bottom;
-	gfloat						textWidth, textHeight;
-	gfloat						iconWidth, iconHeight;
-	gfloat						spacing=priv->spacing;
+	XfdashboardLabel			*self;
+	XfdashboardLabelPrivate		*priv;
 
-	/* Chain up to store the allocation of the actor */
-	CLUTTER_ACTOR_CLASS(xfdashboard_label_parent_class)->allocate(inActor, inBox, inFlags);
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(inWidget));
 
-	/* Get sizes of children and determine if we need
-	 * to add spacing between text and icon. If either
-	 * icon or text is not visible reset its size to zero
-	 * and also reset spacing to zero.
-	 */
-	if(!clutter_actor_is_visible(priv->actorIcon) ||
-			!clutter_actor_is_visible(priv->actorLabel))
+	self=XFDASHBOARD_LABEL(inWidget);
+	priv=self->priv;
+
+	/* Show icon widget if style includes icon, otherwise hide */
+	if(priv->style==XFDASHBOARD_LABEL_STYLE_ICON ||
+		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
 	{
-		spacing=0.0f;
+		gtk_widget_set_visible(priv->widgetIcon, TRUE);
 	}
+		else gtk_widget_set_visible(priv->widgetIcon, FALSE);
 
-	/* Get icon sizes */
-	iconWidth=iconHeight=0.0f;
-	if(clutter_actor_is_visible(priv->actorIcon))
+	/* Show text widget if style includes text, otherwise hide */
+	if(priv->style==XFDASHBOARD_LABEL_STYLE_TEXT ||
+		priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
 	{
-		gfloat					iconScale=1.0f;
-
-		if(priv->iconSyncSize==TRUE &&
-			CLUTTER_IS_CONTENT(clutter_actor_get_content(priv->actorIcon)))
-		{
-			clutter_content_get_preferred_size(clutter_actor_get_content(priv->actorIcon),
-												&iconWidth, &iconHeight);
-			iconScale=(iconWidth/iconHeight);
-		}
-
-		if(clutter_actor_get_request_mode(CLUTTER_ACTOR(self))==CLUTTER_REQUEST_HEIGHT_FOR_WIDTH)
-		{
-			_xfdashboard_label_get_preferred_height_intern(self,
-															TRUE,
-															clutter_actor_box_get_width(inBox),
-															&iconHeight,
-															NULL);
-			if(priv->iconSyncSize==TRUE) iconWidth=iconHeight*iconScale;
-				else clutter_actor_get_preferred_width(CLUTTER_ACTOR(priv->actorIcon), iconHeight, NULL, &iconWidth);
-		}
-			else
-			{
-				_xfdashboard_label_get_preferred_width_intern(self,
-																TRUE,
-																clutter_actor_box_get_height(inBox),
-																&iconWidth,
-																NULL);
-				if(priv->iconSyncSize==TRUE) iconHeight=iconWidth/iconScale;
-					else clutter_actor_get_preferred_height(CLUTTER_ACTOR(priv->actorIcon), iconWidth, NULL, &iconHeight);
-			}
+		gtk_widget_set_visible(priv->widgetLabel, TRUE);
 	}
+		else gtk_widget_set_visible(priv->widgetLabel, FALSE);
 
-	/* Set allocation of label if visible*/
-	textWidth=textHeight=0.0f;
-	if(clutter_actor_is_visible(priv->actorLabel))
-	{
-		switch(priv->iconOrientation)
-		{
-			case XFDASHBOARD_ORIENTATION_TOP:
-				textWidth=MAX(0.0f, clutter_actor_box_get_width(inBox)-2*priv->padding);
-
-				textHeight=clutter_actor_box_get_height(inBox)-iconHeight-2*priv->padding;
-				if(clutter_actor_is_visible(priv->actorIcon)) textHeight-=priv->spacing;
-				textHeight=MAX(0.0f, textHeight);
-
-				left=((clutter_actor_box_get_width(inBox)-textWidth)/2.0f);
-				right=left+textWidth;
-				top=priv->padding+iconHeight+spacing;
-				bottom=top+textHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_BOTTOM:
-				textWidth=MAX(0.0f, clutter_actor_box_get_width(inBox)-2*priv->padding);
-
-				textHeight=clutter_actor_box_get_height(inBox)-iconHeight-2*priv->padding;
-				if(clutter_actor_is_visible(priv->actorIcon)) textHeight-=priv->spacing;
-				textHeight=MAX(0.0f, textHeight);
-
-				left=((clutter_actor_box_get_width(inBox)-textWidth)/2.0f);
-				right=left+textWidth;
-				top=priv->padding;
-				bottom=top+textHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_RIGHT:
-				textWidth=clutter_actor_box_get_width(inBox)-iconWidth-2*priv->padding;
-				if(clutter_actor_is_visible(priv->actorIcon)) textWidth-=priv->spacing;
-				textWidth=MAX(0.0f, textWidth);
-
-				textHeight=MAX(0.0f, clutter_actor_box_get_height(inBox)-2*priv->padding);
-
-				left=priv->padding;
-				right=left+textWidth;
-				top=priv->padding;
-				bottom=top+textHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_LEFT:
-			default:
-				textWidth=clutter_actor_box_get_width(inBox)-iconWidth-2*priv->padding;
-				if(clutter_actor_is_visible(priv->actorIcon)) textWidth-=priv->spacing;
-				textWidth=MAX(0.0f, textWidth);
-
-				textHeight=MAX(0.0f, clutter_actor_box_get_height(inBox)-2*priv->padding);
-
-				left=priv->padding+iconWidth+spacing;
-				right=left+textWidth;
-				top=priv->padding;
-				bottom=top+textHeight;
-				break;
-		}
-
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-
-		boxLabel=clutter_actor_box_new(floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(CLUTTER_ACTOR(priv->actorLabel), boxLabel, inFlags);
-	}
-
-	/* Set allocation of icon if visible*/
-	if(clutter_actor_is_visible(priv->actorIcon))
-	{
-		switch(priv->iconOrientation)
-		{
-			case XFDASHBOARD_ORIENTATION_TOP:
-				left=((clutter_actor_box_get_width(inBox)-iconWidth)/2.0f);
-				right=left+iconWidth;
-				top=priv->padding;
-				bottom=top+iconHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_BOTTOM:
-				left=((clutter_actor_box_get_width(inBox)-iconWidth)/2.0f);
-				right=left+iconWidth;
-				top=priv->padding+textHeight+spacing;
-				bottom=top+iconHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_RIGHT:
-				left=clutter_actor_box_get_width(inBox)-priv->padding-iconWidth;
-				right=clutter_actor_box_get_width(inBox)-priv->padding;
-				top=priv->padding;
-				bottom=top+iconHeight;
-				break;
-
-			case XFDASHBOARD_ORIENTATION_LEFT:
-			default:
-				left=priv->padding;
-				right=left+iconWidth;
-				top=priv->padding;
-				bottom=top+iconHeight;
-				break;
-		}
-
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-
-		boxIcon=clutter_actor_box_new(floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(CLUTTER_ACTOR(priv->actorIcon), boxIcon, inFlags);
-	}
-
-	/* Release allocated memory */
-	if(boxLabel) clutter_actor_box_free(boxLabel);
-	if(boxIcon) clutter_actor_box_free(boxIcon);
+	/* Chain up to get default signal handler to do its work */
+	GTK_WIDGET_CLASS(xfdashboard_label_parent_class)->show(inWidget);
 }
 
-/* Destroy this actor */
-static void _xfdashboard_label_destroy(ClutterActor *self)
-{
-	/* Destroy each child actor when this actor is destroyed */
-	XfdashboardLabelPrivate		*priv=XFDASHBOARD_LABEL(self)->priv;
-
-	if(priv->actorIcon)
-	{
-		clutter_actor_destroy(CLUTTER_ACTOR(priv->actorIcon));
-		priv->actorIcon=NULL;
-	}
-
-	if(priv->actorLabel)
-	{
-		clutter_actor_destroy(CLUTTER_ACTOR(priv->actorLabel));
-		priv->actorLabel=NULL;
-	}
-
-	/* Call parent's class destroy method */
-	CLUTTER_ACTOR_CLASS(xfdashboard_label_parent_class)->destroy(self);
-}
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
 static void _xfdashboard_label_dispose(GObject *inObject)
 {
-	/* Release our allocated variables */
 	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inObject);
 	XfdashboardLabelPrivate		*priv=self->priv;
 
-	if(priv->iconName)
+	/* Release our allocated variables */
+	if(priv->imageContent)
 	{
-		g_free(priv->iconName);
-		priv->iconName=NULL;
+		if(priv->imageContentInvalidateID)
+		{
+			g_signal_handler_disconnect(priv->imageContent, priv->imageContentInvalidateID);
+			priv->imageContentInvalidateID=0;
+		}
+
+		g_object_unref(priv->imageContent);
+		priv->imageContent=NULL;
+
+		xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), NULL);
 	}
 
-	if(priv->iconGIcon)
+	if(priv->imageInfo)
 	{
-		g_object_unref(priv->iconGIcon);
-		priv->iconGIcon=NULL;
+		xfdashboard_image_info_unref(priv->imageInfo);
+		priv->imageInfo=NULL;
 	}
 
-	if(priv->iconImage)
+	if(priv->labelFont)
 	{
-		g_object_unref(priv->iconImage);
-		priv->iconImage=NULL;
-	}
-
-	if(priv->font)
-	{
-		g_free(priv->font);
-		priv->font=NULL;
+		pango_font_description_free(priv->labelFont);
+		priv->labelFont=NULL;
 	}
 
 	if(priv->labelColor)
 	{
-		clutter_color_free(priv->labelColor);
+		gdk_rgba_free(priv->labelColor);
 		priv->labelColor=NULL;
+	}
+
+	if(priv->markupAttrs)
+	{
+		pango_attr_list_unref(priv->markupAttrs);
+		priv->markupAttrs=NULL;
+	}
+
+	if(priv->markupText)
+	{
+		g_free(priv->markupText);
+		priv->markupText=NULL;
 	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_label_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_label_set_property(GObject *inObject,
-												guint inPropID,
-												const GValue *inValue,
-												GParamSpec *inSpec)
+											guint inPropID,
+											const GValue *inValue,
+											GParamSpec *inSpec)
 {
 	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inObject);
 	
 	switch(inPropID)
 	{
-		case PROP_PADDING:
-			xfdashboard_label_set_padding(self, g_value_get_float(inValue));
-			break;
-
 		case PROP_SPACING:
-			xfdashboard_label_set_spacing(self, g_value_get_float(inValue));
+			xfdashboard_label_set_spacing(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_STYLE:
 			xfdashboard_label_set_style(self, g_value_get_enum(inValue));
 			break;
 
-		case PROP_ICON_NAME:
-			xfdashboard_label_set_icon_name(self, g_value_get_string(inValue));
+		case PROP_ICON:
+			xfdashboard_label_set_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
-		case PROP_ICON_GICON:
-			xfdashboard_label_set_gicon(self, G_ICON(g_value_get_object(inValue)));
-			break;
-
-		case PROP_ICON_IMAGE:
-			xfdashboard_label_set_icon_image(self, g_value_get_object(inValue));
-			break;
-
-		case PROP_ICON_SYNC_SIZE:
+		case PROP_SYNC_ICON_SIZE:
 			xfdashboard_label_set_sync_icon_size(self, g_value_get_boolean(inValue));
 			break;
 
 		case PROP_ICON_SIZE:
-			xfdashboard_label_set_icon_size(self, g_value_get_uint(inValue));
+			xfdashboard_label_set_icon_size(self, g_value_get_int(inValue));
 			break;
 
-		case PROP_ICON_ORIENTATION:
-			xfdashboard_label_set_icon_orientation(self, g_value_get_enum(inValue));
+		case PROP_ICON_POSITION:
+			xfdashboard_label_set_icon_position(self, g_value_get_enum(inValue));
+			break;
+
+		case PROP_ICON_ALIGN:
+			xfdashboard_label_set_icon_align(self, g_value_get_enum(inValue));
 			break;
 
 		case PROP_TEXT:
@@ -1112,11 +1142,11 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			break;
 
 		case PROP_TEXT_FONT:
-			xfdashboard_label_set_font(self, g_value_get_string(inValue));
+			xfdashboard_label_set_font(self, g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_COLOR:
-			xfdashboard_label_set_color(self, clutter_value_get_color(inValue));
+			xfdashboard_label_set_text_color(self, g_value_get_boxed(inValue));
 			break;
 
 		case PROP_TEXT_ELLIPSIZE_MODE:
@@ -1131,68 +1161,65 @@ static void _xfdashboard_label_set_property(GObject *inObject,
 			xfdashboard_label_set_text_justification(self, g_value_get_enum(inValue));
 			break;
 
+		case PROP_TEXT_ALIGN:
+			xfdashboard_label_set_text_align(self, g_value_get_enum(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_label_get_property(GObject *inObject,
-												guint inPropID,
-												GValue *outValue,
-												GParamSpec *inSpec)
+											guint inPropID,
+											GValue *outValue,
+											GParamSpec *inSpec)
 {
 	XfdashboardLabel			*self=XFDASHBOARD_LABEL(inObject);
 	XfdashboardLabelPrivate		*priv=self->priv;
 
 	switch(inPropID)
 	{
-		case PROP_PADDING:
-			g_value_set_float(outValue, priv->padding);
-			break;
-
 		case PROP_SPACING:
-			g_value_set_float(outValue, priv->spacing);
+			g_value_set_int(outValue, priv->spacing);
 			break;
 
 		case PROP_STYLE:
 			g_value_set_enum(outValue, priv->style);
 			break;
 
-		case PROP_ICON_NAME:
-			g_value_set_string(outValue, priv->iconName);
+		case PROP_ICON:
+			xfdashboard_value_set_image_info(outValue, priv->imageInfo);
 			break;
 
-		case PROP_ICON_GICON:
-			g_value_set_object(outValue, priv->iconGIcon);
-			break;
-
-		case PROP_ICON_IMAGE:
-			g_value_set_object(outValue, priv->iconImage);
-			break;
-
-		case PROP_ICON_SYNC_SIZE:
-			g_value_set_boolean(outValue, priv->iconSyncSize);
+		case PROP_SYNC_ICON_SIZE:
+			g_value_set_boolean(outValue, priv->syncIconSize);
 			break;
 
 		case PROP_ICON_SIZE:
-			g_value_set_uint(outValue, priv->iconSize);
+			g_value_set_int(outValue, priv->iconSize);
 			break;
 
-		case PROP_ICON_ORIENTATION:
-			g_value_set_enum(outValue, priv->iconOrientation);
+		case PROP_ICON_POSITION:
+			g_value_set_enum(outValue, priv->iconPosition);
+			break;
+
+		case PROP_ICON_ALIGN:
+			g_value_set_enum(outValue, priv->iconAlign);
 			break;
 
 		case PROP_TEXT:
-			g_value_set_string(outValue, clutter_text_get_text(CLUTTER_TEXT(priv->actorLabel)));
+			g_value_set_string(outValue, gtk_label_get_label(GTK_LABEL(priv->widgetLabel)));
 			break;
 
 		case PROP_TEXT_FONT:
-			g_value_set_string(outValue, priv->font);
+			g_value_set_boxed(outValue, priv->labelFont);
 			break;
 
 		case PROP_TEXT_COLOR:
-			clutter_value_set_color(outValue, priv->labelColor);
+			g_value_set_boxed(outValue, priv->labelColor);
 			break;
 
 		case PROP_TEXT_ELLIPSIZE_MODE:
@@ -1204,7 +1231,11 @@ static void _xfdashboard_label_get_property(GObject *inObject,
 			break;
 
 		case PROP_TEXT_JUSTIFY:
-			g_value_set_enum(outValue, priv->textJustification);
+			g_value_set_enum(outValue, priv->labelJustification);
+			break;
+
+		case PROP_TEXT_ALIGN:
+			g_value_set_enum(outValue, priv->labelAlign);
 			break;
 
 		default:
@@ -1219,120 +1250,174 @@ static void _xfdashboard_label_get_property(GObject *inObject,
  */
 static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
+	GtkWidgetClass				*widgetClass=GTK_WIDGET_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
+	actorClass->allocate=_xfdashboard_label_allocate;
+	actorClass->get_preferred_width=_xfdashboard_label_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_label_get_preferred_height;
+
+	widgetClass->show=_xfdashboard_label_show;
+
 	gobjectClass->dispose=_xfdashboard_label_dispose;
 	gobjectClass->set_property=_xfdashboard_label_set_property;
 	gobjectClass->get_property=_xfdashboard_label_get_property;
 
-	clutterActorClass->show_all=_xfdashboard_label_show_all;
-	clutterActorClass->hide_all=_xfdashboard_label_hide_all;
-	clutterActorClass->get_preferred_width=_xfdashboard_label_get_preferred_width;
-	clutterActorClass->get_preferred_height=_xfdashboard_label_get_preferred_height;
-	clutterActorClass->allocate=_xfdashboard_label_allocate;
-	clutterActorClass->destroy=_xfdashboard_label_destroy;
-
 	/* Define properties */
-	XfdashboardLabelProperties[PROP_PADDING]=
-		g_param_spec_float("padding",
-							"Padding",
-							"Padding between background and elements",
-							0.0f, G_MAXFLOAT,
-							4.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
-
+	/**
+	 * XfdashboardLabel:spacing:
+	 *
+	 * The space in pixels between text and icon. It will only applied if label
+	 * shows both: text and icon.
+	 */
 	XfdashboardLabelProperties[PROP_SPACING]=
-		g_param_spec_float("spacing",
+		g_param_spec_int("spacing",
 							"Spacing",
 							"Spacing between text and icon",
-							0.0f, G_MAXFLOAT,
-							4.0f,
+							0, G_MAXINT,
+							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
+	/**
+	 * XfdashboardLabel:label-style:
+	 *
+	 * Determines if text or icon or both of label should be displayed.
+	 */
 	XfdashboardLabelProperties[PROP_STYLE]=
 		g_param_spec_enum("label-style",
 							"Label style",
-							"Style of button showing text and/or icon",
+							"Whether to show text or icon or both of label",
 							XFDASHBOARD_TYPE_LABEL_STYLE,
 							XFDASHBOARD_LABEL_STYLE_TEXT,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
-	XfdashboardLabelProperties[PROP_ICON_NAME]=
-		g_param_spec_string("icon-name",
-							"Icon name",
-							"Themed icon name or file name of icon",
-							"",
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	/**
+	* XfdashboardLabel:icon:
+	*
+	* The image info used to load and to display as icon of label.
+	*/
+	XfdashboardLabelProperties[PROP_ICON]=
+		xfdashboard_param_spec_image_info("icon",
+											"Icon",
+											"The image info for the icon",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardLabelProperties[PROP_ICON_GICON]=
-		g_param_spec_object("icon-gicon",
-							"Icon GIcon",
-							"The GIcon of icon",
-							G_TYPE_ICON,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardLabelProperties[PROP_ICON_IMAGE]=
-		g_param_spec_object("icon-image",
-							"Icon image",
-							"Image of icon",
-							CLUTTER_TYPE_IMAGE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardLabelProperties[PROP_ICON_SYNC_SIZE]=
+	/**
+	 * XfdashboardLabel:sync-icon-size:
+	 *
+	 * Whether to synchronize icon size with text size.
+	 */
+	XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]=
 		g_param_spec_boolean("sync-icon-size",
 								"Synchronize icon size",
 								"Synchronize icon size with text size",
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:icon-size:
+	 *
+	 * The size in pixels of icon (if type of image info is icon) used at image
+	 * info which is loaded and displayed as icon of label.
+	 */
 	XfdashboardLabelProperties[PROP_ICON_SIZE]=
-		g_param_spec_uint("icon-size",
+		g_param_spec_int("icon-size",
 							"Icon size",
-							"Size of icon if size of icon is not synchronized. -1 is valid for icon images and sets icon image's default size.",
-							1, G_MAXUINT,
+							"Size of icon if image info type is icon",
+							-1, G_MAXINT,
 							16,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardLabelProperties[PROP_ICON_ORIENTATION]=
-		g_param_spec_enum("icon-orientation",
-							"Icon orientation",
-							"Orientation of icon to label",
-							XFDASHBOARD_TYPE_ORIENTATION,
-							XFDASHBOARD_ORIENTATION_LEFT,
+	/**
+	 * XfdashboardLabel:icon-position:
+	 *
+	 * The position of icon to text.
+	 */
+	XfdashboardLabelProperties[PROP_ICON_POSITION]=
+		g_param_spec_enum("icon-position",
+							"Icon position",
+							"Position of icon to label",
+							GTK_TYPE_POSITION_TYPE,
+							GTK_POS_LEFT,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
+	/**
+	 * XfdashboardLabel:icon-align:
+	 *
+	 * How to position icon in available space and in opposition orientation as
+	 * the icon-to-label orientation, i.e. how to position icon horizontally if
+	 * icon position is top or bottom which means the icon-to-label orientation
+	 * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+	 * other values are treated as GTK_ALIGN_CENTER.
+	 */
+	XfdashboardLabelProperties[PROP_ICON_ALIGN]=
+		g_param_spec_enum("icon-align",
+							"Icon align",
+							"Position of icon in available space in opposite orientation",
+							GTK_TYPE_ALIGN,
+							GTK_ALIGN_FILL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
+	/**
+	 * XfdashboardLabel:text:
+	 *
+	 * The text of label which can be marked up with the Pango text markup
+	 * language.
+	 */
 	XfdashboardLabelProperties[PROP_TEXT]=
 		g_param_spec_string("text",
 							"Label text",
 							"Text of label",
-							"",
+							N_(""),
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:font:
+	 *
+	 * The font of label as font description in string representation.
+	 * See xfdashboard_label_get_font() and xfdashboard_label_set_font() for
+	 * more information. 
+	 */
 	XfdashboardLabelProperties[PROP_TEXT_FONT]=
-		g_param_spec_string("font",
+		g_param_spec_boxed("font",
 							"Font",
 							"Font of label",
-							NULL,
+							PANGO_TYPE_FONT_DESCRIPTION,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:color:
+	 *
+	 * The foreground color of label.
+	 */
 	XfdashboardLabelProperties[PROP_TEXT_COLOR]=
-		clutter_param_spec_color("color",
-									"Color",
-									"Color of label",
-									NULL,
+		xfdashboard_param_spec_rgba("text-color",
+									"Text color",
+									"Text color of label",
+									&_xfdashboard_label_default_text_color,
 									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:ellipsize-mode:
+	 *
+	 * The preferred place to ellipsize the string, if the label does not have
+	 * enough room to display the entire string.
+	 */
 	XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]=
 		g_param_spec_enum("ellipsize-mode",
 							"Ellipsize mode",
 							"Mode of ellipsize if text in label is too long",
 							PANGO_TYPE_ELLIPSIZE_MODE,
 							PANGO_ELLIPSIZE_MIDDLE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:single-line:
+	 *
+	 * Whether the label is in a single line or can be in one or multiple lines.
+	 */
 	XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]=
 		g_param_spec_boolean("single-line",
 								"Single line",
@@ -1340,31 +1425,53 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLabel:text-justify:
+	 *
+	 * The alignment of the lines in the text of the label relative to each other.
+	 */
 	XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]=
 		g_param_spec_enum("text-justify",
 							"Text justify",
 							"Justification (line alignment) of label",
-							PANGO_TYPE_ALIGNMENT,
-							PANGO_ALIGN_LEFT,
+							GTK_TYPE_JUSTIFICATION,
+							GTK_JUSTIFY_LEFT,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardLabel:text-align:
+	 *
+	 * How to position text in available space and in opposition orientation as
+	 * the icon-to-label orientation, i.e. how to position text horizontally if
+	 * icon position is top or bottom which means the icon-to-label orientation
+	 * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+	 * other values are treated as GTK_ALIGN_CENTER.
+	 */
+	XfdashboardLabelProperties[PROP_TEXT_ALIGN]=
+		g_param_spec_enum("text-align",
+							"Text align",
+							"Position of label in available space in opposite orientation",
+							GTK_TYPE_ALIGN,
+							GTK_ALIGN_FILL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardLabelProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_PADDING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_SPACING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_STYLE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_ICON_NAME]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_ICON_IMAGE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_ICON_SYNC_SIZE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_ICON_SIZE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_ICON_ORIENTATION]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT_FONT]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT_COLOR]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_SPACING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_STYLE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_POSITION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_ICON_ALIGN]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_FONT]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLabelProperties[PROP_TEXT_ALIGN]);
 }
 
 /* Object initialization
@@ -1376,49 +1483,74 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 
 	priv=self->priv=xfdashboard_label_get_instance_private(self);
 
-	/* This actor reacts on events */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
-
 	/* Set up default values */
-	priv->padding=0.0f;
-	priv->spacing=0.0f;
+	priv->spacing=0;
 	priv->style=-1;
-	priv->iconName=NULL;
-	priv->iconImage=NULL;
-	priv->iconSyncSize=TRUE;
+	priv->syncIconSize=TRUE;
 	priv->iconSize=16;
-	priv->iconOrientation=-1;
-	priv->font=NULL;
-	priv->labelColor=NULL;
-	priv->labelEllipsize=-1;
+	priv->iconPosition=-1;
+	priv->labelFont=NULL;
+	priv->labelColor=gdk_rgba_copy(&_xfdashboard_label_default_text_color);
+	priv->labelEllipsize=PANGO_ELLIPSIZE_MIDDLE;
 	priv->isSingleLineMode=TRUE;
-	priv->iconType=XFDASHBOARD_LABEL_ICON_TYPE_ICON_NONE;
+	priv->labelJustification=GTK_JUSTIFY_LEFT;
+	priv->markupText=g_strdup("");
+	priv->markupAttrs=NULL;
+	priv->iconAlign=GTK_ALIGN_FILL;
+	priv->labelAlign=GTK_ALIGN_FILL;
+	priv->imageContent=NULL;
+	priv->imageContentInvalidateID=0;
 
-	/* Create actors */
-	priv->actorIcon=clutter_actor_new();
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->actorIcon);
-	clutter_actor_set_reactive(priv->actorIcon, FALSE);
+	/* Set up this widget */
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
-	priv->actorLabel=clutter_text_new();
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->actorLabel);
-	clutter_actor_set_reactive(CLUTTER_ACTOR(priv->actorLabel), FALSE);
-	clutter_text_set_selectable(CLUTTER_TEXT(priv->actorLabel), FALSE);
-	clutter_text_set_line_wrap(CLUTTER_TEXT(priv->actorLabel), TRUE);
-	clutter_text_set_single_line_mode(CLUTTER_TEXT(priv->actorLabel), priv->isSingleLineMode);
+	/* Create widgets */
+	priv->widgetIcon=xfdashboard_actor_new();
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetIcon), "icon");
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetIcon);
+	gtk_widget_set_sensitive(priv->widgetIcon, FALSE);
+
+	priv->widgetLabel=gtk_label_new(NULL);
+	gtk_widget_add_css_class(priv->widgetLabel, "label");
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetLabel);
+	gtk_widget_set_sensitive(priv->widgetLabel, FALSE);
+	gtk_label_set_selectable(GTK_LABEL(priv->widgetLabel), FALSE);
+	gtk_label_set_wrap(GTK_LABEL(priv->widgetLabel), TRUE);
+	gtk_label_set_single_line_mode(GTK_LABEL(priv->widgetLabel), priv->isSingleLineMode);
+	gtk_label_set_ellipsize(GTK_LABEL(priv->widgetLabel), priv->labelEllipsize);
+
+	/* Update style of label */
+	_xfdashboard_label_update_pango_attrs(self);
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new actor */
-ClutterActor* xfdashboard_label_new(void)
+/**
+ * xfdashboard_label_new:
+ *
+ * Creates a new empty label.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLabel
+ */
+GtkWidget* xfdashboard_label_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"text", "",
+						"text", N_(""),
 						"label-style", XFDASHBOARD_LABEL_STYLE_TEXT,
 						NULL));
 }
 
-ClutterActor* xfdashboard_label_new_with_text(const gchar *inText)
+/**
+ * xfdashboard_label_new_with_text:
+ * @inText: The text of the label
+ *
+ * Creates a new label displaying only the given text at @inText. The text can
+ * be marked up with the Pango text markup language.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying a label
+ */
+GtkWidget* xfdashboard_label_new_with_text(const gchar *inText)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
 						"text", inText,
@@ -1426,86 +1558,71 @@ ClutterActor* xfdashboard_label_new_with_text(const gchar *inText)
 						NULL));
 }
 
-ClutterActor* xfdashboard_label_new_with_icon_name(const gchar *inIconName)
+/**
+ * xfdashboard_label_new_with_icon:
+ * @inImageInfo: A #XfdashboardImageInfo
+ *
+ * Creates a new label displaying an icon or image as specified at @inImageInfo.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying an icon
+ */
+GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"icon-name", inIconName,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_ICON,
 						NULL));
 }
 
-ClutterActor* xfdashboard_label_new_with_gicon(GIcon *inIcon)
-{
-	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"icon-gicon", inIcon,
-						"label-style", XFDASHBOARD_LABEL_STYLE_ICON,
-						NULL));
-}
-
-ClutterActor* xfdashboard_label_new_full_with_icon_name(const gchar *inIconName, const gchar *inText)
+/**
+ * xfdashboard_label_new_full:
+ * @inText: The text of the label
+ * @inImageInfo: A #XfdashboardImageInfo
+ *
+ * Creates a new label displaying the given text at @inText and an icon or image
+ * as specified at @inImageInfo. The text can be marked up with the Pango text
+ * markup language.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLabel displaying a label and
+ *   an icon
+ */
+GtkWidget* xfdashboard_label_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
 						"text", inText,
-						"icon-name", inIconName,
+						"icon", inImageInfo,
 						"label-style", XFDASHBOARD_LABEL_STYLE_BOTH,
 						NULL));
 }
 
-ClutterActor* xfdashboard_label_new_full_with_gicon(GIcon *inIcon, const gchar *inText)
-{
-	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"text", inText,
-						"icon-gicon", inIcon,
-						"label-style", XFDASHBOARD_LABEL_STYLE_BOTH,
-						NULL));
-}
-
-/* Get/set padding of background to text and icon actors */
-gfloat xfdashboard_label_get_padding(XfdashboardLabel *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), 0);
-
-	return(self->priv->padding);
-}
-
-void xfdashboard_label_set_padding(XfdashboardLabel *self, const gfloat inPadding)
-{
-	XfdashboardLabelPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(inPadding>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->padding!=inPadding)
-	{
-		/* Set value */
-		priv->padding=inPadding;
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-		/* Update actor */
-		xfdashboard_background_set_corner_radius(XFDASHBOARD_BACKGROUND(self), priv->padding);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_PADDING]);
-	}
-}
-
-/* Get/set spacing between text and icon actors */
-gfloat xfdashboard_label_get_spacing(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_get_spacing:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the spacing in pixels at @self between icon and label.
+ *
+ * Returns: The spacing between label and icon
+ */
+gint xfdashboard_label_get_spacing(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), 0);
 
 	return(self->priv->spacing);
 }
 
-void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gfloat inSpacing)
+/**
+ * xfdashboard_label_set_spacing:
+ * @self: A #XfdashboardLabel
+ * @inSpacing: The spacing between label and icon in pixels
+ *
+ * Sets the spacing @inSpacing in pixels at @self used between icon and label.
+ */
+void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gint inSpacing)
 {
 	XfdashboardLabelPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(inSpacing>=0.0f);
+	g_return_if_fail(inSpacing>=0);
 
 	priv=self->priv;
 
@@ -1514,14 +1631,21 @@ void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gfloat inSpacin
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SPACING]);
 	}
 }
 
-/* Get/set style of button */
+/**
+ * xfdashboard_label_get_style:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets style of label at @self.
+ *
+ * Returns: The style of label of type #XfdashboardLabelStyle
+ */
 XfdashboardLabelStyle xfdashboard_label_get_style(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), XFDASHBOARD_LABEL_STYLE_TEXT);
@@ -1529,6 +1653,14 @@ XfdashboardLabelStyle xfdashboard_label_get_style(XfdashboardLabel *self)
 	return(self->priv->style);
 }
 
+/**
+ * xfdashboard_label_set_style:
+ * @self: A #XfdashboardLabel
+ * @inStyle: The style of type #XfdashboardLabelStyle
+ *
+ * Sets the style of label at @self to @inStyle to display either a label or an
+ * icon or both.
+ */
 void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelStyle inStyle)
 {
 	XfdashboardLabelPrivate		*priv;
@@ -1543,195 +1675,120 @@ void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelS
 		/* Set value */
 		priv->style=inStyle;
 
-		/* Show actors depending on style */
+		/* Show widgets depending on style */
 		if(priv->style==XFDASHBOARD_LABEL_STYLE_TEXT ||
 			priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
 		{
-			clutter_actor_show(CLUTTER_ACTOR(priv->actorLabel));
+			gtk_widget_set_visible(priv->widgetLabel, TRUE);
 		}
-			else clutter_actor_hide(CLUTTER_ACTOR(priv->actorLabel));
+			else gtk_widget_set_visible(priv->widgetLabel, FALSE);
 
 		if(priv->style==XFDASHBOARD_LABEL_STYLE_ICON ||
 			priv->style==XFDASHBOARD_LABEL_STYLE_BOTH)
 		{
-			clutter_actor_show(CLUTTER_ACTOR(priv->actorIcon));
+			gtk_widget_set_visible(priv->widgetIcon, TRUE);
 		}
-			else clutter_actor_hide(CLUTTER_ACTOR(priv->actorIcon));
+			else gtk_widget_set_visible(priv->widgetIcon, FALSE);
 
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_STYLE]);
 	}
 }
 
-/* Get/set icon */
-const gchar* xfdashboard_label_get_icon_name(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_get_icon:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets image info for icon used at @self.
+ *
+ * Returns: The image info of type #XfdashboardImageInfo
+ */
+XfdashboardImageInfo* xfdashboard_label_get_icon(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
-	return(self->priv->iconName);
+	return(self->priv->imageInfo);
 }
 
-void xfdashboard_label_set_icon_name(XfdashboardLabel *self, const gchar *inIconName)
-{
-	XfdashboardLabelPrivate		*priv;
-	ClutterContent				*image;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(inIconName);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->iconType!=XFDASHBOARD_LABEL_ICON_TYPE_ICON_NAME ||
-		g_strcmp0(priv->iconName, inIconName)!=0)
-	{
-		/* Release old values and icons */
-		if(priv->iconName)
-		{
-			g_free(priv->iconName);
-			priv->iconName=NULL;
-		}
-
-		if(priv->iconGIcon)
-		{
-			g_object_unref(priv->iconGIcon);
-			priv->iconGIcon=NULL;
-		}
-
-		if(priv->iconImage)
-		{
-			g_object_unref(priv->iconImage);
-			priv->iconImage=NULL;
-		}
-
-		/* Set value */
-		priv->iconName=g_strdup(inIconName);
-		priv->iconType=XFDASHBOARD_LABEL_ICON_TYPE_ICON_NAME;
-
-		/* Setup icon image */
-		image=xfdashboard_image_content_new_for_icon_name(priv->iconName, priv->iconSize);
-		clutter_actor_set_content(priv->actorIcon, image);
-		g_object_unref(image);
-
-		_xfdashboard_label_update_icon_image_size(self);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_NAME]);
-	}
-}
-
-GIcon* xfdashboard_label_get_gicon(XfdashboardLabel *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
-
-	return(self->priv->iconGIcon);
-}
-
-void xfdashboard_label_set_gicon(XfdashboardLabel *self, GIcon *inIcon)
-{
-	XfdashboardLabelPrivate		*priv;
-	ClutterContent				*image;
-
-	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(G_IS_ICON(inIcon));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->iconType!=XFDASHBOARD_LABEL_ICON_TYPE_ICON_GICON ||
-		!g_icon_equal(priv->iconGIcon, inIcon))
-	{
-		/* Release old values and icons */
-		if(priv->iconName)
-		{
-			g_free(priv->iconName);
-			priv->iconName=NULL;
-		}
-
-		if(priv->iconGIcon)
-		{
-			g_object_unref(priv->iconGIcon);
-			priv->iconGIcon=NULL;
-		}
-
-		if(priv->iconImage)
-		{
-			g_object_unref(priv->iconImage);
-			priv->iconImage=NULL;
-		}
-
-		/* Set value */
-		priv->iconGIcon=G_ICON(g_object_ref(inIcon));
-		priv->iconType=XFDASHBOARD_LABEL_ICON_TYPE_ICON_GICON;
-
-		/* Setup icon image */
-		image=xfdashboard_image_content_new_for_gicon(priv->iconGIcon, priv->iconSize);
-		clutter_actor_set_content(priv->actorIcon, image);
-		g_object_unref(image);
-
-		_xfdashboard_label_update_icon_image_size(self);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_GICON]);
-	}
-}
-
-ClutterImage* xfdashboard_label_get_icon_image(XfdashboardLabel *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
-
-	return(self->priv->iconImage);
-}
-
-void xfdashboard_label_set_icon_image(XfdashboardLabel *self, ClutterImage *inIconImage)
+/**
+ * xfdashboard_label_set_icon:
+ * @self: A #XfdashboardLabel
+ * @inImageInfo: A #XfdashboardImageInfo for icon
+ *
+ * Sets the icon at @self from image info at @inImageInfo.
+ *
+ * If @inImageInfo is %NULL, the icon will be cleared and no icon will be
+ * displayed.
+ */
+void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo)
 {
 	XfdashboardLabelPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
-	g_return_if_fail(CLUTTER_IS_IMAGE(inIconImage));
 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->iconType!=XFDASHBOARD_LABEL_ICON_TYPE_ICON_IMAGE ||
-		inIconImage!=priv->iconImage)
+	if(!xfdashboard_image_info_equal(priv->imageInfo, inImageInfo))
 	{
-		/* Release old values and icons */
-		if(priv->iconName)
+		/* Release old values and unset content */
+		if(priv->imageInfo)
 		{
-			g_free(priv->iconName);
-			priv->iconName=NULL;
+			/* Release image info */
+			xfdashboard_image_info_unref(priv->imageInfo);
+			priv->imageInfo=NULL;
 		}
 
-		if(priv->iconGIcon)
+		if(priv->imageContent)
 		{
-			g_object_unref(priv->iconGIcon);
-			priv->iconGIcon=NULL;
+			/* Release and disconnect signals from image content */
+			if(priv->imageContentInvalidateID)
+			{
+				g_signal_handler_disconnect(priv->imageContent, priv->imageContentInvalidateID);
+				priv->imageContentInvalidateID=0;
+			}
+
+			g_object_unref(priv->imageContent);
+			priv->imageContent=NULL;
+
+			/* Unset content at icon actor */
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), NULL);
 		}
 
-		if(priv->iconImage)
+		/* Set new value and set up content */
+		if(inImageInfo)
 		{
-			g_object_unref(priv->iconImage);
-			priv->iconImage=NULL;
+			/* Create image info */
+			priv->imageInfo=xfdashboard_image_info_ref(inImageInfo);
+
+			/* Create image content and connect signal */
+			priv->imageContent=xfdashboard_image_content_new(inImageInfo);
+
+			priv->imageContentInvalidateID=
+				g_signal_connect_swapped(priv->imageContent,
+											"invalidate",
+											G_CALLBACK(_xfdashboard_label_on_image_content_invalidated),
+											self);
+
+			/* Set content at icon actor */
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(priv->widgetIcon), priv->imageContent);
 		}
-
-		/* Set value */
-		priv->iconImage=g_object_ref(inIconImage);
-		priv->iconType=XFDASHBOARD_LABEL_ICON_TYPE_ICON_IMAGE;
-
-		/* Setup icon image */
-		clutter_actor_set_content(priv->actorIcon, CLUTTER_CONTENT(priv->iconImage));
-
-		_xfdashboard_label_update_icon_image_size(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_IMAGE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON]);
 	}
 }
 
-/* Get/set size of icon */
+/**
+ * xfdashboard_label_get_icon_size:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets size of icon in pixels of label at @self.
+ *
+ * Returns: The size of icon
+ */
 gint xfdashboard_label_get_icon_size(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), 0);
@@ -1739,6 +1796,15 @@ gint xfdashboard_label_get_icon_size(XfdashboardLabel *self)
 	return(self->priv->iconSize);
 }
 
+/**
+ * xfdashboard_label_set_icon_size:
+ * @self: A #XfdashboardLabel
+ * @inSize: The size of icon in pixels or -1 to default to original size
+ *
+ * Sets size of icon of label at @self to @inSize pixels. If -1 is passed, the
+ * icon will not scaled to a requested size but the original size of icon is
+ * used.
+ */
 void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize)
 {
 	XfdashboardLabelPrivate		*priv;
@@ -1753,41 +1819,37 @@ void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize)
 	{
 		/* Set value */
 		priv->iconSize=inSize;
-
-		/* Setup icon image */
-		if(priv->iconType==XFDASHBOARD_LABEL_ICON_TYPE_ICON_NAME)
-		{
-			ClutterContent		*image;
-
-			image=xfdashboard_image_content_new_for_icon_name(priv->iconName, priv->iconSize);
-			clutter_actor_set_content(priv->actorIcon, image);
-			g_object_unref(image);
-		}
-
-		if(priv->iconType==XFDASHBOARD_LABEL_ICON_TYPE_ICON_GICON)
-		{
-			ClutterContent		*image;
-
-			image=xfdashboard_image_content_new_for_gicon(priv->iconGIcon, priv->iconSize);
-			clutter_actor_set_content(priv->actorIcon, image);
-			g_object_unref(image);
-		}
-
-		_xfdashboard_label_update_icon_image_size(self);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SIZE]);
 	}
 }
 
-/* Get/set state if icon size will be synchronized */
+/**
+ * xfdashboard_label_get_sync_icon_size:
+ * @self: A #XfdashboardLabel
+ *
+ * Whether the size of icon will be synchronized with size of label at @self.
+ *
+ * Returns: %TRUE if icon size will be synchronized, otherwise %FALSE
+ */
 gboolean xfdashboard_label_get_sync_icon_size(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
 
-	return(self->priv->iconSyncSize);
+	return(self->priv->syncIconSize);
 }
 
+/**
+ * xfdashboard_label_set_sync_icon_size:
+ * @self: A #XfdashboardLabel
+ * @inSync: %TRUE if icon size should be synchronized or %FALSE if not
+ *
+ * If @inSync is %TRUE, the size of icon at @self will be synchronized with
+ * the size of label. If @inSync is %FALSE the icon size set with function
+ * xfdashboard_label_set_icon_size() will be used instead.
+ */
 void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSync)
 {
 	XfdashboardLabelPrivate		*priv;
@@ -1797,27 +1859,41 @@ void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSyn
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->iconSyncSize!=inSync)
+	if(priv->syncIconSize!=inSync)
 	{
 		/* Set value */
-		priv->iconSyncSize=inSync;
-
-		_xfdashboard_label_update_icon_image_size(self);
+		priv->syncIconSize=inSync;
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_SYNC_SIZE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_SYNC_ICON_SIZE]);
 	}
 }
 
-/* Get/set orientation of icon to label */
-XfdashboardOrientation xfdashboard_label_get_icon_orientation(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_get_icon_position:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the position of the icon relative to the text inside the label at @self.
+ *
+ * Returns: The position of icon of type #GtkPositionType
+ */
+GtkPositionType xfdashboard_label_get_icon_position(XfdashboardLabel *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), XFDASHBOARD_ORIENTATION_LEFT);
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_POS_LEFT);
 
-	return(self->priv->iconOrientation);
+	return(self->priv->iconPosition);
 }
 
-void xfdashboard_label_set_icon_orientation(XfdashboardLabel *self, const XfdashboardOrientation inOrientation)
+/**
+ * xfdashboard_label_set_icon_position:
+ * @self: A #XfdashboardLabel
+ * @inPosition: The position of icon of type #GtkPositionType
+ *
+ * Sets the position of the icon relative to the text inside the label at @self
+ * to provided position at @inPosition.
+ */
+void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositionType inPosition)
 {
 	XfdashboardLabelPrivate		*priv;
 
@@ -1826,56 +1902,212 @@ void xfdashboard_label_set_icon_orientation(XfdashboardLabel *self, const Xfdash
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->iconOrientation!=inOrientation)
+	if(priv->iconPosition!=inPosition)
 	{
 		/* Set value */
-		priv->iconOrientation=inOrientation;
+		priv->iconPosition=inPosition;
 
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_ORIENTATION]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_POSITION]);
 	}
 }
 
-/* Get/set text of label */
+/**
+ * xfdashboard_label_get_icon_align:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the alignment of the icon widget at @self in available space and in
+ * opposition orientation as the icon-to-label orientation.
+ *
+ * Returns: The alignment of icon of type #GtkAlign
+ */
+GtkAlign xfdashboard_label_get_icon_align(XfdashboardLabel *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_ALIGN_FILL);
+
+	return(self->priv->iconAlign);
+}
+
+/**
+ * xfdashboard_label_set_icon_align:
+ * @self: A #XfdashboardLabel
+ * @inAlign: The alignment of type äGtkAlign
+ *
+ * Sets the alignment of icon widget at label at @self. That means how to
+ * position the icon widget in available space and in opposition orientation as
+ * the icon-to-label orientation, i.e. how to position icon horizontally if
+ * icon position is top or bottom which means the icon-to-label orientation
+ * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+ * other values are treated as GTK_ALIGN_CENTER.
+ */
+void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inAlign)
+{
+	XfdashboardLabelPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->iconAlign!=inAlign)
+	{
+		/* Set value */
+		priv->iconAlign=inAlign;
+
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_ICON_ALIGN]);
+	}
+}
+
+/**
+ * xfdashboard_label_get_text:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the text of label at @self.
+ *
+ * Returns: The text of label
+ */
 const gchar* xfdashboard_label_get_text(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
-	return(clutter_text_get_text(CLUTTER_TEXT(self->priv->actorLabel)));
+	return(self->priv->markupText);
 }
 
+/**
+ * xfdashboard_label_set_text:
+ * @self: A #XfdashboardLabel
+ * @inMarkupText: The text to set at label
+ *
+ * Sets the text to display of label at @self. The text can be marked up with
+ * the Pango text markup language.
+ */
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText)
 {
 	XfdashboardLabelPrivate		*priv;
+	PangoAttrList				*markupAttrs;
+	gchar						*plainText;
+	GError						*error;
 
 	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
 
 	priv=self->priv;
+	markupAttrs=NULL;
+	plainText=NULL;
+	error=NULL;
+
+	/* If markup text is NULL, set empty string */
+	if(!inMarkupText) inMarkupText="";
 
 	/* Set value if changed */
-	if(g_strcmp0(clutter_text_get_text(CLUTTER_TEXT(priv->actorLabel)), inMarkupText)!=0)
+	if(!priv->markupText ||
+		g_strcmp0(priv->markupText, inMarkupText)!=0)
 	{
-		/* Set value */
-		clutter_text_set_markup(CLUTTER_TEXT(priv->actorLabel), inMarkupText);
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(priv->actorLabel));
+		/* Parse markup text and get plain text and the pango attribute list */
+		if(!pango_parse_markup(inMarkupText,
+								-1,
+								0,
+								&markupAttrs,
+								&plainText,
+								NULL,
+								&error))
+		{
+			/* Show critical warning at console */
+			g_critical("Cannot parse markup to set text at label: %s",
+						error && error->message ? error->message : "Unknown error");
+
+			/* Release allocated resources */
+			if(error!=NULL) g_error_free(error);
+
+			return;
+		}
+
+		/* Release old values */
+		if(priv->markupAttrs)
+		{
+			pango_attr_list_unref(priv->markupAttrs);
+			priv->markupAttrs=NULL;
+		}
+
+		if(priv->markupText)
+		{
+			g_free(priv->markupText);
+			priv->markupText=NULL;
+		}
+
+		/* Set new values */
+		priv->markupText=g_strdup(inMarkupText);
+		priv->markupAttrs=markupAttrs;
+
+		/* Set plain text at label and update pango attributes list at label */
+		gtk_label_set_text(GTK_LABEL(priv->widgetLabel), plainText);
+		_xfdashboard_label_update_pango_attrs(self);
+
+		/* Release allocated resources not needed anymore */
+		g_free(plainText);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT]);
 	}
 }
 
-/* Get/set font of label */
-const gchar* xfdashboard_label_get_font(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_set_text_va:
+ * @self: A #XfdashboardLabel
+ * @inFormat: A standard printf() format string for text
+ * @...: The parameters to insert into the text format string
+ *
+ * Set the formatted text as specified in @inFormat and its parameters as text
+ * at @self.
+ */
+void xfdashboard_label_set_text_va(XfdashboardLabel *self, const gchar *inFormat, ...)
+{
+	gchar		*text;
+	va_list		args;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	/* Build formatted text to set */
+	va_start(args, inFormat);
+	text=g_strdup_vprintf(inFormat, args);
+	va_end(args);
+
+	/* Set formatted text */
+	xfdashboard_label_set_text(self, text);
+
+	/* Release allocated resources */
+	g_free(text);
+}
+
+/**
+ * xfdashboard_label_get_font:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the explicitely set font of label at @self.
+ *
+ * Returns: (nullable): The font of type #PangoFontDescription explicitely set
+ *   at label or %NULL if the default font is used.
+ */
+PangoFontDescription* xfdashboard_label_get_font(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
-	if(self->priv->actorLabel) return(self->priv->font);
-	return(NULL);
+	return(self->priv->labelFont);
 }
 
-void xfdashboard_label_set_font(XfdashboardLabel *self, const gchar *inFont)
+/**
+ * xfdashboard_label_set_font:
+ * @self: A #XfdashboardLabel
+ * @inFontDescription: The font description
+ *
+ * Set the font of label at @self to the font description at @inFontDescription.
+ * If @inFontDescription is %NULL, the default font will be used.
+ */
+void xfdashboard_label_set_font(XfdashboardLabel *self, PangoFontDescription *inFontDescription)
 {
 	XfdashboardLabelPrivate		*priv;
 
@@ -1884,29 +2116,56 @@ void xfdashboard_label_set_font(XfdashboardLabel *self, const gchar *inFont)
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(priv->font, inFont)!=0)
+	if(priv->labelFont!=inFontDescription ||
+		(inFontDescription &&
+			priv->labelFont &&
+			!pango_font_description_equal(inFontDescription, priv->labelFont)))
 	{
 		/* Set value */
-		if(priv->font) g_free(priv->font);
-		priv->font=(inFont ? g_strdup(inFont) : NULL);
+		if(priv->labelFont)
+		{
+			pango_font_description_free(priv->labelFont);
+			priv->labelFont=NULL;
+		}
 
-		clutter_text_set_font_name(CLUTTER_TEXT(priv->actorLabel), priv->font);
-		clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
+		if(inFontDescription)
+		{
+			priv->labelFont=pango_font_description_copy(inFontDescription);
+		}
+
+		/* Update attributes at label widget to apply new color attribute lists
+		 * and to queue a redraw of actor.
+		 */
+		_xfdashboard_label_update_pango_attrs(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_FONT]);
 	}
 }
 
-/* Get/set color of text in label */
-const ClutterColor* xfdashboard_label_get_color(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_get_text_color:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the foreground color of label at @self.
+ *
+ * Returns: The foreground color of label
+ */
+const GdkRGBA* xfdashboard_label_get_text_color(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), NULL);
 
 	return(self->priv->labelColor);
 }
 
-void xfdashboard_label_set_color(XfdashboardLabel *self, const ClutterColor *inColor)
+/**
+ * xfdashboard_label_set_text_color:
+ * @self: A #XfdashboardLabel
+ * @inColor: The foreground color to set
+ *
+ * Set the foreground color of label at @self to @inColor.
+ */
+void xfdashboard_label_set_text_color(XfdashboardLabel *self, const GdkRGBA *inColor)
 {
 	XfdashboardLabelPrivate		*priv;
 
@@ -1916,28 +2175,48 @@ void xfdashboard_label_set_color(XfdashboardLabel *self, const ClutterColor *inC
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(!priv->labelColor || !clutter_color_equal(inColor, priv->labelColor))
+	if(!priv->labelColor ||
+		!gdk_rgba_equal(inColor, priv->labelColor))
 	{
 		/* Set value */
-		if(priv->labelColor) clutter_color_free(priv->labelColor);
-		priv->labelColor=clutter_color_copy(inColor);
+		if(priv->labelColor) gdk_rgba_free(priv->labelColor);
+		priv->labelColor=gdk_rgba_copy(inColor);
 
-		clutter_text_set_color(CLUTTER_TEXT(priv->actorLabel), priv->labelColor);
-		clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
+		/* Update attributes at label widget to apply new color attribute lists
+		 * and to queue a redraw of actor.
+		 */
+		_xfdashboard_label_update_pango_attrs(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_COLOR]);
 	}
 }
 
-/* Get/set ellipsize mode if label's text is getting too long */
+/**
+ * xfdashboard_label_set_ellipsize_mode:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the mode how to ellipsize the text at label at @self if there is not
+ * enough space to render the entire string.
+ *
+ * Returns: The ellipsize mode of type #PangoEllipsizeMode
+ */
 PangoEllipsizeMode xfdashboard_label_get_ellipsize_mode(XfdashboardLabel *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), 0);
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), PANGO_ELLIPSIZE_NONE);
 
 	return(self->priv->labelEllipsize);
 }
 
+/**
+ * xfdashboard_label_set_ellipsize_mode:
+ * @self: A #XfdashboardLabel
+ * @inMode: A #PangoEllipsizeMode
+ *
+ * Sets the mode used to ellipsize (add an ellipsis: "...") to the text 
+ * if there is not enough space to render the entire string to @inMode
+ * at label at @self.
+ */
 void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEllipsizeMode inMode)
 {
 	XfdashboardLabelPrivate		*priv;
@@ -1952,15 +2231,23 @@ void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEll
 		/* Set value */
 		priv->labelEllipsize=inMode;
 
-		clutter_text_set_ellipsize(CLUTTER_TEXT(priv->actorLabel), priv->labelEllipsize);
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		gtk_label_set_ellipsize(GTK_LABEL(priv->widgetLabel), priv->labelEllipsize);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ELLIPSIZE_MODE]);
 	}
 }
 
-/* Get/set single line mode */
+/**
+ * xfdashboard_label_get_single_line_mode:
+ * @self: A #XfdashboardLabel
+ *
+ * Returns if the label at @self is in single line mode.
+ *
+ * Returns: %TRUE if label is in single line mode and displays only one line or
+ *   %FALSE if label shows one or more lines.
+ */
 gboolean xfdashboard_label_get_single_line_mode(XfdashboardLabel *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), FALSE);
@@ -1968,6 +2255,15 @@ gboolean xfdashboard_label_get_single_line_mode(XfdashboardLabel *self)
 	return(self->priv->isSingleLineMode);
 }
 
+/**
+ * xfdashboard_label_set_single_line_mode:
+ * @self: A #XfdashboardLabel
+ * @inSingleLineMode: %TRUE if the label should be in single line mode
+ *
+ * Sets whether the label at @self is in single line mode. If %TRUE is passed
+ * at @inSingleLineMode then the label will one show one line. Pass %FALSE to
+ * allow one or more lines.
+ */
 void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboolean inSingleLineMode)
 {
 	XfdashboardLabelPrivate		*priv;
@@ -1982,23 +2278,40 @@ void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboole
 		/* Set value */
 		priv->isSingleLineMode=inSingleLineMode;
 
-		clutter_text_set_single_line_mode(CLUTTER_TEXT(priv->actorLabel), priv->isSingleLineMode);
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		gtk_label_set_single_line_mode(GTK_LABEL(priv->widgetLabel), priv->isSingleLineMode);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
 	}
 }
 
-/* Get/set justification (line alignment) of label */
-PangoAlignment xfdashboard_label_get_text_justification(XfdashboardLabel *self)
+/**
+ * xfdashboard_label_get_text_justification:
+ * @self: A #XfdashboardLabel
+ *
+ * Returns the alignment of the lines relative to each other from label
+ * at @self.
+ *
+ * Returns: The text justification of type #GtkJustification
+ */
+GtkJustification xfdashboard_label_get_text_justification(XfdashboardLabel *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), PANGO_ALIGN_LEFT);
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_JUSTIFY_LEFT);
 
-	return(self->priv->textJustification);
+	return(self->priv->labelJustification);
 }
 
-void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const PangoAlignment inJustification)
+/**
+ * xfdashboard_label_set_text_justification:
+ * @self: A #XfdashboardLabel
+ * @inJustification: The text justification of type #GtkJustification
+ *
+ * Sets the alignment of the lines in the text to @inJustification of the label
+ * at @self relative to each other. It has no effects on labels containing only
+ * a single line.
+ */
+void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJustification inJustification)
 {
 	XfdashboardLabelPrivate		*priv;
 
@@ -2007,15 +2320,66 @@ void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const Pang
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->textJustification!=inJustification)
+	if(priv->labelJustification!=inJustification)
 	{
 		/* Set value */
-		priv->textJustification=inJustification;
+		priv->labelJustification=inJustification;
 
-		clutter_text_set_line_alignment(CLUTTER_TEXT(priv->actorLabel), priv->textJustification);
-		clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
+		gtk_label_set_justify(GTK_LABEL(priv->widgetLabel), priv->labelJustification);
+
+		/* Queue resize/relayout */
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_SINGLE_LINE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_JUSTIFY]);
+	}
+}
+
+/**
+ * xfdashboard_label_get_text_align:
+ * @self: A #XfdashboardLabel
+ *
+ * Gets the alignment of the text widget at @self in available space and in
+ * opposition orientation as the icon-to-label orientation.
+ *
+ * Returns: The alignment of icon of type #GtkAlign
+ */
+GtkAlign xfdashboard_label_get_text_align(XfdashboardLabel *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_LABEL(self), GTK_ALIGN_FILL);
+
+	return(self->priv->labelAlign);
+}
+
+/**
+ * xfdashboard_label_set_text_align:
+ * @self: A #XfdashboardLabel
+ * @inAlign: The alignment of type äGtkAlign
+ *
+ * Sets the alignment of text widget at label at @self. That means how to
+ * position the text widget in available space and in opposition orientation as
+ * the icon-to-label orientation, i.e. how to position icon horizontally if
+ * icon position is top or bottom which means the icon-to-label orientation
+ * is vertical.. Only GTK_ALIGN_START and GTK_ALIGN_END are handled and all
+ * other values are treated as GTK_ALIGN_CENTER.
+ */
+void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inAlign)
+{
+	XfdashboardLabelPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LABEL(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->labelAlign!=inAlign)
+	{
+		/* Set value */
+		priv->labelAlign=inAlign;
+
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLabelProperties[PROP_TEXT_ALIGN]);
 	}
 }

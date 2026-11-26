@@ -2,7 +2,7 @@
  * application-button: A button representing an application
  *                     (either by menu item or desktop file)
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -32,11 +32,10 @@
 #include <garcon/garcon.h>
 
 #include <libxfdashboard/button.h>
-#include <libxfdashboard/desktop-app-info.h>
-#include <libxfdashboard/popup-menu.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_APPLICATION_BUTTON				(xfdashboard_application_button_get_type())
 #define XFDASHBOARD_APPLICATION_BUTTON(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_APPLICATION_BUTTON, XfdashboardApplicationButton))
 #define XFDASHBOARD_IS_APPLICATION_BUTTON(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_APPLICATION_BUTTON))
@@ -48,6 +47,12 @@ typedef struct _XfdashboardApplicationButton			XfdashboardApplicationButton;
 typedef struct _XfdashboardApplicationButtonClass		XfdashboardApplicationButtonClass;
 typedef struct _XfdashboardApplicationButtonPrivate		XfdashboardApplicationButtonPrivate;
 
+/**
+ * XfdashboardApplicationButton:
+ *
+ * The #XfdashboardApplicationButton structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardApplicationButton
 {
 	/*< private >*/
@@ -58,6 +63,11 @@ struct _XfdashboardApplicationButton
 	XfdashboardApplicationButtonPrivate		*priv;
 };
 
+/**
+ * XfdashboardApplicationButtonClass:
+ *
+ * The #XfdashboardApplicationButtonClass structure contains only private data
+ */
 struct _XfdashboardApplicationButtonClass
 {
 	/*< private >*/
@@ -68,11 +78,12 @@ struct _XfdashboardApplicationButtonClass
 	/* Virtual functions */
 };
 
-/* Public API */
-GType xfdashboard_application_button_get_type(void);
 
-ClutterActor* xfdashboard_application_button_new(void);
-ClutterActor* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo);
+/* Public API */
+GType xfdashboard_application_button_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_application_button_new(void);
+GtkWidget* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo);
 
 GAppInfo* xfdashboard_application_button_get_app_info(XfdashboardApplicationButton *self);
 void xfdashboard_application_button_set_app_info(XfdashboardApplicationButton *self,
@@ -91,14 +102,8 @@ void xfdashboard_application_button_set_format_title_description(XfdashboardAppl
 																	const gchar *inFormat);
 
 const gchar* xfdashboard_application_button_get_display_name(XfdashboardApplicationButton *self);
-const gchar* xfdashboard_application_button_get_icon_name(XfdashboardApplicationButton *self);
 
 gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *self, GAppLaunchContext *inContext);
-
-guint xfdashboard_application_button_add_popup_menu_items_for_windows(XfdashboardApplicationButton *self,
-																		XfdashboardPopupMenu *inMenu);
-guint xfdashboard_application_button_add_popup_menu_items_for_actions(XfdashboardApplicationButton *self,
-																		XfdashboardPopupMenu *inMenu);
 
 G_END_DECLS
 

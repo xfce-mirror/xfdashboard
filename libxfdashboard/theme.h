@@ -2,7 +2,7 @@
  * theme: Top-level theme object (parses key file and manages loading
  *        resources like css style files, xml layout files etc.)
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,15 +29,14 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
-
 #include <libxfdashboard/theme-css.h>
 #include <libxfdashboard/theme-layout.h>
-#include <libxfdashboard/theme-effects.h>
-#include <libxfdashboard/theme-animation.h>
+// TODO: #include <libxfdashboard/theme-effects.h>
+// TODO: #include <libxfdashboard/theme-animation.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_THEME					(xfdashboard_theme_get_type())
 #define XFDASHBOARD_THEME(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_THEME, XfdashboardTheme))
 #define XFDASHBOARD_IS_THEME(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_THEME))
@@ -80,6 +79,7 @@ struct _XfdashboardThemeClass
 	/* Virtual functions */
 };
 
+
 /* Errors */
 /**
  * XFDASHBOARD_THEME_ERROR:
@@ -107,7 +107,7 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_ERROR >*/
 
 
 /* Public API */
-GType xfdashboard_theme_get_type(void);
+GType xfdashboard_theme_get_type(void) G_GNUC_CONST;
 
 XfdashboardTheme* xfdashboard_theme_new(const gchar *inThemeName);
 
@@ -122,8 +122,8 @@ gboolean xfdashboard_theme_load(XfdashboardTheme *self,
 
 XfdashboardThemeCSS* xfdashboard_theme_get_css(XfdashboardTheme *self);
 XfdashboardThemeLayout* xfdashboard_theme_get_layout(XfdashboardTheme *self);
-XfdashboardThemeEffects* xfdashboard_theme_get_effects(XfdashboardTheme *self);
-XfdashboardThemeAnimation* xfdashboard_theme_get_animation(XfdashboardTheme *self);
+// TODO: XfdashboardThemeEffects* xfdashboard_theme_get_effects(XfdashboardTheme *self);
+// TODO: XfdashboardThemeAnimation* xfdashboard_theme_get_animation(XfdashboardTheme *self);
 
 G_END_DECLS
 

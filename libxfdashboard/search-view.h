@@ -1,5 +1,5 @@
 /*
- * search-view: A view showing applications matching search criteria
+ * search-view: A view showing result items matching search criteria
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -61,8 +61,6 @@ struct _XfdashboardSearchView
 
 /**
  * XfdashboardSearchViewClass:
- * @search_reset: Class handler for the #XfdashboardSearchViewClass::search-reset signal
- * @search_updated: Class handler for the #XfdashboardSearchViewClass::search-updated signal
  *
  * The #XfdashboardSearchViewClass structure contains only private data
  */
@@ -74,15 +72,10 @@ struct _XfdashboardSearchViewClass
 
 	/*< public >*/
 	/* Virtual functions */
-	void (*search_reset)(XfdashboardSearchView *self);
-	void (*search_updated)(XfdashboardSearchView *self);
 };
 
 /* Public API */
-GType xfdashboard_search_view_get_type(void);
-
-void xfdashboard_search_view_reset_search(XfdashboardSearchView *self);
-void xfdashboard_search_view_update_search(XfdashboardSearchView *self, const gchar *inSearchString);
+GType xfdashboard_search_view_get_type(void) G_GNUC_CONST;
 
 G_END_DECLS
 

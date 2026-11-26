@@ -1,24 +1,24 @@
 /*
  * drop-action: Drop action for drop targets
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_DROP_ACTION__
@@ -28,12 +28,12 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
-
+#include <libxfdashboard/action.h>
 #include <libxfdashboard/drag-action.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_DROP_ACTION				(xfdashboard_drop_action_get_type())
 #define XFDASHBOARD_DROP_ACTION(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_DROP_ACTION, XfdashboardDropAction))
 #define XFDASHBOARD_IS_DROP_ACTION(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_DROP_ACTION))
@@ -45,38 +45,56 @@ typedef struct _XfdashboardDropAction				XfdashboardDropAction;
 typedef struct _XfdashboardDropActionClass			XfdashboardDropActionClass;
 typedef struct _XfdashboardDropActionPrivate		XfdashboardDropActionPrivate;
 
+/**
+ * XfdashboardDropAction:
+ *
+ * The #XfdashboardDropAction structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardDropAction
 {
 	/*< private >*/
 	/* Parent instance */
-	ClutterAction					parent_instance;
+	XfdashboardAction				parent_instance;
 
 	/* Private structure */
 	XfdashboardDropActionPrivate	*priv;
 };
 
+/**
+ * XfdashboardDropActionClass:
+ * @begin: Class handler for the #XfdashboardDropActionClass::begin signal
+ * @can_drop: Class handler for the #XfdashboardDropActionClass::can-drop signal
+ * @drop: Class handler for the #XfdashboardDropActionClass::drop signal
+ * @end: Class handler for the #XfdashboardDropActionClass::end signal
+ * @drag_enter: Class handler for the #XfdashboardDropActionClass::drag-enter signal
+ * @drag_motion: Class handler for the #XfdashboardDropActionClass::drag-motion signal
+ * @drag_leave: Class handler for the #XfdashboardDropActionClass::drag-leave signal
+ *
+ * The #XfdashboardQuicklaunchClass structure contains only private data
+ */
 struct _XfdashboardDropActionClass
 {
 	/*< private >*/
 	/* Parent class */
-	ClutterActionClass				parent_class;
+	XfdashboardActionClass			parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	gboolean (*begin)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction);
-	gboolean (*can_drop)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gfloat inX, gfloat inY);
-	void (*drop)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gfloat inX, gfloat inY);
+	gboolean (*can_drop)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gint inX, gint inY);
+	void (*drop)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gint inX, gint inY);
 	void (*end)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction);
 
 	void (*drag_enter)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction);
-	void (*drag_motion)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gfloat inX, gfloat inY);
+	void (*drag_motion)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction, gint inX, gint inY);
 	void (*drag_leave)(XfdashboardDropAction *self, XfdashboardDragAction *inDragAction);
 };
 
 /* Public API */
-GType xfdashboard_drop_action_get_type(void);
+GType xfdashboard_drop_action_get_type(void) G_GNUC_CONST;
 
-ClutterAction* xfdashboard_drop_action_new();
+XfdashboardAction* xfdashboard_drop_action_new();
 
 GSList* xfdashboard_drop_action_get_targets(void);
 

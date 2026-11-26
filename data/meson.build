@@ -22,7 +22,6 @@ i18n.merge_file(
 )
 
 desktop_files = [
-  'org.xfce.xfdashboard-settings.desktop',
   'org.xfce.xfdashboard.desktop',
 ]
 

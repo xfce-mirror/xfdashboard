@@ -2,7 +2,7 @@
  * live-window-simple: An actor showing the content of a window which will
  *                     be updated if changed and visible on active workspace.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,10 +29,10 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
-#include <libxfdashboard/background.h>
-#include <libxfdashboard/window-tracker.h>
+#include <libxfdashboard/actor.h>
+#include <libxfdashboard/window-tracker-window.h>
 
 G_BEGIN_DECLS
 
@@ -63,21 +63,35 @@ typedef struct _XfdashboardLiveWindowSimple				XfdashboardLiveWindowSimple;
 typedef struct _XfdashboardLiveWindowSimpleClass		XfdashboardLiveWindowSimpleClass;
 typedef struct _XfdashboardLiveWindowSimplePrivate		XfdashboardLiveWindowSimplePrivate;
 
+/**
+ * XfdashboardLiveWindowSimple:
+ *
+ * The #XfdashboardLiveWindowSimple structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardLiveWindowSimple
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground			parent_instance;
+	XfdashboardActor					parent_instance;
 
 	/* Private structure */
 	XfdashboardLiveWindowSimplePrivate	*priv;
 };
 
+/**
+ * XfdashboardLiveWindowSimpleClass:
+ * @geometry_changed: Class handler for the #XfdashboardLiveWindowSimpleClass::geometry-changed signal
+ * @visibility_changed: Class handler for the #XfdashboardLiveWindowSimpleClass::visibility-changed signal
+ * @workspace_changed: Class handler for the #XfdashboardLiveWindowSimpleClass::workspace-changed signal
+ *
+ * The #XfdashboardLiveWindowSimpleClass structure contains only private data
+ */
 struct _XfdashboardLiveWindowSimpleClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass		parent_class;
+	XfdashboardActorClass				parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
@@ -86,11 +100,12 @@ struct _XfdashboardLiveWindowSimpleClass
 	void (*workspace_changed)(XfdashboardLiveWindowSimple *self);
 };
 
-/* Public API */
-GType xfdashboard_live_window_simple_get_type(void);
 
-ClutterActor* xfdashboard_live_window_simple_new(void);
-ClutterActor* xfdashboard_live_window_simple_new_for_window(XfdashboardWindowTrackerWindow *inWindow);
+/* Public API */
+GType xfdashboard_live_window_simple_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_live_window_simple_new(void);
+GtkWidget* xfdashboard_live_window_simple_new_for_window(XfdashboardWindowTrackerWindow *inWindow);
 
 XfdashboardWindowTrackerWindow* xfdashboard_live_window_simple_get_window(XfdashboardLiveWindowSimple *self);
 void xfdashboard_live_window_simple_set_window(XfdashboardLiveWindowSimple *self, XfdashboardWindowTrackerWindow *inWindow);

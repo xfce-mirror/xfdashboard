@@ -1,9 +1,7 @@
 /*
- * theme-css: A theme used for rendering xfdashboard actors with CSS.
- *            The parser and the handling of CSS files is heavily based
- *            on mx-css, mx-style and mx-stylable of library mx
+ * theme-css: A theme used for rendering xfdashboard widgets with CSS
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,6 +34,11 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+typedef struct _XfdashboardThemeCSSValue			XfdashboardThemeCSSValue;
+
+
+/* Object declaration */
 #define XFDASHBOARD_TYPE_THEME_CSS					(xfdashboard_theme_css_get_type())
 #define XFDASHBOARD_THEME_CSS(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_THEME_CSS, XfdashboardThemeCSS))
 #define XFDASHBOARD_IS_THEME_CSS(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_THEME_CSS))
@@ -67,7 +70,8 @@ struct _XfdashboardThemeCSS
  * XfdashboardThemeCSSClass:
  *
  * The #XfdashboardThemeCSSClass structure contains only private data
- */struct _XfdashboardThemeCSSClass
+ */
+struct _XfdashboardThemeCSSClass
 {
 	/*< private >*/
 	/* Parent class */
@@ -76,6 +80,7 @@ struct _XfdashboardThemeCSS
 	/*< public >*/
 	/* Virtual functions */
 };
+
 
 /* Errors */
 /**
@@ -102,25 +107,13 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_CSS_ERROR >*/
 	XFDASHBOARD_THEME_CSS_ERROR_INVALID_ARGUMENT,
 	XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
 	XFDASHBOARD_THEME_CSS_ERROR_PARSER_ERROR,
-	XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR
+	XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
+	XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR
 } XfdashboardThemeCSSError;
 
-/* Public declarations */
-typedef struct _XfdashboardThemeCSSValue			XfdashboardThemeCSSValue;
-
-/**
- * XfdashboardThemeCSSValue:
- * @value: The textual value (string) of a CSS property
- * @source: The source CSS file
- */
-struct _XfdashboardThemeCSSValue
-{
-	const gchar						*value;
-	const gchar						*source;
-};
 
 /* Public API */
-GType xfdashboard_theme_css_get_type(void);
+GType xfdashboard_theme_css_get_type(void) G_GNUC_CONST;
 
 XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath);
 
@@ -131,6 +124,12 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 
 GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 													XfdashboardStylable *inStylable);
+
+const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self);
+const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self);
+GValue* xfdashboard_theme_css_value_transform(XfdashboardThemeCSSValue *self,
+												GType inTransformType,
+												GError **outError);
 
 G_END_DECLS
 

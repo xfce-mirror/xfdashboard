@@ -1,7 +1,7 @@
 /*
- * window: A managed window of window manager
+ * window-content: A content to share image of a window
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,34 +21,50 @@
  * 
  */
 
-#define COGL_ENABLE_EXPERIMENTAL_API
-#define CLUTTER_ENABLE_EXPERIMENTAL_API
+/**
+ * SECTION:window-content-x11
+ * @short_description: A content to display live window previews
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowContentX11 is a #XfdashboardContent to delegate painting
+ * the content of a window.
+ *
+ * If the X extension XComposite and XDamage are available it is able to update
+ * the window whenever the window content has changed resulting in live previews
+ * of windows. If only the X extension XComposite is available it can still
+ * show the window content but as still image, i.e. a snapshot of the window.
+ * But if XComposite extenstion is not available no window content may be shown
+ * and it will fallback to use the window icon instead.
+ *
+ * Multiple widgets can use the same #XfdashboardWindowContentX11 instance,
+ * in order to share resources.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/x11/window-content-x11.h>
 
-#include <glib/gi18n-lib.h>
-#include <clutter/x11/clutter-x11.h>
-#ifdef CLUTTER_WINDOWING_GDK
-#include <clutter/gdk/clutter-gdk.h>
-#endif
-#include <cogl/cogl-texture-pixmap-x11.h>
+#include <X11/Xlib.h>
+#include <gdk/x11/gdkx.h>
 #ifdef HAVE_XCOMPOSITE
 #include <X11/extensions/Xcomposite.h>
 #endif
 #ifdef HAVE_XDAMAGE
 #include <X11/extensions/Xdamage.h>
 #endif
-#include <gdk/gdkx.h>
+#ifdef HAVE_XSHM
+#include <sys/ipc.h>
+#include <sys/shm.h>
+#include <X11/extensions/XShm.h>
+#endif
 
-#include <libxfdashboard/window-content.h>
 #include <libxfdashboard/x11/window-tracker-x11.h>
-#include <libxfdashboard/x11/window-tracker-window-x11.h>
 #include <libxfdashboard/core.h>
-#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/settings.h>
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/settings.h>
-#include <libxfdashboard/enums.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -61,59 +77,61 @@ typedef enum /*< skip,prefix=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE >*/
 	XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE
 } XfdashboardWindowContentX11WorkaroundMode;
 
+
+/* Forward declaration */
+static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrackerWindowX11 *inWindow, const XEvent *inEvent, gpointer inUserData);
+
+
 /* Define this class in GObject system */
-static void _xfdashboard_window_content_clutter_content_iface_init(ClutterContentIface *iface);
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface);
 static void _xfdashboard_window_content_x11_stylable_iface_init(XfdashboardStylableInterface *iface);
 
 struct _XfdashboardWindowContentX11Private
 {
 	/* Properties related */
 	XfdashboardWindowTrackerWindowX11			*window;
-	ClutterColor								*outlineColor;
-	gfloat										outlineWidth;
-	gboolean									isSuspended;
+	gboolean									isMapped;
 	gboolean									includeWindowFrame;
 
-	gboolean									unmappedWindowIconXFill;
-	gboolean									unmappedWindowIconYFill;
-	gfloat										unmappedWindowIconXAlign;
-	gfloat										unmappedWindowIconYAlign;
-	gfloat										unmappedWindowIconXScale;
-	gfloat										unmappedWindowIconYScale;
-	XfdashboardAnchorPoint						unmappedWindowIconAnchorPoint;
-
-	gchar										*styleClasses;
-	gchar										*stylePseudoClasses;
-
 	/* Instance related */
-	gboolean									isFallback;
-	CoglTexture									*texture;
+	Display										*display;
+	GdkDisplay									*gdkDisplay;
+
 	Window										xWindowID;
+
+	XImage										*image;
+#ifdef HAVE_XCOMPOSITE
+	gboolean									isRedirectedWindow;
 	Pixmap										pixmap;
+#endif
 #ifdef HAVE_XDAMAGE
 	Damage										damage;
 #endif
+#ifdef HAVE_XSHM
+	XShmSegmentInfo								shmInfo;
+	Visual										*shmVisual;
+	int											shmDepth;
+#endif
 
-	guint										suspendSignalID;
-	gboolean									isMapped;
-	gboolean									isAppSuspended;
+	GdkMemoryTextureBuilder						*builder;
+	GdkTexture									*texture;
 
-	XfdashboardWindowTracker					*windowTracker;
-	XfdashboardWindowContentX11WorkaroundMode	workaroundMode;
-	guint										workaroundStateSignalID;
-
-	gboolean									suspendAfterResumeOnIdle;
-
-	guint										windowClosedSignalID;
+	GdkTexture									*fallbackTexture;
 
 	XfdashboardSettings							*settings;
+	XfdashboardWindowContentX11WorkaroundMode	workaroundMode;
+	XfdashboardWindowTrackerWindowState			workaroundOriginState;
+	XfdashboardWindowTrackerWorkspace			*workaroundOriginWorkspace;
+	guint										workaroundStateSignalID;
+	guint										workaroundClosedSignalID;
+	guint										workaroundCoreShutdownSignalID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowContentX11,
 						xfdashboard_window_content_x11,
 						XFDASHBOARD_TYPE_WINDOW_CONTENT,
 						G_ADD_PRIVATE(XfdashboardWindowContentX11)
-						G_IMPLEMENT_INTERFACE(CLUTTER_TYPE_CONTENT, _xfdashboard_window_content_clutter_content_iface_init)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_window_content_x11_content_iface_init)
 						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_STYLABLE, _xfdashboard_window_content_x11_stylable_iface_init))
 
 /* Properties */
@@ -122,21 +140,8 @@ enum
 	PROP_0,
 
 	PROP_WINDOW,
-
-	PROP_SUSPENDED,
-
-	PROP_OUTLINE_COLOR,
-	PROP_OUTLINE_WIDTH,
-
+	PROP_MAPPED,
 	PROP_INCLUDE_WINDOW_FRAME,
-
-	PROP_UNMAPPED_WINDOW_ICON_X_FILL,
-	PROP_UNMAPPED_WINDOW_ICON_Y_FILL,
-	PROP_UNMAPPED_WINDOW_ICON_X_ALIGN,
-	PROP_UNMAPPED_WINDOW_ICON_Y_ALIGN,
-	PROP_UNMAPPED_WINDOW_ICON_X_SCALE,
-	PROP_UNMAPPED_WINDOW_ICON_Y_SCALE,
-	PROP_UNMAPPED_WINDOW_ICON_ANCHOR_POINT,
 
 	/* From interface: XfdashboardStylable */
 	PROP_STYLE_CLASSES,
@@ -147,267 +152,588 @@ enum
 
 static GParamSpec* XfdashboardWindowContentX11Properties[PROP_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
+
+/* Callback function used from registered callbacks in X event filter */
+typedef gboolean (*XfdashboardWindowTrackerWindowX11FilterFunc)(XfdashboardWindowTrackerWindowX11 *inWindow,
+																const XEvent *inXEevent,
+																gpointer inUserData);
+
+/* A callback entry used by event filter signal handler */
+typedef struct
+{
+	XfdashboardWindowTrackerWindowX11				*window;
+	XfdashboardWindowTrackerWindowX11FilterFunc		filterFunc;
+	gpointer										userData;
+} XfdashboardWindowTrackerWindowX11FilterCallback;
+
+/* List of registered callbacks for X event filter signal handler */
+static GList* 		_xfdashboard_window_content_x11_x_filter_callbacks=NULL;
+
+/* Signal handler ID of X event filter */
+static gulong 		_xfdashboard_window_content_x11_x_filter_signal_id=0;
+
+/* X composite extension related */
 #define COMPOSITE_VERSION_MIN_MAJOR		0
 #define COMPOSITE_VERSION_MIN_MINOR		2
+static gboolean		_xfdashboard_window_content_x11_have_composite_extension=FALSE;
+static int			_xfdashboard_window_content_x11_composite_event_base=0;
 
-struct _XfdashboardWindowContentX11PriorityMap
+/* X damage extension related */
+static gboolean		_xfdashboard_window_content_x11_have_damage_extension=FALSE;
+static int			_xfdashboard_window_content_x11_damage_event_base=0;
+
+/* X shared memory extension related */
+static gboolean		_xfdashboard_window_content_x11_have_shm_extension=FALSE;
+
+/* The global cache for window contents */
+static GList*		_xfdashboard_window_content_x11_cache=NULL;
+
+/* Callback to handle X events */
+static gboolean _xfdashboard_window_content_x11_filter_x_events(GdkX11Display *inDisplay,
+																gpointer *inXEvent,
+																gpointer inUserData)
 {
-	const gchar		*name;
-	gint			priority;
-};
-typedef struct _XfdashboardWindowContentX11PriorityMap		XfdashboardWindowContentX11PriorityMap;
+	const XEvent										*xEvent;
+	GList												*iter;
+	XfdashboardWindowTrackerWindowX11FilterCallback		*callback;
+	gboolean											result;
 
-static gboolean									_xfdashboard_window_content_x11_have_checked_extensions=FALSE;
-static gboolean									_xfdashboard_window_content_x11_have_composite_extension=FALSE;
-static gboolean									_xfdashboard_window_content_x11_have_damage_extension=FALSE;
-static int										_xfdashboard_window_content_x11_damage_event_base=0;
+	g_return_val_if_fail(GDK_IS_X11_DISPLAY(inDisplay), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inXEvent, GDK_EVENT_PROPAGATE);
 
-static GList*									_xfdashboard_window_content_x11_resume_idle_queue=NULL;
-static guint									_xfdashboard_window_content_x11_resume_idle_id=0;
-static guint									_xfdashboard_window_content_x11_resume_shutdown_signal_id=0;
+	xEvent=(const XEvent*)inXEvent;
 
-static guint									_xfdashboard_window_content_x11_settings_priority_notify_id=0;
-static gint										_xfdashboard_window_content_x11_window_creation_priority=-1;
-static XfdashboardWindowContentX11PriorityMap	_xfdashboard_window_content_x11_window_creation_priority_map[]=
-												{
-													{ "immediate", -1 }, /* First entry is default value */
-													{ "high", G_PRIORITY_HIGH_IDLE },
-													{ "normal", G_PRIORITY_DEFAULT_IDLE },
-													{ "low", G_PRIORITY_LOW },
-													{ NULL, 0 },
-												};
-static guint									_xfdashboard_window_content_x11_window_creation_shutdown_signal_id=0;
-
-/* Forward declarations */
-static void _xfdashboard_window_content_x11_suspend(XfdashboardWindowContentX11 *self);
-static void _xfdashboard_window_content_x11_resume(XfdashboardWindowContentX11 *self);
-static gboolean _xfdashboard_window_content_x11_resume_on_idle(gpointer inUserData);
-
-
-/* Remove all entries from resume queue and release all allocated resources */
-static void _xfdashboard_window_content_x11_destroy_resume_queue(void)
-{
-	XfdashboardCore							*core;
-	gint									queueSize;
-
-	/* Disconnect application "shutdown" signal handler */
-	if(_xfdashboard_window_content_x11_resume_shutdown_signal_id)
+#ifdef HAVE_XDAMAGE
+	/* If X event is a damage event, iterate through list of callbacks and for
+	 * each entry check if a window is set, user data is set and is a content,
+	 * and finally check if its damage ID matches the damage of the X event.
+	 */
+	if(xEvent->type==(_xfdashboard_window_content_x11_damage_event_base+XDamageNotify))
 	{
-		XFDASHBOARD_DEBUG(NULL, WINDOWS,
-							"Disconnecting shutdown signal handler %u because of resume queue destruction",
-							_xfdashboard_window_content_x11_resume_shutdown_signal_id);
+		XDamageNotifyEvent								*damageEvent;
+		XfdashboardWindowContentX11						*content;
 
-		core=xfdashboard_core_get_default();
-		g_signal_handler_disconnect(core, _xfdashboard_window_content_x11_resume_shutdown_signal_id);
-		_xfdashboard_window_content_x11_resume_shutdown_signal_id=0;
-	}
+		/* Get damage event */
+		damageEvent=(XDamageNotifyEvent*)inXEvent;
 
-	/* Remove idle source if available */
-	if(_xfdashboard_window_content_x11_resume_idle_id)
-	{
-		XFDASHBOARD_DEBUG(NULL, WINDOWS,
-							"Removing resume window content idle source with ID %u",
-							_xfdashboard_window_content_x11_resume_idle_id);
-
-		g_source_remove(_xfdashboard_window_content_x11_resume_idle_id);
-		_xfdashboard_window_content_x11_resume_idle_id=0;
-	}
-
-	/* Destroy resume-on-idle queue if available*/
-	if(_xfdashboard_window_content_x11_resume_idle_queue)
-	{
-		queueSize=g_list_length(_xfdashboard_window_content_x11_resume_idle_queue);
-		if(queueSize>0) g_warning("Destroying window content resume queue containing %d windows.", queueSize);
-#ifdef DEBUG
-		if(queueSize>0)
+		/* Iterate through callback entries and lookup the one to call */
+		for(iter=_xfdashboard_window_content_x11_x_filter_callbacks; iter; iter=g_list_next(iter))
 		{
-			GList								*iter;
-			XfdashboardWindowContentX11			*content;
-			XfdashboardWindowTrackerWindow		*window;
+			/* Get callback entry */
+			callback=(XfdashboardWindowTrackerWindowX11FilterCallback*)(iter->data);
+			if(!callback) continue;
 
-			for(iter=_xfdashboard_window_content_x11_resume_idle_queue; iter; iter=g_list_next(iter))
-			{
-				content=XFDASHBOARD_WINDOW_CONTENT_X11(iter->data);
-				window=xfdashboard_window_content_x11_get_window(content);
-				g_print("Window content in resume queue: Item %s@%p for window '%s'\n",
-							G_OBJECT_TYPE_NAME(content), content,
-							xfdashboard_window_tracker_window_get_name(window));
-			}
+			/* Skip callback entry if no window is set */
+			if(!callback->window) continue;
+
+			/* Skip callback entry if no user data is set or the user data is
+			 * not a X11 window content.
+			 */
+			if(!callback->userData) continue;
+			if(!XFDASHBOARD_IS_WINDOW_CONTENT_X11(callback->userData)) continue;
+
+			/* Skip callback entry if its damage does not match the event one */
+			content=XFDASHBOARD_WINDOW_CONTENT_X11(callback->userData);
+			if(content->priv->damage!=damageEvent->damage) continue;
+
+			/* Call filter function */
+			result=callback->filterFunc(callback->window, xEvent, callback->userData);
+			if(result==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 		}
+
+		/* If we get here, all matching callbacks have been called but no one has
+		 * stopped the event, so propagate it.
+		 */
+		return(GDK_EVENT_PROPAGATE);
+	}
 #endif
 
-		XFDASHBOARD_DEBUG(NULL, WINDOWS, "Destroying window content resume queue");
-		g_list_free(_xfdashboard_window_content_x11_resume_idle_queue);
-		_xfdashboard_window_content_x11_resume_idle_queue=NULL;
+	/* Iterate through list of callbacks and call each one until end of list is
+	 * reached or stop at first one returning GDK_EVENT_STOP.
+	 */
+	for(iter=_xfdashboard_window_content_x11_x_filter_callbacks; iter; iter=g_list_next(iter))
+	{
+		/* Get callback entry */
+		callback=(XfdashboardWindowTrackerWindowX11FilterCallback*)(iter->data);
+		if(!callback) continue;
+
+		/* Skip callback entry if it does not match window */
+		if(callback->window &&
+			xfdashboard_window_tracker_window_x11_get_xid(callback->window)!=xEvent->xany.window)
+		{
+			continue;
+		}
+
+		/* Call filter function */
+		result=callback->filterFunc(callback->window, xEvent, callback->userData);
+		if(result==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 	}
+
+  /* If we get here, all callbacks have been called and no one stopped event */
+  return(GDK_EVENT_PROPAGATE);
 }
 
-/* Remove window content from resume on idle queue */
-static void _xfdashboard_window_content_x11_resume_on_idle_remove(XfdashboardWindowContentX11 *self)
+/* Remove a X11 (window) event filter handler */
+static void _xfdashboard_window_content_x11_remove_x_filter(XfdashboardWindowTrackerWindowX11 *inWindow,
+															XfdashboardWindowTrackerWindowX11FilterFunc inFilterFunction,
+															gpointer inUserData)
 {
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+	GdkDisplay											*display;
+	XfdashboardWindowTrackerWindowX11FilterCallback		*callback;
+	GList												*iter;
 
-	/* Remove window content from queue */
-	if(_xfdashboard_window_content_x11_resume_idle_queue)
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
+	g_return_if_fail(inFilterFunction);
+
+	/* Get display */
+	display=gdk_display_get_default();
+	if(!GDK_IS_X11_DISPLAY(display))
 	{
-		GList								*queueEntry;
+		g_warning("%s is designed to work in X11 only, no valid display found",
+					G_OBJECT_TYPE_NAME(XFDASHBOARD_TYPE_WINDOW_CONTENT_X11));
+		return;
+	}
 
-		/* Lookup window content in queue and remove it from queue. If queue is empty
-		 * after removal, remove idle source also.
+	/* Lookup callback for filter callback function to remove and free found
+	 * callback entry and remove it from list.
+	 */
+	for(iter=_xfdashboard_window_content_x11_x_filter_callbacks; iter; iter=g_list_next(iter))
+	{
+		/* Get callback entry */
+		callback=(XfdashboardWindowTrackerWindowX11FilterCallback*)(iter->data);
+		if(!callback) continue;
+
+		/* Check if currently iterated callback entry matches the one to lookup.
+		 * If it matches, free callback entry and stop iteration.
 		 */
-		queueEntry=g_list_find(_xfdashboard_window_content_x11_resume_idle_queue, self);
-		if(queueEntry)
+		if(callback->window==inWindow &&
+			callback->filterFunc==inFilterFunction &&
+			callback->userData==inUserData)
 		{
-			/* Remove window content from queue */
-			_xfdashboard_window_content_x11_resume_idle_queue=g_list_delete_link(_xfdashboard_window_content_x11_resume_idle_queue, queueEntry);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Removed queue entry %p for window '%s' because of releasing resources",
-								queueEntry,
-								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window)));
+			/* Release weak reference taken on window if a window was provided
+			 * and still available.
+			 */
+			if(callback->window)
+			{
+				g_object_remove_weak_pointer(G_OBJECT(callback->window), (gpointer*)(&callback->window));
+			}
+
+			/* Free callback entry */
+			g_free(callback);
+
+			/* Remove freed callback entry from list */
+			_xfdashboard_window_content_x11_x_filter_callbacks=g_list_delete_link(_xfdashboard_window_content_x11_x_filter_callbacks, iter);
+
+			/* Stop iteration */
+			break;
 		}
 	}
 
-	/* If queue is empty remove idle source as well */
-	if(!_xfdashboard_window_content_x11_resume_idle_queue &&
-		_xfdashboard_window_content_x11_resume_idle_id)
+	/* Disconnect from "xevent" signal if no callback is registered anymore */
+	if(!_xfdashboard_window_content_x11_x_filter_callbacks &&
+		_xfdashboard_window_content_x11_x_filter_signal_id)
 	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Removing idle source with ID %u because queue is empty",
-							_xfdashboard_window_content_x11_resume_idle_id);
-
-		g_source_remove(_xfdashboard_window_content_x11_resume_idle_id);
-		_xfdashboard_window_content_x11_resume_idle_id=0;
+		g_signal_handler_disconnect(display, _xfdashboard_window_content_x11_x_filter_signal_id);
+		_xfdashboard_window_content_x11_x_filter_signal_id=0;
 	}
 }
 
-/* Add window content to resume on idle queue */
-static void _xfdashboard_window_content_x11_resume_on_idle_add(XfdashboardWindowContentX11 *self)
+/* Add a X11 (window) event filter handler */
+static void _xfdashboard_window_content_x11_add_x_filter(XfdashboardWindowTrackerWindowX11 *inWindow,
+															XfdashboardWindowTrackerWindowX11FilterFunc inFilterFunction,
+															gpointer inUserData)
+{
+	GdkDisplay											*display;
+	XfdashboardWindowTrackerWindowX11FilterCallback		*callback;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
+	g_return_if_fail(inFilterFunction);
+
+	/* Get display */
+	display=gdk_display_get_default();
+	if(!GDK_IS_X11_DISPLAY(display))
+	{
+		g_warning("%s is designed to work in X11 only, no valid display found",
+					G_OBJECT_TYPE_NAME(XFDASHBOARD_TYPE_WINDOW_CONTENT_X11));
+		return;
+	}
+
+	/* Register filter callback function */
+	callback=g_new0(XfdashboardWindowTrackerWindowX11FilterCallback, 1);
+	callback->window=inWindow;
+	callback->filterFunc=inFilterFunction;
+	callback->userData=inUserData;
+
+	_xfdashboard_window_content_x11_x_filter_callbacks=g_list_append(_xfdashboard_window_content_x11_x_filter_callbacks, callback);
+
+	/* Take a weak reference on window if a window was provided */
+	if(callback->window)
+	{
+		g_object_add_weak_pointer(G_OBJECT(callback->window), (gpointer*)(&callback->window));
+	}
+
+	/* Connect to "xevent" signal if not connected */
+	if(!_xfdashboard_window_content_x11_x_filter_signal_id)
+	{
+		_xfdashboard_window_content_x11_x_filter_signal_id=
+			g_signal_connect(display,
+								"xevent",
+								G_CALLBACK(_xfdashboard_window_content_x11_filter_x_events),
+								NULL);
+	}
+}
+
+/* Check extension and set up basics */
+static gpointer _xfdashboard_window_content_x11_check_extension(gpointer inObject)
+{
+	XfdashboardWindowContentX11				*self;
+	XfdashboardWindowContentX11Private		*priv;
+#ifdef HAVE_XCOMPOSITE
+	int										compositeError=0;
+	int										compositeVersionMajor=0;
+	int										compositeVersionMinor=0;
+#endif
+#ifdef HAVE_XDAMAGE
+	int										damageError=0;
+	int										damageVersionMajor=0;
+	int										damageVersionMinor=0;
+#endif
+#ifdef HAVE_XSHM
+	int										shmVersionMajor=0;
+	int										shmVersionMinor=0;
+	int										shmSupportsPixmap=0;
+#endif
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inObject), FALSE);
+
+	self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
+	priv=self->priv;
+
+	/* Get display */
+	if(G_UNLIKELY(!priv->display))
+	{
+		g_critical("No default X11 display found to check X extensions");
+	}
+
+	/* Check for composite extenstion */
+	_xfdashboard_window_content_x11_have_composite_extension=FALSE;
+#ifdef HAVE_XCOMPOSITE
+	if(G_LIKELY(priv->display) &&
+		XCompositeQueryExtension(priv->display, &_xfdashboard_window_content_x11_composite_event_base, &compositeError))
+	{
+		compositeVersionMajor=compositeVersionMinor=0;
+		if(XCompositeQueryVersion(priv->display, &compositeVersionMajor, &compositeVersionMinor))
+		{
+			if(compositeVersionMajor>=COMPOSITE_VERSION_MIN_MAJOR && compositeVersionMinor>=COMPOSITE_VERSION_MIN_MINOR)
+			{
+				_xfdashboard_window_content_x11_have_composite_extension=TRUE;
+				XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
+									"X composite extension version %d.%d found",
+									compositeVersionMajor, compositeVersionMinor);
+			}
+				else
+				{
+					g_warning("Need at least version %d.%d of composite extension but found %d.%d - using only still images of windows",
+								COMPOSITE_VERSION_MIN_MAJOR, COMPOSITE_VERSION_MIN_MINOR, compositeVersionMajor, compositeVersionMinor);
+				}
+		}
+			else g_warning("Query for X composite extension failed - using only still images of windows");
+	}
+		else g_warning("X does not support composite extension - using only still images of windows");
+#else
+	g_warning("No support for X composite extension was compiled-in - using still images of windows");
+#endif
+
+	/* Check for damage extension and get base of damage event in X */
+	_xfdashboard_window_content_x11_have_damage_extension=FALSE;
+	_xfdashboard_window_content_x11_damage_event_base=0;
+
+#ifdef HAVE_XDAMAGE
+	if(G_LIKELY(priv->display) &&
+		XDamageQueryExtension(priv->display, &_xfdashboard_window_content_x11_damage_event_base, &damageError))
+	{
+		_xfdashboard_window_content_x11_have_damage_extension=TRUE;
+
+		XDamageQueryVersion(priv->display, &damageVersionMajor, &damageVersionMinor);
+		XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
+							"X damage extension %d.%d found",
+							damageVersionMajor, damageVersionMinor);
+	}
+		else
+		{
+			g_warning("Query for X damage extension resulted in error code %d - using only still images of windows",
+						damageError);
+		}
+#else
+	g_warning("No support for X damage extension was compiled-in - using only still images of window");
+#endif
+
+	/* Check for X shared memory extension */
+	_xfdashboard_window_content_x11_have_shm_extension=FALSE;
+#ifdef HAVE_XSHM
+	if(G_LIKELY(priv->display) &&
+		XShmQueryExtension(priv->display))
+	{
+		_xfdashboard_window_content_x11_have_shm_extension=TRUE;
+
+		XShmQueryVersion(priv->display, &shmVersionMajor, &shmVersionMinor, &shmSupportsPixmap);
+		XFDASHBOARD_DEBUG(inObject, WINDOWS_DEEP_DEBUG,
+							"X shared memory extension %d.%d found %s support for pixmap",
+							shmVersionMajor, shmVersionMinor,
+							shmSupportsPixmap!=0 ? "with" : "without");
+	}
+		else
+		{
+			g_warning("Query for X shared memory extension failed - not using shared memory");
+		}
+#else
+	g_warning("No support for X shared memory extension was compiled-in - not using shared memory");
+#endif
+
+	return(GINT_TO_POINTER(TRUE));
+}
+
+/* Helper to begin catching X errors */
+static void _xfdashboard_window_content_x11_push_trap_errors(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* Catch X errors */
+	gdk_x11_display_error_trap_push(priv->gdkDisplay);
+}
+
+/* Helper to end catching X errors, displaying error message on X errors and
+ * returns TRUE if an error occured otherwise FALSE.
+ */
+static gboolean _xfdashboard_window_content_x11_pop_trap_error(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	gint									xTrapError;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), TRUE);
+
+	priv=self->priv;
+
+	/* Check and get X error catched */
+	xTrapError=gdk_x11_display_error_trap_pop(priv->gdkDisplay);
+	if(xTrapError)
+	{
+		g_warning("Got X error %d for window '%s'",
+					xTrapError,
+					xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		/* Return TRUE on error */
+		return(TRUE);
+	}
+
+	/* If we get here no X error was catched, so return FALSE */
+	return(FALSE);
+}
+
+/* Find window content in global cache for requested window */
+static XfdashboardWindowContentX11* _xfdashboard_window_content_x11_get_content_for_window(XfdashboardWindowTrackerWindowX11 *inWindow)
+{
+	XfdashboardWindowContentX11				*content;
+	XfdashboardWindowTrackerWindow			*requestedWindow;
+	XfdashboardWindowTrackerWindow			*contentWindow;
+	GList									*iter;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
+
+	requestedWindow=XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow);
+
+	/* Iterate through window contents in global cache and return the content
+	 * matching the requested window.
+	 */
+	for(iter=_xfdashboard_window_content_x11_cache; iter; iter=g_list_next(iter))
+	{
+		/* Get window content to resume */
+		content=XFDASHBOARD_WINDOW_CONTENT_X11(iter->data);
+		if(!content) continue;
+
+		/* Check if the currently iterated window content is the one for the
+		 * requested window.
+		 */
+		contentWindow=xfdashboard_window_content_x11_get_window(content);
+		if(xfdashboard_window_tracker_window_is_equal(contentWindow, requestedWindow))
+		{
+			return(content);
+		}
+	}
+
+	/* If we get here, we did not find a matching content and return NULL */
+	return(NULL);
+}
+
+/* Find X window for window frame of given X window content */
+static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWindowContentX11 *self,
+																	XfdashboardWindowTrackerWindowX11 *inWindow)
+{
+#define MWM_HINTS_DECORATIONS   (1L << 1)
+
+	typedef struct {
+		unsigned long flags;
+		unsigned long functions;
+		unsigned long decorations;
+		long input_mode;
+		unsigned long status;
+	} MwmHints;
+
+	XfdashboardWindowContentX11Private	*priv;
+	Window								xWindowID;
+	Window								iterXWindowID;
+	Window								rootXWindowID;
+	Window								foundXWindowID;
+	Atom								mwmHintsType;
+	gint								mwmHintsFormat;
+	gulong								mwmHintsNumberItems;
+	gulong								mwmHintsBytesAfter;
+	guchar								*mwmHintsData;
+	MwmHints							*mwmHints;
+	static Atom							mwmHintsAtom=None; /* This needs only to be resolved once */
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), None);
+	g_return_val_if_fail(inWindow, None);
+
+	priv=self->priv;
+
+	/* Get X window */
+	xWindowID=xfdashboard_window_tracker_window_x11_get_xid(inWindow);
+	g_return_val_if_fail(xWindowID!=None, None);
+
+	/* Check if window is client side decorated and if it has no decorations
+	 * so skip finding window frame and behave like we did not found it.
+	 */
+	XSync(priv->display, False);
+
+	if(mwmHintsAtom==None) mwmHintsAtom=XInternAtom(priv->display, "_MOTIF_WM_HINTS", FALSE);
+	XGetWindowProperty(priv->display,
+						xWindowID,
+						mwmHintsAtom, 0, sizeof(MwmHints)/sizeof(long),
+						False,
+						AnyPropertyType,
+						&mwmHintsType,
+						&mwmHintsFormat,
+						&mwmHintsNumberItems,
+						&mwmHintsBytesAfter,
+						&mwmHintsData);
+	if(mwmHintsType!=None)
+	{
+		/* Interpret X11 data as MWM hints */
+		mwmHints=(MwmHints*)mwmHintsData;
+
+		/* Check if decoration flag is set and if any decoration is set */
+		if(!(mwmHints->flags & MWM_HINTS_DECORATIONS) || !mwmHints->decorations)
+		{
+			/* Release allocated resources */
+			XFree(mwmHintsData);
+
+			/* Return invalid window ID as we did not find the window ID */
+			XFDASHBOARD_DEBUG(inWindow, WINDOWS,
+								"Window '%s' has either CSD not enabled or no decorations applied so skip finding window frame",
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow)));
+
+			return(None);
+		}
+	}
+		else
+		{
+			XFDASHBOARD_DEBUG(inWindow, WINDOWS,
+								"Could not get window decoration from window '%s'",
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow)));
+		}
+
+	if(mwmHintsData) XFree(mwmHintsData);
+
+	/* Iterate through X window tree list upwards until root window reached.
+	 * The last X window before root window is the one we are looking for.
+	 */
+	rootXWindowID=None;
+	foundXWindowID=None;
+	for(iterXWindowID=xWindowID; iterXWindowID && iterXWindowID!=rootXWindowID; )
+	{
+		Window	*children;
+		guint	numberChildren;
+
+		children=NULL;
+		numberChildren=0;
+		foundXWindowID=iterXWindowID;
+		if(!XQueryTree(priv->display, iterXWindowID, &rootXWindowID, &iterXWindowID, &children, &numberChildren))
+		{
+			iterXWindowID=None;
+		}
+		if(children) XFree(children);
+	}
+
+	/* Return found X window ID */
+	return(foundXWindowID);
+
+#undef MWM_HINTS_DECORATIONS
+}
+
+/* The workarounded window needs to be cleaned up */
+static void _xfdashboard_window_content_x11_finish_workaround(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	XfdashboardCore							*core;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* Disconnect this signal handler to prevent unreferencing this object more
+	 * than once, just in case this signal is emitted more than once. The same
+	 * applies to shutdown signal of core or the combination of both.
+	 */
+	if(priv->workaroundClosedSignalID)
+	{
+		g_signal_handler_disconnect(priv->window, priv->workaroundClosedSignalID);
+		priv->workaroundClosedSignalID=0;
+	}
+
+	if(priv->workaroundCoreShutdownSignalID)
+	{
+		core=xfdashboard_core_get_default();
+		g_signal_handler_disconnect(core, priv->workaroundCoreShutdownSignalID);
+		priv->workaroundCoreShutdownSignalID=0;
+	}
+
+	/* This window was handled by the workaround and an extra reference was
+	 * taken, so release this extra reference now as last statement.
+	 */
+	g_object_unref(self);
+}
+
+/* Core shuts down and the workarounded window must be cleaned up */
+static void _xfdashboard_window_content_x11_on_workaround_core_shutdown(XfdashboardWindowContentX11 *self,
+																		gpointer inUserData)
 {
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Using resume on idle for window '%s'",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window)));
-
-	/* Only add callback to resume window content if no one was added */
-	if(!g_list_find(_xfdashboard_window_content_x11_resume_idle_queue, self))
-	{
-		/* Queue window content for resume */
-		_xfdashboard_window_content_x11_resume_idle_queue=g_list_append(_xfdashboard_window_content_x11_resume_idle_queue, self);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Queued window resume of '%s'",
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window)));
-	}
-
-	/* Create idle source for resuming queued window contents but with
-	 * high priority to get window content created as soon as possible.
-	 */
-	if(_xfdashboard_window_content_x11_resume_idle_queue &&
-		!_xfdashboard_window_content_x11_resume_idle_id)
-	{
-		_xfdashboard_window_content_x11_resume_idle_id=clutter_threads_add_idle_full(_xfdashboard_window_content_x11_window_creation_priority,
-																				_xfdashboard_window_content_x11_resume_on_idle,
-																				NULL,
-																				NULL);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Created idle source with ID %u with priority of %d because of new resume queue created for window resume of '%s'",
-							_xfdashboard_window_content_x11_resume_idle_id,
-							_xfdashboard_window_content_x11_window_creation_priority,
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window)));
-	}
-
-	/* Connect to "shutdown" signal of application to clean up resume queue */
-	if(!_xfdashboard_window_content_x11_resume_shutdown_signal_id)
-	{
-		XfdashboardCore					*core;
-
-		core=xfdashboard_core_get_default();
-		_xfdashboard_window_content_x11_resume_shutdown_signal_id=g_signal_connect(core,
-																					"shutdown",
-																					G_CALLBACK(_xfdashboard_window_content_x11_destroy_resume_queue),
-																					NULL);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Connected to shutdown signal with handler ID %u for resume queue destruction",
-							_xfdashboard_window_content_x11_resume_shutdown_signal_id);
-	}
+	/* Finish workaround of window */
+	_xfdashboard_window_content_x11_finish_workaround(self);
 }
 
-/* Value for window creation priority in settings has changed */
-static void _xfdashboard_window_content_x11_on_window_creation_priority_value_changed(XfdashboardSettings *inSettings,
-																						const gchar *inProperty,
-																						const GValue *inValue,
-																						gpointer inUserData)
+
+/* The window, which was handled by the workaround, has been closed */
+static void _xfdashboard_window_content_x11_on_workaround_window_closed(XfdashboardWindowContentX11 *self,
+																		gpointer inUserData)
 {
-	const gchar									*priorityValue;
-	XfdashboardWindowContentX11PriorityMap		*found;
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 
-	g_return_if_fail(g_strcmp0(inProperty, "window-content-creation-priority")==0);
-	g_return_if_fail(inValue && G_VALUE_HOLDS_STRING(inValue));
-
-	/* Determine priority from new value */
-	priorityValue=g_value_get_string(inValue);
-	found=_xfdashboard_window_content_x11_window_creation_priority_map;
-	while(found->name && g_strcmp0(priorityValue, found->name)!=0) found++;
-
-	/* Set default value if no match was found in priority map was found */
-	if(!found || !found->name)
-	{
-		/* Default value is the first one in mapping */
-		found=_xfdashboard_window_content_x11_window_creation_priority_map;
-
-		g_warning("Unknown value '%s' for property '%s' - defaulting to '%s' with priority of %d",
-					priorityValue,
-					inProperty,
-					found->name,
-					found->priority);
-	}
-
-	/* Set priority */
-	if(found)
-	{
-		_xfdashboard_window_content_x11_window_creation_priority=found->priority;
-		XFDASHBOARD_DEBUG(NULL, WINDOWS,
-							"Setting window creation priority to '%s' with priority of %d",
-							found->name,
-							found->priority);
-	}
-}
-
-/* Disconnect signal handlers for settings value changed notifications */
-static void _xfdashboard_window_content_x11_on_window_creation_priority_shutdown(XfdashboardCore *inCore, gpointer inUserData)
-{
-	g_return_if_fail(XFDASHBOARD_IS_CORE(inCore));
-
-	/* Disconnect application "shutdown" signal handler */
-	if(_xfdashboard_window_content_x11_window_creation_shutdown_signal_id)
-	{
-
-		XFDASHBOARD_DEBUG(NULL, WINDOWS,
-							"Disconnecting shutdown signal handler %u for window creation priority value change notifications",
-							_xfdashboard_window_content_x11_window_creation_shutdown_signal_id);
-
-		g_signal_handler_disconnect(inCore, _xfdashboard_window_content_x11_window_creation_shutdown_signal_id);
-		_xfdashboard_window_content_x11_window_creation_shutdown_signal_id=0;
-	}
-
-	/* Disconnect property changed signal handler */
-	if(_xfdashboard_window_content_x11_settings_priority_notify_id)
-	{
-		XfdashboardSettings				*settings;
-
-		XFDASHBOARD_DEBUG(NULL, WINDOWS,
-							"Disconnecting property changed signal handler %u for window creation priority value change notifications",
-							_xfdashboard_window_content_x11_settings_priority_notify_id);
-
-		settings=xfdashboard_core_get_settings(inCore);
-		g_signal_handler_disconnect(settings, _xfdashboard_window_content_x11_settings_priority_notify_id);
-		_xfdashboard_window_content_x11_settings_priority_notify_id=0;
-	}
+	/* Finish workaround of window */
+	_xfdashboard_window_content_x11_finish_workaround(self);
 }
 
 /* Check if we should workaround unmapped window for requested window and set up workaround */
 static void _xfdashboard_window_content_x11_on_workaround_state_changed(XfdashboardWindowContentX11 *self,
+																		XfdashboardWindowTrackerWindowState inOldStates,
 																		gpointer inUserData)
 {
 	XfdashboardWindowContentX11Private		*priv;
@@ -424,110 +750,57 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 	switch(priv->workaroundMode)
 	{
 		case XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING:
-			/* Check if window is unminized now, then update content texture and
-			 * minimize window again.
+			/* Check if window is unminized now, then the X event handler should
+			 * get a MapNotify event which will cause the needed resources to be
+			 * created. So we have just to minimize the window again.
 			 */
-			if(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED))
+			if(G_LIKELY(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)))
 			{
-				if(priv->texture &&
-					priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE &&
-					priv->isMapped==TRUE)
-				{
-					/* Copy current texture as it might get inaccessible. If we copy it now
-					 * when can draw the last image known. If we can copy it successfully
-					 * replace current texture with the copied one.
-					 */
-					CoglTextureComponents	textureComponents;
-					CoglPixelFormat			textureFormat;
-					guint					textureWidth;
-					guint					textureHeight;
-					gint					textureSize;
-					guint8					*textureData;
-
-					textureComponents=cogl_texture_get_components(priv->texture);
-					textureFormat=(textureComponents==COGL_TEXTURE_COMPONENTS_RGBA ? COGL_PIXEL_FORMAT_RGBA_8888_PRE : COGL_PIXEL_FORMAT_RGB_888);
-					textureSize=cogl_texture_get_data(priv->texture, textureFormat, 0, NULL);
-					textureWidth=cogl_texture_get_width(priv->texture);
-					textureHeight=cogl_texture_get_height(priv->texture);
-					textureData=g_malloc(textureSize);
-					if(textureData)
-					{
-						CoglTexture			*copyTexture;
-						gint				copyTextureSize;
-						ClutterBackend		*backend;
-						CoglContext			*context;
-						CoglError			*error;
-
-						/* Get texture data to copy */
-						copyTextureSize=cogl_texture_get_data(priv->texture, textureFormat, 0, textureData);
-						if(copyTextureSize)
-						{
-							error=NULL;
-
-							backend=clutter_get_default_backend();
-							context=clutter_backend_get_cogl_context(backend);
-							copyTexture=cogl_texture_2d_new_from_data(context,
-																		textureWidth,
-																		textureHeight,
-																		textureFormat,
-																		0,
-																		textureData,
-																		&error);
-
-							if(!copyTexture || error)
-							{
-								/* Show warning */
-								g_warning("Could not create copy of texture of mininized window '%s': %s",
-											xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
-											(error && error->message) ? error->message : "Unknown error");
-
-								/* Release allocated resources */
-								if(copyTexture)
-								{
-									cogl_object_unref(copyTexture);
-									copyTexture=NULL;
-								}
-
-								if(error)
-								{
-									cogl_error_free(error);
-									error=NULL;
-								}
-							}
-
-							if(copyTexture)
-							{
-								cogl_object_unref(priv->texture);
-								priv->texture=copyTexture;
-							}
-						}
-							else g_warning("Could not determine size of texture of minimized window '%s'",
-											xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-					}
-						else
-						{
-							g_warning("Could not allocate memory for copy of texture of mininized window '%s'",
-										xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-						}
-				}
-
+				/* Minimize window again */
 				xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+				/* Move to next stage of workaround */
 				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING;
+
+				XFDASHBOARD_DEBUG(self, WINDOWS,
+									"Unmapped window '%s' has workaround enabled and was unminimized",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 			}
 			break;
 
 		case XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_REMINIMIZING:
-			/* Check if window is now minized again, so stop workaround and
-			 * disconnecting signals.
+			/* Check if window is now minized again, then we have to remove the
+			 * "pinned" state by restoring its window state and we have to
+			 * ensure the window is on its origin workspace again. Aldo stop the
+			 * workaround here and disconnect this signal handler.
 			 */
-			if(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)
+			if(G_LIKELY(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED))
 			{
-				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE;
+				/* Unset "pinned" state by restoring origin state of window */
+				xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
+
+				/* Ensure window is on its origin workspace */
+				if(priv->workaroundOriginWorkspace)
+				{
+					xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
+					priv->workaroundOriginWorkspace=NULL;
+				}
+
+				/* Remove this signal handler */
 				if(priv->workaroundStateSignalID)
 				{
-					g_signal_handler_disconnect(priv->windowTracker, priv->workaroundStateSignalID);
+					g_signal_handler_disconnect(priv->window, priv->workaroundStateSignalID);
 					priv->workaroundStateSignalID=0;
 				}
+
+				/* Move to next stage of workaround, i.e. "done" as this is the
+				 * last stage.
+				 */
+				priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE;
+
+				XFDASHBOARD_DEBUG(self, WINDOWS,
+									"Unmapped window '%s' has workaround enabled and was minimized again. Workaround now disabled.",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 			}
 			break;
 
@@ -537,177 +810,917 @@ static void _xfdashboard_window_content_x11_on_workaround_state_changed(Xfdashbo
 			 * and stop xfdashboard.
 			 */
 			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+			g_critical("Unmapped window '%s' has workaround enabled but reached an unexpected state %d",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
+						priv->workaroundMode);
 			g_assert_not_reached();
 			break;
 	}
 }
 
-static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowContentX11 *self, XfdashboardWindowTrackerWindowX11 *inWindow)
+/* Set up workaround if needed and wanted */
+static void _xfdashboard_window_content_x11_setup_workaround(XfdashboardWindowContentX11 *self)
 {
 	XfdashboardWindowContentX11Private		*priv;
 	gboolean								doWorkaround;
 	XfdashboardWindowTrackerWindowState		windowState;
+	XfdashboardCore							*core;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inWindow!=NULL && XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
 
 	priv=self->priv;
+
+	/* We must have a valid window */
+	g_assert(priv->window!=NULL && XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(priv->window));
 
 	/* Check if should workaround unmapped windows at all */
 	doWorkaround=xfdashboard_settings_get_enable_workaround_unmapped_window(priv->settings);
 	if(!doWorkaround) return;
 
-	/* Only workaround unmapped windows */
-	windowState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow));
-	if(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)) return;
-
 	/* Check if workaround is already set up */
 	if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE) return;
+
+	/* Only workaround unmapped windows */
+	windowState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+	if(!(windowState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)) return;
 
 	/* Set flag that workaround is (going to be) set up */
 	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_UNMINIMIZING;
 
+	/* We should do the workaround but we do not want to do it multiple times.
+	 * So take an extra reference on this content to prevent this content to be
+	 * destroyed if all actors which used this content, stopped using it, e.g.
+	 * because the window was closed (which happens during workaround sequence).
+	 * To get rid of the extra reference and get this content finally be
+	 * destroyed, we connect to the window "close" signal which will release
+	 * the extra reference.
+	 * Also connect to "shutdown" signal of core to clean up this content, if
+	 * the workarounded window is still open.
+	 */
+	g_object_ref(self);
+	priv->workaroundClosedSignalID=g_signal_connect_swapped(priv->window,
+															"closed",
+															G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_window_closed),
+															self);
+
+	core=xfdashboard_core_get_default();
+	priv->workaroundCoreShutdownSignalID=g_signal_connect_swapped(core,
+																	"shutdown",
+																	G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_core_shutdown),
+																	self);
+
+	/* Add style to window to flag it as "workarounded" */
+	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "workaround");
+
 	/* The workaround is as follows:
 	 *
 	 * 1.) Set up signal handlers to get notified about changes of window
-	 * 2.) Unminimize window
-	 * 3.) If window is visible it will be activated by design, so reactivate
-	 *     last active window
-	 * 4.) Minimize window again
+	 * 2.) Remember workspace of window, pin window and unminimize window
+	 * 3.) If window is visible, the needed resources will be created by design
+	 * 4.) Minimize window, restore window state and ensure it is on its workspace again
 	 * 5.) Stop watching for changes of window by disconnecting signal handlers
 	 */
-	priv->workaroundStateSignalID=g_signal_connect_swapped(priv->windowTracker,
-															"window-state-changed",
+	priv->workaroundStateSignalID=g_signal_connect_swapped(priv->window,
+															"state-changed",
 															G_CALLBACK(_xfdashboard_window_content_x11_on_workaround_state_changed),
 															self);
-	xfdashboard_window_tracker_window_show(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow));
+
+	priv->workaroundOriginWorkspace=xfdashboard_window_tracker_window_get_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+
+	priv->workaroundOriginState=xfdashboard_window_tracker_window_get_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+	xfdashboard_window_tracker_window_modify_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED,
+													0);
+
+	xfdashboard_window_tracker_window_show(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
 }
 
-/* Check extension and set up basics */
-static void _xfdashboard_window_content_x11_check_extension(void)
-{
-	Display		*display G_GNUC_UNUSED;
-#ifdef HAVE_XDAMAGE
-	int			damageError=0;
-#endif
-#ifdef HAVE_XCOMPOSITE
-	int			compositeEventBase=0;
-	int			compositeError=0;
-	int			compositeMajor, compositeMinor;
-#endif
-
-	/* Check if we have already checked extensions */
-	if(_xfdashboard_window_content_x11_have_checked_extensions!=FALSE) return;
-
-	/* Mark that we have check for extensions regardless of any error */
-	_xfdashboard_window_content_x11_have_checked_extensions=TRUE;
-
-	/* Get display */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found to check X extensions");
-	}
-
-	/* Check for composite extenstion */
-	_xfdashboard_window_content_x11_have_composite_extension=FALSE;
-#ifdef HAVE_XCOMPOSITE
-	if(G_LIKELY(display!=None) &&
-		XCompositeQueryExtension(display, &compositeEventBase, &compositeError))
-	{
-		compositeMajor=compositeMinor=0;
-		if(XCompositeQueryVersion(display, &compositeMajor, &compositeMinor))
-		{
-			if(compositeMajor>=COMPOSITE_VERSION_MIN_MAJOR && compositeMinor>=COMPOSITE_VERSION_MIN_MINOR)
-			{
-				_xfdashboard_window_content_x11_have_composite_extension=TRUE;
-			}
-				else
-				{
-					g_warning("Need at least version %d.%d of composite extension but found %d.%d - using only fallback images",
-								COMPOSITE_VERSION_MIN_MAJOR, COMPOSITE_VERSION_MIN_MINOR, compositeMajor, compositeMinor);
-				}
-		}
-			else g_warning("Query for X composite extension failed - using only fallback imagess");
-	}
-		else g_warning("X does not support composite extension - using only fallback images");
-#endif
-
-	/* Get base of damage event in X */
-	_xfdashboard_window_content_x11_have_damage_extension=FALSE;
-	_xfdashboard_window_content_x11_damage_event_base=0;
-
-#ifdef HAVE_XDAMAGE
-	if(G_LIKELY(display!=None) &&
-		XDamageQueryExtension(display, &_xfdashboard_window_content_x11_damage_event_base, &damageError))
-	{
-		_xfdashboard_window_content_x11_have_damage_extension=TRUE;
-	}
-		else
-		{
-			g_warning("Query for X damage extension resulted in error code %d - using only still images of windows",
-						damageError);
-		}
-#endif
-}
-
-/* Suspension state of application changed */
-static void _xfdashboard_window_content_x11_on_core_suspended_changed(XfdashboardWindowContentX11 *self,
-																		GParamSpec *inSpec,
-																		gpointer inUserData)
+/* Update texture from window, if possible */
+static void _xfdashboard_window_content_x11_update_texture(XfdashboardWindowContentX11 *self,
+															GdkRectangle *inDamagedArea)
 {
 	XfdashboardWindowContentX11Private		*priv;
-	XfdashboardCore							*core;
+	GdkRectangle							windowGeometry;
+	GBytes									*imageData;
+	GdkTexture								*texture;
+	gboolean								partialUpdate;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(XFDASHBOARD_IS_CORE(inUserData));
 
 	priv=self->priv;
-	core=XFDASHBOARD_CORE(inUserData);
+	imageData=NULL;
 
-	/* Get application suspend state */
-	priv->isAppSuspended=xfdashboard_core_is_suspended(core);
-
-	/* If application is suspended then suspend this window too ... */
-	if(priv->isAppSuspended)
+	/* If window is not mapped or no texture builder is available or the pixmap
+	 * of the redirected window is missing, do nothing and return immediately.
+	 */
+	if(!priv->isMapped)
 	{
-		_xfdashboard_window_content_x11_suspend(self);
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture for non-mapped window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		return;
 	}
-		/* ... otherwise resume window if it is mapped */
+
+	if(!priv->builder)
+	{
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture without texture builder for window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		return;
+	}
+
+#ifdef HAVE_XCOMPOSITE
+	if(priv->pixmap==None)
+	{
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot update texture without pixmap of window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		return;
+	}
+#endif
+
+	/* Get size of window */
+	windowGeometry.x=0;
+	windowGeometry.y=0;
+	if(priv->includeWindowFrame)
+	{
+		wnck_window_get_geometry(xfdashboard_window_tracker_window_x11_get_window(priv->window),
+									NULL,
+									NULL,
+									&windowGeometry.width,
+									&windowGeometry.height);
+	}
 		else
 		{
-			if(priv->isMapped) _xfdashboard_window_content_x11_resume(self);
+			xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+															NULL,
+															NULL,
+															&windowGeometry.width,
+															&windowGeometry.height);
 		}
+
+	/* Assume we can partially update */
+	partialUpdate=TRUE;
+
+	/* If we have no texture or it does not match window size, do full update */
+	if(!priv->texture ||
+		gdk_texture_get_width(priv->texture)!=windowGeometry.width ||
+		gdk_texture_get_height(priv->texture)!=windowGeometry.height)
+	{
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we have no image or it does not match window size, do full update */
+	if(!priv->image ||
+		priv->image->width!=windowGeometry.width ||
+		priv->image->height!=windowGeometry.height)
+	{
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we have no data about damaged area or it is empty, do full update */
+	if(!inDamagedArea ||
+		inDamagedArea->width==0 ||
+		inDamagedArea->height==0)
+	{
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+
+	/* If we are using a X shared memory segment, do full update */
+#ifdef HAVE_XSHM
+	if(priv->shmInfo.shmid!=-1)
+	{
+		/* Set flag to perform full update */
+		partialUpdate=FALSE;
+	}
+#endif
+
+	/* If we cannot update partially, then release all resources we kept to be
+	 * able to perform partial updates.
+	 */
+	if(!partialUpdate)
+	{
+		/* Release texture if available */
+		if(priv->texture)
+		{
+			g_object_unref(priv->texture);
+			priv->texture=NULL;
+		}
+
+		/* Release image if available */
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+	}
+
+	/* If we have to perform a full update, get a full image from X11 and set
+	 * up a new teture.
+	 */
+	_xfdashboard_window_content_x11_push_trap_errors(self);
+	{
+		Drawable							imageDrawable;
+
+#ifdef HAVE_XCOMPOSITE
+		imageDrawable=priv->pixmap;
+#else
+		imageDrawable=priv->xWindowID;
+#endif
+
+		if(!partialUpdate)
+		{
+			/* Get full image from window */
+#ifdef HAVE_XCOMPOSITE
+			g_assert(priv->pixmap);
+#endif
+#ifdef HAVE_XSHM
+			g_assert(priv->shmVisual);
+			g_assert(priv->shmDepth);
+#endif
+			g_assert(!priv->image);
+
+#ifdef HAVE_XSHM
+			if(priv->shmInfo.shmid!=-1)
+			{
+				/* We need a temporary image using our X shared memory segment
+				 * and the full size of the window. We have to do it every time
+				 * we want to update the texture as there is no XShmGetSubImage.
+				 * As it is a temporary image, we have to ensure to destroy
+				 * the image when we have updated the texture.
+				 */
+				priv->image=XShmCreateImage(priv->display,
+											priv->shmVisual,
+											priv->shmDepth,
+											ZPixmap,
+											NULL,
+											&priv->shmInfo,
+											windowGeometry.width,
+											windowGeometry.height);
+
+				/* Point image data to beginning of X shared memory segment */
+				priv->image->data=priv->shmInfo.shmaddr;
+
+				/* Get the image from X shared memory */
+				XShmGetImage(priv->display,
+								imageDrawable,
+								priv->image,
+								0,
+								0,
+								AllPlanes);
+			}
+			else
+			{
+#endif
+				priv->image=XGetImage(priv->display,
+										imageDrawable,
+										0,
+										0,
+										windowGeometry.width,
+										windowGeometry.height,
+										AllPlanes,
+										ZPixmap);
+#ifdef HAVE_XSHM
+			}
+#endif
+
+			/* Set up texture builder for full update */
+			gdk_memory_texture_builder_set_update_texture(priv->builder, NULL);
+			gdk_memory_texture_builder_set_update_region(priv->builder, NULL);
+		}
+			else
+			{
+				cairo_region_t				*textureRegion;
+				cairo_rectangle_int_t		textureRect;
+
+				/* Update image at damaged area from window */
+#ifdef HAVE_XCOMPOSITE
+				g_assert(priv->pixmap);
+#endif
+				g_assert(priv->image);
+				g_assert(inDamagedArea);
+				XGetSubImage(priv->display,
+								imageDrawable,
+								inDamagedArea->x,
+								inDamagedArea->y,
+								inDamagedArea->width,
+								inDamagedArea->height,
+								AllPlanes,
+								ZPixmap,
+								priv->image,
+								inDamagedArea->x,
+								inDamagedArea->y);
+
+				/* Set up texture builder for partial update */
+				textureRect.x=inDamagedArea->x;
+				textureRect.y=inDamagedArea->y;
+				textureRect.width=inDamagedArea->width;
+				textureRect.height=inDamagedArea->height;
+				textureRegion=cairo_region_create_rectangle(&textureRect);
+
+				g_assert(priv->texture);
+				gdk_memory_texture_builder_set_update_texture(priv->builder, priv->texture);
+				gdk_memory_texture_builder_set_update_region(priv->builder, textureRegion);
+
+				cairo_region_destroy(textureRegion);
+			}
+	}
+	if(_xfdashboard_window_content_x11_pop_trap_error(self))
+	{
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+		return;
+	}
+
+	/* Set up image data to upload to texture */
+	imageData=g_bytes_new(priv->image->data, priv->image->height * priv->image->bytes_per_line);
+
+	/* Set up texture builder */
+	gdk_memory_texture_builder_set_bytes(priv->builder, imageData);
+
+	/* Get texture and replace current one, if any exists */
+	texture=gdk_memory_texture_builder_build(priv->builder);
+
+	if(priv->texture) g_object_unref(priv->texture);
+	priv->texture=texture;
+
+	/* Release allocated resources */
+	if(imageData) g_bytes_unref(imageData);
+#ifdef HAVE_XSHM
+	if(priv->image)
+	{
+		/* Destroy temporary image created because of using a X shared memory
+		 * segment.
+		 */
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
+#endif
+
+	/* Invalidate content */
+	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
 }
 
-/* Filter X events for damages */
-static void _xfdashboard_window_content_x11_handle_x_event(XfdashboardWindowContentX11 *self,
-															XEvent *inXEvent)
+/* Get texture format from pixel format of X image */
+static gboolean _xfdashboard_window_content_x11_get_texture_format_from_image(XImage *inImage,
+																				GdkMemoryFormat *outFormat)
+{
+	GdkMemoryFormat		format;
+
+	g_return_val_if_fail(inImage, FALSE);
+
+	/* Determine texture format from pixel format of X image */
+	if(inImage->depth==24 &&
+		inImage->bits_per_pixel==24 &&
+		inImage->red_mask==0xff0000 && inImage->green_mask==0xff00 && inImage->blue_mask==0xff)
+	{
+		format=(inImage->byte_order==LSBFirst ? GDK_MEMORY_B8G8R8 : GDK_MEMORY_R8G8B8);
+	}
+		else if((inImage->depth==24 || inImage->depth==32) &&
+				inImage->bits_per_pixel==32 &&
+				inImage->red_mask==0xff0000 && inImage->green_mask==0xff00 && inImage->blue_mask==0xff)
+		{
+			format=(inImage->byte_order==LSBFirst ? GDK_MEMORY_B8G8R8A8 : GDK_MEMORY_B8G8R8A8);
+		}
+		else
+		{
+			/* If we get here, we cannot determine the texture format from
+			 * the pixel format of X image, so return just FALSE here.
+			 */
+			return(FALSE);
+		}
+
+	/* Store result */
+	if(outFormat) *outFormat=format;
+
+	/* We could determine the texture format, so return TRUE */
+	return(TRUE);
+}
+
+/* Release resources acquired for continuous window texture updates */
+static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowContentX11 *self)
 {
 	XfdashboardWindowContentX11Private		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inXEvent);
 
+	priv=self->priv;
+
+	/* Release XDamage */
+#ifdef HAVE_XDAMAGE
+	if(priv->damage!=None)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XDamageDestroy(priv->display, priv->damage);
+			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Destroyed damaged %lu for window '%s'",
+								priv->damage,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			priv->damage=None;
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to destroy damage at window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+#endif
+
+#ifdef HAVE_XCOMPOSITE
+	/* Release pixmap */
+	if(priv->pixmap!=None)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XFreePixmap(priv->display, priv->pixmap);
+			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Freed named pixmap %lu for window '%s'",
+								priv->pixmap,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			priv->pixmap=None;
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to free named pixmap of window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+
+	/* Unredirect window */
+	if(priv->isRedirectedWindow)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
+			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Unredirected window '%s'",
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			priv->isRedirectedWindow=FALSE;
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to unredirect window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+#endif
+
+#ifdef HAVE_XSHM
+	/* Release shared memory extension */
+	if(priv->shmInfo.shmid!=-1)
+	{
+		XShmDetach(priv->display, &priv->shmInfo);
+		shmdt(priv->shmInfo.shmaddr);
+		shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+
+		priv->shmVisual=NULL;
+		priv->shmDepth=0;
+
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Detached and released X shared memory segment with ID %d at address %p for window '%s'",
+							priv->shmInfo.shmid,
+							priv->shmInfo.shmaddr,
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		priv->shmInfo.shmid=-1;
+	}
+#endif
+
+	/* Release image */
+	if(priv->image)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XDestroyImage(priv->image);
+			XSync(priv->display, False);
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Freed image %p for window '%s'",
+								priv->image,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			priv->image=NULL;
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to free image of window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+
+	/* Release texture builder */
+	if(priv->builder)
+	{
+		g_object_unref(priv->builder);
+		priv->builder=NULL;
+	}
+
+	/* Unset mapped state of window */
+	if(priv->isMapped!=FALSE)
+	{
+		/* Set new value */
+		priv->isMapped=FALSE;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_MAPPED]);
+	}
+}
+
+/* Set up resources for continuous window texture updates */
+static void _xfdashboard_window_content_x11_acquire_resources(XfdashboardWindowContentX11 *self)
+{
+	XfdashboardWindowContentX11Private		*priv;
+	XWindowAttributes						windowAttrs;
+	gboolean								mapped;
+	GBytes									*imageData;
+	GdkTexture								*texture;
+	GdkMemoryFormat							textureFormat;
+
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
+
+	priv=self->priv;
+
+	/* Perform fatal sanity checks as this object and X must be in a defined
+	 * valid state.
+	 */
+	g_assert(priv->display!=NULL);
+	g_assert(priv->window!=NULL);
+	g_assert(priv->xWindowID!=None);
+	g_assert(priv->builder==NULL);
+#ifdef HAVE_XCOMPOSITE
+	g_assert(priv->pixmap==None);
+#endif
+#ifdef HAVE_XDAMAGE
+	g_assert(priv->damage==None);
+#endif
+#ifdef HAVE_XSHM
+	g_assert(priv->shmInfo.shmid==-1);
+#endif
+
+	/* Check if window is mapped. By default it is not mapped. */
+	mapped=FALSE;
+
+	if(XGetWindowAttributes(priv->display, priv->xWindowID, &windowAttrs))
+	{
+		/* Get map state from windows attributes and set flag if visible */
+		if(windowAttrs.map_state==IsViewable)
+		{
+			mapped=TRUE;
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Window '%s' is mapped and can be updated",
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+			else
+			{
+				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+									"Will not update non-mapped window '%s'",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+			}
+	}
+		else
+		{
+			g_warning("Could not get attributes of window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+
+	if(priv->isMapped!=mapped)
+	{
+		/* Set new value */
+		priv->isMapped=mapped;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_MAPPED]);
+	}
+
+	/* Ensure we get notified about structual changes of X window, e.g. map,
+	 * unmap, resize etc.
+	 */
+	_xfdashboard_window_content_x11_push_trap_errors(self);
+	{
+		XSelectInput(priv->display, priv->xWindowID, windowAttrs.your_event_mask | StructureNotifyMask);
+	}
+	if(_xfdashboard_window_content_x11_pop_trap_error(self))
+	{
+		g_warning("Failed to modify X event mask at window '%s'",
+					xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+	}
+
+	/* Only mapped windows can be set up */
+	if(!priv->isMapped)
+	{
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Cannot acquire resources for unmapped window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		return;
+	}
+
+	/* Set up texture builder. To set up texture builder we have to determine
+	 * the texture format. To determine the texture format we need the pixel
+	 * format of the image of the window (not the pixmap we get from XComposite
+	 * as it might not contain all information we need). As we need this image
+	 * of the X window ID it is a nice side effect, a bonus that we can set up
+	 * the initial texture that can be used as still image in case the further
+	 * tasks (creating pixmap and damage) fail or their extensions are missing.
+	 * We also set up the X shared memory segment.
+	 */
+	_xfdashboard_window_content_x11_push_trap_errors(self);
+	{
+		priv->image=XGetImage(priv->display,
+								priv->xWindowID,
+								0,
+								0,
+								windowAttrs.width,
+								windowAttrs.height,
+								AllPlanes,
+								ZPixmap);
+	}
+	if(_xfdashboard_window_content_x11_pop_trap_error(self))
+	{
+		g_warning("Could not get initial texture as still image of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+		return;
+	}
+
+	if(!_xfdashboard_window_content_x11_get_texture_format_from_image(priv->image, &textureFormat))
+	{
+		g_warning("Could not get texture format for initial texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+		return;
+	}
+
+	priv->builder=gdk_memory_texture_builder_new();
+	if(!priv->builder)
+	{
+		g_warning("Could not create texture builder for initial texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+		return;
+	}
+
+	gdk_memory_texture_builder_set_format(priv->builder, textureFormat);
+	gdk_memory_texture_builder_set_width(priv->builder, windowAttrs.width);
+	gdk_memory_texture_builder_set_height(priv->builder, windowAttrs.height);
+	gdk_memory_texture_builder_set_stride(priv->builder, priv->image->bytes_per_line);
+
+	imageData=g_bytes_new(priv->image->data, priv->image->height * priv->image->bytes_per_line);
+	gdk_memory_texture_builder_set_bytes(priv->builder, imageData);
+	if(imageData) g_bytes_unref(imageData);
+
+	texture=gdk_memory_texture_builder_build(priv->builder);
+	if(!texture)
+	{
+		g_warning("Could not build inital texture of window '%s' - using window icon", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		if(priv->image)
+		{
+			XDestroyImage(priv->image);
+			priv->image=NULL;
+		}
+		return;
+	}
+
+	if(priv->texture) g_object_unref(priv->texture);
+	priv->texture=texture;
+
+#ifdef HAVE_XSHM
+	/* Set up X shared memory segment */
+	if(_xfdashboard_window_content_x11_have_shm_extension)
+	{
+		priv->shmInfo.shmid=shmget(IPC_PRIVATE,
+									priv->image->bytes_per_line * priv->image->height,
+									IPC_CREAT | 0777);
+		if(priv->shmInfo.shmid==-1)
+		{
+			g_warning("Could not get X shared memory segment ID for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			priv->shmInfo.shmaddr=shmat(priv->shmInfo.shmid, 0, 0);
+			if(priv->shmInfo.shmaddr==(void*)-1)
+			{
+				g_warning("Could not set up X shared memory segment for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+				priv->shmInfo.shmid=-1;
+			}
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			priv->shmInfo.readOnly=False;
+			if(XShmAttach(priv->display, &priv->shmInfo)==0)
+			{
+				g_warning("Could not attach X shared memory segment for window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				shmdt(priv->shmInfo.shmaddr);
+				shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+				priv->shmInfo.shmid=-1;
+			}
+		}
+
+		if(priv->shmInfo.shmid!=-1)
+		{
+			/* Remember visual and depth from window for later use when updating
+			 * the texture where we need to create a temporary image.
+			 */
+			priv->shmVisual=windowAttrs.visual;
+			priv->shmDepth=windowAttrs.depth;
+
+			XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+								"Set up X shared memory segment with ID %d at address %p for window '%s'",
+								priv->shmInfo.shmid,
+								priv->shmInfo.shmaddr,
+								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		}
+	}
+#endif
+
+	/* Release image of the window now as texture builder and, if extension is
+	 * available, the X shared memory segment are set up.
+	 */
+	if(priv->image)
+	{
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
+
+	/* Get pixmap of window to render surfaces and textures */
+#ifdef HAVE_XCOMPOSITE
+	if(_xfdashboard_window_content_x11_have_composite_extension)
+	{
+		/* Redirect window */
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			XCompositeRedirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
+			priv->isRedirectedWindow=TRUE;
+			XSync(priv->display, False);
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self))
+		{
+			g_warning("Failed to redirect window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+			return;
+		}
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Redirected window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+		/* Get offscreen pixmap of window */
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			priv->pixmap=XCompositeNameWindowPixmap(priv->display, priv->xWindowID);
+			XSync(priv->display, False);
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self) ||
+			priv->pixmap==None)
+		{
+			/* Show error message */
+			g_warning("Could not get pixmap for window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			/* Free pixmap if availale because of X error */
+			if(priv->pixmap!=None)
+			{
+				XFreePixmap(priv->display, priv->pixmap);
+				priv->pixmap=None;
+				XSync(priv->display, False);
+			}
+		}
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Created named pixmap %lu for window '%s'",
+							priv->pixmap,
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+	}
+
+#ifdef HAVE_XDAMAGE
+	/* Create XDamage for window to get notified about changes of window content
+	 * and to update texture accordingly.
+	 */
+	if(_xfdashboard_window_content_x11_have_damage_extension)
+	{
+		_xfdashboard_window_content_x11_push_trap_errors(self);
+		{
+			priv->damage=XDamageCreate(priv->display,
+										priv->pixmap,
+										XDamageReportBoundingBox);
+			XSync(priv->display, False);
+		}
+		if(_xfdashboard_window_content_x11_pop_trap_error(self) ||
+			priv->damage==None)
+		{
+			/* Show error message */
+			g_warning("Could not create damage for window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+
+			/* Free damae if availale because of X error */
+			if(priv->damage!=None)
+			{
+				XDamageDestroy(priv->display, priv->damage);
+				priv->damage=None;
+				XSync(priv->display, False);
+			}
+		}
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Created damage %lu for window '%s'",
+							priv->damage,
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+	}
+#endif /* HAVE_XDAMAGE */
+#endif /* HAVE_XCOMPOSITE */
+}
+
+/* A X event happened for this window content */
+static gboolean _xfdashboard_window_content_x11_on_x_event(XfdashboardWindowTrackerWindowX11 *inWindow,
+															const XEvent *inEvent,
+															gpointer inUserData)
+{
+	XfdashboardWindowContentX11				*self;
+	XfdashboardWindowContentX11Private		*priv;
+
+	g_return_val_if_fail(!inWindow || XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inEvent, GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inUserData), GDK_EVENT_PROPAGATE);
+
+	self=XFDASHBOARD_WINDOW_CONTENT_X11(inUserData);
 	priv=self->priv;
 
 	/* Check for mapped, unmapped related X events as pixmap, damage, texture etc.
-	 * needs to get resumed (acquired) or suspended (released)
+	 * needs to get acquired (resumed) or released (suspended).
 	 */
-	if(inXEvent->xany.window==priv->xWindowID)
+	if(inEvent->xany.window==priv->xWindowID)
 	{
-		switch(inXEvent->type)
+		switch(inEvent->type)
 		{
 			case MapNotify:
+				if(!priv->isMapped)
+				{
+					/* Acquire resources for mapped window which was unmapped
+					 * before.
+					 */
+					XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+										"Window '%s' got MapNotify event from X and window content is not mapped, so resume and create resources",
+										xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+					_xfdashboard_window_content_x11_acquire_resources(self);
+
+					/* Add style to now mapped window */
+					xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "mapped");
+				}
+				break;
+
 			case ConfigureNotify:
-				priv->isMapped=TRUE;
-				if(!priv->isAppSuspended) _xfdashboard_window_content_x11_resume(self);
+				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+									"Window '%s' got ConfigureNotify event from X so re-create resources",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				_xfdashboard_window_content_x11_release_resources(self);
+				_xfdashboard_window_content_x11_acquire_resources(self);
 				break;
 
 			case UnmapNotify:
+				/* Release resources for window which was is now unmapped */
+				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+									"Window '%s' got UnmapNotify event from X so suspend and release resources",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				_xfdashboard_window_content_x11_release_resources(self);
+
+				/* Remove style from unmapped window */
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "mapped");
+				break;
+
 			case DestroyNotify:
-				priv->isMapped=FALSE;
-				_xfdashboard_window_content_x11_suspend(self);
+				/* Release resources for window which was is now unmapped and
+				 * destroyed.
+				 */
+				XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+									"Window '%s' got DestroyNotify event from X so suspend and release resources",
+									xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+				_xfdashboard_window_content_x11_release_resources(self);
+
+				/* Remove style from unmapped and destroyed window */
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "mapped");
 				break;
 
 			default:
@@ -716,768 +1729,56 @@ static void _xfdashboard_window_content_x11_handle_x_event(XfdashboardWindowCont
 		}
 	}
 
+#ifdef HAVE_XDAMAGE
 	/* Check for damage event */
-#ifdef HAVE_XDAMAGE
-	if(_xfdashboard_window_content_x11_have_damage_extension &&
-		_xfdashboard_window_content_x11_damage_event_base &&
-		inXEvent->type==(_xfdashboard_window_content_x11_damage_event_base + XDamageNotify) &&
-		((XDamageNotifyEvent*)inXEvent)->damage==priv->damage &&
-		priv->workaroundMode==XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE)
+	if(inEvent->type==_xfdashboard_window_content_x11_damage_event_base+XDamageNotify)
 	{
-		/* Update texture for live window content */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
+		XDamageNotifyEvent					*damageEvent;
+		GdkRectangle						damageArea;
+
+		/* Get damage event */
+		damageEvent=(XDamageNotifyEvent*)inEvent;
+
+		/* Set up damage area rectangle and update texture */
+		damageArea.x=damageEvent->area.x;
+		damageArea.y=damageEvent->area.y;
+		damageArea.width=damageEvent->area.width;
+		damageArea.height=damageEvent->area.height;
+		_xfdashboard_window_content_x11_update_texture(self, &damageArea);
+
+		/* Clear damage region to get notified again */
+		XDamageSubtract(priv->display, damageEvent->damage, None, None);
 	}
 #endif
-}
 
-static ClutterX11FilterReturn _xfdashboard_window_content_x11_on_x_event(XEvent *inXEvent, ClutterEvent *inEvent, gpointer inUserData)
-{
-	XfdashboardWindowContentX11				*self;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inUserData), CLUTTER_X11_FILTER_CONTINUE);
-
-	self=XFDASHBOARD_WINDOW_CONTENT_X11(inUserData);
-
-	/* Call X event handler */
-	_xfdashboard_window_content_x11_handle_x_event(self, inXEvent);
-
-	/* Always return FILTER_CONTINUE value to let other components handle this
-	 * event also.
+	/* Always return value to propagate event to let other components handle
+	 * this event also.
 	 */
-	return(CLUTTER_X11_FILTER_CONTINUE);
-}
-
-#ifdef CLUTTER_WINDOWING_GDK
-static GdkFilterReturn _xfdashboard_window_content_x11_on_gdkx_event(GdkXEvent *inXEvent, GdkEvent *inEvent, gpointer inUserData)
-{
-	XfdashboardWindowContentX11				*self;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inUserData), GDK_FILTER_CONTINUE);
-
-	self=XFDASHBOARD_WINDOW_CONTENT_X11(inUserData);
-
-	/* Call X event handler */
-	_xfdashboard_window_content_x11_handle_x_event(self, inXEvent);
-
-	/* Always return FILTER_CONTINUE value to let other components handle this
-	 * event also.
-	 */
-	return(GDK_FILTER_CONTINUE);
-}
-#endif
-
-/* Release all resources used by this instance */
-static void _xfdashboard_window_content_x11_release_resources(XfdashboardWindowContentX11 *self)
-{
-	XfdashboardWindowContentX11Private		*priv;
-	Display									*display;
-	gint									trapError;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-
-	priv=self->priv;
-
-	/* This live update will be suspended so remove it from queue */
-	_xfdashboard_window_content_x11_resume_on_idle_remove(self);
-
-	/* Get display as it used more than once ;) */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found to release clutter content resources");
-	}
-
-	/* Release resources. It might be important to release them
-	 * in reverse order as they were created.
-	 */
-	clutter_x11_trap_x_errors();
-	{
-		if(priv->texture)
-		{
-			cogl_object_unref(priv->texture);
-			priv->texture=NULL;
-		}
-
-#ifdef HAVE_XDAMAGE
-		if(priv->damage!=None)
-		{
-			XDamageDestroy(display, priv->damage);
-			XSync(display, False);
-			priv->damage=None;
-		}
-#endif
-		if(priv->pixmap!=None)
-		{
-			XFreePixmap(display, priv->pixmap);
-			priv->pixmap=None;
-		}
-
-		if(priv->xWindowID!=None)
-		{
-#ifdef HAVE_XCOMPOSITE
-			if(_xfdashboard_window_content_x11_have_composite_extension)
-			{
-				XCompositeUnredirectWindow(display, priv->xWindowID, CompositeRedirectAutomatic);
-				XSync(display, False);
-			}
-#endif
-			priv->xWindowID=None;
-		}
-
-		/* Window is suspended now */
-		if(priv->isSuspended!=TRUE)
-		{
-			priv->isSuspended=TRUE;
-
-			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_SUSPENDED]);
-		}
-	}
-
-	/* Check if everything went well */
-	trapError=clutter_x11_untrap_x_errors();
-	if(trapError!=0)
-	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"X error %d occured while releasing resources for window '%s'",
-							trapError,
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		return;
-	}
-
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Released resources for window '%s' to handle live texture updates",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-}
-
-/* Suspend from handling live updates */
-static void _xfdashboard_window_content_x11_suspend(XfdashboardWindowContentX11 *self)
-{
-	XfdashboardWindowContentX11Private		*priv;
-	Display									*display;
-	gint									trapError;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-
-	priv=self->priv;
-
-	/* This live update will be suspended so remove it from queue */
-	_xfdashboard_window_content_x11_resume_on_idle_remove(self);
-
-	/* Get display as it used more than once ;) */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found for suspend");
-	}
-
-	/* Release resources */
-	clutter_x11_trap_x_errors();
-	{
-		/* Suspend live updates from texture */
-		if(priv->texture && !priv->isFallback)
-		{
-#ifdef HAVE_XDAMAGE
-			cogl_texture_pixmap_x11_set_damage_object(COGL_TEXTURE_PIXMAP_X11(priv->texture), 0, 0);
-#endif
-		}
-
-		/* Release damage */
-#ifdef HAVE_XDAMAGE
-		if(priv->damage!=None)
-		{
-			XDamageDestroy(display, priv->damage);
-			XSync(display, False);
-			priv->damage=None;
-		}
-#endif
-
-		/* Release pixmap */
-		if(priv->pixmap!=None)
-		{
-			XFreePixmap(display, priv->pixmap);
-			priv->pixmap=None;
-		}
-
-		/* Window is suspended now */
-		if(priv->isSuspended!=TRUE)
-		{
-			priv->isSuspended=TRUE;
-
-			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_SUSPENDED]);
-		}
-	}
-
-	/* Check if everything went well */
-	trapError=clutter_x11_untrap_x_errors();
-	if(trapError!=0)
-	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"X error %d occured while suspending '%s",
-							trapError,
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		return;
-	}
-
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Successfully suspended live texture updates for window '%s'",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-}
-
-/* Resume to handle live window updates */
-static gboolean _xfdashboard_window_content_x11_resume_on_idle(gpointer inUserData)
-{
-	XfdashboardWindowContentX11				*self;
-	XfdashboardWindowContentX11Private		*priv;
-	GList									*queueEntry;
-	Display									*display;
-	CoglContext								*context;
-	GError									*error;
-	gint									trapError;
-	CoglTexture								*windowTexture;
-	gboolean								doContinueSource;
-
-	error=NULL;
-	windowTexture=NULL;
-
-	/* Get window content object from first entry in queue and remove it from queue */
-	queueEntry=g_list_first(_xfdashboard_window_content_x11_resume_idle_queue);
-	if(!queueEntry)
-	{
-		g_warning("Resume handler called for empty queue.");
-
-		/* Queue must be empty but ensure it will */
-		if(_xfdashboard_window_content_x11_resume_idle_queue)
-		{
-			XFDASHBOARD_DEBUG(NULL, WINDOWS, "Ensuring that window content resume queue is empty");
-			g_list_free(_xfdashboard_window_content_x11_resume_idle_queue);
-			_xfdashboard_window_content_x11_resume_idle_queue=NULL;
-		}
-
-		/* Queue must be empty so remove idle source */
-		_xfdashboard_window_content_x11_resume_idle_id=0;
-		return(G_SOURCE_REMOVE);
-	}
-
-	self=XFDASHBOARD_WINDOW_CONTENT_X11(queueEntry->data);
-	priv=self->priv;
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Entering idle source with ID %u for window resume of '%s'",
-						_xfdashboard_window_content_x11_resume_idle_id,
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Removing queued entry %p for window resume of '%s'",
-						queueEntry,
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-	_xfdashboard_window_content_x11_resume_idle_queue=g_list_delete_link(_xfdashboard_window_content_x11_resume_idle_queue, queueEntry);
-	if(_xfdashboard_window_content_x11_resume_idle_queue)
-	{
-		doContinueSource=G_SOURCE_CONTINUE;
-	}
-		else
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Resume idle source with ID %u will be remove because queue is empty",
-								_xfdashboard_window_content_x11_resume_idle_id);
-
-			doContinueSource=G_SOURCE_REMOVE;
-			_xfdashboard_window_content_x11_resume_idle_id=0;
-		}
-
-
-	/* We need at least the X composite extension to display images of windows
-	 * if still images or live updated ones
-	 */
-	if(!_xfdashboard_window_content_x11_have_composite_extension)
-	{
-		return(doContinueSource);
-	}
-
-	/* Get display as it used more than once ;) */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found for resume");
-	}
-
-	/* Set up resources */
-	clutter_x11_trap_x_errors();
-	while(1)
-	{
-#ifdef HAVE_XCOMPOSITE
-		/* Get pixmap to render texture for */
-		priv->pixmap=XCompositeNameWindowPixmap(display, priv->xWindowID);
-		XSync(display, False);
-		if(priv->pixmap==None)
-		{
-			g_warning("Could not get pixmap for window '%s", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-
-			/* Set flag to suspend window content after resuming because of error */
-			priv->suspendAfterResumeOnIdle=TRUE;
-			break;
-		}
-#else
-		/* We should never get here as existance of composite extension was checked before */
-		g_critical("Cannot resume window '%s' as composite extension is not available",
-					xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		break;
-#endif
-
-		/* Create cogl X11 texture for live updates */
-		context=clutter_backend_get_cogl_context(clutter_get_default_backend());
-		windowTexture=COGL_TEXTURE(cogl_texture_pixmap_x11_new(context, priv->pixmap, FALSE, &error));
-		if(!windowTexture || error)
-		{
-			/* Creating texture may fail if window is _NOT_ on active workspace
-			 * so display error message just as debug message (this time)
-			 */
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Could not create texture for window '%s': %s",
-								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
-								error ? error->message : "Unknown error");
-			if(error)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
-
-			if(windowTexture)
-			{
-				cogl_object_unref(windowTexture);
-				windowTexture=NULL;
-			}
-
-			/* Set flag to suspend window content after resuming because of error */
-			priv->suspendAfterResumeOnIdle=TRUE;
-
-			break;
-		}
-
-		/* Set up damage to get notified about changed in pixmap */
-#ifdef HAVE_XDAMAGE
-		if(_xfdashboard_window_content_x11_have_damage_extension)
-		{
-			priv->damage=XDamageCreate(display, priv->pixmap, XDamageReportBoundingBox);
-			XSync(display, False);
-			if(priv->damage==None)
-			{
-				g_warning("Could not create damage for window '%s' - using still image of window", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-			}
-		}
-#endif
-
-		/* Release old texture (should be the fallback texture) and set new texture */
-		if(priv->texture)
-		{
-			cogl_object_unref(priv->texture);
-			priv->texture=windowTexture;
-		}
-
-		/* Set damage to new window texture */
-#ifdef HAVE_XDAMAGE
-		if(_xfdashboard_window_content_x11_have_damage_extension &&
-			priv->damage!=None)
-		{
-			cogl_texture_pixmap_x11_set_damage_object(COGL_TEXTURE_PIXMAP_X11(priv->texture), priv->damage, COGL_TEXTURE_PIXMAP_X11_DAMAGE_BOUNDING_BOX);
-		}
-#endif
-
-		/* Now we use the window as texture and not the fallback texture anymore */
-		priv->isFallback=FALSE;
-
-		/* Window is not suspended anymore */
-		if(priv->isSuspended!=FALSE)
-		{
-			priv->isSuspended=FALSE;
-
-			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_SUSPENDED]);
-		}
-
-		/* Invalidate content to get it redrawn as soon as possible */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* We were able to set up window content so this window is definitely mapped */
-		priv->isMapped=TRUE;
-
-		/* End reached so break to get out of while loop */
-		break;
-	}
-
-	/* Check if window content should be suspended again after resume was done,
-	 * e.g. initial window content creation in suspended daemon mode.
-	 */
-	if(priv->suspendAfterResumeOnIdle)
-	{
-		_xfdashboard_window_content_x11_suspend(self);
-		priv->suspendAfterResumeOnIdle=FALSE;
-	}
-
-	/* Check if everything went well */
-	trapError=clutter_x11_untrap_x_errors();
-	if(trapError!=0)
-	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"X error %d occured while resuming window '%s",
-							trapError,
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		return(doContinueSource);
-	}
-
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Resuming live texture updates for window '%s'",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-	return(doContinueSource);
-}
-
-static void _xfdashboard_window_content_x11_resume(XfdashboardWindowContentX11 *self)
-{
-	XfdashboardWindowContentX11Private		*priv;
-	Display									*display;
-	CoglContext								*context;
-	GError									*error;
-	gint									trapError;
-	CoglTexture								*windowTexture;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(self->priv->window);
-
-	priv=self->priv;
-	error=NULL;
-	windowTexture=NULL;
-
-	/* Check if to use new experimental code to resume window content
-	 * in an idle source.
-	 */
-	if(_xfdashboard_window_content_x11_window_creation_priority>0)
-	{
-		_xfdashboard_window_content_x11_resume_on_idle_add(self);
-		return;
-	}
-
-	/* We need at least the X composite extension to display images of windows
-	 * if still images or live updated ones
-	 */
-	if(!_xfdashboard_window_content_x11_have_composite_extension) return;
-
-	/* Get display as it used more than once ;) */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found for resume");
-	}
-
-	/* Set up resources */
-	clutter_x11_trap_x_errors();
-	while(1)
-	{
-#ifdef HAVE_XCOMPOSITE
-		/* Get pixmap to render texture for */
-		priv->pixmap=XCompositeNameWindowPixmap(display, priv->xWindowID);
-		XSync(display, False);
-		if(priv->pixmap==None)
-		{
-			g_warning("Could not get pixmap for window '%s", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-			_xfdashboard_window_content_x11_suspend(self);
-			break;
-		}
-#else
-		/* We should never get here as existance of composite extension was checked before */
-		g_critical("Cannot resume window '%s' as composite extension is not available",
-					xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		break;
-#endif
-
-		/* Create cogl X11 texture for live updates */
-		context=clutter_backend_get_cogl_context(clutter_get_default_backend());
-		windowTexture=COGL_TEXTURE(cogl_texture_pixmap_x11_new(context, priv->pixmap, FALSE, &error));
-		if(!windowTexture || error)
-		{
-			/* Creating texture may fail if window is _NOT_ on active workspace
-			 * so display error message just as debug message (this time)
-			 */
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Could not create texture for window '%s': %s",
-								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
-								error ? error->message : "Unknown error");
-			if(error)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
-
-			if(windowTexture)
-			{
-				cogl_object_unref(windowTexture);
-				windowTexture=NULL;
-			}
-
-			_xfdashboard_window_content_x11_suspend(self);
-
-			break;
-		}
-
-		/* Set up damage to get notified about changed in pixmap */
-#ifdef HAVE_XDAMAGE
-		if(_xfdashboard_window_content_x11_have_damage_extension)
-		{
-			priv->damage=XDamageCreate(display, priv->pixmap, XDamageReportBoundingBox);
-			XSync(display, False);
-			if(priv->damage==None)
-			{
-				g_warning("Could not create damage for window '%s' - using still image of window", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-			}
-		}
-#endif
-
-		/* Release old texture (should be the fallback texture) and set new texture */
-		if(priv->texture)
-		{
-			cogl_object_unref(priv->texture);
-			priv->texture=windowTexture;
-		}
-
-		/* Set damage to new window texture */
-#ifdef HAVE_XDAMAGE
-		if(_xfdashboard_window_content_x11_have_damage_extension &&
-			priv->damage!=None)
-		{
-			cogl_texture_pixmap_x11_set_damage_object(COGL_TEXTURE_PIXMAP_X11(priv->texture), priv->damage, COGL_TEXTURE_PIXMAP_X11_DAMAGE_BOUNDING_BOX);
-		}
-#endif
-
-		/* Now we use the window as texture and not the fallback texture anymore */
-		priv->isFallback=FALSE;
-
-		/* Window is not suspended anymore */
-		if(priv->isSuspended!=FALSE)
-		{
-			priv->isSuspended=FALSE;
-
-			/* Notify about property change */
-			g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_SUSPENDED]);
-		}
-
-		/* Invalidate content to get it redrawn as soon as possible */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* We were able to set up window content so this window is definitely mapped */
-		priv->isMapped=TRUE;
-
-		/* End reached so break to get out of while loop */
-		break;
-	}
-
-	/* Check if everything went well */
-	trapError=clutter_x11_untrap_x_errors();
-	if(trapError!=0)
-	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"X error %d occured while resuming window '%s",
-							trapError,
-							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		return;
-	}
-
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Resuming live texture updates for window '%s'",
-						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-}
-
-/* Find X window for window frame of given X window content */
-static Window _xfdashboard_window_content_x11_get_window_frame_xid(Display *inDisplay,
-																	XfdashboardWindowTrackerWindowX11 *inWindow)
-{
-	Window				xWindowID;
-	Window				iterXWindowID;
-	Window				rootXWindowID;
-	Window				foundXWindowID;
-	GdkDisplay			*gdkDisplay;
-	GdkWindow			*gdkWindow;
-	GdkWMDecoration		gdkWindowDecoration;
-
-	g_return_val_if_fail(inDisplay, 0);
-	g_return_val_if_fail(inWindow, 0);
-
-	/* Get X window */
-	xWindowID=xfdashboard_window_tracker_window_x11_get_xid(inWindow);
-	g_return_val_if_fail(xWindowID!=0, 0);
-
-	/* Check if window is client side decorated and if it has no decorations
-	 * so skip finding window frame and behave like we did not found it.
-	 */
-	XSync(inDisplay, False);
-
-	gdkDisplay=gdk_x11_lookup_xdisplay(inDisplay);
-	if(!gdkDisplay) gdkDisplay=gdk_display_get_default();
-
-	gdkWindow=gdk_x11_window_foreign_new_for_display(gdkDisplay, xWindowID);
-	if(gdkWindow)
-	{
-		if(!gdk_window_get_decorations(gdkWindow, &gdkWindowDecoration) ||
-			gdkWindowDecoration==0)
-		{
-			XFDASHBOARD_DEBUG(inWindow, WINDOWS,
-								"Window '%s' has either CSD not enabled or no decorations applied so skip finding window frame",
-								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow)));
-
-			/* Release allocated resources */
-			g_object_unref(gdkWindow);
-
-			/* Skip finding window frame and return "not-found" result */
-			return(0);
-		}
-		g_object_unref(gdkWindow);
-	}
-		else
-		{
-			XFDASHBOARD_DEBUG(inWindow, WINDOWS,
-								"Could not get window decoration from window '%s'",
-								xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow)));
-		}
-
-	/* Iterate through X window tree list upwards until root window reached.
-	 * The last X window before root window is the one we are looking for.
-	 */
-	rootXWindowID=0;
-	foundXWindowID=0;
-	for(iterXWindowID=xWindowID; iterXWindowID && iterXWindowID!=rootXWindowID; )
-	{
-		Window	*children;
-		guint	numberChildren;
-
-		children=NULL;
-		numberChildren=0;
-		foundXWindowID=iterXWindowID;
-		if(!XQueryTree(inDisplay, iterXWindowID, &rootXWindowID, &iterXWindowID, &children, &numberChildren))
-		{
-			iterXWindowID=0;
-		}
-		if(children) XFree(children);
-	}
-
-	/* Return found X window ID */
-	return(foundXWindowID);
-}
-
-/* Window's was closed */
-static void _xfdashboard_window_content_x11_on_window_closed(XfdashboardWindowContentX11 *self,
-																gpointer inUserData)
-{
-	XfdashboardWindowContentX11Private	*priv;
-	XfdashboardWindowTrackerWindow		*window G_GNUC_UNUSED;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
-
-	priv=self->priv;
-	window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(inUserData);
-
-	/* X11 window was closed so suspend this window content
-	 * to keep current texture of window and prevent futher
-	 * live updates.
-	 */
-	_xfdashboard_window_content_x11_suspend(self);
-
-	/* Disconnect all signal handler from window as it was closed */
-	if(priv->windowClosedSignalID)
-	{
-		g_signal_handler_disconnect(priv->window, priv->windowClosedSignalID);
-		priv->windowClosedSignalID=0;
-	}
-
-	g_signal_handlers_disconnect_by_data(priv->window, self);
-
-	/* libwnck resources should never be freed. Just set to NULL */
-	priv->window=NULL;
+	return(GDK_EVENT_PROPAGATE);
 }
 
 /* Set window to handle and to display */
 static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX11 *self, XfdashboardWindowTrackerWindowX11 *inWindow)
 {
 	XfdashboardWindowContentX11Private		*priv;
-	XfdashboardCore							*core;
-	Display									*display;
 	GdkPixbuf								*windowIcon;
-	XWindowAttributes						windowAttrs;
-	ClutterBackend							*backend;
-	CoglContext								*context;
-	CoglError								*error;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 	g_return_if_fail(inWindow!=NULL && XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
 	g_return_if_fail(self->priv->window==NULL);
-	g_return_if_fail(self->priv->xWindowID==0);
-	g_return_if_fail(self->priv->windowClosedSignalID==0);
 
 	priv=self->priv;
 
 	/* Freeze notifications and collect them */
 	g_object_freeze_notify(G_OBJECT(self));
 
-	/* Get display as it used more than once ;) */
-	display=xfdashboard_window_tracker_x11_get_display();
-	if(G_UNLIKELY(display==None))
-	{
-		g_critical("No default X11 display found to set window for clutter content");
-	}
-
 	/* Set new value */
 	priv->window=inWindow;
 
-	/* Connect signal handler to get notified if window was closed
-	 * to suspend this window content.
-	 */
-	priv->windowClosedSignalID=g_signal_connect_swapped(priv->window,
-														"closed",
-														G_CALLBACK(_xfdashboard_window_content_x11_on_window_closed),
-														self);
-
-	/* Create fallback texture first in case we cannot create
-	 * a live updated texture for window in the next steps
-	 */
-	windowIcon=xfdashboard_window_tracker_window_get_icon(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
-	error=NULL;
-
-	backend=clutter_get_default_backend();
-	context=clutter_backend_get_cogl_context(backend);
-	priv->texture=cogl_texture_2d_new_from_data(context,
-												gdk_pixbuf_get_width(windowIcon),
-												gdk_pixbuf_get_height(windowIcon),
-												gdk_pixbuf_get_has_alpha(windowIcon) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-												gdk_pixbuf_get_rowstride(windowIcon),
-												gdk_pixbuf_get_pixels(windowIcon),
-												&error);
-
-	if(!priv->texture || error)
-	{
-		/* Show warning */
-		g_warning("Could not create fallback texture for window '%s': %s",
-					xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)),
-					(error && error->message) ? error->message : "Unknown error");
-
-		/* Release allocated resources */
-		if(priv->texture)
-		{
-			cogl_object_unref(priv->texture);
-			priv->texture=NULL;
-		}
-
-		if(error)
-		{
-			cogl_error_free(error);
-			error=NULL;
-		}
-	}
-
-	priv->isFallback=TRUE;
-
-	/* Get X window and its attributes */
+	/* Get X window */
 	if(priv->includeWindowFrame)
 	{
-		priv->xWindowID=_xfdashboard_window_content_x11_get_window_frame_xid(display, priv->window);
+		priv->xWindowID=_xfdashboard_window_content_x11_get_window_frame_xid(self, priv->window);
 	}
 
 	if(!priv->xWindowID)
@@ -1485,44 +1786,28 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 		priv->xWindowID=xfdashboard_window_tracker_window_x11_get_xid(priv->window);
 	}
 
-	if(!XGetWindowAttributes(display, priv->xWindowID, &windowAttrs))
-	{
-		g_warning("Could not get attributes of window '%s'", xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
-		XSync(display, False);
-	}
-
-	/* We need at least the X composite extension to display images of windows
-	 * if still images or live updated ones by redirecting window
+	/* Create fallback texture first in case we cannot create alive updated
+	 * X11 surface for window in the next steps
 	 */
-#ifdef HAVE_XCOMPOSITE
-	if(_xfdashboard_window_content_x11_have_composite_extension)
-	{
-		/* Redirect window */
-		XCompositeRedirectWindow(display, priv->xWindowID, CompositeRedirectAutomatic);
-		XSync(display, False);
-	}
-#endif
+	windowIcon=wnck_window_get_icon(xfdashboard_window_tracker_window_x11_get_window(priv->window));
+	priv->fallbackTexture=gdk_texture_new_for_pixbuf(windowIcon);
 
-	/* We are interested in receiving mapping events of windows */
-	XSelectInput(display, priv->xWindowID, windowAttrs.your_event_mask | StructureNotifyMask);
+	XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+						"Created fallback texture with window icon of window '%s'",
+						xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 
-	/* Acquire new window and handle live updates */
-	_xfdashboard_window_content_x11_resume(self);
-	priv->isMapped=!priv->isSuspended;
 
-	/* But suspend window immediately again if core is suspended */
-	core=xfdashboard_core_get_default();
-	if(xfdashboard_core_is_suspended(core))
-	{
-		if(_xfdashboard_window_content_x11_window_creation_priority>0)
-		{
-			priv->suspendAfterResumeOnIdle=TRUE;
-		}
-			else
-			{
-				_xfdashboard_window_content_x11_suspend(self);
-			}
-	}
+	/* Acquire resources to update texture for window. It may fail for various
+	 * reasons, like missing extenstions, X errors etc., but will stay in a
+	 * valid state.
+	 */
+	_xfdashboard_window_content_x11_acquire_resources(self);
+
+	/* Add filter for this window to react on X events */
+	_xfdashboard_window_content_x11_add_x_filter(priv->window, _xfdashboard_window_content_x11_on_x_event, self);
+	XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Added X event filter callback for window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
 
 	/* Notify about property change */
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_WINDOW]);
@@ -1531,359 +1816,120 @@ static void _xfdashboard_window_content_x11_set_window(XfdashboardWindowContentX
 	g_object_thaw_notify(G_OBJECT(self));
 
 	/* Set up workaround mechanism for unmapped windows if wanted and needed */
-	_xfdashboard_window_content_x11_setup_workaround(self, inWindow);
+	_xfdashboard_window_content_x11_setup_workaround(self);
 }
 
 
-/* IMPLEMENTATION: ClutterContent */
+/* IMPLEMENTATION: XfdashboardContent */
 
-/* Paint texture */
-static void _xdashboard_window_content_clutter_content_iface_paint_content(ClutterContent *inContent,
-																			ClutterActor *inActor,
-																			ClutterPaintNode *inRootNode)
+/* Get preferred size of content */
+static gboolean _xfdashboard_window_content_x11_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																					gint inWidth,
+																					gint inHeight,
+																					gint *outPreferredWidth,
+																					gint *outPreferredHeight)
 {
-	XfdashboardWindowContentX11				*self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
-	XfdashboardWindowContentX11Private		*priv=self->priv;
-	ClutterScalingFilter					minFilter, magFilter;
-	ClutterPaintNode						*node;
-	ClutterActorBox							textureAllocationBox;
-	ClutterActorBox							textureCoordBox;
-	ClutterActorBox							outlineBox;
-	ClutterColor							color;
-	guint8									opacity;
-	ClutterColor							outlineColor;
-	ClutterActorBox							outlinePath;
+	XfdashboardWindowContentX11				*self;
+	XfdashboardWindowContentX11Private		*priv;
+	gint									w, h;
 
-	/* Check if we have a texture to paint */
-	if(priv->texture==NULL) return;
+	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
 
-	/* Get needed data for painting */
-	clutter_actor_box_init(&textureCoordBox, 0.0f, 0.0f, 1.0f, 1.0f);
-	clutter_actor_get_content_box(inActor, &textureAllocationBox);
-	clutter_actor_get_content_box(inActor, &outlineBox);
-	clutter_actor_get_content_scaling_filters(inActor, &minFilter, &magFilter);
-	opacity=clutter_actor_get_paint_opacity(inActor);
+	self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
+	priv=self->priv;
 
-	color.red=opacity;
-	color.green=opacity;
-	color.blue=opacity;
-	color.alpha=opacity;
-
-	/* Draw background if texture is a fallback */
-	if(priv->isFallback)
-	{
-		ClutterColor					backgroundColor;
-
-		/* Set up background color */
-		backgroundColor.red=0;
-		backgroundColor.green=0;
-		backgroundColor.blue=0;
-		backgroundColor.alpha=opacity;
-
-		/* Draw background */
-		node=clutter_color_node_new(&backgroundColor);
-		clutter_paint_node_set_name(node, "fallback-background");
-		clutter_paint_node_add_rectangle(node, &outlineBox);
-		clutter_paint_node_add_child(inRootNode, node);
-		clutter_paint_node_unref(node);
-	}
-
-	/* Determine actor box allocation to draw texture into when unmapped window
-	 * icon (fallback) will be drawn. We can skip calculation if unmapped window
-	 * icon should be expanded in both (x and y) direction.
+	/* If we have a texture from window, return its size as it should reflect
+	 * the size of window.
 	 */
-	if(priv->isFallback &&
-		(!priv->unmappedWindowIconXFill || !priv->unmappedWindowIconYFill))
+	if(priv->texture)
 	{
-		gfloat							allocationWidth;
-		gfloat							allocationHeight;
-
-		/* Get width and height of allocation */
-		allocationWidth=(outlineBox.x2-outlineBox.x1);
-		allocationHeight=(outlineBox.y2-outlineBox.y1);
-
-		/* Determine left and right boundary of unmapped window icon
-		 * if unmapped window icon should not expand in X axis.
-		 */
-		if(!priv->unmappedWindowIconXFill)
-		{
-			gfloat						offset;
-			gfloat						textureWidth;
-			gfloat						oversize;
-
-			/* Get scaled width of unmapped window icon */
-			textureWidth=cogl_texture_get_width(priv->texture);
-			textureWidth*=priv->unmappedWindowIconXScale;
-
-			/* Get boundary in X axis depending on gravity and scaled width */
-			offset=(priv->unmappedWindowIconXAlign*allocationWidth);
-			switch(priv->unmappedWindowIconAnchorPoint)
-			{
-				/* Align to left boundary.
-				 * This is also the default if gravity is none or undefined.
-				 */
-				default:
-				case XFDASHBOARD_ANCHOR_POINT_NONE:
-				case XFDASHBOARD_ANCHOR_POINT_WEST:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH_WEST:
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH_WEST:
-					break;
-
-				/* Align to center of X axis */
-				case XFDASHBOARD_ANCHOR_POINT_CENTER:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH:
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH:
-					offset-=(textureWidth/2.0f);
-					break;
-
-				/* Align to right boundary */
-				case XFDASHBOARD_ANCHOR_POINT_EAST:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH_EAST:
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH_EAST:
-					offset-=textureWidth;
-					break;
-			}
-
-			/* Set boundary in X axis */
-			textureAllocationBox.x1=outlineBox.x1+offset;
-			textureAllocationBox.x2=textureAllocationBox.x1+textureWidth;
-
-			/* Clip texture in X axis if it does not fit into allocation */
-			if(textureAllocationBox.x1<outlineBox.x1)
-			{
-				oversize=outlineBox.x1-textureAllocationBox.x1;
-				textureCoordBox.x1=oversize/textureWidth;
-				textureAllocationBox.x1=outlineBox.x1;
-			}
-
-			if(textureAllocationBox.x2>outlineBox.x2)
-			{
-				oversize=textureAllocationBox.x2-outlineBox.x2;
-				textureCoordBox.x2=1.0f-(oversize/textureWidth);
-				textureAllocationBox.x2=outlineBox.x2;
-			}
-		}
-
-		/* Determine left and right boundary of unmapped window icon
-		 * if unmapped window icon should not expand in X axis.
-		 */
-		if(!priv->unmappedWindowIconYFill)
-		{
-			gfloat						offset;
-			gfloat						textureHeight;
-			gfloat						oversize;
-
-			/* Get scaled width of unmapped window icon */
-			textureHeight=cogl_texture_get_height(priv->texture);
-			textureHeight*=priv->unmappedWindowIconYScale;
-
-			/* Get boundary in Y axis depending on gravity and scaled width */
-			offset=(priv->unmappedWindowIconYAlign*allocationHeight);
-			switch(priv->unmappedWindowIconAnchorPoint)
-			{
-				/* Align to upper boundary.
-				 * This is also the default if gravity is none or undefined.
-				 */
-				default:
-				case XFDASHBOARD_ANCHOR_POINT_NONE:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH_WEST:
-				case XFDASHBOARD_ANCHOR_POINT_NORTH_EAST:
-					break;
-
-				/* Align to center of Y axis */
-				case XFDASHBOARD_ANCHOR_POINT_CENTER:
-				case XFDASHBOARD_ANCHOR_POINT_WEST:
-				case XFDASHBOARD_ANCHOR_POINT_EAST:
-					offset-=(textureHeight/2.0f);
-					break;
-
-				/* Align to lower boundary */
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH:
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH_WEST:
-				case XFDASHBOARD_ANCHOR_POINT_SOUTH_EAST:
-					offset-=textureHeight;
-					break;
-			}
-
-			/* Set boundary in Y axis */
-			textureAllocationBox.y1=outlineBox.y1+offset;
-			textureAllocationBox.y2=textureAllocationBox.y1+textureHeight;
-
-			/* Clip texture in Y axis if it does not fit into allocation */
-			if(textureAllocationBox.y1<outlineBox.y1)
-			{
-				oversize=outlineBox.y1-textureAllocationBox.y1;
-				textureCoordBox.y1=oversize/textureHeight;
-				textureAllocationBox.y1=outlineBox.y1;
-			}
-
-			if(textureAllocationBox.y2>outlineBox.y2)
-			{
-				oversize=textureAllocationBox.y2-outlineBox.y2;
-				textureCoordBox.y2=1.0f-(oversize/textureHeight);
-				textureAllocationBox.y2=outlineBox.y2;
-			}
-		}
+		w=gdk_texture_get_width(priv->texture);
+		h=gdk_texture_get_height(priv->texture);
 	}
-
-	/* Set up paint nodes for texture */
-	node=clutter_texture_node_new(priv->texture, &color, minFilter, magFilter);
-	clutter_paint_node_set_name(node, G_OBJECT_TYPE_NAME(self));
-	clutter_paint_node_add_texture_rectangle(node,
-												&textureAllocationBox,
-												textureCoordBox.x1,
-												textureCoordBox.y1,
-												textureCoordBox.x2,
-												textureCoordBox.y2);
-	clutter_paint_node_add_child(inRootNode, node);
-	clutter_paint_node_unref(node);
-
-	/* Draw outline (color is depending is texture is fallback or not.
-	 * That should be done last to get outline always visible
-	 */
-	if(priv->isFallback || priv->outlineColor==NULL)
-	{
-		outlineColor.red=0xff;
-		outlineColor.green=0xff;
-		outlineColor.blue=0xff;
-		outlineColor.alpha=opacity;
-	}
+		/* Otherwise return size of fallback texture, if available */
+		else if(priv->fallbackTexture)
+		{
+			w=gdk_texture_get_width(priv->fallbackTexture);
+			h=gdk_texture_get_height(priv->fallbackTexture);
+		}
+		/* Otherwise and last but not least, just return the size of window */
 		else
 		{
-			outlineColor.red=priv->outlineColor->red;
-			outlineColor.green=priv->outlineColor->green;
-			outlineColor.blue=priv->outlineColor->blue;
-			outlineColor.alpha=opacity;
-		}
-
-	node=clutter_color_node_new(&outlineColor);
-	clutter_paint_node_set_name(node, "outline-top");
-	clutter_actor_box_init_rect(&outlinePath, outlineBox.x1, 0.0f, outlineBox.x2-outlineBox.x1, priv->outlineWidth);
-	clutter_paint_node_add_rectangle(node, &outlinePath);
-	clutter_paint_node_add_child(inRootNode, node);
-	clutter_paint_node_unref(node);
-
-	node=clutter_color_node_new(&outlineColor);
-	clutter_paint_node_set_name(node, "outline-bottom");
-	clutter_actor_box_init_rect(&outlinePath, outlineBox.x1, outlineBox.y2-priv->outlineWidth, outlineBox.x2-outlineBox.x1, priv->outlineWidth);
-	clutter_paint_node_add_rectangle(node, &outlinePath);
-	clutter_paint_node_add_child(inRootNode, node);
-	clutter_paint_node_unref(node);
-
-	node=clutter_color_node_new(&outlineColor);
-	clutter_paint_node_set_name(node, "outline-left");
-	clutter_actor_box_init_rect(&outlinePath, outlineBox.x1, outlineBox.y1, priv->outlineWidth, outlineBox.y2-outlineBox.y1);
-	clutter_paint_node_add_rectangle(node, &outlinePath);
-	clutter_paint_node_add_child(inRootNode, node);
-	clutter_paint_node_unref(node);
-
-	node=clutter_color_node_new(&outlineColor);
-	clutter_paint_node_set_name(node, "outline-right");
-	clutter_actor_box_init_rect(&outlinePath, outlineBox.x2-priv->outlineWidth, outlineBox.y1, priv->outlineWidth, outlineBox.y2-outlineBox.y1);
-	clutter_paint_node_add_rectangle(node, &outlinePath);
-	clutter_paint_node_add_child(inRootNode, node);
-	clutter_paint_node_unref(node);
-}
-
-/* Get preferred size of texture */
-static gboolean _xdashboard_window_content_clutter_content_iface_get_preferred_size(ClutterContent *inContent,
-																					gfloat *outWidth,
-																					gfloat *outHeight)
-{
-	XfdashboardWindowContentX11Private		*priv=XFDASHBOARD_WINDOW_CONTENT_X11(inContent)->priv;
-	gfloat									w, h;
-
-	/* No texture - no size to retrieve */
-	if(priv->texture==NULL) return(FALSE);
-
-	/* If window is suspended or if we use the fallback image
-	 * get real window size ...
-	 */
-	if(priv->isFallback || priv->isSuspended)
-	{
-		/* Is a fallback texture so get real window size */
-		gint							windowW, windowH;
-
-		xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), NULL, NULL, &windowW, &windowH);
-		w=windowW;
-		h=windowH;
-	}
-		else
-		{
-			/* ... otherwise get size of texture */
-			w=cogl_texture_get_width(priv->texture);
-			h=cogl_texture_get_height(priv->texture);
+			xfdashboard_window_tracker_window_get_geometry(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window),
+															NULL,
+															NULL,
+															&w,
+															&h);
 		}
 
 	/* Set result values */
-	if(outWidth) *outWidth=w;
-	if(outHeight) *outHeight=h;
+	if(outPreferredWidth) *outPreferredWidth=w;
+	if(outPreferredHeight) *outPreferredHeight=h;
 
 	return(TRUE);
 }
 
-/* Initialize interface of type ClutterContent */
-static void _xfdashboard_window_content_clutter_content_iface_init(ClutterContentIface *iface)
+/* Draw content */
+static void _xfdashboard_window_content_x11_content_iface_draw(XfdashboardContent *inContent,
+																gint inWidth,
+																gint inHeight,
+																GtkSnapshot *inSnapshot)
 {
-	iface->get_preferred_size=_xdashboard_window_content_clutter_content_iface_get_preferred_size;
-	iface->paint_content=_xdashboard_window_content_clutter_content_iface_paint_content;
-}
+	XfdashboardWindowContentX11				*self;
+	XfdashboardWindowContentX11Private		*priv;
 
-/* IMPLEMENTATION: Interface XfdashboardStylable */
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(inContent));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
-/* Get stylable properties of stage */
-static void _xfdashboard_window_content_x11_stylable_get_stylable_properties(XfdashboardStylable *self,
-																			GHashTable *ioStylableProperties)
-{
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
+	self=XFDASHBOARD_WINDOW_CONTENT_X11(inContent);
+	priv=self->priv;
 
-	/* Add stylable properties to hashtable */
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "include-window-frame");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-x-fill");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-y-fill");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-x-align");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-y-align");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-x-scale");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-y-scale");
-	xfdashboard_stylable_add_stylable_property(self, ioStylableProperties, "unmapped-window-icon-anchor-point");
-}
+	/* Draw texture, if available */
+	if(priv->texture)
+	{
+		/* Snapshot texture */
+		gtk_snapshot_append_texture(inSnapshot,
+									priv->texture,
+									&GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 
-/* Get/set style classes of stage */
-static const gchar* _xfdashboard_window_content_x11_stylable_get_classes(XfdashboardStylable *inStylable)
-{
-	/* Not implemented */
-	return(NULL);
-}
+		return;
+	}
 
-static void _xfdashboard_window_content_x11_stylable_set_classes(XfdashboardStylable *inStylable, const gchar *inStyleClasses)
-{
-	/* Not implemented */
-}
+	/* Draw fallback texture, if available */
+	if(priv->fallbackTexture)
+	{
+		/* Snapshot fallback texture */
+		gtk_snapshot_append_texture(inSnapshot,
+									priv->fallbackTexture,
+									&GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
 
-/* Get/set style pseudo-classes of stage */
-static const gchar* _xfdashboard_window_content_x11_stylable_get_pseudo_classes(XfdashboardStylable *inStylable)
-{
-	/* Not implemented */
-	return(NULL);
-}
+		return;
+	}
 
-static void _xfdashboard_window_content_x11_stylable_set_pseudo_classes(XfdashboardStylable *inStylable, const gchar *inStylePseudoClasses)
-{
-	/* Not implemented */
+	/* If we get here, there is nothing we can draw and we do nothing */
 }
 
 /* Interface initialization
  * Set up default functions
  */
-void _xfdashboard_window_content_x11_stylable_iface_init(XfdashboardStylableInterface *iface)
+static void _xfdashboard_window_content_x11_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->get_stylable_properties=_xfdashboard_window_content_x11_stylable_get_stylable_properties;
-	iface->get_classes=_xfdashboard_window_content_x11_stylable_get_classes;
-	iface->set_classes=_xfdashboard_window_content_x11_stylable_set_classes;
-	iface->get_pseudo_classes=_xfdashboard_window_content_x11_stylable_get_pseudo_classes;
-	iface->set_pseudo_classes=_xfdashboard_window_content_x11_stylable_set_pseudo_classes;
+	iface->get_preferred_size=_xfdashboard_window_content_x11_content_iface_get_preferred_size;
+	iface->draw=_xfdashboard_window_content_x11_content_iface_draw;
 }
+
+
+/* IMPLEMENTATION: Interface XfdashboardStylable */
+
+/* Interface initialization
+ * Set up default functions
+ */
+static void _xfdashboard_window_content_x11_stylable_iface_init(XfdashboardStylableInterface *iface)
+{
+}
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -1892,82 +1938,21 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 {
 	XfdashboardWindowContentX11				*self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
 	XfdashboardWindowContentX11Private		*priv=self->priv;
+	GList									*iter;
+	XfdashboardCore							*core;
+
+	/* Remove this content from global cache first to prevent that this content
+	 * is found in cache when a new content for this window is requested but we
+	 * are disposing this content.
+	 */
+	iter=g_list_find(_xfdashboard_window_content_x11_cache, self);
+	if(iter)
+	{
+		_xfdashboard_window_content_x11_cache=g_list_delete_link(_xfdashboard_window_content_x11_cache, iter);
+	}
 
 	/* Dispose allocated resources */
-#ifdef CLUTTER_WINDOWING_X11
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_X11))
-	{
-		clutter_x11_remove_filter(_xfdashboard_window_content_x11_on_x_event, self);
-	}
-#endif
-
-#ifdef CLUTTER_WINDOWING_GDK
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_GDK))
-	{
-		gdk_window_remove_filter(NULL, _xfdashboard_window_content_x11_on_gdkx_event, self);
-	}
-#endif
-
-	_xfdashboard_window_content_x11_release_resources(self);
-
-	if(priv->workaroundStateSignalID)
-	{
-		g_signal_handler_disconnect(priv->windowTracker, priv->workaroundStateSignalID);
-		priv->workaroundStateSignalID=0;
-
-		/* This signal was still connected to the window tracker so the window may be unminized
-		 * and need to ensure it is minimized again. We need to do this now, before we release
-		 * our handle to the window (priv->window).
-		 */
-		xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
-	}
-
-	if(priv->windowTracker)
-	{
-		g_signal_handlers_disconnect_by_data(priv->windowTracker, self);
-		g_object_unref(priv->windowTracker);
-		priv->windowTracker=NULL;
-	}
-
-	if(priv->window)
-	{
-		/* Disconnect signal handler to get notified when window is closed */
-		if(priv->windowClosedSignalID)
-		{
-			g_signal_handler_disconnect(priv->window, priv->windowClosedSignalID);
-			priv->windowClosedSignalID=0;
-		}
-
-		/* Disconnect signals */
-		g_signal_handlers_disconnect_by_data(priv->window, self);
-
-		/* libwnck resources should never be freed. Just set to NULL */
-		priv->window=NULL;
-	}
-
-	if(priv->suspendSignalID)
-	{
-		g_signal_handler_disconnect(xfdashboard_core_get_default(), priv->suspendSignalID);
-		priv->suspendSignalID=0;
-	}
-
-	if(priv->outlineColor)
-	{
-		clutter_color_free(priv->outlineColor);
-		priv->outlineColor=NULL;
-	}
-
-	if(priv->styleClasses)
-	{
-		g_free(priv->styleClasses);
-		priv->styleClasses=NULL;
-	}
-
-	if(priv->stylePseudoClasses)
-	{
-		g_free(priv->stylePseudoClasses);
-		priv->stylePseudoClasses=NULL;
-	}
+	_xfdashboard_window_content_x11_remove_x_filter(priv->window, _xfdashboard_window_content_x11_on_x_event, self);
 
 	if(priv->settings)
 	{
@@ -1975,15 +1960,141 @@ static void _xfdashboard_window_content_x11_dispose(GObject *inObject)
 		priv->settings=NULL;
 	}
 
+	if(priv->texture)
+	{
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Destroying texture for window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		g_object_unref(priv->texture);
+		priv->texture=NULL;
+	}
+
+	if(priv->fallbackTexture)
+	{
+		XFDASHBOARD_DEBUG(self, WINDOWS_DEEP_DEBUG,
+							"Destroying fallback texture for window '%s'",
+							xfdashboard_window_tracker_window_get_name(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window)));
+		g_object_unref(priv->fallbackTexture);
+		priv->fallbackTexture=NULL;
+	}
+
+	if(priv->builder)
+	{
+		g_object_unref(priv->builder);
+		priv->builder=NULL;
+	}
+
+#ifdef HAVE_XDAMAGE
+	if(priv->damage!=None)
+	{
+		XDamageDestroy(priv->display, priv->damage);
+		priv->damage=None;
+	}
+#endif
+
+#ifdef HAVE_XCOMPOSITE
+	if(priv->pixmap!=None)
+	{
+		XFreePixmap(priv->display, priv->pixmap);
+		priv->pixmap=None;
+	}
+
+	if(priv->isRedirectedWindow)
+	{
+		XCompositeUnredirectWindow(priv->display, priv->xWindowID, CompositeRedirectAutomatic);
+		priv->isRedirectedWindow=FALSE;
+	}
+#endif
+
+#ifdef HAVE_XSHM
+	if(priv->shmInfo.shmid!=-1)
+	{
+		XShmDetach(priv->display, &priv->shmInfo);
+		shmdt(priv->shmInfo.shmaddr);
+		shmctl(priv->shmInfo.shmid, IPC_RMID, 0);
+
+		priv->shmVisual=NULL;
+		priv->shmDepth=0;
+
+		priv->shmInfo.shmid=-1;
+	}
+#endif
+
+	if(priv->image)
+	{
+		XDestroyImage(priv->image);
+		priv->image=NULL;
+	}
+
+	if(priv->xWindowID!=None)
+	{
+		/* X resources like IDs cannot be freed. Just set to None */
+		priv->xWindowID=None;
+	}
+
+	if(priv->workaroundCoreShutdownSignalID)
+	{
+		core=xfdashboard_core_get_default();
+		g_signal_handler_disconnect(core, priv->workaroundCoreShutdownSignalID);
+		priv->workaroundCoreShutdownSignalID=0;
+	}
+
+	if(priv->window)
+	{
+		/* At first diconnect any signal handler from window */
+		if(priv->workaroundStateSignalID)
+		{
+			g_signal_handler_disconnect(priv->window, priv->workaroundStateSignalID);
+			priv->workaroundStateSignalID=0;
+		}
+
+		if(priv->workaroundClosedSignalID)
+		{
+			g_signal_handler_disconnect(priv->window, priv->workaroundClosedSignalID);
+			priv->workaroundClosedSignalID=0;
+		}
+
+		/* We are disposing this window content and if any workaround mode is
+		 * active, we should restore the window's state here, i.e. minizing.
+		 */
+		if(priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE &&
+			priv->workaroundMode!=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_DONE)
+		{
+			/* Minimize window again, restore window state and ensure it is on
+			 * it origin workspace again */
+			xfdashboard_window_tracker_window_set_state(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginState);
+
+			if(priv->workaroundOriginWorkspace)
+			{
+				xfdashboard_window_tracker_window_move_to_workspace(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window), priv->workaroundOriginWorkspace);
+				priv->workaroundOriginWorkspace=NULL;
+			}
+
+			xfdashboard_window_tracker_window_hide(XFDASHBOARD_WINDOW_TRACKER_WINDOW(priv->window));
+		}
+
+		/* Window tracker resources should never be freed. Just set to NULL */
+		priv->window=NULL;
+	}
+
+	if(priv->display)
+	{
+		/* Unset GdkDisplay */
+		priv->gdkDisplay=NULL;
+
+		/* Unset connection to display */
+		priv->display=NULL;
+	}
+
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_window_content_x11_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_window_content_x11_set_property(GObject *inObject,
-												guint inPropID,
-												const GValue *inValue,
-												GParamSpec *inSpec)
+															guint inPropID,
+															const GValue *inValue,
+															GParamSpec *inSpec)
 {
 	XfdashboardWindowContentX11		*self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
 
@@ -1993,52 +2104,17 @@ static void _xfdashboard_window_content_x11_set_property(GObject *inObject,
 			_xfdashboard_window_content_x11_set_window(self, XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(g_value_get_object(inValue)));
 			break;
 
-		case PROP_OUTLINE_COLOR:
-			xfdashboard_window_content_x11_set_outline_color(self, clutter_value_get_color(inValue));
-			break;
-
-		case PROP_OUTLINE_WIDTH:
-			xfdashboard_window_content_x11_set_outline_width(self, g_value_get_float(inValue));
-			break;
-
 		case PROP_INCLUDE_WINDOW_FRAME:
 			xfdashboard_window_content_x11_set_include_window_frame(self, g_value_get_boolean(inValue));
 			break;
 
-		case PROP_UNMAPPED_WINDOW_ICON_X_FILL:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_x_fill(self, g_value_get_boolean(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_FILL:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_y_fill(self, g_value_get_boolean(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_X_ALIGN:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_x_align(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_ALIGN:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_y_align(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_X_SCALE:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_x_scale(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_SCALE:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_y_scale(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_ANCHOR_POINT:
-			xfdashboard_window_content_x11_set_unmapped_window_icon_anchor_point(self, g_value_get_enum(inValue));
-			break;
-
+		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
-			_xfdashboard_window_content_x11_stylable_set_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
+			xfdashboard_stylable_set_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
 			break;
 
 		case PROP_STYLE_PSEUDO_CLASSES:
-			_xfdashboard_window_content_x11_stylable_set_pseudo_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
+			xfdashboard_stylable_set_pseudo_classes(XFDASHBOARD_STYLABLE(self), g_value_get_string(inValue));
 			break;
 
 		default:
@@ -2047,10 +2123,11 @@ static void _xfdashboard_window_content_x11_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_window_content_x11_get_property(GObject *inObject,
-												guint inPropID,
-												GValue *outValue,
-												GParamSpec *inSpec)
+															guint inPropID,
+															GValue *outValue,
+															GParamSpec *inSpec)
 {
 	XfdashboardWindowContentX11				*self=XFDASHBOARD_WINDOW_CONTENT_X11(inObject);
 	XfdashboardWindowContentX11Private		*priv=self->priv;
@@ -2061,56 +2138,21 @@ static void _xfdashboard_window_content_x11_get_property(GObject *inObject,
 			g_value_set_object(outValue, priv->window);
 			break;
 
-		case PROP_SUSPENDED:
-			g_value_set_boolean(outValue, priv->isSuspended);
-			break;
-
-		case PROP_OUTLINE_COLOR:
-			clutter_value_set_color(outValue, priv->outlineColor);
-			break;
-
-		case PROP_OUTLINE_WIDTH:
-			g_value_set_float(outValue, priv->outlineWidth);
+		case PROP_MAPPED:
+			g_value_set_boolean(outValue, priv->isMapped);
 			break;
 
 		case PROP_INCLUDE_WINDOW_FRAME:
 			g_value_set_boolean(outValue, priv->includeWindowFrame);
 			break;
 
-		case PROP_UNMAPPED_WINDOW_ICON_X_FILL:
-			g_value_set_boolean(outValue, priv->unmappedWindowIconXFill);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_FILL:
-			g_value_set_boolean(outValue, priv->unmappedWindowIconYFill);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_X_ALIGN:
-			g_value_set_float(outValue, priv->unmappedWindowIconXAlign);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_ALIGN:
-			g_value_set_float(outValue, priv->unmappedWindowIconYAlign);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_X_SCALE:
-			g_value_set_float(outValue, priv->unmappedWindowIconXScale);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_Y_SCALE:
-			g_value_set_float(outValue, priv->unmappedWindowIconYScale);
-			break;
-
-		case PROP_UNMAPPED_WINDOW_ICON_ANCHOR_POINT:
-			g_value_set_enum(outValue, priv->unmappedWindowIconAnchorPoint);
-			break;
-
+		/* Overriden properties of interface: XfdashboardStylable */
 		case PROP_STYLE_CLASSES:
-			g_value_set_string(outValue, priv->styleClasses);
+			g_value_set_string(outValue, xfdashboard_stylable_get_classes(XFDASHBOARD_STYLABLE(inObject)));
 			break;
 
 		case PROP_STYLE_PSEUDO_CLASSES:
-			g_value_set_string(outValue, priv->stylePseudoClasses);
+			g_value_set_string(outValue, xfdashboard_stylable_get_pseudo_classes(XFDASHBOARD_STYLABLE(inObject)));
 			break;
 
 		default:
@@ -2127,115 +2169,82 @@ void xfdashboard_window_content_x11_class_init(XfdashboardWindowContentX11Class 
 {
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 	XfdashboardStylableInterface	*stylableIface;
-	GParamSpec						*paramSpec;
+
+	/* Get interface class of XfdashboardStylable */
+	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_window_content_x11_dispose;
 	gobjectClass->set_property=_xfdashboard_window_content_x11_set_property;
 	gobjectClass->get_property=_xfdashboard_window_content_x11_get_property;
 
-	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
-
 	/* Define properties */
+	/**
+	 * XfdashboardWindowContentX11:window:
+	 *
+	 * The window of type #XfdashboardWindowTrackerWindow this window content
+	 * handles, draws and renders.
+	 */
 	XfdashboardWindowContentX11Properties[PROP_WINDOW]=
 		g_param_spec_object("window",
 							"Window",
-							"The window to handle and display",
+							"The window to handle and draw",
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WINDOW,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
 
-	XfdashboardWindowContentX11Properties[PROP_SUSPENDED]=
-		g_param_spec_boolean("suspended",
-							"Suspended",
-							"Is this window suspended",
-							TRUE,
-							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+	/**
+	 * XfdashboardWindowContentX11:mapped:
+	 *
+	 * A flag indicating if the window is mapped and therefore ready to get
+	 * drawn and rendered.
+	 */
+	XfdashboardWindowContentX11Properties[PROP_MAPPED]=
+		g_param_spec_boolean("mapped",
+								"Mapped",
+								"Whether this window is mapped and can be drawn",
+								FALSE,
+								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardWindowContentX11Properties[PROP_OUTLINE_COLOR]=
-		clutter_param_spec_color("outline-color",
-									"Outline color",
-									"Color to draw outline of mapped windows with",
-									CLUTTER_COLOR_Black,
-									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_OUTLINE_WIDTH]=
-		g_param_spec_float("outline-width",
-							"Outline width",
-							"Width of line used to draw outline of mapped windows",
-							0.0f, G_MAXFLOAT,
-							1.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
+	/**
+	 * XfdashboardWindowContentX11:include-window-frame:
+	 *
+	 * A flag indicating if the window content should include the window's frame
+	 * (if set to %TRUE) or should show just the window content (if set to
+	 * %FALSE).
+	 */
 	XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]=
 		g_param_spec_boolean("include-window-frame",
-							"Include window frame",
-							"Whether the window frame should be included or only the window content should be shown",
-							FALSE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+								"Include window frame",
+								"Whether the window frame should be included",
+								FALSE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_FILL]=
-		g_param_spec_boolean("unmapped-window-icon-x-fill",
-							"Unmapped window icon X fill",
-							"Whether the unmapped window icon should fill up horizontal space",
-							TRUE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_FILL]=
-		g_param_spec_boolean("unmapped-window-icon-y-fill",
-							"Unmapped window icon y fill",
-							"Whether the unmapped window icon should fill up vertical space",
-							TRUE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_ALIGN]=
-		g_param_spec_float("unmapped-window-icon-x-align",
-							"Unmapped window icon X align",
-							"The alignment of the unmapped window icon on the X axis within the allocation in normalized coordinate between 0 and 1",
-							0.0f, 1.0f,
-							0.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_ALIGN]=
-		g_param_spec_float("unmapped-window-icon-y-align",
-							"Unmapped window icon Y align",
-							"The alignment of the unmapped window icon on the Y axis within the allocation in normalized coordinate between 0 and 1",
-							0.0f, 1.0f,
-							0.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_SCALE]=
-		g_param_spec_float("unmapped-window-icon-x-scale",
-							"Unmapped window icon X scale",
-							"Scale factor of unmapped window icon on the X axis",
-							0.0f, G_MAXFLOAT,
-							1.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_SCALE]=
-		g_param_spec_float("unmapped-window-icon-y-scale",
-							"Unmapped window icon Y scale",
-							"Scale factor of unmapped window icon on the Y axis",
-							0.0f, G_MAXFLOAT,
-							1.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_ANCHOR_POINT]=
-		g_param_spec_enum("unmapped-window-icon-anchor-point",
-							"Unmapped window icon anchor point",
-							"The anchor point of unmapped window icon",
-							XFDASHBOARD_TYPE_ANCHOR_POINT,
-							XFDASHBOARD_ANCHOR_POINT_NONE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	paramSpec=g_object_interface_find_property(stylableIface, "style-classes");
+	/**
+	 * XfdashboardWindowContentX11:style-classes:
+	 *
+	 * A string containing the CSS classes set at this actor. If this actor has
+	 * multiple classes set, each class is seperated with a dot. Only the first
+	 * class is not prefixed by a dot.
+	 */
 	XfdashboardWindowContentX11Properties[PROP_STYLE_CLASSES]=
-		g_param_spec_override("style-classes", paramSpec);
+		g_param_spec_override("style-classes",
+								g_object_interface_find_property(stylableIface, "style-classes"));
 
-	paramSpec=g_object_interface_find_property(stylableIface, "style-pseudo-classes");
+	/**
+	 * XfdashboardWindowContentX11:style-pseudo-classes:
+	 *
+	 * A string containing the CSS pseudo classes set at this actor. If this
+	 * actor has multiple pseudo classes set, each pseudo class is seperated
+	 * with a colon. Only the first pseudo class is not prefixed by a colon.
+	 */
 	XfdashboardWindowContentX11Properties[PROP_STYLE_PSEUDO_CLASSES]=
-		g_param_spec_override("style-pseudo-classes", paramSpec);
+		g_param_spec_override("style-pseudo-classes",
+								g_object_interface_find_property(stylableIface, "style-pseudo-classes"));
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWindowContentX11Properties);
+
+	/* Define stylable properties */
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]);
 
 	/* Release allocated resources */
 	g_type_default_interface_unref(stylableIface);
@@ -2247,117 +2256,98 @@ void xfdashboard_window_content_x11_class_init(XfdashboardWindowContentX11Class 
 void xfdashboard_window_content_x11_init(XfdashboardWindowContentX11 *self)
 {
 	XfdashboardWindowContentX11Private		*priv;
-	XfdashboardCore							*core;
+	static GOnce							checkExtensions=G_ONCE_INIT;
 
 	priv=self->priv=xfdashboard_window_content_x11_get_instance_private(self);
 
 	/* Set default values */
+	priv->gdkDisplay=gdk_display_get_default();
+	priv->display=gdk_x11_display_get_xdisplay(priv->gdkDisplay);
 	priv->window=NULL;
-	priv->texture=NULL;
+	priv->isMapped=FALSE;
+	priv->includeWindowFrame=FALSE;
 	priv->xWindowID=None;
+	priv->image=NULL;
+#ifdef HAVE_XCOMPOSITE
+	priv->isRedirectedWindow=FALSE;
 	priv->pixmap=None;
+#endif
 #ifdef HAVE_XDAMAGE
 	priv->damage=None;
 #endif
-	priv->isFallback=FALSE;
-	priv->outlineColor=clutter_color_copy(CLUTTER_COLOR_Black);
-	priv->outlineWidth=1.0f;
-	priv->isSuspended=TRUE;
-	priv->suspendSignalID=0;
-	priv->isMapped=FALSE;
-	priv->includeWindowFrame=FALSE;
-	priv->styleClasses=NULL;
-	priv->stylePseudoClasses=NULL;
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+#ifdef HAVE_XSHM
+	priv->shmInfo.shmid=-1;
+#endif
+	priv->builder=NULL;
+	priv->texture=NULL;
+	priv->fallbackTexture=NULL;
+	priv->settings=g_object_ref(xfdashboard_core_get_settings());
 	priv->workaroundMode=XFDASHBOARD_WINDOW_CONTENT_X11_WORKAROUND_MODE_NONE;
+	priv->workaroundOriginWorkspace=NULL;
 	priv->workaroundStateSignalID=0;
-	priv->unmappedWindowIconXFill=FALSE;
-	priv->unmappedWindowIconYFill=FALSE;
-	priv->unmappedWindowIconXAlign=0.0f;
-	priv->unmappedWindowIconYAlign=0.0f;
-	priv->unmappedWindowIconXScale=1.0f;
-	priv->unmappedWindowIconYScale=1.0f;
-	priv->unmappedWindowIconAnchorPoint=XFDASHBOARD_ANCHOR_POINT_NONE;
-	priv->suspendAfterResumeOnIdle=FALSE;
-	priv->windowClosedSignalID=0;
-	priv->settings=g_object_ref(xfdashboard_core_get_settings(NULL));
+	priv->workaroundClosedSignalID=0;
+	priv->workaroundCoreShutdownSignalID=0;
 
-	/* Check extensions (will only be done once) */
-	_xfdashboard_window_content_x11_check_extension();
+	/* Check X extensions (will only be done once) */
+	g_once(&checkExtensions, _xfdashboard_window_content_x11_check_extension, self);
 
-	/* Add event filter for this instance */
-#ifdef CLUTTER_WINDOWING_X11
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_X11))
-	{
-		clutter_x11_add_filter(_xfdashboard_window_content_x11_on_x_event, self);
-	}
-#endif
-
-#ifdef CLUTTER_WINDOWING_GDK
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_GDK))
-	{
-		gdk_window_add_filter(NULL, _xfdashboard_window_content_x11_on_gdkx_event, self);
-	}
-#endif
+	/* Add this window to global cache */
+	_xfdashboard_window_content_x11_cache=g_list_prepend(_xfdashboard_window_content_x11_cache, self);
 
 	/* Style content */
 	xfdashboard_stylable_invalidate(XFDASHBOARD_STYLABLE(self));
-
-	/* Handle suspension signals from application */
-	core=xfdashboard_core_get_default();
-	priv->suspendSignalID=g_signal_connect_swapped(core,
-													"notify::is-suspended",
-													G_CALLBACK(_xfdashboard_window_content_x11_on_core_suspended_changed),
-													self);
-	priv->isAppSuspended=xfdashboard_core_is_suspended(core);
-
-	/* Register global signal handler for settings value change notification
-	 * if not done already.
-	 */
-	if(!_xfdashboard_window_content_x11_settings_priority_notify_id)
-	{
-		/* Connect to property changed signal in settings */
-		_xfdashboard_window_content_x11_settings_priority_notify_id=
-			g_signal_connect(priv->settings,
-								"notify::window-content-creation-priority",
-								G_CALLBACK(_xfdashboard_window_content_x11_on_window_creation_priority_value_changed),
-								NULL);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Connected to property changed signal with handler ID %u for window creation value changed notifications",
-							_xfdashboard_window_content_x11_settings_priority_notify_id);
-
-		/* Connect to core shutdown signal to disconnect handler for
-		 * settings value changed notifications.
-		 */
-		_xfdashboard_window_content_x11_window_creation_shutdown_signal_id=
-			g_signal_connect(core,
-								"shutdown",
-								G_CALLBACK(_xfdashboard_window_content_x11_on_window_creation_priority_shutdown),
-								self);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Connected to shutdown signal with handler ID %u for disconnecting handler for window creation value changed notifications",
-							_xfdashboard_window_content_x11_window_creation_shutdown_signal_id);
-	}
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance */
-ClutterContent* xfdashboard_window_content_x11_new_for_window(XfdashboardWindowTrackerWindowX11 *inWindow)
+/**
+ * xfdashboard_window_content_x11_new_for_window:
+ * @inWindow: The #XfdashboardWindowTrackerWindowX11 to show at this content
+ *
+ * Creates a new #XfdashboardContent object for the requested window at
+ * @inWindow. This content will update and invalidate itself whenever the window
+ * content of window at @inWindow has changed. If needed extension are not
+ * available still images or at least the window's window icon will be used as
+ * fallback.
+ *
+ * Returns: (transfer full): A newly created #XfdashboardContent
+ */
+XfdashboardContent* xfdashboard_window_content_x11_new_for_window(XfdashboardWindowTrackerWindowX11 *inWindow)
 {
-	ClutterContent		*content;
+	XfdashboardWindowContentX11		*content;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
 
-	/* Create window content */
-	content=CLUTTER_CONTENT(g_object_new(XFDASHBOARD_TYPE_WINDOW_CONTENT_X11,
-											"window", inWindow,
-											NULL));
+	/* Check if we have a content for this window in the global list and re-use
+	 * it if it exists. Ootherwise create a window content instance for window.
+	 */
+	content=_xfdashboard_window_content_x11_get_content_for_window(inWindow);
+	if(!content)
+	{
+		/* Create window content */
+		content=XFDASHBOARD_WINDOW_CONTENT_X11(g_object_new(XFDASHBOARD_TYPE_WINDOW_CONTENT_X11,
+												"window", inWindow,
+												NULL));
+	}
+		else
+		{
+			/* Take a reference on the already existing window content */
+			g_object_ref(content);
+		}
 
-	return(content);
+	/* Return window content */
+	return(XFDASHBOARD_CONTENT(content));
 }
 
-/* Get window to handle and to display */
+/**
+ * xfdashboard_window_content_x11_get_window:
+ * @self: A #XfdashboardWindowContentX11
+ *
+ * Retrieve the window this window content at @self will draw.
+ *
+ * Returns: (transfer none): The #XfdashboardWindowTrackerWindow of @self
+ */
 XfdashboardWindowTrackerWindow* xfdashboard_window_content_x11_get_window(XfdashboardWindowContentX11 *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), NULL);
@@ -2365,78 +2355,14 @@ XfdashboardWindowTrackerWindow* xfdashboard_window_content_x11_get_window(Xfdash
 	return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(self->priv->window));
 }
 
-/* Get state of suspension */
-gboolean xfdashboard_window_content_x11_is_suspended(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), TRUE);
-
-	return(self->priv->isSuspended);
-}
-
-/* Get/set color to draw outline with */
-const ClutterColor* xfdashboard_window_content_x11_get_outline_color(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), NULL);
-
-	return(self->priv->outlineColor);
-}
-
-void xfdashboard_window_content_x11_set_outline_color(XfdashboardWindowContentX11 *self, const ClutterColor *inColor)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inColor);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->outlineColor==NULL || clutter_color_equal(inColor, priv->outlineColor)==FALSE)
-	{
-		/* Set value */
-		if(priv->outlineColor) clutter_color_free(priv->outlineColor);
-		priv->outlineColor=clutter_color_copy(inColor);
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_OUTLINE_COLOR]);
-	}
-}
-
-/* Get/set line width for outline */
-gfloat xfdashboard_window_content_x11_get_outline_width(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), 0.0f);
-
-	return(self->priv->outlineWidth);
-}
-
-void xfdashboard_window_content_x11_set_outline_width(XfdashboardWindowContentX11 *self, const gfloat inWidth)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inWidth>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->outlineWidth!=inWidth)
-	{
-		/* Set value */
-		priv->outlineWidth=inWidth;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_OUTLINE_WIDTH]);
-	}
-}
-
-/* Get/set flag to indicate whether to include the window frame or not */
+/**
+ * xfdashboard_window_content_x11_get_include_window_frame:
+ * @self: A #XfdashboardWindowContentX11
+ *
+ * Checks if the window frame of window at @self should be included or not.
+ *
+ * Returns: %TRUE if the window frame should be included or %FALSE if not.
+ */
 gboolean xfdashboard_window_content_x11_get_include_window_frame(XfdashboardWindowContentX11 *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), TRUE);
@@ -2444,9 +2370,20 @@ gboolean xfdashboard_window_content_x11_get_include_window_frame(XfdashboardWind
 	return(self->priv->includeWindowFrame);
 }
 
-void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, const gboolean inIncludeFrame)
+/**
+ * xfdashboard_window_content_x11_set_include_window_frame:
+ * @self: A #XfdashboardWindowContentX11
+ * @inIncludeFrame: %TRUE to include window frame or %FALSE
+ *
+ * Sets wether the window frame of window at @self should be included or not.
+ * To include the window frame, %TRUE must be passed at @inIncludeFrame. To
+ * display the window content without its window frame, pass %FALSE at
+ * @inIncludeFrame.
+ */
+void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, gboolean inIncludeFrame)
 {
-	XfdashboardWindowContentX11Private				*priv;
+	XfdashboardWindowContentX11Private		*priv;
+	XfdashboardWindowTrackerWindowX11		*window;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 
@@ -2458,246 +2395,34 @@ void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowCo
 		/* Set value */
 		priv->includeWindowFrame=inIncludeFrame;
 
-		/* (Re-)Setup window content */
+		/* Re-setup X window to include or exclude window frame, i.e. release
+		 * resources, determine new X window ID and re-acquire resources.
+		 */
 		if(priv->window)
 		{
-			XfdashboardWindowTrackerWindowX11		*window;
-
-			/* Re-setup window by releasing all resources first and unsetting window
-			 * but remember window to set it again.
-			 */
+			/* Release acquired resources */
 			_xfdashboard_window_content_x11_release_resources(self);
 
-			/* libwnck resources should never be freed. Just set to NULL */
-			window=priv->window;
-			priv->window=NULL;
-
-			/* Now set same window again which causes this object to set up all
-			 * needed X resources again.
+			/* Get new X window depending on if to include or exclude window
+			 * frame.
 			 */
-			_xfdashboard_window_content_x11_set_window(self, window);
-		}
+			priv->xWindowID=None;
 
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
+			if(priv->includeWindowFrame)
+			{
+				priv->xWindowID=_xfdashboard_window_content_x11_get_window_frame_xid(self, priv->window);
+			}
+
+			if(!priv->xWindowID)
+			{
+				priv->xWindowID=xfdashboard_window_tracker_window_x11_get_xid(priv->window);
+			}
+
+			/* Re-acquire resources to update texture for window */
+			_xfdashboard_window_content_x11_acquire_resources(self);
+		}
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_INCLUDE_WINDOW_FRAME]);
-	}
-}
-
-/* Get/set x fill of unmapped window icon */
-gboolean xfdashboard_window_content_x11_get_unmapped_window_icon_x_fill(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), FALSE);
-
-	return(self->priv->unmappedWindowIconXFill);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_fill(XfdashboardWindowContentX11 *self, const gboolean inFill)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconXFill!=inFill)
-	{
-		/* Set value */
-		priv->unmappedWindowIconXFill=inFill;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_FILL]);
-	}
-}
-
-/* Get/set y fill of unmapped window icon */
-gboolean xfdashboard_window_content_x11_get_unmapped_window_icon_y_fill(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), FALSE);
-
-	return(self->priv->unmappedWindowIconYFill);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_fill(XfdashboardWindowContentX11 *self, const gboolean inFill)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconYFill!=inFill)
-	{
-		/* Set value */
-		priv->unmappedWindowIconYFill=inFill;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_FILL]);
-	}
-}
-
-/* Get/set x align of unmapped window icon */
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_x_align(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), 0.0f);
-
-	return(self->priv->unmappedWindowIconXAlign);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_align(XfdashboardWindowContentX11 *self, const gfloat inAlign)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inAlign>=0.0f && inAlign<=1.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconXAlign!=inAlign)
-	{
-		/* Set value */
-		priv->unmappedWindowIconXAlign=inAlign;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_ALIGN]);
-	}
-}
-
-/* Get/set y align of unmapped window icon */
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_y_align(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), 0.0f);
-
-	return(self->priv->unmappedWindowIconYAlign);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_align(XfdashboardWindowContentX11 *self, const gfloat inAlign)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inAlign>=0.0f && inAlign<=1.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconYAlign!=inAlign)
-	{
-		/* Set value */
-		priv->unmappedWindowIconYAlign=inAlign;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_ALIGN]);
-	}
-}
-
-/* Get/set x scale of unmapped window icon */
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_x_scale(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), 0.0f);
-
-	return(self->priv->unmappedWindowIconXScale);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_scale(XfdashboardWindowContentX11 *self, const gfloat inScale)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inScale>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconXScale!=inScale)
-	{
-		/* Set value */
-		priv->unmappedWindowIconXScale=inScale;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_X_SCALE]);
-	}
-}
-
-/* Get/set y scale of unmapped window icon */
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_y_scale(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), 0.0f);
-
-	return(self->priv->unmappedWindowIconYScale);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_scale(XfdashboardWindowContentX11 *self, const gfloat inScale)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inScale>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconYScale!=inScale)
-	{
-		/* Set value */
-		priv->unmappedWindowIconYScale=inScale;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_Y_SCALE]);
-	}
-}
-
-/* Get/set gravity (anchor point) of unmapped window icon */
-XfdashboardAnchorPoint xfdashboard_window_content_x11_get_unmapped_window_icon_anchor_point(XfdashboardWindowContentX11 *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self), XFDASHBOARD_ANCHOR_POINT_NONE);
-
-	return(self->priv->unmappedWindowIconAnchorPoint);
-}
-
-void xfdashboard_window_content_x11_set_unmapped_window_icon_anchor_point(XfdashboardWindowContentX11 *self, const XfdashboardAnchorPoint inAnchorPoint)
-{
-	XfdashboardWindowContentX11Private		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
-	g_return_if_fail(inAnchorPoint>=XFDASHBOARD_ANCHOR_POINT_NONE);
-	g_return_if_fail(inAnchorPoint<=XFDASHBOARD_ANCHOR_POINT_CENTER);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->unmappedWindowIconAnchorPoint!=inAnchorPoint)
-	{
-		/* Set value */
-		priv->unmappedWindowIconAnchorPoint=inAnchorPoint;
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowContentX11Properties[PROP_UNMAPPED_WINDOW_ICON_ANCHOR_POINT]);
 	}
 }

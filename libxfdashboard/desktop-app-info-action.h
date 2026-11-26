@@ -1,24 +1,24 @@
 /*
  * desktop-app-info-action: An application action defined at desktop entry
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_DESKTOP_APP_INFO_ACTION__
@@ -32,6 +32,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION			(xfdashboard_desktop_app_info_action_get_type())
 #define XFDASHBOARD_DESKTOP_APP_INFO_ACTION(obj)			(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION, XfdashboardDesktopAppInfoAction))
 #define XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION))
@@ -43,6 +44,12 @@ typedef struct _XfdashboardDesktopAppInfoAction				XfdashboardDesktopAppInfoActi
 typedef struct _XfdashboardDesktopAppInfoActionClass		XfdashboardDesktopAppInfoActionClass;
 typedef struct _XfdashboardDesktopAppInfoActionPrivate		XfdashboardDesktopAppInfoActionPrivate;
 
+/**
+ * XfdashboardDesktopAppInfoAction:
+ *
+ * The #XfdashboardDesktopAppInfoAction structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardDesktopAppInfoAction
 {
 	/*< private >*/
@@ -53,6 +60,11 @@ struct _XfdashboardDesktopAppInfoAction
 	XfdashboardDesktopAppInfoActionPrivate	*priv;
 };
 
+/**
+ * XfdashboardDesktopAppInfoActionClass:
+ *
+ * The #XfdashboardDesktopAppInfoActionClass structure contains only private data
+ */
 struct _XfdashboardDesktopAppInfoActionClass
 {
 	/*< private >*/
@@ -61,21 +73,20 @@ struct _XfdashboardDesktopAppInfoActionClass
 
 	/*< public >*/
 	/* Virtual functions */
-	void (*activate)(XfdashboardDesktopAppInfoAction *self);
 };
 
 /* Public API */
-GType xfdashboard_desktop_app_info_action_get_type(void);
+GType xfdashboard_desktop_app_info_action_get_type(void) G_GNUC_CONST;
 
-const gchar* xfdashboard_desktop_app_info_action_get_name(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_name(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_name(XfdashboardDesktopAppInfoAction *self,
 													const gchar *inName);
 
-const gchar* xfdashboard_desktop_app_info_action_get_icon_name(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_icon_name(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_icon_name(XfdashboardDesktopAppInfoAction *self,
 														const gchar *inIconName);
 
-const gchar* xfdashboard_desktop_app_info_action_get_command(XfdashboardDesktopAppInfoAction *self);
+const gchar* xfdashboard_desktop_app_info_action_get_command(const XfdashboardDesktopAppInfoAction *self);
 void xfdashboard_desktop_app_info_action_set_command(XfdashboardDesktopAppInfoAction *self,
 														const gchar *inCommand);
 

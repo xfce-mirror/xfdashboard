@@ -1,7 +1,7 @@
 /*
- * window-content: A content to share texture of a window
+ * window-content: A content to share of a window
  *
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,10 +28,11 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <libxfdashboard/window-tracker-window.h>
+#include <glib-object.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_WINDOW_CONTENT				(xfdashboard_window_content_get_type())
 #define XFDASHBOARD_WINDOW_CONTENT(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_CONTENT, XfdashboardWindowContent))
 #define XFDASHBOARD_IS_WINDOW_CONTENT(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_CONTENT))
@@ -43,6 +44,12 @@ typedef struct _XfdashboardWindowContent			XfdashboardWindowContent;
 typedef struct _XfdashboardWindowContentClass		XfdashboardWindowContentClass;
 typedef struct _XfdashboardWindowContentPrivate		XfdashboardWindowContentPrivate;
 
+/**
+ * XfdashboardWindowContent:
+ *
+ * The #XfdashboardWindowContent structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardWindowContent
 {
 	/*< private >*/
@@ -53,6 +60,11 @@ struct _XfdashboardWindowContent
 	XfdashboardWindowContentPrivate			*priv;
 };
 
+/**
+ * XfdashboardWindowContentClass:
+ *
+ * The #XfdashboardWindowContentClass structure contains only private data
+ */
 struct _XfdashboardWindowContentClass
 {
 	/*< private >*/
@@ -64,7 +76,7 @@ struct _XfdashboardWindowContentClass
 };
 
 /* Public API */
-GType xfdashboard_window_content_get_type(void);
+GType xfdashboard_window_content_get_type(void) G_GNUC_CONST;
 
 G_END_DECLS
 

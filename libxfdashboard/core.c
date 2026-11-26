@@ -2,7 +2,7 @@
  * core: Single-instance core library object managing the library and
  *       single-instance objects like window manager and so on.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,49 +25,51 @@
 /**
  * SECTION:core
  * @short_description: The core library class
- * @include: xfdashboard/core.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardCore is a single instance object. Its main purpose
- * is to setup and start-up the library and also to manage other
- * (mainly single instance) objects.
+ * #XfdashboardCore is a single instance object. Its main purpose is to setup
+ * and start-up the library and also to manage other (mainly single instance)
+ * objects.
  */
 
-#ifdef HAVE_XFCE_REVISION_H
-#include "xfce-revision.h"
+#ifdef HAVE_CONFIG_H
+#include "config.h"
 #endif
 
 #include <libxfdashboard/core.h>
 
 #include <glib/gi18n-lib.h>
-#include <clutter/x11/clutter-x11.h>
 #include <gtk/gtk.h>
 #include <garcon/garcon.h>
-#include <libxfce4ui/libxfce4ui.h>
+// TODO: #include <libxfce4ui/libxfce4ui.h>
 
-#include <libxfdashboard/stage.h>
-#include <libxfdashboard/types.h>
-#include <libxfdashboard/applications-view.h>
-#include <libxfdashboard/windows-view.h>
-#include <libxfdashboard/search-view.h>
 #include <libxfdashboard/applications-search-provider.h>
-#include <libxfdashboard/utils.h>
-#include <libxfdashboard/theme.h>
+#include <libxfdashboard/applications-view.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/search-view.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/debug.h>
+
+// TODO: #include <libxfdashboard/search-view.h>
 
 
 /* Forward declaration */
-static void _xfdashboard_core_gvalue_transform_string_int(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_uint(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_long(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_ulong(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_int64(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_uint64(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_float(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_double(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSourceValue, GValue *ioDestValue);
-static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_int(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_uint(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_long(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_ulong(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_int64(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_uint64(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_float(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_double(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_boolean(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_flags(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_enum(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_string_to_font_description(const GValue *inSourceValue, GValue *ioDestValue);
+static void _xfdashboard_core_gvalue_transform_font_description_to_string(const GValue *inSourceValue, GValue *ioDestValue);
 
 
 /* Define this class in GObject system */
@@ -95,7 +97,9 @@ struct _XfdashboardCorePrivate
 	XfdashboardApplicationDatabase		*appDatabase;
 	XfdashboardApplicationTracker		*appTracker;
 
-	XfdashboardPluginsManager			*pluginsManager;
+	XfdashboardNotificationManager		*notificationManager;
+
+	// TODO: XfdashboardPluginsManager			*pluginsManager;
 
 	XfdashboardWindowTrackerBackend		*windowTrackerBackend;
 };
@@ -107,17 +111,21 @@ G_DEFINE_TYPE_EXTENDED(XfdashboardCore,
 						G_ADD_PRIVATE(XfdashboardCore)
 						{
 							/* Register GValue transformation functions not provided by Glib */
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT, _xfdashboard_core_gvalue_transform_string_int);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT, _xfdashboard_core_gvalue_transform_string_uint);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_LONG, _xfdashboard_core_gvalue_transform_string_long);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ULONG, _xfdashboard_core_gvalue_transform_string_ulong);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT64, _xfdashboard_core_gvalue_transform_string_int64);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT64, _xfdashboard_core_gvalue_transform_string_uint64);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLOAT, _xfdashboard_core_gvalue_transform_string_float);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_DOUBLE, _xfdashboard_core_gvalue_transform_string_double);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_BOOLEAN, _xfdashboard_core_gvalue_transform_string_boolean);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLAGS, _xfdashboard_core_gvalue_transform_string_flags);
-							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_enum);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT, _xfdashboard_core_gvalue_transform_string_to_int);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT, _xfdashboard_core_gvalue_transform_string_to_uint);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_LONG, _xfdashboard_core_gvalue_transform_string_to_long);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ULONG, _xfdashboard_core_gvalue_transform_string_to_ulong);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_INT64, _xfdashboard_core_gvalue_transform_string_to_int64);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_UINT64, _xfdashboard_core_gvalue_transform_string_to_uint64);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLOAT, _xfdashboard_core_gvalue_transform_string_to_float);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_DOUBLE, _xfdashboard_core_gvalue_transform_string_to_double);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_BOOLEAN, _xfdashboard_core_gvalue_transform_string_to_boolean);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_FLAGS, _xfdashboard_core_gvalue_transform_string_to_flags);
+							g_value_register_transform_func(G_TYPE_STRING, G_TYPE_ENUM, _xfdashboard_core_gvalue_transform_string_to_enum);
+							g_value_register_transform_func(G_TYPE_STRING, GDK_TYPE_RGBA, _xfdashboard_core_gvalue_transform_string_to_gdkrgba);
+							g_value_register_transform_func(GDK_TYPE_RGBA, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_gdkrgba_to_string);
+							g_value_register_transform_func(G_TYPE_STRING, PANGO_TYPE_FONT_DESCRIPTION, _xfdashboard_core_gvalue_transform_string_to_font_description);
+							g_value_register_transform_func(PANGO_TYPE_FONT_DESCRIPTION, G_TYPE_STRING, _xfdashboard_core_gvalue_transform_font_description_to_string);
 						} )
 
 /* Properties */
@@ -163,51 +171,58 @@ static guint XfdashboardCoreSignals[SIGNAL_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
+#define XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT(component, return_value) \
+	if(!_xfdashboard_core || !_xfdashboard_core->priv) \
+	{ \
+		g_critical("Requested component %s but core was not initialized", component); \
+		return(return_value); \
+	}
+
 /* Single instance of application */
 static XfdashboardCore*		_xfdashboard_core=NULL;
 
 /* GValue transformation function for G_TYPE_STRING to various other types */
-static void _xfdashboard_core_gvalue_transform_string_int(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_int(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_int=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_uint(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_uint(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_uint=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_long(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_long(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_long=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_ulong(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_ulong(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_ulong=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_int64(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_int64(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_int64=g_ascii_strtoll(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_uint64(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_uint64(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_uint64=g_ascii_strtoull(inSourceValue->data[0].v_pointer, NULL, 10);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_float(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_float(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_float=g_ascii_strtod(inSourceValue->data[0].v_pointer, NULL);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_double(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_double(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	ioDestValue->data[0].v_double=g_ascii_strtod(inSourceValue->data[0].v_pointer, NULL);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_boolean(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	/* Convert case-insentive "true" to TRUE */
 	if(!g_ascii_strncasecmp(inSourceValue->data[0].v_pointer, "true", 4))
@@ -228,7 +243,7 @@ static void _xfdashboard_core_gvalue_transform_string_boolean(const GValue *inSo
 		}
 }
 
-static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_enum(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GEnumClass		*enumClass;
 	GEnumValue		*enumValue;
@@ -259,7 +274,7 @@ static void _xfdashboard_core_gvalue_transform_string_enum(const GValue *inSourc
 	g_type_class_unref(enumClass);
 }
 
-static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSourceValue, GValue *ioDestValue)
+static void _xfdashboard_core_gvalue_transform_string_to_flags(const GValue *inSourceValue, GValue *ioDestValue)
 {
 	GFlagsClass		*flagsClass;
 	GFlagsValue		*flagsValue;
@@ -305,41 +320,89 @@ static void _xfdashboard_core_gvalue_transform_string_flags(const GValue *inSour
 	g_type_class_unref(flagsClass);
 }
 
+static void _xfdashboard_core_gvalue_transform_string_to_gdkrgba(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	GdkRGBA					color;
+
+	/* Parse color from string */
+	xfdashboard_parse_rgba_color(inSourceValue->data[0].v_pointer, &color);
+
+	/* Set value */
+	g_value_set_boxed(ioDestValue, &color);
+}
+
+static void _xfdashboard_core_gvalue_transform_gdkrgba_to_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	GdkRGBA					*color;
+	gchar					*text;
+
+	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, GDK_TYPE_RGBA));
+	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
+
+	text=NULL;
+
+	/* Get color */
+	color=g_value_get_boxed(inSourceValue);
+
+	/* Convert color to string */
+	if(color) text=gdk_rgba_to_string(color);
+
+	/* Set value */
+	g_value_take_string(ioDestValue, text);
+}
+
+static void _xfdashboard_core_gvalue_transform_string_to_font_description(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	PangoFontDescription	*fontDescription;
+
+	/* Parse font description from string */
+	fontDescription=pango_font_description_from_string(inSourceValue->data[0].v_pointer);
+
+	/* Set value */
+	g_value_take_boxed(ioDestValue, fontDescription);
+}
+
+static void _xfdashboard_core_gvalue_transform_font_description_to_string(const GValue *inSourceValue, GValue *ioDestValue)
+{
+	PangoFontDescription	*fontDescription;
+	gchar					*text;
+
+	g_return_if_fail(G_VALUE_HOLDS(inSourceValue, PANGO_TYPE_FONT_DESCRIPTION));
+	g_return_if_fail(G_VALUE_HOLDS_STRING(ioDestValue));
+
+	text=NULL;
+
+	/* Get font description */
+	fontDescription=g_value_get_boxed(inSourceValue);
+
+	/* Convert font description to string */
+	if(fontDescription) text=pango_font_description_to_string(fontDescription);
+
+	/* Set value */
+	g_value_take_string(ioDestValue, text);
+}
+
 /* Action "exit" was called at application */
-static gboolean _xfdashboard_core_action_exit(XfdashboardCore *self,
-												XfdashboardFocusable *inSource,
-												const gchar *inAction,
-												ClutterEvent *inEvent)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), CLUTTER_EVENT_PROPAGATE);
+// TODO: static gboolean _xfdashboard_core_action_exit(XfdashboardCore *self,
+												// TODO: XfdashboardFocusable *inSource,
+												// TODO: const gchar *inAction,
+												// TODO: ClutterEvent *inEvent)
+// TODO: {
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), CLUTTER_EVENT_PROPAGATE);
 
-	/* Quit application */
-	xfdashboard_core_quit(self);
+	// TODO: /* Quit application */
+	// TODO: xfdashboard_core_quit(self);
 
-	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
-}
-
-/* A stage window should be destroyed */
-static gboolean _xfdashboard_core_on_delete_stage(XfdashboardCore *self,
-													ClutterEvent *inEvent,
-													gpointer inUserData)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), CLUTTER_EVENT_PROPAGATE);
-
-	/* Quit application */
-	xfdashboard_core_quit(self);
-
-	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
-}
+	// TODO: /* Prevent the default handler being called */
+	// TODO: return(CLUTTER_EVENT_STOP);
+// TODO: }
 
 /* Set theme name and reload theme */
 static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar *inThemeName)
 {
-	XfdashboardCorePrivate	*priv;
-	GError							*error;
-	XfdashboardTheme				*theme;
+	XfdashboardCorePrivate				*priv;
+	GError								*error;
+	XfdashboardTheme					*theme;
 
 	g_return_if_fail(XFDASHBOARD_IS_CORE(self));
 	g_return_if_fail(inThemeName && *inThemeName);
@@ -359,17 +422,31 @@ static void _xfdashboard_core_set_theme_name(XfdashboardCore *self, const gchar 
 		/* Load theme */
 		if(!xfdashboard_theme_load(theme, &error))
 		{
+			XfdashboardNotification		*notification;
+			XfdashboardImageInfo		*icon;
+
+			/* Send notification */
+			notification=xfdashboard_notification_new();
+
+			icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+			xfdashboard_notification_set_icon(notification, icon);
+			xfdashboard_image_info_unref(icon);
+
+			xfdashboard_notification_set_subject_va(notification,
+													_("Could not load theme '%s'"),
+													inThemeName);
+			if(error && error->message)
+			{
+				xfdashboard_notification_set_message(notification, error->message);
+			}
+
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
+
 			/* Show critical warning at console */
 			g_critical("Could not load theme '%s': %s",
 						inThemeName,
-						(error && error->message) ? error->message : "unknown error");
-
-			/* Show warning as notification */
-			xfdashboard_notify(NULL,
-								"dialog-error",
-								_("Could not load theme '%s': %s"),
-								inThemeName,
-								(error && error->message) ? error->message : _("unknown error"));
+						error ? error->message : "Unknown error");
 
 			/* Release allocated resources */
 			if(error!=NULL) g_error_free(error);
@@ -454,7 +531,8 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 	 */
 	if(priv->stage)
 	{
-		clutter_actor_destroy(CLUTTER_ACTOR(priv->stage));
+		g_object_remove_weak_pointer(G_OBJECT(priv->stage), (gpointer*)&priv->stage);
+		gtk_widget_unparent(GTK_WIDGET(priv->stage));
 		priv->stage=NULL;
 	}
 
@@ -468,36 +546,40 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		priv->windowTrackerBackend=NULL;
 	}
 
-	if(priv->pluginsManager)
-	{
-		g_object_unref(priv->pluginsManager);
-		priv->pluginsManager=NULL;
-	}
+	// TODO: if(priv->pluginsManager)
+	// TODO: {
+		// TODO: g_object_unref(priv->pluginsManager);
+		// TODO: priv->pluginsManager=NULL;
+	// TODO: }
 
-	if(priv->themeChangedBinding)
+	if(priv->notificationManager)
 	{
-		g_object_unref(priv->themeChangedBinding);
-		priv->themeChangedBinding=NULL;
+		g_object_unref(priv->notificationManager);
+		priv->notificationManager=NULL;
 	}
 
 	if(priv->viewManager)
 	{
-		/* Unregisters all remaining registered views - no need to unregister them here */
+		/* Unregisters all remaining registered views. There is no need to
+		 * unregister them here.
+		 */
 		g_object_unref(priv->viewManager);
 		priv->viewManager=NULL;
 	}
 
 	if(priv->searchManager)
 	{
-		/* Unregisters all remaining registered providers - no need to unregister them here */
+		/* Unregisters all remaining registered providers. There is no need to
+		 * unregister them here.
+		 */
 		g_object_unref(priv->searchManager);
 		priv->searchManager=NULL;
 	}
 
 	if(priv->focusManager)
 	{
-		/* Unregisters all remaining registered focusable actors.
-		 * There is no need to unregister them here.
+		/* Unregisters all remaining registered focusable actors. There is no
+		 * need to unregister them here.
 		 */
 		g_object_unref(priv->focusManager);
 		priv->focusManager=NULL;
@@ -539,14 +621,20 @@ static void _xfdashboard_core_dispose(GObject *inObject)
 		priv->settings=NULL;
 	}
 
-	/* Unset singleton */
-	if(G_LIKELY(G_OBJECT(_xfdashboard_core)==inObject)) _xfdashboard_core=NULL;
+	if(priv->themeChangedBinding)
+	{
+		g_object_unref(priv->themeChangedBinding);
+		priv->themeChangedBinding=NULL;
+	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_core_parent_class)->dispose(inObject);
+
+	/* Unset singleton */
+	if(G_LIKELY(G_OBJECT(_xfdashboard_core)==inObject)) _xfdashboard_core=NULL;
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_core_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -570,6 +658,7 @@ static void _xfdashboard_core_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_core_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -611,7 +700,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 
 	/* Override functions */
 	klass->can_suspend=_xfdashboard_core_can_suspend;
-	klass->exit=_xfdashboard_core_action_exit;
+	// TODO: klass->exit=_xfdashboard_core_action_exit;
 
 	gobjectClass->dispose=_xfdashboard_core_dispose;
 	gobjectClass->set_property=_xfdashboard_core_set_property;
@@ -672,7 +761,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	/* Define signals */
 	/**
 	 * XfdashboardCore::initialized:
-	 * @self: The core instance was fully initialized
+	 * @self: The core instance which was fully initialized
 	 *
 	 * The ::initialized signal is emitted when the core instance was fully
 	 * initialized.
@@ -694,7 +783,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 
 	/**
 	 * XfdashboardCore::quit:
-	 * @self: The core instance is requested to quit
+	 * @self: The core instance which is requested to quit
 	 *
 	 * The ::quit signal is emitted when the core library is requested to quit.
 	 * It up to the connected signal handlers to shutdown or suspend the core
@@ -713,7 +802,7 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 
 	/**
 	 * XfdashboardCore::shutdown-final:
-	 * @self: The core instance will shut down
+	 * @self: The core instance which should will shut down
 	 *
 	 * The ::shutdown-final signal is emitted when the core library object
 	 * is currently destroyed and can be considered as quitted. It is the
@@ -895,19 +984,19 @@ static void xfdashboard_core_class_init(XfdashboardCoreClass *klass)
 	 *
 	 * Note: This action can be used at key bindings.
 	 */
-	XfdashboardCoreSignals[ACTION_EXIT]=
-		g_signal_new("exit",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardCoreClass, exit),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+	// TODO: XfdashboardCoreSignals[ACTION_EXIT]=
+		// TODO: g_signal_new("exit",
+						// TODO: G_TYPE_FROM_CLASS(klass),
+						// TODO: G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
+						// TODO: G_STRUCT_OFFSET(XfdashboardCoreClass, exit),
+						// TODO: g_signal_accumulator_true_handled,
+						// TODO: NULL,
+						// TODO: _xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						// TODO: G_TYPE_BOOLEAN,
+						// TODO: 3,
+						// TODO: XFDASHBOARD_TYPE_FOCUSABLE,
+						// TODO: G_TYPE_STRING,
+						// TODO: CLUTTER_TYPE_EVENT);
 }
 
 /* Object initialization
@@ -939,7 +1028,8 @@ static void xfdashboard_core_init(XfdashboardCore *self)
 	priv->theme=NULL;
 	priv->themeChangedBinding=NULL;
 	priv->isQuitting=FALSE;
-	priv->pluginsManager=NULL;
+	priv->notificationManager=NULL;
+	// TODO: priv->pluginsManager=NULL;
 	priv->windowTrackerBackend=NULL;
 }
 
@@ -971,13 +1061,14 @@ GQuark xfdashboard_core_error_quark(void)
  * If initialization fails, the error message will be placed inside error
  * at @outError (if not %NULL) instead of being printed on the display.
  *
- * Return value: %TRUE if instance of #XfdashboardCore could be initialized
- *   or %FALSE if not and error is stored at @outError.
+ * Returns: %TRUE if instance of #XfdashboardCore could be initialized or %FALSE
+ *   if not and error is stored at @outError.
  */
 gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 {
 	XfdashboardCorePrivate			*priv;
 	GError							*error;
+	const gchar						*desktop;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CORE(self), FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
@@ -1028,10 +1119,14 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 										{ "images", XFDASHBOARD_DEBUG_IMAGES },
 										{ "windows", XFDASHBOARD_DEBUG_WINDOWS },
 										{ "window-tracker", XFDASHBOARD_DEBUG_WINDOWS },
+										{ "windows-deep-debug", XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG },
+										{ "search", XFDASHBOARD_DEBUG_SEARCH },
 										{ "animation", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "animations", XFDASHBOARD_DEBUG_ANIMATION },
 										{ "plugin", XFDASHBOARD_DEBUG_PLUGINS },
 										{ "plugins", XFDASHBOARD_DEBUG_PLUGINS },
+										{ "action", XFDASHBOARD_DEBUG_ACTION },
+										{ "actions", XFDASHBOARD_DEBUG_ACTION },
 									};
 
 		/* Parse debug flags */
@@ -1062,7 +1157,20 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 #endif
 
 	/* Initialize garcon for current desktop environment */
-	garcon_set_environment_xdg(GARCON_ENVIRONMENT_XFCE);
+	desktop=g_getenv("XDG_CURRENT_DESKTOP");
+	if(G_LIKELY(desktop==NULL))
+	{
+		/* If we could not determine current desktop environment
+		 * assume Xfce as this application is developed for this DE.
+		 */
+		desktop="XFCE";
+	}
+		/* If desktop environment was found but has no name
+		 * set NULL to get all menu items shown.
+		 */
+		else if(*desktop==0) desktop=NULL;
+
+	garcon_set_environment(desktop);
 
 	/* Check for settings */
 	if(!priv->settings)
@@ -1168,14 +1276,14 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 		return(FALSE);
 	}
 
-	/* Register built-in views (order of registration is important) */
+	/* Create view manager and register built-in views (order is important) */
 	priv->viewManager=XFDASHBOARD_VIEW_MANAGER(g_object_new(XFDASHBOARD_TYPE_VIEW_MANAGER, NULL));
 
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.windows", XFDASHBOARD_TYPE_WINDOWS_VIEW);
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
 	xfdashboard_view_manager_register(priv->viewManager, "builtin.search", XFDASHBOARD_TYPE_SEARCH_VIEW);
 
-	/* Register built-in search providers */
+	/* Create search manager and register built-in search providers */
 	priv->searchManager=XFDASHBOARD_SEARCH_MANAGER(g_object_new(XFDASHBOARD_TYPE_SEARCH_MANAGER, NULL));
 
 	xfdashboard_search_manager_register(priv->searchManager, "builtin.applications", XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER);
@@ -1185,33 +1293,38 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	 */
 	priv->focusManager=XFDASHBOARD_FOCUS_MANAGER(g_object_new(XFDASHBOARD_TYPE_FOCUS_MANAGER, NULL));
 
+	/* Create single-instance of notification manager which proxies notification
+	 * creations to keep it alive while application is running.
+	 */
+	priv->notificationManager=XFDASHBOARD_NOTIFICATION_MANAGER(g_object_new(XFDASHBOARD_TYPE_NOTIFICATION_MANAGER, NULL));
+
 	/* Create single-instance of plugin manager to keep it alive while
 	 * application is running.
 	 */
-	priv->pluginsManager=XFDASHBOARD_PLUGINS_MANAGER(g_object_new(XFDASHBOARD_TYPE_PLUGINS_MANAGER, NULL));
-	if(!priv->pluginsManager)
-	{
-		/* Set error */
-		g_set_error(outError,
-					XFDASHBOARD_CORE_ERROR,
-					XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
-					"Could not initialize plugin manager");
+	// TODO: priv->pluginsManager=XFDASHBOARD_PLUGINS_MANAGER(g_object_new(XFDASHBOARD_TYPE_PLUGINS_MANAGER, NULL));
+	// TODO: if(!priv->pluginsManager)
+	// TODO: {
+		// TODO: /* Set error */
+		// TODO: g_set_error(outError,
+					// TODO: XFDASHBOARD_CORE_ERROR,
+					// TODO: XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
+					// TODO: "Could not initialize plugin manager");
 
-		/* Return failed state */
-		return(FALSE);
-	}
+		// TODO: /* Return failed state */
+		// TODO: return(FALSE);
+	// TODO: }
 
-	if(!xfdashboard_plugins_manager_setup(priv->pluginsManager))
-	{
-		/* Set error */
-		g_set_error(outError,
-					XFDASHBOARD_CORE_ERROR,
-					XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
-					"Could not setup plugin manager");
+	// TODO: if(!xfdashboard_plugins_manager_setup(priv->pluginsManager))
+	// TODO: {
+		// TODO: /* Set error */
+		// TODO: g_set_error(outError,
+					// TODO: XFDASHBOARD_CORE_ERROR,
+					// TODO: XFDASHBOARD_CORE_ERROR_INITIALIZATION_FAILED,
+					// TODO: "Could not setup plugin manager");
 
-		/* Return failed state */
-		return(FALSE);
-	}
+		// TODO: /* Return failed state */
+		// TODO: return(FALSE);
+	// TODO: }
 
 	/* Set up and load theme */
 	priv->themeChangedBinding=g_object_bind_property(priv->settings,
@@ -1234,8 +1347,8 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	if(!priv->theme) return(FALSE);
 
 	/* Create stage containing all monitors */
-	priv->stage=XFDASHBOARD_STAGE(xfdashboard_stage_new());
-	g_signal_connect_swapped(priv->stage, "delete-event", G_CALLBACK(_xfdashboard_core_on_delete_stage), self);
+	priv->stage=XFDASHBOARD_STAGE(g_object_new(XFDASHBOARD_TYPE_STAGE, NULL));
+	g_object_add_weak_pointer(G_OBJECT(priv->stage), (gpointer*)&priv->stage);
 
 	/* Emit signal 'theme-changed' to get current theme loaded at each stage created */
 	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_THEME_CHANGED], 0, priv->theme);
@@ -1244,9 +1357,14 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 	g_signal_emit(self, XfdashboardCoreSignals[SIGNAL_INITIALIZED], 0);
 
 #ifdef DEBUG
-	xfdashboard_notify(NULL, NULL, _("Welcome to %s (%s)!"), PACKAGE_NAME, VERSION_FULL);
+	xfdashboard_notify(NULL,
+						_("Welcome to %s (%s)!"),
+						PACKAGE_NAME,
+						PACKAGE_VERSION);
 #else
-	xfdashboard_notify(NULL, NULL, _("Welcome to %s!"), PACKAGE_NAME);
+	xfdashboard_notify(NULL,
+						_("Welcome to %s!"),
+						PACKAGE_NAME);
 #endif
 
 	return(TRUE);
@@ -1263,8 +1381,8 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
  * wants to be checked as xfdashboard_core_get_default() will create this
  * singleton instance if not available.
  *
- * Return value: %TRUE if singleton instance of #XfdashboardCore was
- *   created or %FALSE if not.
+ * Returns: %TRUE if singleton instance of #XfdashboardCore was created or
+ *   %FALSE if not.
  */
 gboolean xfdashboard_core_has_default(void)
 {
@@ -1278,9 +1396,8 @@ gboolean xfdashboard_core_has_default(void)
  *
  * Retrieves the singleton instance of #XfdashboardCore.
  *
- * Return value: (transfer none): The instance of #XfdashboardCore.
- *   The returned object is owned by Xfdashboard and it should not be
- *   unreferenced directly.
+ * Returns: (transfer none): The instance of #XfdashboardCore. The returned
+ *   object is owned by Xfdashboard and it should not be unreferenced directly.
  */
 XfdashboardCore* xfdashboard_core_get_default(void)
 {
@@ -1298,7 +1415,7 @@ XfdashboardCore* xfdashboard_core_get_default(void)
  *
  * Checks if application is in progress to quit.
  *
- * Return value: %TRUE if @self is going to quit, otherwise %FALSE.
+ * Returns: %TRUE if @self is going to quit, otherwise %FALSE.
  */
 gboolean xfdashboard_core_is_quitting(XfdashboardCore *self)
 {
@@ -1347,7 +1464,7 @@ void xfdashboard_core_quit(XfdashboardCore *self)
  *
  * If @self is %NULL the default singleton is used if it was created.
  *
- * Return value: %TRUE if suspend/resume is supported, otherwise %FALSE.
+ * Returns: %TRUE if suspend/resume is supported, otherwise %FALSE.
  */
 gboolean xfdashboard_core_can_suspend(XfdashboardCore *self)
 {
@@ -1379,7 +1496,7 @@ gboolean xfdashboard_core_can_suspend(XfdashboardCore *self)
  * Note: This state can only be checked when @self supports suspend/resume
  * which be checked by calling xfdashboard_core_can_suspend() before.
  *
- * Return value: %TRUE if @self is suspended and %FALSE if it is resumed.
+ * Returns: %TRUE if @self is suspended and %FALSE if it is resumed.
  */
 gboolean xfdashboard_core_is_suspended(XfdashboardCore *self)
 {
@@ -1449,294 +1566,183 @@ void xfdashboard_core_resume(XfdashboardCore *self)
 }
 
 /**
- * xfdashboard_core_get_stage:
- * @self: A #XfdashboardCore or %NULL
+ * xfdashboard_core_get_settings:
  *
- * Retrieve #XfdashboardStage of @self.
+ * Retrieve the #XfdashboardSettings object of #XfdashboardCore singleton.
  *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Return value: (transfer none): The #XfdashboardStage of application at @self.
+ * Returns: (transfer none): The #XfdashboardSettings
  */
-XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self)
+XfdashboardSettings* xfdashboard_core_get_settings(void)
 {
-	XfdashboardStage					*stage;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("settings", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+	return(_xfdashboard_core->priv->settings);
+}
 
-	stage=NULL;
+/**
+ * xfdashboard_core_get_stage:
+ *
+ * Retrieve the #XfdashboardStage object of #XfdashboardCore singleton.
+ *
+ * Returns: (transfer none): The #XfdashboardStage
+ */
+XfdashboardStage* xfdashboard_core_get_stage(void)
+{
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("stage", NULL);
 
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get xfconf channel */
-	if(G_LIKELY(self)) stage=self->priv->stage;
-
-	return(stage);
+	return(_xfdashboard_core->priv->stage);
 }
 
 /**
  * xfdashboard_core_get_theme:
- * @self: A #XfdashboardCore or %NULL
  *
- * Retrieve the current #XfdashboardTheme of @self.
+ * Retrieve the current #XfdashboardTheme object of #XfdashboardCore singleton.
  *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Return value: (transfer none): The current #XfdashboardTheme of application at @self.
+ * Returns: (transfer none): The current #XfdashboardTheme
  */
-XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self)
+XfdashboardTheme* xfdashboard_core_get_theme(void)
 {
-	XfdashboardTheme					*theme;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("theme", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	theme=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get theme */
-	if(G_LIKELY(self)) theme=self->priv->theme;
-
-	return(theme);
-}
-
-/**
- * xfdashboard_core_get_settings:
- * @self: A #XfdashboardCore or %NULL
- *
- * Retrieve the #XfdashboardSettings class of @self used to query or modify settings.
- *
- * If @self is %NULL the default singleton is used if it was created.
- *
- * Return value: (transfer none): The #XfdashboardSettings of application at @self.
- */
-XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self)
-{
-	XfdashboardSettings					*settings;
-
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	settings=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get settings */
-	if(G_LIKELY(self)) settings=self->priv->settings;
-
-	return(settings);
+	return(_xfdashboard_core->priv->theme);
 }
 
 /**
  * xfdashboard_core_get_application_database:
  *
- * Retrieves the singleton instance of #XfdashboardApplicationDatabase from
- * core instance at @self.
+ * Retrieves the #XfdashboardApplicationDatabase object of #XfdashboardCore
+ * singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardApplicationDatabase.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardApplicationDatabase
  */
-XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self)
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(void)
 {
-	XfdashboardApplicationDatabase		*applicationDatabase;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("application database", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	applicationDatabase=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get application database */
-	if(G_LIKELY(self)) applicationDatabase=self->priv->appDatabase;
-
-	/* Take extra reference on object */
-	if(applicationDatabase) g_object_ref(applicationDatabase);
-
-	return(applicationDatabase);
+	return(_xfdashboard_core->priv->appDatabase);
 }
 
 /**
  * xfdashboard_core_get_application_tracker:
  *
- * Retrieves the singleton instance of #XfdashboardApplicationTracker from
- * core instance at @self.
+ * Retrieves the #XfdashboardApplicationTracker object of #XfdashboardCore
+ * singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardApplicationTracker.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardApplicationTracker
  */
-XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self)
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(void)
 {
-	XfdashboardApplicationTracker		*applicationTracker;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("application tracker", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	applicationTracker=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get application tracker */
-	if(G_LIKELY(self)) applicationTracker=self->priv->appTracker;
-
-	/* Take extra reference on object */
-	if(applicationTracker) g_object_ref(applicationTracker);
-
-	return(applicationTracker);
+	return(_xfdashboard_core->priv->appTracker);
 }
 
 /**
  * xfdashboard_core_get_bindings_pool:
  *
- * Retrieves the singleton instance of #XfdashboardBindingsPool from
- * core instance at @self.
+ * Retrieves the #XfdashboardBindingsPool object of #XfdashboardCore singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardBindingsPool.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardBindingsPool
  */
-XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self)
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void)
 {
-	XfdashboardBindingsPool				*bindingsPool;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("bindings", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	bindingsPool=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get bindings pool */
-	if(G_LIKELY(self)) bindingsPool=self->priv->bindings;
-
-	/* Take extra reference on object */
-	if(bindingsPool) g_object_ref(bindingsPool);
-
-	return(bindingsPool);
+	return(_xfdashboard_core->priv->bindings);
 }
 
 /**
  * xfdashboard_core_get_focus_manager:
  *
- * Retrieves the singleton instance of #XfdashboardFocusManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardFocusManager object of #XfdashboardCore singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardFocusManager.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardFocusManager.
  */
-XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self)
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void)
 {
-	XfdashboardFocusManager				*focusManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("focus manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	focusManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get focus manager */
-	if(G_LIKELY(self)) focusManager=self->priv->focusManager;
-
-	/* Take extra reference on object */
-	if(focusManager) g_object_ref(focusManager);
-
-	return(focusManager);
+	return(_xfdashboard_core->priv->focusManager);
 }
 
 /**
- * xfdashboard_core_get_plugins_manager:
+ * xfdashboard_core_get_notification_manager:
  *
- * Retrieves the singleton instance of #XfdashboardPluginsManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardNotificationManager object of #XfdashboardCore
+ * singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardPluginsManager.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardNotificationManager.
  */
-XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self)
+XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void)
 {
-	XfdashboardPluginsManager			*pluginsManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("notification manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	pluginsManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get plugins manager */
-	if(G_LIKELY(self)) pluginsManager=self->priv->pluginsManager;
-
-	/* Take extra reference on object */
-	if(pluginsManager) g_object_ref(pluginsManager);
-
-	return(pluginsManager);
+	return(_xfdashboard_core->priv->notificationManager);
 }
+
+
+// TODO: /**
+ // TODO: * xfdashboard_core_get_plugins_manager:
+ // TODO: *
+ // TODO: * Retrieves the singleton instance of #XfdashboardPluginsManager from
+ // TODO: * core instance at @self.
+ // TODO: *
+ // TODO: * Returns: (transfer full): The instance of #XfdashboardPluginsManager.
+ // TODO: *   Use g_object_unref() when done.
+ // TODO: */
+// TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self)
+// TODO: {
+	// TODO: XfdashboardPluginsManager			*pluginsManager;
+
+	// TODO: g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
+
+	// TODO: pluginsManager=NULL;
+
+	// TODO: /* Get default single instance if NULL is requested */
+	// TODO: if(!self) self=_xfdashboard_core;
+
+	// TODO: /* Get plugins manager */
+	// TODO: if(G_LIKELY(self)) pluginsManager=self->priv->pluginsManager;
+
+	// TODO: /* Take extra reference on object */
+	// TODO: if(pluginsManager) g_object_ref(pluginsManager);
+
+	// TODO: return(pluginsManager);
+// TODO: }
 
 /**
  * xfdashboard_core_get_search_manager:
  *
- * Retrieves the singleton instance of #XfdashboardSearchManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardSearchManager object of #XfdashboardCore singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardSearchManager.
+ * Returns: (transfer full): The instance of #XfdashboardSearchManager.
  *   Use g_object_unref() when done.
  */
-XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self)
+XfdashboardSearchManager* xfdashboard_core_get_search_manager(void)
 {
-	XfdashboardSearchManager			*searchManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("search manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	searchManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get search manager */
-	if(G_LIKELY(self)) searchManager=self->priv->searchManager;
-
-	/* Take extra reference on object */
-	if(searchManager) g_object_ref(searchManager);
-
-	return(searchManager);
+	return(_xfdashboard_core->priv->searchManager);
 }
 
 /**
  * xfdashboard_core_get_view_manager:
  *
- * Retrieves the singleton instance of #XfdashboardViewManager from
- * core instance at @self.
+ * Retrieves the #XfdashboardViewManager object of #XfdashboardCore singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardViewManager.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardViewManager
  */
-XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
+XfdashboardViewManager* xfdashboard_core_get_view_manager(void)
 {
-	XfdashboardViewManager				*viewManager;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("view manager", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	viewManager=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get view manager */
-	if(G_LIKELY(self)) viewManager=self->priv->viewManager;
-
-	/* Take extra reference on object */
-	if(viewManager) g_object_ref(viewManager);
-
-	return(viewManager);
+	return(_xfdashboard_core->priv->viewManager);
 }
 
 /**
  * xfdashboard_core_get_window_tracker:
  *
- * Retrieves the singleton instance of #XfdashboardWindowTracker from
- * core instance at @self.
+ * Retrieves the #XfdashboardWindowTracker object of #XfdashboardCore singleton.
  *
  * This function is the logical equivalent of:
  *
@@ -1744,62 +1750,30 @@ XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self)
  *   XfdashboardWindowTrackerBackend *backend;
  *   XfdashboardWindowTracker        *tracker;
  *
- *   backend=xfdashboard_core_get_window_tracker_backend(core);
+ *   backend=xfdashboard_core_get_window_tracker_backend();
  *   tracker=xfdashboard_window_tracker_backend_get_window_tracker(backend);
- *   g_object_unref(backend);
  * ]|
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTracker.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardWindowTracker
  */
-XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self)
+XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(void)
 {
-	XfdashboardWindowTracker			*windowTracker;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("window tracker", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	windowTracker=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get window tracker */
-	if(G_LIKELY(self))
-	{
-		windowTracker=xfdashboard_window_tracker_backend_get_window_tracker(self->priv->windowTrackerBackend);
-	}
-
-	/* Take extra reference on object */
-	if(windowTracker) g_object_ref(windowTracker);
-
-	return(windowTracker);
+	return(xfdashboard_window_tracker_backend_get_window_tracker(_xfdashboard_core->priv->windowTrackerBackend));
 }
 
 /**
  * xfdashboard_core_get_window_tracker_backend:
  *
- * Retrieves the singleton instance of #XfdashboardWindowTrackerBackend from
- * core instance at @self.
+ * Retrieves the #XfdashboardWindowTrackerBackend  object of #XfdashboardCore
+ * singleton.
  *
- * Return value: (transfer full): The instance of #XfdashboardWindowTrackerBackend.
- *   Use g_object_unref() when done.
+ * Returns: (transfer none): The #XfdashboardWindowTrackerBackend
  */
-XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self)
+XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(void)
 {
-	XfdashboardWindowTrackerBackend		*windowTrackerBackend;
+	XFDASHBOARD_CORE_WARN_NOT_INITIALIZED_RETURN_COMPONENT("window tracker backend", NULL);
 
-	g_return_val_if_fail(self==NULL || XFDASHBOARD_IS_CORE(self), NULL);
-
-	windowTrackerBackend=NULL;
-
-	/* Get default single instance if NULL is requested */
-	if(!self) self=_xfdashboard_core;
-
-	/* Get window tracker backend */
-	if(G_LIKELY(self)) windowTrackerBackend=self->priv->windowTrackerBackend;
-
-	/* Take extra reference on object */
-	if(windowTrackerBackend) g_object_ref(windowTrackerBackend);
-
-	return(windowTrackerBackend);
+	return(_xfdashboard_core->priv->windowTrackerBackend);
 }

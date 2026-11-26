@@ -2,7 +2,7 @@
  * window-tracker: Tracks windows, workspaces, monitors and
  *                 listens for changes.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,7 +37,7 @@
 
 G_BEGIN_DECLS
 
-/* Object declaration */
+/* Interface declaration */
 #define XFDASHBOARD_TYPE_WINDOW_TRACKER				(xfdashboard_window_tracker_get_type())
 #define XFDASHBOARD_WINDOW_TRACKER(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER, XfdashboardWindowTracker))
 #define XFDASHBOARD_IS_WINDOW_TRACKER(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER))
@@ -48,9 +48,7 @@ typedef struct _XfdashboardWindowTrackerInterface	XfdashboardWindowTrackerInterf
 
 /**
  * XfdashboardWindowTrackerInterface:
- * @get_windows: Get list of windows tracked
- * @get_windows_stacked: Get list of windows tracked in stacked order
- *    (from bottom to top)
+ * @get_windows: Get list of tracked windows in stacked order from bottom to top
  * @get_active_window: Get the current active window
  * @get_workspaces_count: Get number of workspaces
  * @get_workspaces: Get list of workspaces tracked
@@ -66,7 +64,6 @@ typedef struct _XfdashboardWindowTrackerInterface	XfdashboardWindowTrackerInterf
  *    requested position
  * @get_screen_size: Get total size of screen (size over all connected monitors)
  * @get_window_manager_name: Get name of window manager at desktop environment
- * @get_root_window: Get root window (usually the desktop at background)
  * @window_stacking_changed: Signal emitted when the stacking order of windows
  *    has changed
  * @active_window_changed: Signal emitted when the active window has changed,
@@ -107,7 +104,6 @@ struct _XfdashboardWindowTrackerInterface
 	/*< public >*/
 	/* Virtual functions */
 	GList* (*get_windows)(XfdashboardWindowTracker *self);
-	GList* (*get_windows_stacked)(XfdashboardWindowTracker *self);
 	XfdashboardWindowTrackerWindow* (*get_active_window)(XfdashboardWindowTracker *self);
 
 	gint (*get_workspaces_count)(XfdashboardWindowTracker *self);
@@ -125,8 +121,6 @@ struct _XfdashboardWindowTrackerInterface
 	void (*get_screen_size)(XfdashboardWindowTracker *self, gint *outWidth, gint *outHeight);
 
 	const gchar* (*get_window_manager_name)(XfdashboardWindowTracker *self);
-
-	XfdashboardWindowTrackerWindow* (*get_root_window)(XfdashboardWindowTracker *self);
 
 	/* Signals */
 	void (*window_stacking_changed)(XfdashboardWindowTracker *self);
@@ -170,10 +164,9 @@ struct _XfdashboardWindowTrackerInterface
 
 
 /* Public API */
-GType xfdashboard_window_tracker_get_type(void);
+GType xfdashboard_window_tracker_get_type(void) G_GNUC_CONST;
 
 GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self);
-GList* xfdashboard_window_tracker_get_windows_stacked(XfdashboardWindowTracker *self);
 XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_active_window(XfdashboardWindowTracker *self);
 
 gint xfdashboard_window_tracker_get_workspaces_count(XfdashboardWindowTracker *self);
@@ -198,9 +191,7 @@ void xfdashboard_window_tracker_get_screen_size(XfdashboardWindowTracker *self,
 
 const gchar* xfdashboard_window_tracker_get_window_manager_name(XfdashboardWindowTracker *self);
 
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_root_window(XfdashboardWindowTracker *self);
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_stage_window(XfdashboardWindowTracker *self,
-																			ClutterStage *inStage);
+GList* xfdashboard_window_tracker_get_desktop_windows(XfdashboardWindowTracker *self);
 
 G_END_DECLS
 

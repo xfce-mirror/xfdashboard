@@ -1,60 +1,96 @@
 /*
  * tooltip-action: An action to display a tooltip after a short timeout
- *                 without movement at the referred actor
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *                 without movement at the referred wigets
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:tooltip-action
+ * @short_description: An action showing a tooltip for a widget
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardTooltipAction is an action that waits for a timeout to expire
+ * without moving the pointer on a widget. When the timeout expired without
+ * moving the pointer the signal #XfdashboardTooltipAction::activating will be
+ * emitted to offer a last chance to update the text the tooltip should show.
+ * The text of this action can be set with xfdashboard_tooltip_action_set_text().
+ *
+ * To handle this action at a widget, just create an object instace of
+ * #XfdashboardTooltipAction, set up the text to show in tooltip and assign it
+ * to the widget.
+ *
+ * |[<!-- language="C" -->
+ *   XfdashboardAction *action;
+ *
+ *   action=xfdashboard_tooltip_action_new();
+ *   xfdashboard_tooltip_action_set_text(action, "my tooltip text");
+ *   xfdashboard_actor_add_action(widget, action);
+ * ]|
+ *
+ * As described above the signal #XfdashboardTooltipAction::activating will be
+ * emitted before the tooltip is shown with the last chance to update the text
+ * to show in tooltip.
+ *
+ * |[<!-- language="C" -->
+ *   static void my_tooltip_callback(XfdashboardTooltipAction *action, gpointer user_data)
+ *   {
+ *     xfdashboard_tooltip_action_set_text(action, "my tooltip text");
+ *   }
+ *
+ *   static void create_tooltip()
+ *   {
+ *     XfdashboardAction *action;
+ *
+ *     action=xfdashboard_tooltip_action_new();
+ *     xfdashboard_actor_add_action(widget, action);
+ *     g_signal_connect(action, "activating", my_tooltip_callback, NULL);
+ *   }
+ * ]|
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/tooltip-action.h>
 
 #include <glib/gi18n-lib.h>
-#include <gtk/gtk.h>
 
-#include <libxfdashboard/actor.h>
-#include <libxfdashboard/stage.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
 struct _XfdashboardTooltipActionPrivate
 {
 	/* Properties related */
-	gchar			*tooltipText;
+	gchar					*tooltipText;
 
 	/* Instance related */
-	ClutterPoint	lastPosition;
-
-	guint			enterSignalID;
-	guint			motionSignalID;
-	guint			leaveSignalID;
-
-	guint			captureSignalID;
-	ClutterActor	*captureSignalActor;
-
-	guint			timeoutSourceID;
-
-	gboolean		isVisible;
+	gulong					queryTooltipSignalID;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardTooltipAction,
 							xfdashboard_tooltip_action,
-							CLUTTER_TYPE_ACTION);
+							XFDASHBOARD_TYPE_ACTION)
 
 /* Properties */
 enum
@@ -78,318 +114,159 @@ enum
 
 static guint XfdashboardTooltipActionSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
-#define DEFAULT_TOOLTIP_TIMEOUT 	500		/* Keep this tooltip timeout in sync with GTK+ */
 
-static ClutterActor					*_xfdashboard_tooltip_last_event_actor=NULL;
-
-/* Pointer left actor with tooltip */
-static gboolean _xfdashboard_tooltip_action_on_leave_event(XfdashboardTooltipAction *self,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
+/* Checks if tooltip has to be shown and update tooltip text at provided tooltip */
+static gboolean _xfdashboard_tooltip_on_query_tooltip(XfdashboardTooltipAction *self,
+														gint inX,
+														gint inY,
+														gboolean inKeyboardMode,
+														GtkTooltip *inTooltip,
+														gpointer inUserData)
 {
 	XfdashboardTooltipActionPrivate		*priv;
-	ClutterActor						*actor;
-	ClutterActor						*stage;
-	ClutterActor						*actorMeta;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inUserData), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), FALSE);
+	g_return_val_if_fail(GTK_IS_TOOLTIP(inTooltip), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inUserData), FALSE);
 
 	priv=self->priv;
-	actor=CLUTTER_ACTOR(inUserData);
 
-	/* Get current actor this action belongs to */
-	actorMeta=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-
-	/* Release all sources and signal handler (except for enter event) */
-	if(priv->motionSignalID!=0)
+	/* If action was disabled, return FALSE to prevent tooltip shown */
+	if(!xfdashboard_action_get_enabled(XFDASHBOARD_ACTION(self)))
 	{
-		if(actorMeta) g_signal_handler_disconnect(actorMeta, priv->motionSignalID);
-		priv->motionSignalID=0;
+		/* Return FALSE to prevent tooltip shown */
+		return(FALSE);
 	}
 
-	if(priv->leaveSignalID!=0)
+	/* If we get here, we are going to show the tooltip. So emit "activating"
+	 * signal to offer last chance to update the tooltip text before setting
+	 * it and showing the tooltip.
+	 */
+	g_signal_emit(self, XfdashboardTooltipActionSignals[SIGNAL_ACTIVATING], 0);
+
+	/* If no tooltip text was set, return FALSE to prevent tooltip shown */
+	if(!priv->tooltipText)
 	{
-		if(actorMeta) g_signal_handler_disconnect(actorMeta, priv->leaveSignalID);
-		priv->leaveSignalID=0;
+		/* Return FALSE to prevent tooltip shown */
+		return(FALSE);
 	}
 
-	if(priv->captureSignalID)
-	{
-		if(priv->captureSignalActor) g_signal_handler_disconnect(priv->captureSignalActor, priv->captureSignalID);
-		priv->captureSignalActor=NULL;
-		priv->captureSignalID=0;
-	}
+	/* Set tooltip text at provided tooltip object */
+	gtk_tooltip_set_markup(inTooltip, priv->tooltipText);
 
-	if(priv->timeoutSourceID!=0)
-	{
-		g_source_remove(priv->timeoutSourceID);
-		priv->timeoutSourceID=0;
-	}
-
-	/* Clear last actor we remembered if it is pointing to this actor */
-	if(_xfdashboard_tooltip_last_event_actor==actor)
-	{
-		_xfdashboard_tooltip_last_event_actor=NULL;
-	}
-
-	/* Hide tooltip now */
-	stage=clutter_actor_get_stage(actor);
-	if(stage && XFDASHBOARD_IS_STAGE(stage))
-	{
-		g_signal_emit_by_name(stage, "hide-tooltip", self, NULL);
-		priv->isVisible=FALSE;
-	}
-
-	return(CLUTTER_EVENT_PROPAGATE);
+	/* Return TRUE to show tooltip for widget */
+	return(TRUE);
 }
 
-/* An event after a tooltip was shown so check if tooltip should be hidden again */
-static gboolean _xfdashboard_tooltip_action_on_captured_event_after_tooltip(XfdashboardTooltipAction *self,
-																			ClutterEvent *inEvent,
-																			gpointer inUserData)
-{
-	gboolean		doHide;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(inUserData), CLUTTER_EVENT_PROPAGATE);
+/* IMPLEMENTATION: XfdashboardAction */
 
-	/* Check if tooltip should be hidden depending on event type */
-	switch(clutter_event_type(inEvent))
-	{
-		case CLUTTER_NOTHING:
-		case CLUTTER_MOTION:
-			doHide=FALSE;
-			break;
-
-		default:
-			doHide=TRUE;
-			break;
-	}
-
-	/* Hide tooltip if requested */
-	if(doHide)
-	{
-		_xfdashboard_tooltip_action_on_leave_event(self, inEvent, inUserData);
-	}
-
-	return(CLUTTER_EVENT_PROPAGATE);
-}
-
-/* Timeout for tooltip has been reached */
-static gboolean _xfdashboard_tooltip_action_on_timeout(gpointer inUserData)
+/* This action was detached to a widget */
+static void _xfdashboard_tooltip_action_detached(XfdashboardAction *inAction)
 {
 	XfdashboardTooltipAction			*self;
 	XfdashboardTooltipActionPrivate		*priv;
-	ClutterActor						*actor;
-	ClutterActor						*stage;
+	GtkWidget							*widget;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inUserData), G_SOURCE_REMOVE);
+	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
 
-	self=XFDASHBOARD_TOOLTIP_ACTION(inUserData);
+	self=XFDASHBOARD_TOOLTIP_ACTION(inAction);
 	priv=self->priv;
 
-	/* Regardless how this function ends we will let this source be
-	 * removed from main loop. So forget source ID ;)
-	 */
-	priv->timeoutSourceID=0;
+	/* Get current widget this action will be detached from */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
 
-	/* Check if last seen actor is this actor. If not we cannot display
-	 * a tooltip and remove this source on return.
-	 */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-	if(actor!=_xfdashboard_tooltip_last_event_actor) return(G_SOURCE_REMOVE);
+	/* Disable tooltips at widget */
+	gtk_widget_set_has_tooltip(widget, FALSE);
 
-	/* Show tooltip */
-	stage=clutter_actor_get_stage(actor);
-	if(stage && XFDASHBOARD_IS_STAGE(stage))
+	/* Disconnect signal handler from widget */
+	if(priv->queryTooltipSignalID)
 	{
-		/* Emit 'activating' signal for last chance to update tooltip text */
-		g_signal_emit(self, XfdashboardTooltipActionSignals[SIGNAL_ACTIVATING], 0);
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Removed 'query-tootip' signal handler at tooltip action %s@%p as widget %s@%p detached",
+							G_OBJECT_TYPE_NAME(self), self,
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
 
-		/* Show tooltip */
-		g_signal_emit_by_name(stage, "show-tooltip", self, NULL);
-		priv->isVisible=TRUE;
+		g_signal_handler_disconnect(widget, priv->queryTooltipSignalID);
+		priv->queryTooltipSignalID=0L;
 	}
-
-	/* Remove source */
-	return(G_SOURCE_REMOVE);
 }
 
-/* Pointer was moved over actor with tooltip */
-static gboolean _xfdashboard_tooltip_action_on_motion_event(XfdashboardTooltipAction *self,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
+/* This action was attached to a widget */
+static void _xfdashboard_tooltip_action_attached(XfdashboardAction *inAction)
 {
+	XfdashboardTooltipAction			*self;
 	XfdashboardTooltipActionPrivate		*priv;
-	ClutterActor						*actor;
-	guint								tooltipTimeout;
-	ClutterActor						*stage;
+	GtkWidget							*widget;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inUserData), CLUTTER_EVENT_PROPAGATE);
+	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
 
+	self=XFDASHBOARD_TOOLTIP_ACTION(inAction);
 	priv=self->priv;
-	actor=CLUTTER_ACTOR(inUserData);
-	tooltipTimeout=0;
 
-	/* Do nothing if tooltip is already visible */
-	if(priv->isVisible) return(CLUTTER_EVENT_PROPAGATE);
+	/* Get current widget this action is attached to */
+	widget=xfdashboard_action_get_widget(inAction);
 
-	/* Remove any timeout source we have added for this actor */
-	if(priv->timeoutSourceID!=0)
+	/* Connect signals if a widget was provided */
+	if(widget)
 	{
-		g_source_remove(priv->timeoutSourceID);
-		priv->timeoutSourceID=0;
-	}
-
-	/* Remember position and actor */
-	clutter_event_get_position(inEvent, &priv->lastPosition);
-	_xfdashboard_tooltip_last_event_actor=actor;
-
-	/* Set up new timeout source */
-	/* Since GTK+ version 3.10 the setting "gtk-tooltip-timeout" is
-	 * not supported anymore and ignored by GTK+ derived application.
-	 * So we should also. We set the timeout statically to the default
-	 * duration which GTK+ is also using.
-	 * This also prevents warning about forthcoming deprecation of this
-	 * setting printed to console.
-	 */
-	tooltipTimeout=DEFAULT_TOOLTIP_TIMEOUT;
-
-	priv->timeoutSourceID=clutter_threads_add_timeout(tooltipTimeout,
-														(GSourceFunc)_xfdashboard_tooltip_action_on_timeout,
-														self);
-
-	/* Capture next events to check if tooltip should be hidden again */
-	stage=clutter_actor_get_stage(actor);
-	if(stage && XFDASHBOARD_IS_STAGE(stage))
-	{
-		g_warn_if_fail((priv->captureSignalID==0 && priv->captureSignalActor==NULL) || (priv->captureSignalID!=0 && priv->captureSignalActor==stage));
-		if((priv->captureSignalID==0 && priv->captureSignalActor==NULL) ||
-			(priv->captureSignalID && priv->captureSignalActor!=stage))
-		{
-			if(priv->captureSignalActor) g_signal_handler_disconnect(priv->captureSignalActor, priv->captureSignalID);
-			priv->captureSignalActor=NULL;
-			priv->captureSignalID=0;
-
-			priv->captureSignalActor=stage;
-			priv->captureSignalID=g_signal_connect_swapped(stage,
-															"captured-event",
-															G_CALLBACK(_xfdashboard_tooltip_action_on_captured_event_after_tooltip),
+		/* Connect signals on new widget */
+		priv->queryTooltipSignalID=g_signal_connect_swapped(widget,
+															"query-tooltip",
+															G_CALLBACK(_xfdashboard_tooltip_on_query_tooltip),
 															self);
-		}
-	}
 
-	return(CLUTTER_EVENT_PROPAGATE);
+		/* Disconnect signal handler from widget */
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Connected 'query-tooltip' signal handler for tooltip action %s@%p as widget %s@%p was attached",
+							G_OBJECT_TYPE_NAME(self), self,
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
+
+		/* Enable tooltips on new widget */
+		gtk_widget_set_has_tooltip(widget, TRUE);
+	}
 }
 
-/* Pointer entered an actor with tooltip */
-static gboolean _xfdashboard_tooltip_action_on_enter_event(XfdashboardTooltipAction *self,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
+/* Enable action */
+static void _xfdashboard_tooltip_action_enable(XfdashboardAction *inAction)
 {
-	XfdashboardTooltipActionPrivate		*priv;
-	ClutterActor						*actor;
+	GtkWidget							*widget;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inUserData), CLUTTER_EVENT_PROPAGATE);
+	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
 
-	priv=self->priv;
-	actor=CLUTTER_ACTOR(inUserData);
+	/* Get current widget this action is attached to */
+	widget=xfdashboard_action_get_widget(inAction);
 
-	/* Remove any timeout source we have added for this actor */
-	if(priv->timeoutSourceID!=0)
+	/* Enable tooltip to get signal handler triggered if a widget was set */
+	if(widget)
 	{
-		g_source_remove(priv->timeoutSourceID);
-		priv->timeoutSourceID=0;
+		/* Enable tooltips on widget (again) */
+		gtk_widget_set_has_tooltip(widget, TRUE);
 	}
-
-	/* Connect signals */
-	g_warn_if_fail(priv->motionSignalID==0);
-	priv->motionSignalID=g_signal_connect_swapped(actor,
-													"motion-event",
-													G_CALLBACK(_xfdashboard_tooltip_action_on_motion_event),
-													self);
-
-	g_warn_if_fail(priv->leaveSignalID==0);
-	priv->leaveSignalID=g_signal_connect_swapped(actor,
-													"leave-event",
-													G_CALLBACK(_xfdashboard_tooltip_action_on_leave_event),
-													self);
-
-	return(CLUTTER_EVENT_PROPAGATE);
 }
 
-/* IMPLEMENTATION: ClutterActorMeta */
-
-/* Called when attaching and detaching a ClutterActorMeta instance to a ClutterActor */
-static void _xfdashboard_tooltip_action_set_actor(ClutterActorMeta *inActorMeta, ClutterActor *inActor)
+/* Disable action */
+static void _xfdashboard_tooltip_action_disable(XfdashboardAction *inAction)
 {
-	XfdashboardTooltipAction			*self;
-	XfdashboardTooltipActionPrivate		*priv;
-	ClutterActor						*oldActor;
+	GtkWidget							*widget;
 
-	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inActorMeta));
+	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
 
-	self=XFDASHBOARD_TOOLTIP_ACTION(inActorMeta);
-	priv=self->priv;
+	/* Get current widget this action is attached to */
+	widget=xfdashboard_action_get_widget(inAction);
 
-	/* Get current actor this action belongs to */
-	oldActor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-
-	/* Do nothing if new actor to set is the current one */
-	if(oldActor==inActor) return;
-
-	/* Release signals */
-	if(priv->enterSignalID!=0)
+	/* Disable tooltip to prevent our signal handler gets triggered if a widget
+	 * was set.
+	 */
+	if(widget)
 	{
-		if(oldActor!=NULL) g_signal_handler_disconnect(oldActor, priv->enterSignalID);
-		priv->enterSignalID=0;
-	}
-
-	if(priv->motionSignalID!=0)
-	{
-		if(oldActor!=NULL) g_signal_handler_disconnect(oldActor, priv->motionSignalID);
-		priv->motionSignalID=0;
-	}
-
-	if(priv->leaveSignalID!=0)
-	{
-		if(oldActor!=NULL) g_signal_handler_disconnect(oldActor, priv->leaveSignalID);
-		priv->leaveSignalID=0;
-	}
-
-	if(priv->captureSignalID)
-	{
-		if(priv->captureSignalActor) g_signal_handler_disconnect(priv->captureSignalActor, priv->captureSignalID);
-		priv->captureSignalActor=NULL;
-		priv->captureSignalID=0;
-	}
-
-	/* Release sources */
-	if(priv->timeoutSourceID!=0)
-	{
-		g_source_remove(priv->timeoutSourceID);
-		priv->timeoutSourceID=0;
-	}
-
-	/* Connect signals */
-	if(inActor!=NULL)
-	{
-		priv->enterSignalID=g_signal_connect_swapped(inActor,
-													"enter-event",
-													G_CALLBACK(_xfdashboard_tooltip_action_on_enter_event),
-													self);
-	}
-
-	/* Call parent's class method */
-	if(CLUTTER_ACTOR_META_CLASS(xfdashboard_tooltip_action_parent_class)->set_actor)
-	{
-		CLUTTER_ACTOR_META_CLASS(xfdashboard_tooltip_action_parent_class)->set_actor(inActorMeta, inActor);
+		/* Disable tooltips on widget */
+		gtk_widget_set_has_tooltip(widget, FALSE);
 	}
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -398,40 +275,32 @@ static void _xfdashboard_tooltip_action_dispose(GObject *inObject)
 {
 	XfdashboardTooltipAction			*self=XFDASHBOARD_TOOLTIP_ACTION(inObject);
 	XfdashboardTooltipActionPrivate		*priv=self->priv;
-	ClutterActor						*actor;
-
-	/* Get current actor this action belongs to */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
 
 	/* Release allocated resources */
-	if(priv->enterSignalID!=0)
+	if(priv->queryTooltipSignalID)
 	{
-		if(actor!=NULL) g_signal_handler_disconnect(actor, priv->enterSignalID);
-		priv->enterSignalID=0;
-	}
+		GtkWidget						*widget;
 
-	if(priv->motionSignalID!=0)
-	{
-		if(actor!=NULL) g_signal_handler_disconnect(actor, priv->motionSignalID);
-		priv->motionSignalID=0;
-	}
+		/* Get current widget this action is attached to */
+		widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+		if(widget)
+		{
+			/* Disable tooltips at widget */
+			gtk_widget_set_has_tooltip(widget, FALSE);
 
-	if(priv->leaveSignalID!=0)
-	{
-		if(actor!=NULL) g_signal_handler_disconnect(actor, priv->leaveSignalID);
-		priv->leaveSignalID=0;
-	}
+			XFDASHBOARD_DEBUG(self, ACTION,
+								"Removed 'query-tootip' signal handler at tooltip action %s@%p as widget %s@%p detached",
+								G_OBJECT_TYPE_NAME(self), self,
+								widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>", widget);
 
-	if(priv->captureSignalID)
-	{
-		if(actor!=NULL) g_signal_handler_disconnect(actor, priv->captureSignalID);
-		priv->captureSignalID=0;
-	}
-
-	if(priv->timeoutSourceID!=0)
-	{
-		g_source_remove(priv->timeoutSourceID);
-		priv->timeoutSourceID=0;
+			g_signal_handler_disconnect(widget, priv->queryTooltipSignalID);
+			priv->queryTooltipSignalID=0L;
+		}
+			else
+			{
+				g_critical("Could not remove 'query-tootip' signal handler on dispose of %s as no widget is attached.",
+							G_OBJECT_TYPE_NAME(self));
+			}
 	}
 
 	if(priv->tooltipText)
@@ -444,46 +313,6 @@ static void _xfdashboard_tooltip_action_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_tooltip_action_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
-static void _xfdashboard_tooltip_action_set_property(GObject *inObject,
-													guint inPropID,
-													const GValue *inValue,
-													GParamSpec *inSpec)
-{
-	XfdashboardTooltipAction			*self=XFDASHBOARD_TOOLTIP_ACTION(inObject);
-
-	switch(inPropID)
-	{
-		case PROP_TOOLTIP_TEXT:
-			xfdashboard_tooltip_action_set_text(self, g_value_get_string(inValue));
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
-}
-
-static void _xfdashboard_tooltip_action_get_property(GObject *inObject,
-													guint inPropID,
-													GValue *outValue,
-													GParamSpec *inSpec)
-{
-	XfdashboardTooltipAction			*self=XFDASHBOARD_TOOLTIP_ACTION(inObject);
-	XfdashboardTooltipActionPrivate		*priv=self->priv;
-
-	switch(inPropID)
-	{
-		case PROP_TOOLTIP_TEXT:
-			g_value_set_string(outValue, priv->tooltipText);
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
-}
-
 /* Class initialization
  * Override functions in parent classes and define properties
  * and signals
@@ -491,30 +320,41 @@ static void _xfdashboard_tooltip_action_get_property(GObject *inObject,
 static void xfdashboard_tooltip_action_class_init(XfdashboardTooltipActionClass *klass)
 {
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
-	ClutterActorMetaClass	*actorMetaClass=CLUTTER_ACTOR_META_CLASS(klass);
+	XfdashboardActionClass	*actionClass=XFDASHBOARD_ACTION_CLASS(klass);
 
 	/* Override functions */
-	actorMetaClass->set_actor=_xfdashboard_tooltip_action_set_actor;
+	actionClass->attached=_xfdashboard_tooltip_action_attached;
+	actionClass->detached=_xfdashboard_tooltip_action_detached;
+	actionClass->enable=_xfdashboard_tooltip_action_enable;
+	actionClass->disable=_xfdashboard_tooltip_action_disable;
 
 	gobjectClass->dispose=_xfdashboard_tooltip_action_dispose;
-	gobjectClass->set_property=_xfdashboard_tooltip_action_set_property;
-	gobjectClass->get_property=_xfdashboard_tooltip_action_get_property;
 
 	/* Define properties */
+	/**
+	 * XfdashboardTooltipAction:tooltip-text:
+	 *
+	 * The markup text to show at tooltip.
+	 */
 	XfdashboardTooltipActionProperties[PROP_TOOLTIP_TEXT]=
 		g_param_spec_string("tooltip-text",
-								"Tooltip text",
-								"The text to display in a tooltip",
-								NULL,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardTooltipActionProperties);
+							"Tooltip text",
+							"The text to display in a tooltip",
+							NULL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_EXPLICIT_NOTIFY);
 
 	/* Define signals */
+	/**
+	 * XfdashboardTooltipAction::clicked:
+	 * @self: The click action sending this signal
+	 *
+	 * Emitted when a single or multiple click has been recognized (pressed
+	 * and released once or multiple times within a duration).
+	 */
 	XfdashboardTooltipActionSignals[SIGNAL_ACTIVATING]=
 		g_signal_new("activating",
 						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_NO_HOOKS,
+						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardTooltipActionClass, activating),
 						NULL,
 						NULL,
@@ -528,38 +368,62 @@ static void xfdashboard_tooltip_action_class_init(XfdashboardTooltipActionClass 
  */
 static void xfdashboard_tooltip_action_init(XfdashboardTooltipAction *self)
 {
-	XfdashboardTooltipActionPrivate		*priv;
+	XfdashboardTooltipActionPrivate	*priv;
 
 	priv=self->priv=xfdashboard_tooltip_action_get_instance_private(self);
 
 	/* Set up default values */
 	priv->tooltipText=NULL;
-	priv->enterSignalID=0;
-	priv->motionSignalID=0;
-	priv->leaveSignalID=0;
-	priv->captureSignalID=0;
-	priv->timeoutSourceID=0;
+	priv->queryTooltipSignalID=0L;
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new action */
-ClutterAction* xfdashboard_tooltip_action_new(void)
+/**
+ * xfdashboard_tooltip_action_new:
+ *
+ * Returns a newly created #XfdashboardTooltipAction that shows a tooltip.
+ *
+ * Returns: (transfer full): A newly #XfdashboardAction
+ */
+XfdashboardAction* xfdashboard_tooltip_action_new(void)
 {
-	return(CLUTTER_ACTION(g_object_new(XFDASHBOARD_TYPE_TOOLTIP_ACTION, NULL)));
+	return(g_object_new(XFDASHBOARD_TYPE_TOOLTIP_ACTION, NULL));
 }
 
-/* Get/set text of tooltip */
+/**
+ * xfdashboard_tooltip_action_get_text:
+ * @self: A #XfdashboardTooltipAction
+ *
+ * Returns the text for the tooltip stored at @self and used to display the
+ * tooltip.
+ *
+ * Returns: The tooltip text or %NULL is no text was set.
+ */
 const gchar* xfdashboard_tooltip_action_get_text(XfdashboardTooltipAction *self)
 {
+	XfdashboardTooltipActionPrivate	*priv;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self), NULL);
 
-	return(self->priv->tooltipText);
+	priv=self->priv;
+
+	/* Return tooltip text */
+	return(priv->tooltipText);
 }
 
+/**
+ * xfdashboard_tooltip_action_set_text:
+ * @self: A #XfdashboardTooltipAction
+ * @inTooltipText: The tooltip text
+ *
+ * Sets the tooltip text at @self to @inTooltipText. If set to %NULL, no tooltip
+ * text will be shown for the widget of this action.
+ */
 void xfdashboard_tooltip_action_set_text(XfdashboardTooltipAction *self, const gchar *inTooltipText)
 {
-	XfdashboardTooltipActionPrivate		*priv;
+	XfdashboardTooltipActionPrivate         *priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self));
 
@@ -580,18 +444,4 @@ void xfdashboard_tooltip_action_set_text(XfdashboardTooltipAction *self, const g
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardTooltipActionProperties[PROP_TOOLTIP_TEXT]);
 	}
-}
-
-/* Get position relative to actor where last event happened */
-void xfdashboard_tooltip_action_get_position(XfdashboardTooltipAction *self, gfloat *outX, gfloat *outY)
-{
-	XfdashboardTooltipActionPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(self));
-
-	priv=self->priv;
-
-	/* Set position */
-	if(outX) *outX=priv->lastPosition.x;
-	if(outY) *outY=priv->lastPosition.y;
 }

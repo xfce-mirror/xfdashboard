@@ -1,7 +1,7 @@
 /*
  * windows-view: A view showing visible windows
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,26 +21,46 @@
  * 
  */
 
+/**
+ * SECTION:windows-view
+ * @short_description: A view showing open windows
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * A view showing all current windows of the windowing system. The windows to
+ * show can be filtered by active workspace or the monitor this view and the
+ * window is placed on.
+ *
+ * It also allows to change the active workspace by scrolling with the mouse
+ * wheel, if enabled.
+ * 
+ * <note><para>
+ * This view is an internal view and registered by #XfdashboardCore. You should
+ * not register an additional instance of this view at #XfdashboardViewManager.
+ * </para></note>
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/windows-view.h>
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
 
-#include <libxfdashboard/live-window.h>
-#include <libxfdashboard/scaled-table-layout.h>
-#include <libxfdashboard/stage.h>
-#include <libxfdashboard/core.h>
-#include <libxfdashboard/view.h>
-#include <libxfdashboard/drop-action.h>
-#include <libxfdashboard/quicklaunch.h>
 #include <libxfdashboard/application-button.h>
-#include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/image-content.h>
-#include <libxfdashboard/utils.h>
-#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/core.h>
+#include <libxfdashboard/drag-action.h>
+#include <libxfdashboard/drop-action.h>
 #include <libxfdashboard/enums.h>
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/live-window.h>
 #include <libxfdashboard/live-workspace.h>
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/quicklaunch.h>
+#include <libxfdashboard/scaled-grid-layout.h>
+#include <libxfdashboard/scene.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -51,26 +71,25 @@ struct _XfdashboardWindowsViewPrivate
 {
 	/* Properties related */
 	XfdashboardWindowTrackerWorkspace	*workspace;
-	gfloat								spacing;
-	gboolean							preventUpscaling;
+	gint								spacing;
+	gboolean							allowUpscaling;
 	gboolean							isScrollEventChangingWorkspace;
 
 	/* Instance related */
 	XfdashboardWindowTracker			*windowTracker;
-	ClutterLayoutManager				*layout;
+	XfdashboardLayoutManager			*layout;
 	gpointer							selectedItem;
 
 	GBinding							*settingsScrollEventChangingWorkspaceBinding;
-	XfdashboardStageInterface			*scrollEventChangingWorkspaceStage;
-	guint								scrollEventChangingWorkspaceStageSignalID;
+	GtkEventController					*scrollChangingWorkspaceController;
 
 	gboolean							isWindowsNumberShown;
 
 	gboolean							filterMonitorWindows;
 	gboolean							filterWorkspaceWindows;
-	XfdashboardStageInterface			*currentStage;
+	XfdashboardScene					*currentScene;
 	XfdashboardWindowTrackerMonitor		*currentMonitor;
-	guint								currentStageMonitorBindingID;
+	guint								currentSceneMonitorBindingID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowsView,
@@ -86,7 +105,7 @@ enum
 
 	PROP_WORKSPACE,
 	PROP_SPACING,
-	PROP_PREVENT_UPSCALING,
+	PROP_ALLOW_UPSCALING,
 	PROP_SCROLL_EVENT_CHANGES_WORKSPACE,
 	PROP_FILTER_MONITOR_WINDOWS,
 	PROP_FILTER_WORKSPACE_WINDOWS,
@@ -102,32 +121,26 @@ enum
 	ACTION_WINDOW_CLOSE,
 	ACTION_WINDOWS_SHOW_NUMBERS,
 	ACTION_WINDOWS_HIDE_NUMBERS,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_ONE,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_TWO,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_THREE,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_FOUR,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_FIVE,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_SIX,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_SEVEN,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_EIGHT,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_NINE,
-	ACTION_WINDOWS_ACTIVATE_WINDOW_TEN,
+	ACTION_WINDOWS_ACTIVATE_WINDOW,
 
 	SIGNAL_LAST
 };
 
 static guint XfdashboardWindowsViewSignals[SIGNAL_LAST]={ 0, };
 
+
 /* Forward declaration */
-static void _xfdashboard_windows_view_recreate_window_actors(XfdashboardWindowsView *self);
-static XfdashboardLiveWindow* _xfdashboard_windows_view_create_actor(XfdashboardWindowsView *self, XfdashboardWindowTrackerWindow *inWindow);
+static void _xfdashboard_windows_view_recreate_window_widgets(XfdashboardWindowsView *self);
+static XfdashboardLiveWindow* _xfdashboard_windows_view_create_widget(XfdashboardWindowsView *self, XfdashboardWindowTrackerWindow *inWindow);
 static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsView *self, XfdashboardWindowTrackerWorkspace *inWorkspace);
 
-/* IMPLEMENTATION: Private variables and methods */
-#define DEFAULT_VIEW_ICON								"view-fullscreen"
-#define DEFAULT_DRAG_HANDLE_SIZE						32.0f
 
-/* Stage interface has changed monitor */
+/* IMPLEMENTATION: Private variables and methods */
+#define DEFAULT_DRAG_HANDLE_SIZE						32
+
+
+
+/* Scene has changed monitor */
 static void _xfdashboard_windows_view_update_on_stage_monitor_changed(XfdashboardWindowsView *self,
 																		GParamSpec *inSpec,
 																		gpointer inUserData)
@@ -139,55 +152,55 @@ static void _xfdashboard_windows_view_update_on_stage_monitor_changed(Xfdashboar
 	priv=self->priv;
 
 	/* Get new reference to new monitor of stage */
-	priv->currentMonitor=xfdashboard_stage_interface_get_monitor(priv->currentStage);
+	priv->currentMonitor=xfdashboard_scene_get_monitor(priv->currentScene);
 
-	/* Recreate all window actors */
-	_xfdashboard_windows_view_recreate_window_actors(self);
+	/* Recreate all window widgets */
+	_xfdashboard_windows_view_recreate_window_widgets(self);
 }
 
-/* Update reference to stage interface and monitor where this view is on */
+/* Update reference to scene and monitor where this view is on */
 static gboolean _xfdashboard_windows_view_update_stage_and_monitor(XfdashboardWindowsView *self)
 {
 	XfdashboardWindowsViewPrivate		*priv;
-	XfdashboardStageInterface			*newStage;
+	XfdashboardScene					*newScene;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), FALSE);
 
 	priv=self->priv;
 
-	/* Iterate through parent actors until stage interface is reached */
-	newStage=xfdashboard_get_stage_of_actor(CLUTTER_ACTOR(self));
+	/* Get scene of this widget */
+	newScene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
 	/* If stage did not change return immediately */
-	if(newStage==priv->currentStage) return(FALSE);
+	if(newScene==priv->currentScene) return(FALSE);
 
 	/* Release old references to stage and monitor */
 	priv->currentMonitor=NULL;
 
-	if(priv->currentStage)
+	if(priv->currentScene)
 	{
-		if(priv->currentStageMonitorBindingID)
+		if(priv->currentSceneMonitorBindingID)
 		{
-			g_signal_handler_disconnect(priv->currentStage, priv->currentStageMonitorBindingID);
-			priv->currentStageMonitorBindingID=0;
+			g_signal_handler_disconnect(priv->currentScene, priv->currentSceneMonitorBindingID);
+			priv->currentSceneMonitorBindingID=0;
 		}
 
-		priv->currentStage=NULL;
+		priv->currentScene=NULL;
 	}
 
 	/* Get new references to new stage and monitor and connect signal to get notified
 	 * if stage changes monitor.
 	 */
-	if(newStage)
+	if(newScene)
 	{
-		priv->currentStage=newStage;
-		priv->currentStageMonitorBindingID=g_signal_connect_swapped(priv->currentStage,
+		priv->currentScene=newScene;
+		priv->currentSceneMonitorBindingID=g_signal_connect_swapped(priv->currentScene,
 																	"notify::monitor",
 																	G_CALLBACK(_xfdashboard_windows_view_update_on_stage_monitor_changed),
 																	self);
 
 		/* Get new reference to current monitor of new stage */
-		priv->currentMonitor=xfdashboard_stage_interface_get_monitor(priv->currentStage);
+		priv->currentMonitor=xfdashboard_scene_get_monitor(priv->currentScene);
 	}
 
 	/* Stage and monitor changed and references were renewed and setup */
@@ -209,18 +222,15 @@ static gboolean _xfdashboard_windows_view_is_visible_window(XfdashboardWindowsVi
 	/* Get state of window */
 	state=xfdashboard_window_tracker_window_get_state(inWindow);
 
-	/* Determine if windows should be shown depending on its state, size and position */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+	/* Determine if windows should be shown depending on its state, size,
+	 * position, filter options etc.
+	 */
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		return(FALSE);
 	}
 
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-	{
-		return(FALSE);
-	}
-
-	if(xfdashboard_window_tracker_window_is_stage(inWindow))
+	if(xfdashboard_window_tracker_window_contains_stage(inWindow))
 	{
 		return(FALSE);
 	}
@@ -247,27 +257,26 @@ static gboolean _xfdashboard_windows_view_is_visible_window(XfdashboardWindowsVi
 	return(TRUE);
 }
 
-/* Find live window actor by window */
+/* Find live window widget by window */
 static XfdashboardLiveWindow* _xfdashboard_windows_view_find_by_window(XfdashboardWindowsView *self,
 																		XfdashboardWindowTrackerWindow *inWindow)
 {
-	XfdashboardLiveWindow		*liveWindow;
-	ClutterActor				*child;
-	ClutterActorIter			iter;
+	GtkWidget							*child;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), NULL);
 
-	/* Iterate through list of current actors and find the one for requested window */
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&iter, &child))
+	/* Iterate through list of current widgets and find the one for requested window */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
+		/* Only check live window widgets */
 		if(!XFDASHBOARD_IS_LIVE_WINDOW(child)) continue;
 
-		liveWindow=XFDASHBOARD_LIVE_WINDOW(child);
-		if(xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(liveWindow))==inWindow)
+		/* Check if currently iterated child is the one for requested window */
+		if(xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(child))==inWindow)
 		{
-			return(liveWindow);
+			/* Return widget found */
+			return(XFDASHBOARD_LIVE_WINDOW(child));
 		}
 	}
 
@@ -275,30 +284,28 @@ static XfdashboardLiveWindow* _xfdashboard_windows_view_find_by_window(Xfdashboa
 	return(NULL);
 }
 
-/* Update window number in close button of each window actor */
-static void _xfdashboard_windows_view_update_window_number_in_actors(XfdashboardWindowsView *self)
+/* Update window number in close button of each window widget */
+static void _xfdashboard_windows_view_update_window_number_in_widgets(XfdashboardWindowsView *self)
 {
 	XfdashboardWindowsViewPrivate		*priv;
-	ClutterActor						*child;
-	ClutterActorIter					iter;
+	GtkWidget							*child;
 	gint								index;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
 
 	priv=self->priv;
 
-	/* Iterate through list of current actors and for the first ten actors
+	/* Iterate through list of current widgets and for the first ten widgets
 	 * change the close button to window number and the rest will still be
 	 * close buttons.
 	 */
 	index=1;
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&iter, &child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		/* Only live window actors can be handled */
+		/* Only live window widgets can be handled */
 		if(!XFDASHBOARD_IS_LIVE_WINDOW(child)) continue;
 
-		/* If this is one of the first ten window actors change close button
+		/* If this is one of the first ten window widgets change close button
 		 * to window number and set number.
 		 */
 		if(priv->isWindowsNumberShown && index<=10)
@@ -313,8 +320,8 @@ static void _xfdashboard_windows_view_update_window_number_in_actors(Xfdashboard
 	}
 }
 
-/* Recreate all window actors in this view */
-static void _xfdashboard_windows_view_recreate_window_actors(XfdashboardWindowsView *self)
+/* Recreate all window widgets in this view */
+static void _xfdashboard_windows_view_recreate_window_widgets(XfdashboardWindowsView *self)
 {
 	XfdashboardWindowsViewPrivate			*priv;
 	GList									*windowsList;
@@ -330,17 +337,17 @@ static void _xfdashboard_windows_view_recreate_window_actors(XfdashboardWindowsV
 		priv->selectedItem=NULL;
 	}
 
-	/* Destroy all actors */
-	xfdashboard_actor_destroy_all_children(CLUTTER_ACTOR(self));
+	/* Destroy all widgets */
+	xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
 
-	/* Create live window actors for new workspace */
-	if(priv->workspace!=NULL)
+	/* Create live window widgets for new workspace */
+	if(priv->workspace)
 	{
 		/* Get list of all windows open */
 		windowsList=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 
 		/* Iterate through list of window (from last to first), check if window
-		 * is visible and create actor for it if it is.
+		 * is visible and create widget for it if it is.
 		 */
 		windowsList=g_list_last(windowsList);
 		while(windowsList)
@@ -351,12 +358,12 @@ static void _xfdashboard_windows_view_recreate_window_actors(XfdashboardWindowsV
 			/* Check if window is visible on this workspace */
 			if(_xfdashboard_windows_view_is_visible_window(self, window))
 			{
-				/* Create actor */
-				liveWindow=_xfdashboard_windows_view_create_actor(XFDASHBOARD_WINDOWS_VIEW(self), window);
+				/* Create widget */
+				liveWindow=_xfdashboard_windows_view_create_widget(XFDASHBOARD_WINDOWS_VIEW(self), window);
 				if(liveWindow)
 				{
-					clutter_actor_add_child(CLUTTER_ACTOR(self), CLUTTER_ACTOR(liveWindow));
-					_xfdashboard_windows_view_update_window_number_in_actors(self);
+					xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(liveWindow));
+					_xfdashboard_windows_view_update_window_number_in_widgets(self);
 				}
 			}
 
@@ -367,8 +374,8 @@ static void _xfdashboard_windows_view_recreate_window_actors(XfdashboardWindowsV
 }
 
 /* Move window to monitor of this window view */
-static void _xfdashboard_windows_view_move_live_to_view(XfdashboardWindowsView *self,
-														XfdashboardLiveWindow *inWindowActor)
+static void _xfdashboard_windows_view_move_window_to_view(XfdashboardWindowsView *self,
+															XfdashboardLiveWindow *inWindowActor)
 {
 	XfdashboardWindowsViewPrivate			*priv;
 	XfdashboardWindowTrackerWindow			*window;
@@ -387,7 +394,7 @@ static void _xfdashboard_windows_view_move_live_to_view(XfdashboardWindowsView *
 
 	priv=self->priv;
 
-	/* Get window from window actor */
+	/* Get window from window widget */
 	window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(inWindowActor));
 
 	/* Get source and target workspace */
@@ -460,14 +467,14 @@ static void _xfdashboard_windows_view_move_live_to_view(XfdashboardWindowsView *
 						relativeX, relativeY);
 }
 
-/* Drag of an actor to this view as drop target begins */
+/* Drag of an widget to this view as drop target begins */
 static gboolean _xfdashboard_windows_view_on_drop_begin(XfdashboardWindowsView *self,
 														XfdashboardDragAction *inDragAction,
 														gpointer inUserData)
 {
-	ClutterActor					*dragSource;
-	ClutterActor					*draggedActor;
-	gboolean						canHandle;
+	GtkWidget							*dragSource;
+	GtkWidget							*draggedWidget;
+	gboolean							canHandle;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction), FALSE);
@@ -475,53 +482,53 @@ static gboolean _xfdashboard_windows_view_on_drop_begin(XfdashboardWindowsView *
 
 	canHandle=FALSE;
 
-	/* Get source where dragging started and actor being dragged */
+	/* Get source where dragging started and widget being dragged */
 	dragSource=xfdashboard_drag_action_get_source(inDragAction);
-	draggedActor=xfdashboard_drag_action_get_actor(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
-	/* We can handle dragged actor if it is an application button and its source
+	/* We can handle dragged widget if it is an application button and its source
 	 * is quicklaunch.
 	 */
 	if(XFDASHBOARD_IS_QUICKLAUNCH(dragSource) &&
-		XFDASHBOARD_IS_APPLICATION_BUTTON(draggedActor))
+		XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* We can handle dragged actor if it is a live window and its source
+	/* We can handle dragged widget if it is a live window and its source
 	 * is windows view.
 	 */
 	if(XFDASHBOARD_IS_WINDOWS_VIEW(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* We can handle dragged actor if it is a live window and its source
+	/* We can handle dragged widget if it is a live window and its source
 	 * is a live workspace
 	 */
 	if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* Return TRUE if we can handle dragged actor in this drop target
+	/* Return TRUE if we can handle dragged widget in this drop target
 	 * otherwise FALSE
 	 */
 	return(canHandle);
 }
 
-/* Dragged actor was dropped on this drop target */
+/* Dragged widget was dropped on this drop target */
 static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 													XfdashboardDragAction *inDragAction,
-													gfloat inX,
-													gfloat inY,
+													gint inX,
+													gint inY,
 													gpointer inUserData)
 {
 	XfdashboardWindowsViewPrivate		*priv;
-	ClutterActor						*dragSource;
-	ClutterActor						*draggedActor;
+	GtkWidget							*dragSource;
+	GtkWidget							*draggedWidget;
 	GAppLaunchContext					*context;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
@@ -530,17 +537,17 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 
 	priv=self->priv;
 
-	/* Get source where dragging started and actor being dragged */
+	/* Get source where dragging started and widget being dragged */
 	dragSource=xfdashboard_drag_action_get_source(inDragAction);
-	draggedActor=xfdashboard_drag_action_get_actor(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
 	/* Handle drop of an application button from quicklaunch */
 	if(XFDASHBOARD_IS_QUICKLAUNCH(dragSource) &&
-		XFDASHBOARD_IS_APPLICATION_BUTTON(draggedActor))
+		XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
 	{
 		/* Launch application being dragged here */
 		context=xfdashboard_create_app_context(priv->workspace);
-		xfdashboard_application_button_execute(XFDASHBOARD_APPLICATION_BUTTON(draggedActor), context);
+		xfdashboard_application_button_execute(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget), context);
 		g_object_unref(context);
 
 		/* Drop action handled so return here */
@@ -549,7 +556,7 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 
 	/* Handle drop of an window from another windows view */
 	if(XFDASHBOARD_IS_WINDOWS_VIEW(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW(draggedWidget))
 	{
 		XfdashboardWindowsView			*sourceWindowsView;
 		XfdashboardLiveWindow			*liveWindowActor;
@@ -564,16 +571,16 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 		{
 			XFDASHBOARD_DEBUG(self, ACTOR,
 						"Will not handle drop of %s at %s because source and target are the same.",
-						G_OBJECT_TYPE_NAME(draggedActor),
+						G_OBJECT_TYPE_NAME(draggedWidget),
 						G_OBJECT_TYPE_NAME(dragSource));
 			return;
 		}
 
 		/* Get dragged window */
-		liveWindowActor=XFDASHBOARD_LIVE_WINDOW(draggedActor);
+		liveWindowActor=XFDASHBOARD_LIVE_WINDOW(draggedWidget);
 
 		/* Move dragged window to monitor of this window view */
-		_xfdashboard_windows_view_move_live_to_view(self, liveWindowActor);
+		_xfdashboard_windows_view_move_window_to_view(self, liveWindowActor);
 
 		/* Drop action handled so return here */
 		return;
@@ -581,7 +588,7 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 
 	/* Handle drop of an window from a live workspace */
 	if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
 	{
 		XfdashboardLiveWorkspace			*sourceLiveWorkspace;
 		XfdashboardWindowTrackerWorkspace*	sourceWorkspace;
@@ -599,13 +606,13 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 		{
 			XFDASHBOARD_DEBUG(self, ACTOR,
 						"Will not handle drop of %s at %s because source and target workspaces are the same.",
-						G_OBJECT_TYPE_NAME(draggedActor),
+						G_OBJECT_TYPE_NAME(draggedWidget),
 						G_OBJECT_TYPE_NAME(dragSource));
 			return;
 		}
 
 		/* Get dragged window */
-		liveWindowActor=XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedActor);
+		liveWindowActor=XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedWidget);
 		window=xfdashboard_live_window_simple_get_window(liveWindowActor);
 
 		/* Move dragged window to workspace of this window view */
@@ -618,55 +625,14 @@ static void _xfdashboard_windows_view_on_drop_drop(XfdashboardWindowsView *self,
 	/* If we get here we did not handle drop action properly
 	 * and this should never happen.
 	 */
-	g_critical("Did not handle drop action for dragged actor %s of source %s at target %s",
-				G_OBJECT_TYPE_NAME(draggedActor),
+	g_critical("Did not handle drop action for dragged widget %s of source %s at target %s",
+				G_OBJECT_TYPE_NAME(draggedWidget),
 				G_OBJECT_TYPE_NAME(dragSource),
 				G_OBJECT_TYPE_NAME(self));
 }
 
-/* A child actor was added to view */
-static void _xfdashboard_windows_view_on_child_added(ClutterContainer *inContainer,
-														ClutterActor *inChild,
-														gpointer inUserData)
-{
-	ClutterActorIter			iter;
-	ClutterActor				*child;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inContainer));
-
-	/* Iterate through list of current actors and enable allocation animation */
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inContainer));
-	while(clutter_actor_iter_next(&iter, &child))
-	{
-		if(XFDASHBOARD_IS_ACTOR(child))
-		{
-			xfdashboard_actor_enable_allocation_animation_once(XFDASHBOARD_ACTOR(child));
-		}
-	}
-}
-
-/* A child actor was removed from view */
-static void _xfdashboard_windows_view_on_child_removed(ClutterContainer *inContainer,
-														ClutterActor *inChild,
-														gpointer inUserData)
-{
-	ClutterActorIter			iter;
-	ClutterActor				*child;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inContainer));
-
-	/* Iterate through list of current actors and enable allocation animation */
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inContainer));
-	while(clutter_actor_iter_next(&iter, &child))
-	{
-		if(XFDASHBOARD_IS_ACTOR(child))
-		{
-			xfdashboard_actor_enable_allocation_animation_once(XFDASHBOARD_ACTOR(child));
-		}
-	}
-}
-
 /* Active workspace was changed */
+
 static void _xfdashboard_windows_view_on_active_workspace_changed(XfdashboardWindowsView *self,
 																	XfdashboardWindowTrackerWorkspace *inPrevWorkspace,
 																	XfdashboardWindowTrackerWorkspace *inNewWorkspace,
@@ -688,31 +654,30 @@ static void _xfdashboard_windows_view_on_window_opened(XfdashboardWindowsView *s
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
 
-	/* Check if parent stage interface changed. If not just add window actor.
-	 * Otherwise recreate all window actors for changed stage interface and
-	 * monitor.
+	/* Check if parent scene changed. If not just add window widget. Otherwise
+	 * recreate all window widgets for changed stage interface and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self))
 	{
 		/* Check if window is visible on this workspace */
 		if(!_xfdashboard_windows_view_is_visible_window(self, inWindow)) return;
 
-		/* Create actor if it does not exist already */
+		/* Create widget if it does not exist already */
 		liveWindow=_xfdashboard_windows_view_find_by_window(self, inWindow);
 		if(G_LIKELY(!liveWindow))
 		{
-			liveWindow=_xfdashboard_windows_view_create_actor(self, inWindow);
+			liveWindow=_xfdashboard_windows_view_create_widget(self, inWindow);
 			if(liveWindow)
 			{
-				clutter_actor_insert_child_below(CLUTTER_ACTOR(self), CLUTTER_ACTOR(liveWindow), NULL);
-				_xfdashboard_windows_view_update_window_number_in_actors(self);
+				xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), GTK_WIDGET(liveWindow), NULL);
+				_xfdashboard_windows_view_update_window_number_in_widgets(self);
 			}
 		}
 	}
 		else
 		{
-			/* Recreate all window actors because parent stage interface changed */
-			_xfdashboard_windows_view_recreate_window_actors(self);
+			/* Recreate all window widgets because parent scene changed */
+			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
 
@@ -733,10 +698,9 @@ static void _xfdashboard_windows_view_on_window_monitor_changed(XfdashboardWindo
 
 	priv=self->priv;
 
-	/* Check if parent stage interface changed. If not check if window has
-	 * moved away from this view and destroy it or it has moved to this view
-	 * and create it. Otherwise recreate all window actors for changed stage
-	 * interface and monitor.
+	/* Check if parent scene changed. If not check if window has moved away from
+	 * this view and destroy it or it has moved to this view and create it.
+	 * Otherwise recreate all window widgets for changed scene and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self) &&
 		G_LIKELY(!inOldMonitor) &&
@@ -750,8 +714,8 @@ static void _xfdashboard_windows_view_on_window_monitor_changed(XfdashboardWindo
 			liveWindow=_xfdashboard_windows_view_find_by_window(self, inWindow);
 			if(G_LIKELY(liveWindow))
 			{
-				/* Destroy actor */
-				xfdashboard_actor_destroy(CLUTTER_ACTOR(liveWindow));
+				/* Destroy widget */
+				gtk_widget_unparent(GTK_WIDGET(liveWindow));
 			}
 		}
 
@@ -759,23 +723,23 @@ static void _xfdashboard_windows_view_on_window_monitor_changed(XfdashboardWindo
 		if(priv->currentMonitor==inNewMonitor &&
 			_xfdashboard_windows_view_is_visible_window(self, inWindow))
 		{
-			/* Create actor if it does not exist already */
+			/* Create widget if it does not exist already */
 			liveWindow=_xfdashboard_windows_view_find_by_window(self, inWindow);
 			if(G_LIKELY(!liveWindow))
 			{
-				liveWindow=_xfdashboard_windows_view_create_actor(self, inWindow);
+				liveWindow=_xfdashboard_windows_view_create_widget(self, inWindow);
 				if(liveWindow)
 				{
-					clutter_actor_insert_child_below(CLUTTER_ACTOR(self), CLUTTER_ACTOR(liveWindow), NULL);
-					_xfdashboard_windows_view_update_window_number_in_actors(self);
+					xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), GTK_WIDGET(liveWindow), NULL);
+					_xfdashboard_windows_view_update_window_number_in_widgets(self);
 				}
 			}
 		}
 	}
 		else
 		{
-			/* Recreate all window actors because parent stage interface changed */
-			_xfdashboard_windows_view_recreate_window_actors(self);
+			/* Recreate all window widgets because parent scene changed */
+			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
 
@@ -842,7 +806,7 @@ static void _xfdashboard_windows_view_on_window_geometry_changed(XfdashboardWind
 	liveWindow=XFDASHBOARD_LIVE_WINDOW(inUserData);
 
 	/* Force a relayout to reflect new size of window */
-	clutter_actor_queue_relayout(CLUTTER_ACTOR(liveWindow));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(liveWindow));
 }
 
 /* A window was hidden or shown */
@@ -858,15 +822,10 @@ static void _xfdashboard_windows_view_on_window_visibility_changed(XfdashboardWi
 	liveWindow=XFDASHBOARD_LIVE_WINDOW(inUserData);
 
 	/* If window is shown, show it in window list - otherwise hide it.
-	 * We should not destroy the live window actor as the window might
+	 * We should not destroy but hide the live window widget as the window might
 	 * get visible again.
 	 */
-	if(inIsVisible) clutter_actor_show(CLUTTER_ACTOR(liveWindow));
-		else
-		{
-			/* Hide actor */
-			clutter_actor_hide(CLUTTER_ACTOR(liveWindow));
-		}
+	gtk_widget_set_visible(GTK_WIDGET(liveWindow), inIsVisible);
 }
 
 /* A window changed workspace or was pinned to all workspaces */
@@ -884,10 +843,9 @@ static void _xfdashboard_windows_view_on_window_workspace_changed(XfdashboardWin
 
 	priv=self->priv;
 
-	/* Check if parent stage interface changed. If not check if window has
-	 * moved away from this view and destroy it or it has moved to this view
-	 * and create it. Otherwise recreate all window actors for changed stage
-	 * interface and monitor.
+	/* Check if parent scene changed. If not check if window has moved away from
+	 * this view and destroy it or it has moved to this view and create it.
+	 * Otherwise recreate all window widgets for changed scene and monitor.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self))
 	{
@@ -899,8 +857,8 @@ static void _xfdashboard_windows_view_on_window_workspace_changed(XfdashboardWin
 			liveWindow=_xfdashboard_windows_view_find_by_window(self, inWindow);
 			if(G_LIKELY(liveWindow))
 			{
-				/* Destroy actor */
-				xfdashboard_actor_destroy(CLUTTER_ACTOR(liveWindow));
+				/* Destroy widget */
+				gtk_widget_unparent(GTK_WIDGET(liveWindow));
 			}
 		}
 
@@ -908,125 +866,121 @@ static void _xfdashboard_windows_view_on_window_workspace_changed(XfdashboardWin
 		if(priv->workspace==inWorkspace &&
 			_xfdashboard_windows_view_is_visible_window(self, inWindow))
 		{
-			/* Create actor if it does not exist already */
+			/* Create widget if it does not exist already */
 			liveWindow=_xfdashboard_windows_view_find_by_window(self, inWindow);
 			if(G_LIKELY(!liveWindow))
 			{
-				liveWindow=_xfdashboard_windows_view_create_actor(self, inWindow);
+				liveWindow=_xfdashboard_windows_view_create_widget(self, inWindow);
 				if(liveWindow)
 				{
-					clutter_actor_insert_child_below(CLUTTER_ACTOR(self), CLUTTER_ACTOR(liveWindow), NULL);
-					_xfdashboard_windows_view_update_window_number_in_actors(self);
+					xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(self), GTK_WIDGET(liveWindow), NULL);
+					_xfdashboard_windows_view_update_window_number_in_widgets(self);
 				}
 			}
 		}
 	}
 		else
 		{
-			/* Recreate all window actors because parent stage interface changed */
-			_xfdashboard_windows_view_recreate_window_actors(self);
+			/* Recreate all window widgets because parent scene changed */
+			_xfdashboard_windows_view_recreate_window_widgets(self);
 		}
 }
 
 /* Drag of a live window begins */
-static void _xfdashboard_windows_view_on_drag_begin(ClutterDragAction *inAction,
-													ClutterActor *inActor,
-													gfloat inStageX,
-													gfloat inStageY,
-													ClutterModifierType inModifiers,
+static void _xfdashboard_windows_view_on_drag_begin(XfdashboardDragAction *inAction,
+													GtkWidget *inWidget,
+													gint inStageX,
+													gint inStageY,
 													gpointer inUserData)
 {
-	ClutterActor					*dragHandle;
-	ClutterStage					*stage;
-	GdkPixbuf						*windowIcon;
-	ClutterContent					*image;
-	XfdashboardLiveWindowSimple		*liveWindow;
+	XfdashboardLiveWindowSimple			*liveWindow;
+	XfdashboardWindowTrackerWindow		*window;
+	XfdashboardImageInfo				*imageInfo;
+	GAppInfo							*appInfo;
 
-	g_return_if_fail(CLUTTER_IS_DRAG_ACTION(inAction));
-	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inWidget));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
 
-	liveWindow=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inActor);
+	liveWindow=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inWidget);
 
 	/* Prevent signal "clicked" from being emitted on dragged icon */
-	g_signal_handlers_block_by_func(inActor, _xfdashboard_windows_view_on_window_clicked, inUserData);
+	g_signal_handlers_block_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
 
-	/* Get stage */
-	stage=CLUTTER_STAGE(clutter_actor_get_stage(inActor));
+	/* Get window associated with dragged window */
+	window=xfdashboard_live_window_simple_get_window(liveWindow);
 
-	/* Create a application icon for drag handle */
-	windowIcon=xfdashboard_window_tracker_window_get_icon(xfdashboard_live_window_simple_get_window(liveWindow));
-	image=xfdashboard_image_content_new_for_pixbuf(windowIcon);
+	/* Set up drag handle from window being dragged. Try first to retrieve the
+	 * application desktop info for that window and if it fails, fallback to
+	 * window icon.
+	 */
+	appInfo=xfdashboard_window_tracker_window_get_appinfo(window);
+	if(appInfo)
+	{
+		imageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+	}
+		else
+		{
+			imageInfo=xfdashboard_window_tracker_window_get_icon(window);
+			if(imageInfo) xfdashboard_image_info_ref(imageInfo);
+		}
 
-	dragHandle=xfdashboard_background_new();
-	clutter_actor_set_position(dragHandle, inStageX, inStageY);
-	clutter_actor_set_size(dragHandle, DEFAULT_DRAG_HANDLE_SIZE, DEFAULT_DRAG_HANDLE_SIZE);
-	xfdashboard_background_set_image(XFDASHBOARD_BACKGROUND(dragHandle), CLUTTER_IMAGE(image));
-	clutter_actor_add_child(CLUTTER_ACTOR(stage), dragHandle);
+	xfdashboard_drag_action_set_drag_icon(inAction, imageInfo);
+	xfdashboard_drag_action_set_drag_icon_size(inAction, DEFAULT_DRAG_HANDLE_SIZE);
 
-	clutter_drag_action_set_drag_handle(inAction, dragHandle);
-
-	g_object_unref(image);
+	/* Release allocated resources */
+	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
 }
 
 /* Drag of a live window ends */
-static void _xfdashboard_windows_view_on_drag_end(ClutterDragAction *inAction,
-													ClutterActor *inActor,
-													gfloat inStageX,
-													gfloat inStageY,
-													ClutterModifierType inModifiers,
+static void _xfdashboard_windows_view_on_drag_end(XfdashboardDragAction *inAction,
+													GtkWidget *inWidget,
+													gint inStageX,
+													gint inStageY,
 													gpointer inUserData)
 {
-	ClutterActor					*dragHandle;
-
-	g_return_if_fail(CLUTTER_IS_DRAG_ACTION(inAction));
-	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inWidget));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inUserData));
 
-	/* Destroy clone of application icon used as drag handle */
-	dragHandle=clutter_drag_action_get_drag_handle(inAction);
-	if(dragHandle)
-	{
-		clutter_drag_action_set_drag_handle(inAction, NULL);
-		xfdashboard_actor_destroy(dragHandle);
-	}
-
 	/* Allow signal "clicked" from being emitted again */
-	g_signal_handlers_unblock_by_func(inActor, _xfdashboard_windows_view_on_window_clicked, inUserData);
+	g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_windows_view_on_window_clicked, inUserData);
 }
 
-/* Create actor for wnck-window and connect signals */
-static XfdashboardLiveWindow* _xfdashboard_windows_view_create_actor(XfdashboardWindowsView *self,
+/* Create widget for wnck-window and connect signals */
+static XfdashboardLiveWindow* _xfdashboard_windows_view_create_widget(XfdashboardWindowsView *self,
 																		XfdashboardWindowTrackerWindow *inWindow)
 {
-	ClutterActor	*actor;
-	ClutterAction	*dragAction;
+	GtkWidget				*widget;
+	XfdashboardAction		*dragAction;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), NULL);
 
-	/* Check if window opened is a stage window */
-	if(xfdashboard_window_tracker_window_is_stage(inWindow))
+	/* Check if window opened is the main window as it contains the stage */
+	if(xfdashboard_window_tracker_window_contains_stage(inWindow))
 	{
-		XFDASHBOARD_DEBUG(self, ACTOR, "Will not create live-window actor for stage window.");
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Will not create live-window widget for window '%s' as it contains the stage.",
+							xfdashboard_window_tracker_window_get_name(inWindow));
 		return(NULL);
 	}
 
-	/* Create actor and connect signals */
-	actor=xfdashboard_live_window_new();
-	g_signal_connect_swapped(actor, "clicked", G_CALLBACK(_xfdashboard_windows_view_on_window_clicked), self);
-	g_signal_connect_swapped(actor, "close", G_CALLBACK(_xfdashboard_windows_view_on_window_close_clicked), self);
-	g_signal_connect_swapped(actor, "geometry-changed", G_CALLBACK(_xfdashboard_windows_view_on_window_geometry_changed), self);
-	g_signal_connect_swapped(actor, "visibility-changed", G_CALLBACK(_xfdashboard_windows_view_on_window_visibility_changed), self);
-	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(actor), inWindow);
+	/* Create widget and connect signals */
+	widget=xfdashboard_live_window_new();
 
-	dragAction=xfdashboard_drag_action_new_with_source(CLUTTER_ACTOR(self));
-	clutter_drag_action_set_drag_threshold(CLUTTER_DRAG_ACTION(dragAction), -1, -1);
-	clutter_actor_add_action(actor, dragAction);
+	g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_windows_view_on_window_clicked), self);
+	g_signal_connect_swapped(widget, "close", G_CALLBACK(_xfdashboard_windows_view_on_window_close_clicked), self);
+	g_signal_connect_swapped(widget, "geometry-changed", G_CALLBACK(_xfdashboard_windows_view_on_window_geometry_changed), self);
+	g_signal_connect_swapped(widget, "visibility-changed", G_CALLBACK(_xfdashboard_windows_view_on_window_visibility_changed), self);
+	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(widget), inWindow);
+
+	dragAction=xfdashboard_drag_action_new_with_source(GTK_WIDGET(self));
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), dragAction);
 	g_signal_connect(dragAction, "drag-begin", G_CALLBACK(_xfdashboard_windows_view_on_drag_begin), self);
 	g_signal_connect(dragAction, "drag-end", G_CALLBACK(_xfdashboard_windows_view_on_drag_end), self);
 
-	return(XFDASHBOARD_LIVE_WINDOW(actor));
+	return(XFDASHBOARD_LIVE_WINDOW(widget));
 }
 
 /* Set active screen */
@@ -1040,8 +994,8 @@ static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsVie
 
 	priv=XFDASHBOARD_WINDOWS_VIEW(self)->priv;
 
-	/* Check if parent stage interface or workspace changed. If both have not
-	 * changed do nothing and return immediately.
+	/* Check if parent scene or workspace changed. If both have not changed do
+	 * nothing and return immediately.
 	 */
 	if(!_xfdashboard_windows_view_update_stage_and_monitor(self) &&
 		inWorkspace==priv->workspace)
@@ -1062,72 +1016,71 @@ static void _xfdashboard_windows_view_set_active_workspace(XfdashboardWindowsVie
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowsViewProperties[PROP_WORKSPACE]);
 	}
 
-	/* Recreate all window actors */
-	_xfdashboard_windows_view_recreate_window_actors(self);
+	/* Recreate all window widgets */
+	_xfdashboard_windows_view_recreate_window_widgets(self);
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
 }
 
-/* A scroll event occured in workspace selector (e.g. by mouse-wheel) */
-static gboolean _xfdashboard_windows_view_on_scroll_event(ClutterActor *inActor,
-															ClutterEvent *inEvent,
+/* A scroll event occured (e.g. by mouse-wheel) */
+static gboolean _xfdashboard_windows_view_on_scroll_event(XfdashboardWindowsView *self,
+															gdouble inDeltaX,
+															gdouble inDeltaY,
 															gpointer inUserData)
 {
-	XfdashboardWindowsView					*self;
 	XfdashboardWindowsViewPrivate			*priv;
+	GtkEventControllerScroll				*controller;
+	GdkScrollUnit							unit;
 	gint									direction;
+	XfdashboardWindowTrackerWorkspace		*activeWorkspace;
 	gint									workspace;
 	gint									maxWorkspace;
-	XfdashboardWindowTrackerWorkspace		*activeWorkspace;
 	XfdashboardWindowTrackerWorkspace		*newWorkspace;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inActor), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_SCROLL(inUserData), GDK_EVENT_STOP);
 
-	self=XFDASHBOARD_WINDOWS_VIEW(inActor);
 	priv=self->priv;
+	controller=GTK_EVENT_CONTROLLER_SCROLL(inUserData);
 
-	/* Do not handle event if scroll event of mouse-wheel should not
-	 * change workspace. In this case propagate event to get it handled
-	 * by next actor in chain.
+	/* Do not handle event if scroll event of mouse-wheel should not change
+	 * workspace. In this case propagate event to get it handled by next widget
+	 * in chain.
 	 */
-	if(!priv->isScrollEventChangingWorkspace) return(CLUTTER_EVENT_PROPAGATE);
+	if(!priv->isScrollEventChangingWorkspace) return(GDK_EVENT_PROPAGATE);
 
-	/* Get direction of scroll event */
-	switch(clutter_event_get_scroll_direction(inEvent))
+	/* Get source of scroll event and check for mouse wheel as we can only
+	 * this kind of source. In this case propagate event to get it handled by
+	 * next widget in chain.
+	 */
+	unit=gtk_event_controller_scroll_get_unit(controller);
+	if(unit!=GDK_SCROLL_UNIT_WHEEL) return(GDK_EVENT_PROPAGATE);
+
+	/* Depending on scroll direction find the workspace to scroll to */
+	if(ABS(inDeltaX)>ABS(inDeltaY))
 	{
-		case CLUTTER_SCROLL_UP:
-		case CLUTTER_SCROLL_LEFT:
-			direction=-1;
-			break;
-
-		case CLUTTER_SCROLL_DOWN:
-		case CLUTTER_SCROLL_RIGHT:
-			direction=1;
-			break;
-
-		/* Unhandled directions */
-		default:
-			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot handle scroll direction %d in %s",
-								clutter_event_get_scroll_direction(inEvent),
-								G_OBJECT_TYPE_NAME(self));
-			return(CLUTTER_EVENT_PROPAGATE);
+		if(inDeltaX>0) direction=1;
+			else direction=-1;
 	}
+		else
+		{
+			if(inDeltaY>0) direction=1;
+				else direction=-1;
+		}
 
 	/* Get next workspace in scroll direction */
 	activeWorkspace=xfdashboard_window_tracker_get_active_workspace(priv->windowTracker);
 	maxWorkspace=xfdashboard_window_tracker_get_workspaces_count(priv->windowTracker);
 
 	workspace=xfdashboard_window_tracker_workspace_get_number(activeWorkspace)+direction;
-	if(workspace<0 || workspace>=maxWorkspace) return(CLUTTER_EVENT_STOP);
+	if(workspace<0 || workspace>=maxWorkspace) return(GDK_EVENT_STOP);
 
 	/* Activate new workspace */
 	newWorkspace=xfdashboard_window_tracker_get_workspace_by_number(priv->windowTracker, workspace);
 	xfdashboard_window_tracker_workspace_activate(newWorkspace);
 
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* Set flag if scroll events (e.g. mouse-wheel up or down) should change active workspace
@@ -1169,8 +1122,8 @@ static void _xfdashboard_windows_view_set_filter_monitor_windows(XfdashboardWind
 		/* Set value */
 		priv->filterMonitorWindows=inFilterMonitorWindows;
 
-		/* Recreate all window actors */
-		_xfdashboard_windows_view_recreate_window_actors(self);
+		/* Recreate all window widgets */
+		_xfdashboard_windows_view_recreate_window_widgets(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowsViewProperties[PROP_FILTER_MONITOR_WINDOWS]);
@@ -1194,8 +1147,8 @@ static void _xfdashboard_windows_view_set_filter_workspace_windows(XfdashboardWi
 		/* Set value */
 		priv->filterWorkspaceWindows=inFilterWorkspaceWindows;
 
-		/* Recreate all window actors */
-		_xfdashboard_windows_view_recreate_window_actors(self);
+		/* Recreate all window widgets */
+		_xfdashboard_windows_view_recreate_window_widgets(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]);
@@ -1205,13 +1158,12 @@ static void _xfdashboard_windows_view_set_filter_workspace_windows(XfdashboardWi
 /* Action signal to close currently selected window was emitted */
 static gboolean _xfdashboard_windows_view_window_close(XfdashboardWindowsView *self,
 														XfdashboardFocusable *inSource,
-														const gchar *inAction,
-														ClutterEvent *inEvent)
+														const gchar *inAction)
 {
 	XfdashboardWindowsViewPrivate			*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
@@ -1219,31 +1171,30 @@ static gboolean _xfdashboard_windows_view_window_close(XfdashboardWindowsView *s
 	if(!priv->selectedItem)
 	{
 		XFDASHBOARD_DEBUG(self, ACTOR, "No window to close is selected.");
-		return(CLUTTER_EVENT_STOP);
+		return(GDK_EVENT_STOP);
 	}
 
 	/* Close selected window */
 	_xfdashboard_windows_view_on_window_close_clicked(self, XFDASHBOARD_LIVE_WINDOW(priv->selectedItem));
 
 	/* We handled this event */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* Action signal to show window numbers was emitted */
 static gboolean _xfdashboard_windows_view_windows_show_numbers(XfdashboardWindowsView *self,
 																XfdashboardFocusable *inSource,
-																const gchar *inAction,
-																ClutterEvent *inEvent)
+																const gchar *inAction)
 {
 	XfdashboardWindowsViewPrivate			*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
 	/* If window numbers are already shown do nothing */
-	if(priv->isWindowsNumberShown) return(CLUTTER_EVENT_PROPAGATE);
+	if(priv->isWindowsNumberShown) return(GDK_EVENT_PROPAGATE);
 
 	/* Set flag that window numbers are shown already
 	 * to prevent do it twice concurrently.
@@ -1251,27 +1202,26 @@ static gboolean _xfdashboard_windows_view_windows_show_numbers(XfdashboardWindow
 	priv->isWindowsNumberShown=TRUE;
 
 	/* Show window numbers */
-	_xfdashboard_windows_view_update_window_number_in_actors(self);
+	_xfdashboard_windows_view_update_window_number_in_widgets(self);
 
 	/* Action handled but do not prevent further processing */
-	return(CLUTTER_EVENT_PROPAGATE);
+	return(GDK_EVENT_PROPAGATE);
 }
 
 /* Action signal to hide window numbers was emitted */
 static gboolean _xfdashboard_windows_view_windows_hide_numbers(XfdashboardWindowsView *self,
 																XfdashboardFocusable *inSource,
-																const gchar *inAction,
-																ClutterEvent *inEvent)
+																const gchar *inAction)
 {
 	XfdashboardWindowsViewPrivate			*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
 	/* If no window numbers are shown do nothing */
-	if(!priv->isWindowsNumberShown) return(CLUTTER_EVENT_PROPAGATE);
+	if(!priv->isWindowsNumberShown) return(GDK_EVENT_PROPAGATE);
 
 	/* Set flag that window numbers are hidden already
 	 * to prevent do it twice concurrently.
@@ -1279,139 +1229,110 @@ static gboolean _xfdashboard_windows_view_windows_hide_numbers(XfdashboardWindow
 	priv->isWindowsNumberShown=FALSE;
 
 	/* Hide window numbers */
-	_xfdashboard_windows_view_update_window_number_in_actors(self);
+	_xfdashboard_windows_view_update_window_number_in_widgets(self);
 
 	/* Action handled but do not prevent further processing */
-	return(CLUTTER_EVENT_PROPAGATE);
+	return(GDK_EVENT_PROPAGATE);
 }
 
 /* Action signal to hide window numbers was emitted */
-static gboolean _xfdashboard_windows_view_windows_activate_window_by_number(XfdashboardWindowsView *self,
-																				guint inWindowNumber)
+static gboolean _xfdashboard_windows_view_windows_activate_window(XfdashboardWindowsView *self,
+																	XfdashboardFocusable *inSource,
+																	const gchar *inAction,
+																	const gchar *inDetail)
 {
-	ClutterActor						*child;
-	ClutterActorIter					iter;
+	GtkWidget							*child;
+	guint								requestedWindowNumber;
+	guint								widgetWindowNumber;
+	gchar								*end;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
-	/* Iterate through list of current actors and at each live window actor
+	/* Convert number as string in action detail to integer and check if
+	 * conversion succeeded and converted value is in range.
+	 */
+	requestedWindowNumber=(guint)g_strtod(inDetail, &end);
+	if(*end || errno!=0)
+	{
+		g_warning("Failed to convert detail '%s' of action '%s' to window number (errno=%d)",
+					inDetail,
+					inAction,
+					errno);
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	if(requestedWindowNumber<1) return(GDK_EVENT_PROPAGATE);
+
+	/* Iterate through list of current widgets and at each live window widget
 	 * check if its window number matches the requested one. If it does
 	 * activate this window.
 	 */
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&iter, &child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		guint							windowNumber;
-
-		/* Only live window actors can be handled */
+		/* Only live window widgets can be handled */
 		if(!XFDASHBOARD_IS_LIVE_WINDOW(child)) continue;
 
-		/* Get window number set at live window actor */
-		windowNumber=0;
-		g_object_get(child, "window-number", &windowNumber, NULL);
+		/* Get window number set at live window widget */
+		widgetWindowNumber=0;
+		g_object_get(child, "window-number", &widgetWindowNumber, NULL);
 
-		/* If window number at live window actor matches requested one
+		/* If window number at live window widget matches requested one
 		 * activate this window.
 		 */
-		if(windowNumber==inWindowNumber)
+		if(widgetWindowNumber==requestedWindowNumber)
 		{
 			/* Activate window */
-			_xfdashboard_windows_view_on_window_clicked(self, XFDASHBOARD_LIVE_WINDOW(child));
+			_xfdashboard_windows_view_on_window_clicked(self, child);
 
 			/* Action was handled */
-			return(CLUTTER_EVENT_STOP);
+			return(GDK_EVENT_STOP);
 		}
 	}
 
 	/* If we get here the requested window was not found
-	 * so this action could not be handled by this actor.
+	 * so this action could not be handled by this widget.
 	 */
-	return(CLUTTER_EVENT_PROPAGATE);
+	return(GDK_EVENT_PROPAGATE);
 }
 
-static gboolean _xfdashboard_windows_view_windows_activate_window_one(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
+/* Find child widget at requested index */
+static GtkWidget* _xfdashboard_windows_view_get_child_at_index(XfdashboardWindowsView *self, gint inSelectionIndex)
 {
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 1));
+	GtkWidget								*child;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), NULL);
+	g_return_val_if_fail(inSelectionIndex<0, NULL);
+
+	/* Iterate through visible child widgets and return the one at requested
+	 * selection index.
+	 */
+	child=gtk_widget_get_first_child(GTK_WIDGET(self));
+	while(child)
+	{
+		/* If currently iterated child is visible, then decrease index counter
+		 * and if it drops below zero, then return the currently iterated child.
+		 */
+		if(gtk_widget_get_visible(child))
+		{
+			/* Decreate index counter because of visible child */
+			inSelectionIndex--;
+
+			/* If index counter drops below zero, return it */
+			if(inSelectionIndex<0) return(child);
+		}
+	}
+
+	/* If we get here, we could not find the child at requested index, so return
+	 * NULL instead.
+	 */
+	return(NULL);
 }
 
-static gboolean _xfdashboard_windows_view_windows_activate_window_two(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 2));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_three(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 3));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_four(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 4));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_five(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 5));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_six(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 6));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_seven(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 7));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_eight(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 8));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_nine(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 9));
-}
-
-static gboolean _xfdashboard_windows_view_windows_activate_window_ten(XfdashboardWindowsView *self,
-																		XfdashboardFocusable *inSource,
-																		const gchar *inAction,
-																		ClutterEvent *inEvent)
-{
-	return(_xfdashboard_windows_view_windows_activate_window_by_number(self, 10));
-}
 
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
-/* Determine if actor can get the focus */
+/* Determine if widget can get the focus */
 static gboolean _xfdashboard_windows_view_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardWindowsView			*self;
@@ -1435,11 +1356,11 @@ static gboolean _xfdashboard_windows_view_focusable_can_focus(XfdashboardFocusab
 	/* If this view is not enabled it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
 
-	/* If we get here this actor can be focused */
+	/* If we get here this widget can be focused */
 	return(TRUE);
 }
 
-/* Actor lost focus */
+/* Widget lost focus */
 static void _xfdashboard_windows_view_focusable_unset_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardWindowsView			*self;
@@ -1460,22 +1381,22 @@ static void _xfdashboard_windows_view_focusable_unset_focus(XfdashboardFocusable
 		parentIface->unset_focus(inFocusable);
 	}
 
-	/* Actor lost focus so ensure window numbers are hiding again */
-	_xfdashboard_windows_view_windows_hide_numbers(self, XFDASHBOARD_FOCUSABLE(self), NULL, NULL);
+	/* Widget lost focus so ensure window numbers are hidden again */
+	_xfdashboard_windows_view_windows_hide_numbers(self, XFDASHBOARD_FOCUSABLE(self), NULL);
 }
 
-/* Determine if this actor supports selection */
+/* Determine if this widget supports selection */
 static gboolean _xfdashboard_windows_view_focusable_supports_selection(XfdashboardFocusable *inFocusable)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), FALSE);
 
-	/* This actor supports selection */
+	/* This widget supports selection */
 	return(TRUE);
 }
 
 /* Get current selection */
-static ClutterActor* _xfdashboard_windows_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
+static GtkWidget* _xfdashboard_windows_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardWindowsView					*self;
 	XfdashboardWindowsViewPrivate			*priv;
@@ -1492,21 +1413,21 @@ static ClutterActor* _xfdashboard_windows_view_focusable_get_selection(Xfdashboa
 
 /* Set new selection */
 static gboolean _xfdashboard_windows_view_focusable_set_selection(XfdashboardFocusable *inFocusable,
-																	ClutterActor *inSelection)
+																	GtkWidget *inSelection)
 {
 	XfdashboardWindowsView					*self;
 	XfdashboardWindowsViewPrivate			*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), FALSE);
-	g_return_val_if_fail(!inSelection || CLUTTER_IS_ACTOR(inSelection), FALSE);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 	priv=self->priv;
 
-	/* Check that selection is a child of this actor */
+	/* Check that selection is a child of this widget */
 	if(inSelection &&
-		!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+		!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
 		g_warning("%s is not a child of %s and cannot be selected",
 					G_OBJECT_TYPE_NAME(inSelection),
@@ -1532,14 +1453,14 @@ static gboolean _xfdashboard_windows_view_focusable_set_selection(XfdashboardFoc
 }
 
 /* Find requested selection target depending of current selection */
-static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(XfdashboardFocusable *inFocusable,
-																			ClutterActor *inSelection,
-																			XfdashboardSelectionTarget inDirection)
+static GtkWidget* _xfdashboard_windows_view_focusable_find_selection(XfdashboardFocusable *inFocusable,
+																		GtkWidget *inSelection,
+																		XfdashboardSelectionTarget inDirection)
 {
 	XfdashboardWindowsView					*self;
 	XfdashboardWindowsViewPrivate			*priv;
-	ClutterActor							*selection;
-	ClutterActor							*newSelection;
+	GtkWidget								*selection;
+	GtkWidget								*newSelection;
 	gint									numberChildren;
 	gint									rows;
 	gint									columns;
@@ -1547,13 +1468,12 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 	gint									currentSelectionRow;
 	gint									currentSelectionColumn;
 	gint									newSelectionIndex;
-	ClutterActorIter						iter;
-	ClutterActor							*child;
 	gchar									*valueName;
+	GtkWidget								*child;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), NULL);
-	g_return_val_if_fail(!inSelection || CLUTTER_IS_ACTOR(inSelection), NULL);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), NULL);
 	g_return_val_if_fail(inDirection>=0 && inDirection<=XFDASHBOARD_SELECTION_TARGET_NEXT, NULL);
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
@@ -1561,10 +1481,10 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 	selection=inSelection;
 	newSelection=NULL;
 
-	/* If there is nothing selected, select first actor and return */
+	/* If there is nothing selected, select first widget and return */
 	if(!inSelection)
 	{
-		newSelection=clutter_actor_get_first_child(CLUTTER_ACTOR(self));
+		newSelection=gtk_widget_get_first_child(GTK_WIDGET(self));
 
 		valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
 		XFDASHBOARD_DEBUG(self, ACTOR,
@@ -1577,12 +1497,12 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 		return(newSelection);
 	}
 
-	/* Check that selection is a child of this actor otherwise return NULL */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	/* Check that selection is a child of this widget otherwise return NULL */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget							*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("Cannot lookup selection target at %s because %s is a child of %s",
 					G_OBJECT_TYPE_NAME(self),
 					G_OBJECT_TYPE_NAME(inSelection),
@@ -1594,17 +1514,15 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 	/* Get number of rows and columns and also get number of children
 	 * of layout manager.
 	 */
-	numberChildren=xfdashboard_scaled_table_layout_get_number_children(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout));
-	rows=xfdashboard_scaled_table_layout_get_rows(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout));
-	columns=xfdashboard_scaled_table_layout_get_columns(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout));
+	numberChildren=xfdashboard_scaled_grid_layout_get_number_children(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout));
+	rows=xfdashboard_scaled_grid_layout_get_rows(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout));
+	columns=xfdashboard_scaled_grid_layout_get_columns(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout));
 
 	/* Get index of current selection */
 	currentSelectionIndex=0;
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&iter, &child) &&
-			child!=inSelection)
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		currentSelectionIndex++;
+		if(gtk_widget_is_visible(child)) currentSelectionIndex++;
 	}
 
 	currentSelectionRow=(currentSelectionIndex / columns);
@@ -1623,7 +1541,7 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 				else newSelectionIndex=currentSelectionIndex-1;
 
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
@@ -1636,7 +1554,7 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 				else newSelectionIndex=currentSelectionIndex+1;
 
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_UP:
@@ -1645,7 +1563,7 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 			newSelectionIndex=(currentSelectionRow*columns)+currentSelectionColumn;
 
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
@@ -1654,44 +1572,80 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 			newSelectionIndex=(currentSelectionRow*columns)+currentSelectionColumn;
 
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_FIRST:
-			newSelection=clutter_actor_get_first_child(CLUTTER_ACTOR(self));
+			newSelection=gtk_widget_get_first_child(GTK_WIDGET(self));
+			if(newSelection && !gtk_widget_is_visible(newSelection))
+			{
+				while(newSelection)
+				{
+					if(gtk_widget_is_visible(newSelection)) break;
+					newSelection=gtk_widget_get_next_sibling(newSelection);
+				}
+			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_LAST:
-			newSelection=clutter_actor_get_last_child(CLUTTER_ACTOR(self));
+			newSelection=gtk_widget_get_last_child(GTK_WIDGET(self));
+			if(newSelection && !gtk_widget_is_visible(newSelection))
+			{
+				while(newSelection)
+				{
+					if(gtk_widget_is_visible(newSelection)) break;
+					newSelection=gtk_widget_get_prev_sibling(newSelection);
+				}
+			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_NEXT:
-			newSelection=clutter_actor_get_next_sibling(inSelection);
-			if(!newSelection) newSelection=clutter_actor_get_previous_sibling(inSelection);
+			newSelection=gtk_widget_get_next_sibling(inSelection);
+			if(newSelection && !gtk_widget_is_visible(newSelection))
+			{
+				while(newSelection)
+				{
+					if(gtk_widget_is_visible(newSelection)) break;
+					newSelection=gtk_widget_get_next_sibling(newSelection);
+				}
+			}
+
+			if(!newSelection)
+			{
+				newSelection=gtk_widget_get_prev_sibling(newSelection);
+				if(newSelection && !gtk_widget_is_visible(newSelection))
+				{
+					while(newSelection)
+					{
+						if(gtk_widget_is_visible(newSelection)) break;
+						newSelection=gtk_widget_get_prev_sibling(newSelection);
+					}
+				}
+			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT:
 			newSelectionIndex=(currentSelectionRow*columns);
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT:
 			newSelectionIndex=((currentSelectionRow+1)*columns)-1;
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
 			newSelectionIndex=currentSelectionColumn;
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN:
 			newSelectionIndex=((rows-1)*columns)+currentSelectionColumn;
 			newSelectionIndex=MIN(newSelectionIndex, numberChildren-1);
-			newSelection=clutter_actor_get_child_at_index(CLUTTER_ACTOR(self), newSelectionIndex);
+			newSelection=_xfdashboard_windows_view_get_child_at_index(self, newSelectionIndex);
 			break;
 
 		default:
@@ -1721,22 +1675,22 @@ static ClutterActor* _xfdashboard_windows_view_focusable_find_selection(Xfdashbo
 
 /* Activate selection */
 static gboolean _xfdashboard_windows_view_focusable_activate_selection(XfdashboardFocusable *inFocusable,
-																		ClutterActor *inSelection)
+																		GtkWidget *inSelection)
 {
 	XfdashboardWindowsView					*self;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), FALSE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inSelection), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 
-	/* Check that selection is a child of this actor */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	/* Check that selection is a child of this widget */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget							*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("%s is a child of %s and cannot be activated at %s",
 					G_OBJECT_TYPE_NAME(inSelection),
 					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
@@ -1777,77 +1731,6 @@ void _xfdashboard_windows_view_focusable_iface_init(XfdashboardFocusableInterfac
 	iface->activate_selection=_xfdashboard_windows_view_focusable_activate_selection;
 }
 
-/* IMPLEMENTATION: ClutterActor */
-
-/* Actor will be mapped */
-static void _xfdashboard_windows_view_map(ClutterActor *inActor)
-{
-	XfdashboardWindowsView			*self;
-	XfdashboardWindowsViewPrivate	*priv;
-	ClutterActorClass				*clutterActorClass;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inActor));
-
-	self=XFDASHBOARD_WINDOWS_VIEW(inActor);
-	priv=self->priv;
-
-	/* Call parent's virtual function */
-	clutterActorClass=CLUTTER_ACTOR_CLASS(xfdashboard_windows_view_parent_class);
-	if(clutterActorClass->map) clutterActorClass->map(inActor);
-
-	/* Disconnect signal handler if available */
-	if(priv->scrollEventChangingWorkspaceStage)
-	{
-		if(priv->scrollEventChangingWorkspaceStageSignalID)
-		{
-			g_signal_handler_disconnect(priv->scrollEventChangingWorkspaceStage, priv->scrollEventChangingWorkspaceStageSignalID);
-			priv->scrollEventChangingWorkspaceStageSignalID=0;
-		}
-
-		priv->scrollEventChangingWorkspaceStage=NULL;
-	}
-
-	/* Get stage interface where this actor belongs to and connect
-	 * signal handler if found.
-	 */
-	priv->scrollEventChangingWorkspaceStage=xfdashboard_get_stage_of_actor(CLUTTER_ACTOR(self));
-	if(priv->scrollEventChangingWorkspaceStage)
-	{
-		priv->scrollEventChangingWorkspaceStageSignalID=g_signal_connect_swapped(priv->scrollEventChangingWorkspaceStage,
-																					"scroll-event",
-																					G_CALLBACK(_xfdashboard_windows_view_on_scroll_event),
-																					self);
-	}
-}
-
-/* Actor will be unmapped */
-static void _xfdashboard_windows_view_unmap(ClutterActor *inActor)
-{
-	XfdashboardWindowsView			*self;
-	XfdashboardWindowsViewPrivate	*priv;
-	ClutterActorClass				*clutterActorClass;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inActor));
-
-	self=XFDASHBOARD_WINDOWS_VIEW(inActor);
-	priv=self->priv;
-
-	/* Call parent's virtual function */
-	clutterActorClass=CLUTTER_ACTOR_CLASS(xfdashboard_windows_view_parent_class);
-	if(clutterActorClass->unmap) clutterActorClass->unmap(inActor);
-
-	/* Disconnect signal handler if available */
-	if(priv->scrollEventChangingWorkspaceStage)
-	{
-		if(priv->scrollEventChangingWorkspaceStageSignalID)
-		{
-			g_signal_handler_disconnect(priv->scrollEventChangingWorkspaceStage, priv->scrollEventChangingWorkspaceStageSignalID);
-			priv->scrollEventChangingWorkspaceStageSignalID=0;
-		}
-
-		priv->scrollEventChangingWorkspaceStage=NULL;
-	}
-}
 
 /* IMPLEMENTATION: GObject */
 
@@ -1864,17 +1747,11 @@ static void _xfdashboard_windows_view_dispose(GObject *inObject)
 		priv->selectedItem=NULL;
 	}
 
-	if(priv->scrollEventChangingWorkspaceStage)
+	if(priv->scrollChangingWorkspaceController)
 	{
-		if(priv->scrollEventChangingWorkspaceStageSignalID)
-		{
-			g_signal_handler_disconnect(priv->scrollEventChangingWorkspaceStage, priv->scrollEventChangingWorkspaceStageSignalID);
-			priv->scrollEventChangingWorkspaceStageSignalID=0;
-		}
-
-		priv->scrollEventChangingWorkspaceStage=NULL;
+		gtk_widget_remove_controller(GTK_WIDGET(self), priv->scrollChangingWorkspaceController);
+		priv->scrollChangingWorkspaceController=NULL;
 	}
-
 
 	if(priv->settingsScrollEventChangingWorkspaceBinding)
 	{
@@ -1897,15 +1774,15 @@ static void _xfdashboard_windows_view_dispose(GObject *inObject)
 		priv->currentMonitor=NULL;
 	}
 
-	if(priv->currentStage)
+	if(priv->currentScene)
 	{
-		if(priv->currentStageMonitorBindingID)
+		if(priv->currentSceneMonitorBindingID)
 		{
-			g_signal_handler_disconnect(priv->currentStage, priv->currentStageMonitorBindingID);
-			priv->currentStageMonitorBindingID=0;
+			g_signal_handler_disconnect(priv->currentScene, priv->currentSceneMonitorBindingID);
+			priv->currentSceneMonitorBindingID=0;
 		}
 
-		priv->currentStage=NULL;
+		priv->currentScene=NULL;
 	}
 
 	if(priv->windowTracker)
@@ -1919,14 +1796,14 @@ static void _xfdashboard_windows_view_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_windows_view_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_windows_view_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
 													GParamSpec *inSpec)
 {
 	XfdashboardWindowsView		*self=XFDASHBOARD_WINDOWS_VIEW(inObject);
-	
+
 	switch(inPropID)
 	{
 		case PROP_WORKSPACE:
@@ -1934,11 +1811,11 @@ static void _xfdashboard_windows_view_set_property(GObject *inObject,
 			break;
 
 		case PROP_SPACING:
-			xfdashboard_windows_view_set_spacing(self, g_value_get_float(inValue));
+			xfdashboard_windows_view_set_spacing(self, g_value_get_int(inValue));
 			break;
 
-		case PROP_PREVENT_UPSCALING:
-			xfdashboard_windows_view_set_prevent_upscaling(self, g_value_get_boolean(inValue));
+		case PROP_ALLOW_UPSCALING:
+			xfdashboard_windows_view_set_allow_upscaling(self, g_value_get_boolean(inValue));
 			break;
 
 		case PROP_SCROLL_EVENT_CHANGES_WORKSPACE:
@@ -1959,6 +1836,7 @@ static void _xfdashboard_windows_view_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_windows_view_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -1974,23 +1852,23 @@ static void _xfdashboard_windows_view_get_property(GObject *inObject,
 			break;
 
 		case PROP_SPACING:
-			g_value_set_float(outValue, priv->spacing);
+			g_value_set_int(outValue, priv->spacing);
 			break;
 
-		case PROP_PREVENT_UPSCALING:
-			g_value_set_boolean(outValue, self->priv->preventUpscaling);
+		case PROP_ALLOW_UPSCALING:
+			g_value_set_boolean(outValue, priv->allowUpscaling);
 			break;
 
 		case PROP_SCROLL_EVENT_CHANGES_WORKSPACE:
-			g_value_set_boolean(outValue, self->priv->isScrollEventChangingWorkspace);
+			g_value_set_boolean(outValue, priv->isScrollEventChangingWorkspace);
 			break;
 
 		case PROP_FILTER_MONITOR_WINDOWS:
-			g_value_set_boolean(outValue, self->priv->filterMonitorWindows);
+			g_value_set_boolean(outValue, priv->filterMonitorWindows);
 			break;
 
 		case PROP_FILTER_WORKSPACE_WINDOWS:
-			g_value_set_boolean(outValue, self->priv->filterWorkspaceWindows);
+			g_value_set_boolean(outValue, priv->filterWorkspaceWindows);
 			break;
 
 		default:
@@ -2005,8 +1883,6 @@ static void _xfdashboard_windows_view_get_property(GObject *inObject,
  */
 static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -2014,24 +1890,17 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 	gobjectClass->set_property=_xfdashboard_windows_view_set_property;
 	gobjectClass->get_property=_xfdashboard_windows_view_get_property;
 
-	clutterActorClass->map=_xfdashboard_windows_view_map;
-	clutterActorClass->unmap=_xfdashboard_windows_view_unmap;
-
 	klass->window_close=_xfdashboard_windows_view_window_close;
 	klass->windows_show_numbers=_xfdashboard_windows_view_windows_show_numbers;
 	klass->windows_hide_numbers=_xfdashboard_windows_view_windows_hide_numbers;
-	klass->windows_activate_window_one=_xfdashboard_windows_view_windows_activate_window_one;
-	klass->windows_activate_window_two=_xfdashboard_windows_view_windows_activate_window_two;
-	klass->windows_activate_window_three=_xfdashboard_windows_view_windows_activate_window_three;
-	klass->windows_activate_window_four=_xfdashboard_windows_view_windows_activate_window_four;
-	klass->windows_activate_window_five=_xfdashboard_windows_view_windows_activate_window_five;
-	klass->windows_activate_window_six=_xfdashboard_windows_view_windows_activate_window_six;
-	klass->windows_activate_window_seven=_xfdashboard_windows_view_windows_activate_window_seven;
-	klass->windows_activate_window_eight=_xfdashboard_windows_view_windows_activate_window_eight;
-	klass->windows_activate_window_nine=_xfdashboard_windows_view_windows_activate_window_nine;
-	klass->windows_activate_window_ten=_xfdashboard_windows_view_windows_activate_window_ten;
+	klass->windows_activate_window=_xfdashboard_windows_view_windows_activate_window;
 
 	/* Define properties */
+	/**
+	 * XfdashboardWindowsView:workspace:
+	 *
+	 * The current workspace whose windows are shown by this view.
+	 */
 	XfdashboardWindowsViewProperties[PROP_WORKSPACE]=
 		g_param_spec_object("workspace",
 							"Current workspace",
@@ -2039,21 +1908,36 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 							XFDASHBOARD_TYPE_WINDOW_TRACKER_WORKSPACE,
 							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWindowsView:spacing:
+	 *
+	 * The space in pixels between the children layouted by this view.
+	 */
 	XfdashboardWindowsViewProperties[PROP_SPACING]=
-		g_param_spec_float("spacing",
+		g_param_spec_int("spacing",
 							"Spacing",
 							"Spacing between each element in view",
-							0.0f, G_MAXFLOAT,
-							0.0f,
+							0, G_MAXINT,
+							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardWindowsViewProperties[PROP_PREVENT_UPSCALING]=
-		g_param_spec_boolean("prevent-upscaling",
-								"Prevent upscaling",
-								"Whether this view should prevent upsclaing any window beyond its real size",
+	/**
+	* XfdashboardWindowsView:allow-upscaling:
+	*
+	* Whether this view is allowed to upscale any window beyond its real size.
+	*/
+	XfdashboardWindowsViewProperties[PROP_ALLOW_UPSCALING]=
+		g_param_spec_boolean("allow-upscaling",
+								"Allow upscaling",
+								"Whether this view is allowed to upscale any window beyond its real size",
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:scroll-event-changes-workspace:
+	*
+	* Whether this view should change active workspace on scroll events.
+	*/
 	XfdashboardWindowsViewProperties[PROP_SCROLL_EVENT_CHANGES_WORKSPACE]=
 		g_param_spec_boolean("scroll-event-changes-workspace",
 								"Scroll event changes workspace",
@@ -2061,6 +1945,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:filter-monitor-windows:
+	*
+	* Whether this view should only show windows of monitor where it placed at.
+	*/
 	XfdashboardWindowsViewProperties[PROP_FILTER_MONITOR_WINDOWS]=
 		g_param_spec_boolean("filter-monitor-windows",
 								"Filter monitor windows",
@@ -2068,6 +1957,11 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardWindowsView:filter-workspace-windows:
+	*
+	* Whether this view should only show windows of active workspace.
+	*/
 	XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]=
 		g_param_spec_boolean("filter-workspace-windows",
 								"Filter workspace windows",
@@ -2078,12 +1972,23 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWindowsViewProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWindowsViewProperties[PROP_SPACING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWindowsViewProperties[PROP_PREVENT_UPSCALING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWindowsViewProperties[PROP_FILTER_MONITOR_WINDOWS]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowsViewProperties[PROP_SPACING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowsViewProperties[PROP_ALLOW_UPSCALING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowsViewProperties[PROP_FILTER_MONITOR_WINDOWS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWindowsViewProperties[PROP_FILTER_WORKSPACE_WINDOWS]);
 
 	/* Define actions */
+	/**
+	 * XfdashboardWindowsView::window-close:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-close signal is an action and when emitted it causes the
+	 * currently selected window at view at @self to be closed.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOW_CLOSE]=
 		g_signal_new("window-close",
 						G_TYPE_FROM_CLASS(klass),
@@ -2091,13 +1996,26 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, window_close),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardWindowsView::window-show-numbers:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-show-numbers signal is an action and when emitted it causes
+	 * the close button to be changed to numbers for the first ten windows at
+	 * view at @self. These numbers are references to these first ten windows
+	 * which are used in the ::windows-activate-window action signal to activate
+	 * the referenced window.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOWS_SHOW_NUMBERS]=
 		g_signal_new("windows-show-numbers",
 						G_TYPE_FROM_CLASS(klass),
@@ -2105,13 +2023,24 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_show_numbers),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardWindowsView::window-hide-numbers:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::window-hide-numbers signal is an action and when emitted it causes
+	 * the close button to shown again at all windows of view at @self. This
+	 * is the revert action of ::window-show-numbers.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardWindowsViewSignals[ACTION_WINDOWS_HIDE_NUMBERS]=
 		g_signal_new("windows-hide-numbers",
 						G_TYPE_FROM_CLASS(klass),
@@ -2119,152 +2048,38 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_hide_numbers),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_ONE]=
-		g_signal_new("windows-activate-window-one",
+	/**
+	 * XfdashboardWindowsView::window-close:
+	 * @self: A #XfdashboardWindowsView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 * @inDetail: The number of the window to activate
+	 *
+	 * The ::windows-activate-window signal is an action and when emitted it
+	 * causes the view at @self to activate the referenced window.
+	 * The window referenced is a number passed as a string at @inDetails.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
+	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW]=
+		g_signal_new("windows-activate-window",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_one),
+						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
 						G_TYPE_BOOLEAN,
 						3,
 						XFDASHBOARD_TYPE_FOCUSABLE,
 						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_TWO]=
-		g_signal_new("windows-activate-window-two",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_two),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_THREE]=
-		g_signal_new("windows-activate-window-three",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_three),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_FOUR]=
-		g_signal_new("windows-activate-window-four",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_four),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_FIVE]=
-		g_signal_new("windows-activate-window-five",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_five),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_SIX]=
-		g_signal_new("windows-activate-window-six",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_six),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_SEVEN]=
-		g_signal_new("windows-activate-window-seven",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_seven),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_EIGHT]=
-		g_signal_new("windows-activate-window-eight",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_eight),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_NINE]=
-		g_signal_new("windows-activate-window-nine",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_nine),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
-
-	XfdashboardWindowsViewSignals[ACTION_WINDOWS_ACTIVATE_WINDOW_TEN]=
-		g_signal_new("windows-activate-window-ten",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardWindowsViewClass, windows_activate_window_ten),
-						g_signal_accumulator_true_handled,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
-						G_TYPE_BOOLEAN,
-						3,
-						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 }
 
 /* Object initialization
@@ -2273,48 +2088,51 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 {
 	XfdashboardWindowsViewPrivate		*priv;
-	ClutterAction						*action;
+	XfdashboardImageInfo				*imageInfo;
+	XfdashboardAction					*action;
 	XfdashboardWindowTrackerWorkspace	*activeWorkspace;
 	XfdashboardSettings					*settings;
 
 	self->priv=priv=xfdashboard_windows_view_get_instance_private(self);
 
 	/* Set up default values */
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
 	priv->workspace=NULL;
-	priv->spacing=0.0f;
-	priv->preventUpscaling=FALSE;
+	priv->spacing=0;
+	priv->allowUpscaling=FALSE;
 	priv->selectedItem=NULL;
 	priv->isWindowsNumberShown=FALSE;
 	priv->isScrollEventChangingWorkspace=FALSE;
-	priv->scrollEventChangingWorkspaceStage=NULL;
-	priv->scrollEventChangingWorkspaceStageSignalID=0;
 	priv->filterMonitorWindows=FALSE;
 	priv->filterWorkspaceWindows=TRUE;
-	priv->currentStage=NULL;
+	priv->currentScene=NULL;
 	priv->currentMonitor=NULL;
-	priv->currentStageMonitorBindingID=0;
+	priv->currentSceneMonitorBindingID=0;
 
 	/* Set up view */
+	imageInfo=xfdashboard_image_info_new_from_icon_name("view-fullscreen");
+
 	xfdashboard_view_set_name(XFDASHBOARD_VIEW(self), _("Windows"));
-	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), DEFAULT_VIEW_ICON);
+	xfdashboard_view_set_icon(XFDASHBOARD_VIEW(self), imageInfo);
 	xfdashboard_view_set_view_fit_mode(XFDASHBOARD_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_BOTH);
 
-	/* Setup actor */
-	xfdashboard_actor_set_can_focus(XFDASHBOARD_ACTOR(self), TRUE);
+	xfdashboard_image_info_unref(imageInfo);
 
-	priv->layout=xfdashboard_scaled_table_layout_new();
-	xfdashboard_scaled_table_layout_set_relative_scale(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout), TRUE);
-	xfdashboard_scaled_table_layout_set_prevent_upscaling(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout), priv->preventUpscaling);
-	clutter_actor_set_layout_manager(CLUTTER_ACTOR(self), priv->layout);
+	/* Setup widget */
+	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
+
+	priv->layout=xfdashboard_scaled_grid_layout_new();
+	xfdashboard_scaled_grid_layout_set_relative_scale(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout), TRUE);
+	xfdashboard_scaled_grid_layout_set_allow_upscaling(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout), priv->allowUpscaling);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), priv->layout);
 
 	action=xfdashboard_drop_action_new();
-	clutter_actor_add_action(CLUTTER_ACTOR(self), action);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), action);
 	g_signal_connect_swapped(action, "begin", G_CALLBACK(_xfdashboard_windows_view_on_drop_begin), self);
 	g_signal_connect_swapped(action, "drop", G_CALLBACK(_xfdashboard_windows_view_on_drop_drop), self);
 
 	/* Bind to settings to react on changes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	priv->settingsScrollEventChangingWorkspaceBinding=
 		g_object_bind_property(settings,
 								"scroll-event-changes-workspace",
@@ -2322,17 +2140,15 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 								"scroll-event-changes-workspace",
 								G_BINDING_SYNC_CREATE);
 
+	/* Add scroll event controller to change workspace on scroll event */
+	priv->scrollChangingWorkspaceController=gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+	g_signal_connect_swapped(priv->scrollChangingWorkspaceController,
+								"scroll",
+								G_CALLBACK(_xfdashboard_windows_view_on_scroll_event),
+								self);
+	gtk_widget_add_controller(GTK_WIDGET(self), priv->scrollChangingWorkspaceController);
+
 	/* Connect signals */
-	g_signal_connect(self,
-						"actor-added",
-						G_CALLBACK(_xfdashboard_windows_view_on_child_added),
-						NULL);
-
-	g_signal_connect(self,
-						"actor-removed",
-						G_CALLBACK(_xfdashboard_windows_view_on_child_removed),
-						NULL);
-
 	g_signal_connect_swapped(priv->windowTracker,
 								"active-workspace-changed",
 								G_CALLBACK(_xfdashboard_windows_view_on_active_workspace_changed),
@@ -2361,22 +2177,37 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 	}
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/* Get/set spacing between elements */
-gfloat xfdashboard_windows_view_get_spacing(XfdashboardWindowsView *self)
+/**
+ * xfdashboard_windows_view_get_spacing:
+ * @self: A #XfdashboardWindowsView
+ *
+ * Gets the spacing in pixels at @self between each window.
+ *
+ * Returns: The spacing between windows
+ */
+gint xfdashboard_windows_view_get_spacing(XfdashboardWindowsView *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), 0);
 
 	return(self->priv->spacing);
 }
 
-void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gfloat inSpacing)
+/**
+ * xfdashboard_windows_view_set_spacing:
+ * @self: A #XfdashboardWindowsView
+ * @inSpacing: The spacing between windows in pixels
+ *
+ * Sets the spacing @inSpacing in pixels at @self used between windows.
+ */
+void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gint inSpacing)
 {
 	XfdashboardWindowsViewPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
-	g_return_if_fail(inSpacing>=0.0f);
+	g_return_if_fail(inSpacing>=0);
 
 	priv=self->priv;
 
@@ -2389,7 +2220,7 @@ void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gf
 		/* Update layout manager */
 		if(priv->layout)
 		{
-			xfdashboard_scaled_table_layout_set_spacing(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout), priv->spacing);
+			xfdashboard_scaled_grid_layout_set_spacing(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout), priv->spacing);
 		}
 
 		/* Notify about property change */
@@ -2397,15 +2228,38 @@ void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gf
 	}
 }
 
-/* Get/set if layout manager should prevent to size any child larger than its real size */
-gboolean xfdashboard_windows_view_get_prevent_upscaling(XfdashboardWindowsView *self)
+/**
+ * xfdashboard_windows_view_get_allow_upscaling:
+ * @self: A #XfdashboardWindowsView
+ *
+ * Determine if the layout manager at @self is allowed to allocate a larger area
+ * for a window than its real size.
+ *
+ * Returns: %TRUE if the layout manager is allowed to upscale a window actor,
+ *   otherwise %FALSE
+ */
+gboolean xfdashboard_windows_view_get_allow_upscaling(XfdashboardWindowsView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), FALSE);
 
-	return(self->priv->preventUpscaling);
+	return(self->priv->allowUpscaling);
 }
 
-void xfdashboard_windows_view_set_prevent_upscaling(XfdashboardWindowsView *self, gboolean inPreventUpscaling)
+/**
+ * xfdashboard_windows_view_set_allow_upscaling:
+ * @self: A #XfdashboardWindowsView
+ * @inAllowUpscaling: %TRUE to allow upscaling or %FALSE to prevent it
+ *
+ * Sets whether the layout manager at @self is allowed to allocate a larger area
+ * for a window than its real size.
+ *
+ * If @inAllowUpscaling is set to %TRUE the layout manager is allowed to upscale
+ * a window beyond its real size.
+ *
+ * If @inAllowUpscaling is set to %FALSE, it will be prevented and the layout
+ * manager will not set an allocation larger than its real size.
+ */
+void xfdashboard_windows_view_set_allow_upscaling(XfdashboardWindowsView *self, gboolean inAllowUpscaling)
 {
 	XfdashboardWindowsViewPrivate		*priv;
 
@@ -2414,18 +2268,18 @@ void xfdashboard_windows_view_set_prevent_upscaling(XfdashboardWindowsView *self
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->preventUpscaling!=inPreventUpscaling)
+	if(priv->allowUpscaling!=inAllowUpscaling)
 	{
 		/* Set value */
-		priv->preventUpscaling=inPreventUpscaling;
+		priv->allowUpscaling=inAllowUpscaling;
 
 		/* Update layout manager */
 		if(priv->layout)
 		{
-			xfdashboard_scaled_table_layout_set_prevent_upscaling(XFDASHBOARD_SCALED_TABLE_LAYOUT(priv->layout), priv->preventUpscaling);
+			xfdashboard_scaled_grid_layout_set_allow_upscaling(XFDASHBOARD_SCALED_GRID_LAYOUT(priv->layout), priv->allowUpscaling);
 		}
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowsViewProperties[PROP_PREVENT_UPSCALING]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowsViewProperties[PROP_ALLOW_UPSCALING]);
 	}
 }

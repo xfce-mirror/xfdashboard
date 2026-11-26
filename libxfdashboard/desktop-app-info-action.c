@@ -1,36 +1,40 @@
 /*
  * desktop-app-info-action: An application action defined at desktop entry
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 /**
  * SECTION:desktop-app-info-action
  * @short_description: An application action defined at a desktop entry
- * @include: xfdashboard/desktop-app-info-action.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * A #XfdashboardDesktopAppInfoAction provides information about an application
  * command as it is defined at a desktop entry - see #XfdashboardDesktopAppInfo.
- * The information can be used to build so called "Jumplists" or "Quicklists" for
- * an application.
+ * The information can be used to build so called "Jumplists" or "Quicklists"
+ * for an application.
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <glib/gi18n-lib.h>
 
@@ -100,7 +104,7 @@ static void _xfdashboard_desktop_app_info_action_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_desktop_app_info_action_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_desktop_app_info_action_set_property(GObject *inObject,
 																guint inPropID,
 																const GValue *inValue,
@@ -128,6 +132,7 @@ static void _xfdashboard_desktop_app_info_action_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_desktop_app_info_action_get_property(GObject *inObject,
 																guint inPropID,
 																GValue *outValue,
@@ -178,10 +183,10 @@ static void xfdashboard_desktop_app_info_action_class_init(XfdashboardDesktopApp
 	 */
 	XfdashboardDesktopAppInfoActionProperties[PROP_NAME]=
 		g_param_spec_string("name",
-								"Name",
-								"Name of the action",
-								NULL,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+							"Name",
+							"Name of the action",
+							NULL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardDesktopAppInfoAction:icon-name:
@@ -191,10 +196,10 @@ static void xfdashboard_desktop_app_info_action_class_init(XfdashboardDesktopApp
 	 */
 	XfdashboardDesktopAppInfoActionProperties[PROP_ICON_NAME]=
 		g_param_spec_string("icon-name",
-								"Icon name",
-								"Icon name of action",
-								NULL,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+							"Icon name",
+							"Icon name of action",
+							NULL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardDesktopAppInfoAction:command:
@@ -203,10 +208,10 @@ static void xfdashboard_desktop_app_info_action_class_init(XfdashboardDesktopApp
 	 */
 	XfdashboardDesktopAppInfoActionProperties[PROP_COMMAND]=
 		g_param_spec_string("command",
-								"Name",
-								"Application command of action",
-								NULL,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+							"Name",
+							"Application command of action",
+							NULL,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardDesktopAppInfoActionProperties);
 }
@@ -235,9 +240,9 @@ static void xfdashboard_desktop_app_info_action_init(XfdashboardDesktopAppInfoAc
  *
  * Retrieves the name of the application action at @self.
  *
- * Return value: A string with the name of the application action
+ * Returns: A string with the name of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_name(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_name(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 
@@ -280,9 +285,9 @@ void xfdashboard_desktop_app_info_action_set_name(XfdashboardDesktopAppInfoActio
  *
  * Retrieves the icon name of the application action at @self.
  *
- * Return value: A string with the icon name of the application action
+ * Returns: A string with the icon name of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_icon_name(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_icon_name(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 
@@ -328,9 +333,9 @@ void xfdashboard_desktop_app_info_action_set_icon_name(XfdashboardDesktopAppInfo
  *
  * Retrieves the command of the application action at @self to execute.
  *
- * Return value: A string with the command of the application action
+ * Returns: A string with the command of the application action
  */
-const gchar* xfdashboard_desktop_app_info_action_get_command(XfdashboardDesktopAppInfoAction *self)
+const gchar* xfdashboard_desktop_app_info_action_get_command(const XfdashboardDesktopAppInfoAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(self), NULL);
 

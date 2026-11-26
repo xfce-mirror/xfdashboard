@@ -1,7 +1,7 @@
 /*
  * main: Common functions, shared data and main entry point of application
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,22 +21,14 @@
  * 
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <clutter/clutter.h>
-#ifdef CLUTTER_WINDOWING_X11
-#include <clutter/x11/clutter-x11.h>
-#endif
 #include <xfconf/xfconf.h>
-#include <libxfce4util/libxfce4util.h>
-#include <libxfdashboard/core.h>
-#include <libxfdashboard/window-tracker-backend.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#define WINDOWING_IS_X11() GDK_IS_X11_DISPLAY(gdk_display_get_default())
-#else
-#define WINDOWING_IS_X11() FALSE
-#endif
+#include <libxfdashboard/libxfdashboard.h>
 
 #include "application.h"
 
@@ -194,11 +186,17 @@ int main(int argc, char **argv)
 {
 	XfdashboardApplication		*app=NULL;
 	gint						status;
-	const gchar					*backend;
 	GError						*error=NULL;
 
+#ifdef ENABLE_NLS
 	/* Set up localization */
 	xfce_textdomain(GETTEXT_PACKAGE, PACKAGE_LOCALE_DIR, "UTF-8");
+#endif
+
+#if !GLIB_CHECK_VERSION(2, 36, 0)
+	/* Initialize GObject type system */
+	g_type_init();
+#endif
 
 	/* Initialize Xfconf */
 	if(G_UNLIKELY(!xfconf_init(&error)))
@@ -213,48 +211,8 @@ int main(int argc, char **argv)
 		return(1);
 	}
 
-	/* Enforce X11 backend in Clutter if no specific backend was requested via
-	 * the XFDASHBOARD_BACKEND environment variable. If this environment variable
-	 * is set, enforce this backend.
-	 *
-	 * This function must be called before any API function call at libxfdashboard
-	 * or other library API function like the one of Clutter, GTK+ etc.
-	 */
-	backend=g_getenv("XFDASHBOARD_BACKEND");
-	if(backend)
-	{
-		xfdashboard_window_tracker_backend_set_backend(backend);
-		g_debug("Setting backend to '%s'", backend);
-	}
-		else
-		{
-			clutter_set_windowing_backend("x11");
-			g_debug("Enforcing X11 backend");
-		}
-
-#ifdef CLUTTER_WINDOWING_X11
-	/* Tell clutter to try to initialize an RGBA visual if the X11 backend is
-	 * used before fallback to default and use RGB visual without alpha channel.
-	 */
-	clutter_x11_set_use_argb_visual(TRUE);
-#endif
-
-	/* Initialize GTK+ and Clutter */
-	gtk_init(&argc, &argv);
-	if(!clutter_init(&argc, &argv))
-	{
-		g_error("Initializing clutter failed!");
-		return(1);
-	}
-
-	if (!WINDOWING_IS_X11())
-	{
-		g_warning("Unsupported windowing environment, exiting");
-		return(1);
-	}
-
-	/* Notify that application has started and main loop will be entered */
-	gdk_notify_startup_complete();
+	/* Initialize GTK+  */
+	gtk_init();
 
 	/* Start application as primary or remote instace */
 	app=xfdashboard_application_new();

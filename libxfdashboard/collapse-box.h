@@ -1,8 +1,8 @@
 /*
- * collapse-box: A collapsable container for one actor
- *               with capability to expand
+ * collapse-box: A collapsable actor for one child widget with capability to
+ *               collapse and expand
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,13 +29,13 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
 #include <libxfdashboard/actor.h>
-#include <libxfdashboard/types.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_COLLAPSE_BOX				(xfdashboard_collapse_box_get_type())
 #define XFDASHBOARD_COLLAPSE_BOX(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_COLLAPSE_BOX, XfdashboardCollapseBox))
 #define XFDASHBOARD_IS_COLLAPSE_BOX(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_COLLAPSE_BOX))
@@ -44,9 +44,15 @@ G_BEGIN_DECLS
 #define XFDASHBOARD_COLLAPSE_BOX_GET_CLASS(obj)		(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_COLLAPSE_BOX, XfdashboardCollapseBoxClass))
 
 typedef struct _XfdashboardCollapseBox				XfdashboardCollapseBox; 
-typedef struct _XfdashboardCollapseBoxPrivate		XfdashboardCollapseBoxPrivate;
 typedef struct _XfdashboardCollapseBoxClass			XfdashboardCollapseBoxClass;
+typedef struct _XfdashboardCollapseBoxPrivate		XfdashboardCollapseBoxPrivate;
 
+/**
+ * XfdashboardCollapseBox:
+ *
+ * The #XfdashboardCollapseBox structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardCollapseBox
 {
 	/*< private >*/
@@ -57,6 +63,12 @@ struct _XfdashboardCollapseBox
 	XfdashboardCollapseBoxPrivate	*priv;
 };
 
+/**
+ * XfdashboardCollapseBoxClass:
+ * @collapse_changed: Class handler for the #XfdashboardCollapseBoxClass::collapse-changed signal
+ *
+ * The #XfdashboardCollapseBoxClass structure contains only private data
+ */
 struct _XfdashboardCollapseBoxClass
 {
 	/*< private >*/
@@ -69,21 +81,21 @@ struct _XfdashboardCollapseBoxClass
 };
 
 /* Public API */
-GType xfdashboard_collapse_box_get_type(void);
+GType xfdashboard_collapse_box_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_collapse_box_new(void);
+GtkWidget* xfdashboard_collapse_box_new(void);
 
 gboolean xfdashboard_collapse_box_get_collapsed(XfdashboardCollapseBox *self);
 void xfdashboard_collapse_box_set_collapsed(XfdashboardCollapseBox *self, gboolean inCollapsed);
 
-gfloat xfdashboard_collapse_box_get_collapsed_size(XfdashboardCollapseBox *self);
-void xfdashboard_collapse_box_set_collapsed_size(XfdashboardCollapseBox *self, gfloat inCollapsedSize);
+GtkPositionType xfdashboard_collapse_box_get_expand_direction(XfdashboardCollapseBox *self);
+void xfdashboard_collapse_box_set_expand_direction(XfdashboardCollapseBox *self, GtkPositionType inPosition);
 
-XfdashboardOrientation xfdashboard_collapse_box_get_collapse_orientation(XfdashboardCollapseBox *self);
-void xfdashboard_collapse_box_set_collapse_orientation(XfdashboardCollapseBox *self, XfdashboardOrientation inOrientation);
+gint xfdashboard_collapse_box_get_collapsed_size(XfdashboardCollapseBox *self);
+void xfdashboard_collapse_box_set_collapsed_size(XfdashboardCollapseBox *self, gint inCollapsedSize);
 
-gfloat xfdashboard_collapse_box_get_collapse_progress(XfdashboardCollapseBox *self);
-void xfdashboard_collapse_box_set_collapse_progress(XfdashboardCollapseBox *self, gfloat inProgress);
+gfloat xfdashboard_collapse_box_get_expand_progress(XfdashboardCollapseBox *self);
+void xfdashboard_collapse_box_set_expand_progress(XfdashboardCollapseBox *self, gfloat inProgress);
 
 G_END_DECLS
 

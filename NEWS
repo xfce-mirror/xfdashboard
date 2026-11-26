@@ -31,8 +31,8 @@ autotools will be removed in a future release.
 - build: Fix deprecation warnings from glib
 - build: Fix redefined glib macros
 - build: Add new debug option to AS_CASE
-- Raise required minimum version of Glib 2.66 due to some functions of 
-Glib used without #ifdef's and alternatives
+- Raise required minimum version of Glib 2.66 due to some functions of
+  Glib used without #ifdef's and alternatives
 - Add icons at missing sizes, clean up SVG metadata
 - Remove ENABLE_NLS ifdefs
 - Post-release version bump to 1.1.0

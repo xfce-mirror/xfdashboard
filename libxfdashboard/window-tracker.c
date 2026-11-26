@@ -1,9 +1,9 @@
 /*
  * window-tracker: Tracks windows, workspaces, monitors and
- *                 listens for changes. It also bundles libwnck into one
- *                 class.
+ *                 listens for changes. It also bundles windowing system
+ *                 dependent functionality and singals into one class.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,6 +22,23 @@
  * 
  * 
  */
+
+/**
+ * SECTION:window-tracker
+ * @short_description: A manager to track windows, workspaces and monitors and
+ *   signaler for changes
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowTracker is the interface implemented by all windowing
+ * system dependent backends to provide a generic and common way to access and
+ * track all windows, workspaces and monitors. It provides also a one place for
+ * all common windowing system related signals, e.g. a window was created or
+ * closed etc.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/window-tracker.h>
 
@@ -111,6 +128,11 @@ void xfdashboard_window_tracker_default_init(XfdashboardWindowTrackerInterface *
 	if(!initialized)
 	{
 		/* Define properties */
+		/**
+		 * XfdashboardWindowTracker:active-window:
+		 *
+		 * The current active window of type #XfdashboardWindowTrackerWindow.
+		 */
 		property=g_param_spec_object("active-window",
 										"Active window",
 										"The current active window",
@@ -118,6 +140,12 @@ void xfdashboard_window_tracker_default_init(XfdashboardWindowTrackerInterface *
 										G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 		g_object_interface_install_property(iface, property);
 
+		/**
+		 * XfdashboardWindowTracker:active-workspace:
+		 *
+		 * The current active workspace of type
+		 * #XfdashboardWindowTrackerWorkspace.
+		 */
 		property=g_param_spec_object("active-workspace",
 										"Active workspace",
 										"The current active workspace",
@@ -125,6 +153,13 @@ void xfdashboard_window_tracker_default_init(XfdashboardWindowTrackerInterface *
 										G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 		g_object_interface_install_property(iface, property);
 
+		/**
+		 * XfdashboardWindowTracker:primary-monitor:
+		 *
+		 * The current primary monitor of type #XfdashboardWindowTrackerMonitor,
+		 * if any. If windowing system does not know or support selecting a
+		 * monitor as primary, it may be %NULL.
+		 */
 		property=g_param_spec_object("primary-monitor",
 										"Primary monitor",
 										"The current primary monitor",
@@ -578,16 +613,16 @@ void xfdashboard_window_tracker_default_init(XfdashboardWindowTrackerInterface *
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_window_tracker_get_windows:
+ * get_windows:
  * @self: A #XfdashboardWindowTracker
  *
- * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self.
- * The list is ordered: the first element in the list is the first
- * #XfdashboardWindowTrackerWindow, etc..
+ * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self in
+ * stacked order from bottom to top. The list is ordered: the first element in
+ * the list is the most bottom #XfdashboardWindowTrackerWindow, etc..
  *
- * Return value: (element-type XfdashboardWindowTrackerWindow) (transfer none):
- *   The list of #XfdashboardWindowTrackerWindow. The list should not be modified
- *   nor freed, as it is owned by Xfdashboard.
+ * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
+ *   The list of #XfdashboardWindowTrackerWindow in stacked order. The list
+ *   should not be modified nor freed, as it is owned by Xfdashboard.
  */
 GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self)
 {
@@ -609,45 +644,14 @@ GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self)
 }
 
 /**
- * xfdashboard_window_tracker_get_windows_stacked:
- * @self: A #XfdashboardWindowTracker
- *
- * Retrieves the list of #XfdashboardWindowTrackerWindow tracked by @self in
- * stacked order from bottom to top. The list is ordered: the first element in
- * the list is the most bottom #XfdashboardWindowTrackerWindow, etc..
- *
- * Return value: (element-type XfdashboardWindowTrackerWindow) (transfer none):
- *   The list of #XfdashboardWindowTrackerWindow in stacked order. The list should
- *   not be modified nor freed, as it is owned by Xfdashboard.
- */
-GList* xfdashboard_window_tracker_get_windows_stacked(XfdashboardWindowTracker *self)
-{
-	XfdashboardWindowTrackerInterface		*iface;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self), NULL);
-
-	iface=XFDASHBOARD_WINDOW_TRACKER_GET_IFACE(self);
-
-	/* Call virtual function */
-	if(iface->get_windows_stacked)
-	{
-		return(iface->get_windows_stacked(self));
-	}
-
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_windows_stacked");
-	return(NULL);
-}
-
-/**
  * xfdashboard_window_tracker_get_active_window:
  * @self: A #XfdashboardWindowTracker
  *
  * Retrieves the currently active #XfdashboardWindowTrackerWindow.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerWindow currently
- *   active or %NULL if not determinable. The returned object is owned by Xfdashboard
- *   and it should not be referenced or unreferenced.
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerWindow
+ *   currently active or %NULL if not determinable. The returned object is owned
+ *   by Xfdashboard and it should not be referenced or unreferenced.
  */
 XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_active_window(XfdashboardWindowTracker *self)
 {
@@ -674,7 +678,7 @@ XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_active_window(Xfd
  *
  * Retrieves the number of #XfdashboardWindowTrackerWorkspace tracked by @self.
  *
- * Return value: The number of #XfdashboardWindowTrackerWorkspace
+ * Returns: The number of #XfdashboardWindowTrackerWorkspace
  */
 gint xfdashboard_window_tracker_get_workspaces_count(XfdashboardWindowTracker *self)
 {
@@ -703,9 +707,9 @@ gint xfdashboard_window_tracker_get_workspaces_count(XfdashboardWindowTracker *s
  * The list is ordered: the first element in the list is the first
  * #XfdashboardWindowTrackerWorkspace, etc..
  *
- * Return value: (element-type XfdashboardWindowTrackerWorkspace) (transfer none):
- *   The list of #XfdashboardWindowTrackerWorkspace. The list should not be modified
- *   nor freed, as it is owned by Xfdashboard.
+ * Returns: (element-type XfdashboardWindowTrackerWorkspace) (transfer none):
+ *   The list of #XfdashboardWindowTrackerWorkspace. The list should not be
+ *   modified nor freed, as it is owned by Xfdashboard.
  */
 GList* xfdashboard_window_tracker_get_workspaces(XfdashboardWindowTracker *self)
 {
@@ -732,9 +736,9 @@ GList* xfdashboard_window_tracker_get_workspaces(XfdashboardWindowTracker *self)
  *
  * Retrieves the currently active #XfdashboardWindowTrackerWorkspace.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerWorkspace currently
- *   active or %NULL if not determinable. The returned object is owned by Xfdashboard
- *   and it should not be referenced or unreferenced.
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerWorkspace
+ *   currently active or %NULL if not determinable. The returned object is owned
+ *   by Xfdashboard and it should not be referenced or unreferenced.
  */
 XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_get_active_workspace(XfdashboardWindowTracker *self)
 {
@@ -762,9 +766,9 @@ XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_get_active_workspa
  *
  * Retrieves the #XfdashboardWindowTrackerWorkspace at index @inNumber.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerWorkspace at the
- *   index or %NULL if no such workspace exists. The returned object is owned by
- *   Xfdashboard and it should not be referenced or unreferenced.
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerWorkspace
+ *   at the index or %NULL if no such workspace exists. The returned object is
+ *   owned by Xfdashboard and it should not be referenced or unreferenced.
  */
 XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_get_workspace_by_number(XfdashboardWindowTracker *self,
 																						gint inNumber)
@@ -799,10 +803,10 @@ XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_get_workspace_by_n
  * Also each monitor can be accessed xfdashboard_window_tracker_get_monitor_by_number()
  * and other monitor related functions.
  *
- * If multiple monitors are not supported or the desktop environment cannot provide
- * this kind of information, %FALSE will be returned.
+ * If multiple monitors are not supported or the desktop environment cannot
+ * provide this kind of information, %FALSE will be returned.
  *
- * Return value: %TRUE if @self supports multiple monitors, otherwise %FALSE.
+ * Returns: %TRUE if @self supports multiple monitors, otherwise %FALSE.
  */
 gboolean xfdashboard_window_tracker_supports_multiple_monitors(XfdashboardWindowTracker *self)
 {
@@ -829,7 +833,7 @@ gboolean xfdashboard_window_tracker_supports_multiple_monitors(XfdashboardWindow
  *
  * Retrieves the number of #XfdashboardWindowTrackerMonitor tracked by @self.
  *
- * Return value: The number of #XfdashboardWindowTrackerMonitor
+ * Returns: The number of #XfdashboardWindowTrackerMonitor
  */
 gint xfdashboard_window_tracker_get_monitors_count(XfdashboardWindowTracker *self)
 {
@@ -858,9 +862,9 @@ gint xfdashboard_window_tracker_get_monitors_count(XfdashboardWindowTracker *sel
  * The list is ordered: the first element in the list is the first #XfdashboardWindowTrackerMonitor,
  * etc..
  *
- * Return value: (element-type XfdashboardWindowTrackerMonitor) (transfer none):
- *   The list of #XfdashboardWindowTrackerMonitor. The list should not be modified
- *   nor freed, as it is owned by Xfdashboard.
+ * Returns: (element-type XfdashboardWindowTrackerMonitor) (transfer none):
+ *   The list of #XfdashboardWindowTrackerMonitor. The list should not be
+ *   modified nor freed, as it is owned by Xfdashboard.
  */
 GList* xfdashboard_window_tracker_get_monitors(XfdashboardWindowTracker *self)
 {
@@ -888,9 +892,10 @@ GList* xfdashboard_window_tracker_get_monitors(XfdashboardWindowTracker *self)
  * Retrieves the primary #XfdashboardWindowTrackerMonitor the user configured
  * at its desktop environment.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerMonitor configured
- *   as primary or %NULL if no primary monitor exists. The returned object is
- *   owned by Xfdashboard and it should not be referenced or unreferenced.
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerMonitor
+ *   configured as primary or %NULL if no primary monitor exists. The returned
+ *   object is owned by Xfdashboard and it should not be referenced or
+ *   unreferenced.
  */
 XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_get_primary_monitor(XfdashboardWindowTracker *self)
 {
@@ -918,9 +923,9 @@ XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_get_primary_monitor(
  *
  * Retrieves the #XfdashboardWindowTrackerMonitor at index @inNumber.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerMonitor at the
- *   index or %NULL if no such monitor exists. The returned object is owned by
- *   Xfdashboard and it should not be referenced or unreferenced.
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerMonitor at
+ *   the index or %NULL if no such monitor exists. The returned object is owned
+ *   by Xfdashboard and it should not be referenced or unreferenced.
  */
 XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_get_monitor_by_number(XfdashboardWindowTracker *self,
 																					gint inNumber)
@@ -952,8 +957,8 @@ XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_get_monitor_by_numbe
  *
  * Retrieves the monitor containing the position at @inX,@inY at screen.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerMonitor for the
- *   requested position or %NULL if no monitor could be found containing the
+ * Returns: (nullable) (transfer none): The #XfdashboardWindowTrackerMonitor for
+ *   the requested position or %NULL if no monitor could be found containing the
  *   position. The returned object is owned by Xfdashboard and it should not be
  *   referenced or unreferenced.
  */
@@ -981,11 +986,12 @@ XfdashboardWindowTrackerMonitor* xfdashboard_window_tracker_get_monitor_by_posit
 /**
  * xfdashboard_window_tracker_get_screen_size:
  * @self: A #XfdashboardWindowTracker
- * @outWidth: (out): Return location for width of screen.
- * @outHeight: (out): Return location for height of screen.
+ * @outWidth: (out): Return location for width of screen
+ * @outHeight: (out): Return location for height of screen
  *
- * Retrieves width and height of screen of the desktop environment. The screen
- * contains all connected monitors so it the total size of the desktop environment.
+ * Retrieves width in @outWidth and height in @outHeight of screen of the
+ * desktop environment. The screen contains all connected monitors so it is the
+ * total size of the desktop environment.
  */
 void xfdashboard_window_tracker_get_screen_size(XfdashboardWindowTracker *self, gint *outWidth, gint *outHeight)
 {
@@ -1020,7 +1026,7 @@ void xfdashboard_window_tracker_get_screen_size(XfdashboardWindowTracker *self, 
  * Retrieves the name of window manager managing the desktop environment, i.e.
  * windows, workspaces etc.
  *
- * Return value: A string with name of the window manager
+ * Returns: (transfer none): The name of the window manager
  */
 const gchar* xfdashboard_window_tracker_get_window_manager_name(XfdashboardWindowTracker *self)
 {
@@ -1042,77 +1048,52 @@ const gchar* xfdashboard_window_tracker_get_window_manager_name(XfdashboardWindo
 }
 
 /**
- * xfdashboard_window_tracker_get_root_window:
+ * xfdashboard_window_tracker_get_desktop_windows:
  * @self: A #XfdashboardWindowTracker
  *
- * Retrieves the root window of the desktop environment. The root window is
- * usually the desktop seen at the background of the desktop environment.
+ * Retrieves the list of desktop windows of the desktop environment. The desktop
+ * windows are usually part of the desktop and show the background of the
+ * desktop environment.
  *
- * Return value: (transfer none): The #XfdashboardWindowTrackerWindow representing
- *   the root window or %NULL if not available. The returned object is owned by
- *   Xfdashboard and it should not be referenced or unreferenced.
+ * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
+ *   A #GList containg a list of #XfdashboardWindowTrackerWindow for each window
+ *   which is part of the desktop environment. Any element in this list should
+ *   not be modified nor freed, as it is owned by Xfdashboard. But the caller
+ *   is responsible to free the list with g_list_free().
  */
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_root_window(XfdashboardWindowTracker *self)
+GList* xfdashboard_window_tracker_get_desktop_windows(XfdashboardWindowTracker *self)
 {
 	XfdashboardWindowTrackerInterface		*iface;
+	GList									*windows;
+	GList									*iter;
+	XfdashboardWindowTrackerWindow			*window;
+	XfdashboardWindowTrackerWindowState		state;
+	GList									*desktops;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self), NULL);
 
 	iface=XFDASHBOARD_WINDOW_TRACKER_GET_IFACE(self);
 
-	/* Call virtual function */
-	if(iface->get_root_window)
+	/* Iterate through list of windows and filter them by the "desktop" state */
+	if(!iface->get_windows)
 	{
-		return(iface->get_root_window(self));
-	}
-
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_root_window");
-	return(NULL);
-}
-
-/**
- * xfdashboard_window_tracker_get_stage_window:
- * @self: A #XfdashboardWindowTracker
- * @inStage: A #ClutterStage
- *
- * Retrieves the window created for the requested stage @inStage.
- *
- * This function is the logical equivalent of:
- *
- * |[<!-- language="C" -->
- *   XfdashboardWindowTrackerBackend *backend;
- *   XfdashboardWindowTrackerWindow  *stageWindow;
- *
- *   backend=xfdashboard_core_get_window_tracker_backend(core);
- *   stageWindow=xfdashboard_window_tracker_backend_get_window_for_stage(backend, inStage);
- *   g_object_unref(backend);
- * ]|
- *
- * Return value: (transfer none): The #XfdashboardWindowTrackerWindow representing
- *   the window of requested stage or %NULL if not available. The returned object
- *   is owned by Xfdashboard and it should not be referenced or unreferenced.
- */
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_stage_window(XfdashboardWindowTracker *self,
-																			ClutterStage *inStage)
-{
-	XfdashboardWindowTrackerBackend		*backend;
-	XfdashboardWindowTrackerWindow		*stageWindow;
-
-	/* Get default window tracker backend */
-	backend=xfdashboard_core_get_window_tracker_backend(NULL);
-	if(!backend)
-	{
-		g_critical("Could not get default window tracker backend");
+		XFDASHBOARD_WINDOWS_TRACKER_WARN_NOT_IMPLEMENTED(self, "get_windows");
 		return(NULL);
 	}
 
-	/* Get window for requested stage from backend */
-	stageWindow=xfdashboard_window_tracker_backend_get_window_for_stage(backend, inStage);
+	windows=iface->get_windows(self);
+	desktops=NULL;
+	for(iter=windows; iter; iter=g_list_next(iter))
+	{
+		/* Check if the currently iterated window is part of desktop */
+		window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
+		state=xfdashboard_window_tracker_window_get_state(window);
+		if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP)
+		{
+			desktops=g_list_prepend(desktops, window);
+		}
+	}
 
-	/* Release allocated resources */
-	if(backend) g_object_unref(backend);
-
-	/* Return window object instance */
-	return(stageWindow);
+	/* Return the list of desktop windows */
+	return(desktops);
 }

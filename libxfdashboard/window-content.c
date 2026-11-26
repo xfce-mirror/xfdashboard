@@ -1,7 +1,7 @@
 /*
- * window: A managed window of window manager
+ * window-content: A content to share of a window
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,17 +21,31 @@
  * 
  */
 
+/**
+ * SECTION:window-content
+ * @short_description: A content to show a window content
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowContent is an abstract all objects showing a live preview
+ * (maybe with fallback) of a window must be a subclass of, e.g.
+ * #XfdashboardWindowContentX11. In addition these objects must implement the
+ * #XfdashboardContent interface to be able to be used as a content.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/window-content.h>
 
 #include <glib/gi18n-lib.h>
-
-#include <libxfdashboard/x11/window-content-x11.h>
 
 
 /* Define this class in GObject system */
 G_DEFINE_ABSTRACT_TYPE(XfdashboardWindowContent,
 						xfdashboard_window_content,
 						G_TYPE_OBJECT);
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -48,4 +62,5 @@ void xfdashboard_window_content_class_init(XfdashboardWindowContentClass *klass)
  */
 void xfdashboard_window_content_init(XfdashboardWindowContent *self)
 {
+	self->priv=xfdashboard_window_content_get_instance_private(self);
 }

@@ -8,7 +8,7 @@ theme_files = [
   'xfdashboard.xml',
 ]
 
-themedir = get_option('prefix') / get_option('datadir') / 'themes' / 'xfdashboard' / 'xfdashboard-1.0'
+themedir = get_option('prefix') / get_option('datadir') / 'themes' / 'xfdashboard' / 'xfdashboard-2.0'
 
 foreach theme_file : theme_files
   install_data(
@@ -19,7 +19,7 @@ endforeach
 
 theme_in = configure_file(
   input: 'xfdashboard.theme.desktop.in.in',
-  output: 'xfdashboard.theme.desktop.in',
+  output: 'xfdashboard.theme.in',
   configuration: {
     'PACKAGE_VERSION': meson.project_version(),
   },

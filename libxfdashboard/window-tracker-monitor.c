@@ -4,7 +4,7 @@
  *                         size of monitor within screen and also a flag
  *                         if this monitor is the primary one.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,10 +24,23 @@
  * 
  */
 
+/**
+ * SECTION:window-tracker-monitor
+ * @short_description: An interface for monitors of window tracker backends
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardWindowTrackerMonitor is the interface implemented by all objects
+ * handling monitors in their windowing system. It provides a generic and common
+ * way to access all information about a monitor needed in Xfdashboard.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/window-tracker-monitor.h>
 
 #include <glib/gi18n-lib.h>
-
 
 
 /* Define this class in GObject system */
@@ -81,7 +94,6 @@ static gboolean _xfdashboard_window_tracker_monitor_real_is_equal(XfdashboardWin
 static void xfdashboard_window_tracker_monitor_default_init(XfdashboardWindowTrackerMonitorInterface *iface)
 {
 	static gboolean		initialized=FALSE;
-	GParamSpec			*property;
 
 	/* The following virtual functions should be overriden if default
 	 * implementation does not fit.
@@ -91,23 +103,14 @@ static void xfdashboard_window_tracker_monitor_default_init(XfdashboardWindowTra
 	/* Define properties, signals and actions */
 	if(!initialized)
 	{
-		/* Define properties */
-		property=g_param_spec_int("monitor-index",
-									"Monitor index",
-									"The index of this monitor",
-									0, G_MAXINT,
-									0,
-									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
-		g_object_interface_install_property(iface, property);
-
-		property=g_param_spec_boolean("is-primary",
-										"Is primary",
-										"Whether this monitor is the primary one",
-										FALSE,
-										G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-		g_object_interface_install_property(iface, property);
-
 		/* Define signals */
+		/**
+		 * XfdashboardWindowTrackerMonitor::primary-changed:
+		 * @self: The monitor
+		 *
+		 * The ::primary-changed signal is emitted when another monitor was
+		 * configured to be the primary monitor.
+		 */
 		XfdashboardWindowTrackerMonitorSignals[SIGNAL_PRIMARY_CHANGED]=
 			g_signal_new("primary-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -119,6 +122,13 @@ static void xfdashboard_window_tracker_monitor_default_init(XfdashboardWindowTra
 							G_TYPE_NONE,
 							0);
 
+		/**
+		 * XfdashboardWindowTrackerMonitor::geometry-changed:
+		 * @self: The monitor
+		 *
+		 * The ::geometry-changed signal is emitted when the size of a monitor
+		 * or its position has changed.
+		 */
 		XfdashboardWindowTrackerMonitorSignals[SIGNAL_GEOMETRY_CHANGED]=
 			g_signal_new("geometry-changed",
 							G_TYPE_FROM_INTERFACE(iface),
@@ -138,18 +148,29 @@ static void xfdashboard_window_tracker_monitor_default_init(XfdashboardWindowTra
 
 /* IMPLEMENTATION: Public API */
 
-/* Check if both monitors are the same */
+/**
+ * xfdashboard_window_tracker_monitor_is_equal:
+ * @inLeft: A #XfdashboardWindowTrackerMonitor
+ * @inRight: Another #XfdashboardWindowTrackerMonitor
+ *
+ * Check if both monitors at @inLeft and @inRight are the same.
+ *
+ * Returns: %TRUE if both monitors are the same, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_monitor_is_equal(XfdashboardWindowTrackerMonitor *inLeft,
 														XfdashboardWindowTrackerMonitor *inRight)
 {
 	XfdashboardWindowTrackerMonitorInterface		*iface;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inLeft), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inRight), FALSE);
+	g_return_val_if_fail(!inLeft || XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inLeft), FALSE);
+	g_return_val_if_fail(!inRight || XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inRight), FALSE);
 
-	iface=XFDASHBOARD_WINDOW_TRACKER_MONITOR_GET_IFACE(inLeft);
+	/* If any of both monitor objects is NULL, then they cannot be equal */
+	if(!inLeft || !inRight) return(FALSE);
 
 	/* Call virtual function */
+	iface=XFDASHBOARD_WINDOW_TRACKER_MONITOR_GET_IFACE(inLeft);
+
 	if(iface->is_equal)
 	{
 		return(iface->is_equal(inLeft, inRight));
@@ -160,7 +181,15 @@ gboolean xfdashboard_window_tracker_monitor_is_equal(XfdashboardWindowTrackerMon
 	return(FALSE);
 }
 
-/* Get monitor index */
+/**
+ * xfdashboard_window_tracker_monitor_get_number:
+ * @self: A #XfdashboardWindowTrackerMonitor
+ *
+ * Retrieves the index of monitor at @self, i.e. the position in the ordered
+ * list of monitors.
+ *
+ * Returns: The index
+ */
 gint xfdashboard_window_tracker_monitor_get_number(XfdashboardWindowTrackerMonitor *self)
 {
 	XfdashboardWindowTrackerMonitorInterface		*iface;
@@ -180,7 +209,14 @@ gint xfdashboard_window_tracker_monitor_get_number(XfdashboardWindowTrackerMonit
 	return(0);
 }
 
-/* Determine if monitor is primary one */
+/**
+ * xfdashboard_window_tracker_monitor_is_primary:
+ * @self: A #XfdashboardWindowTrackerMonitor
+ *
+ * Determines if the monitor at @self is the primary one of all monitors.
+ *
+ * Returns: %TRUE if this monitor is the primary one, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_monitor_is_primary(XfdashboardWindowTrackerMonitor *self)
 {
 	XfdashboardWindowTrackerMonitorInterface		*iface;
@@ -196,11 +232,21 @@ gboolean xfdashboard_window_tracker_monitor_is_primary(XfdashboardWindowTrackerM
 	}
 
 	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_WINDOWS_TRACKER_MONITOR_WARN_NOT_IMPLEMENTED(self, "get_number");
+	XFDASHBOARD_WINDOWS_TRACKER_MONITOR_WARN_NOT_IMPLEMENTED(self, "is_primary");
 	return(FALSE);
 }
 
-/* Get geometry of monitor */
+/**
+ * xfdashboard_window_tracker_monitor_get_geometry:
+ * @self: A #XfdashboardWindowTrackerMonitor
+ * @outX: (out): Return location for x-coordinate of monitor on screen.
+ * @outY: (out): Return location for y-coordinate of monitor on screen.
+ * @outWidth: (out): Return location for width of monitor.
+ * @outHeight: (out): Return location for height of monitor.
+ *
+ * Retrieves the position of monitor at @self in @outX and @outY within screen's
+ * dimension and its size in @outWidth and @outHeight.
+ */
 void xfdashboard_window_tracker_monitor_get_geometry(XfdashboardWindowTrackerMonitor *self,
 														gint *outX,
 														gint *outY,
@@ -233,7 +279,17 @@ void xfdashboard_window_tracker_monitor_get_geometry(XfdashboardWindowTrackerMon
 	XFDASHBOARD_WINDOWS_TRACKER_MONITOR_WARN_NOT_IMPLEMENTED(self, "get_geometry");
 }
 
-/* Check if requested position is inside monitor's geometry */
+/**
+ * xfdashboard_window_tracker_monitor_contains:
+ * @self: A #XfdashboardWindowTrackerMonitor
+ * @inX: The x-coordinates of screen to test
+ * @inY: The y-coordinates of screen to test
+ *
+ * Determines if the requested position at @inX and @inY is within the geometry
+ * of monitor at @self.
+ *
+ * Returns: %TRUE if the position is within the monitor, otherwise %FALSE.
+ */
 gboolean xfdashboard_window_tracker_monitor_contains(XfdashboardWindowTrackerMonitor *self,
 														gint inX,
 														gint inY)

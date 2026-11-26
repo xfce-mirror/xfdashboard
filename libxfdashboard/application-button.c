@@ -1,26 +1,51 @@
 /*
  * application-button: A button representing an application
  *                     (either by menu item or desktop file)
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:application-button
+ * @short_description: A button representing an application
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardApplicationButton is a button actor representing an application.
+ * It uses the application icon as icon of button and uses the application name
+ * as title of button. It can also show the application description in addition
+ * to its name as title as button. This behaviour can be managed with
+ * xfdashboard_application_button_set_show_description().
+ *
+ * It is also possible to format the title of button with markup format string
+ * with xfdashboard_application_button_set_format_title_only(), if only the
+ * name of application should be shown, and
+ * xfdashboard_application_button_set_format_title_description(), if both the
+ * name and description of application.
+ *
+ * To launch the associated application with this actor, use
+ * xfdashboard_application_button_execute(), e.g. when the actor was clicked.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/application-button.h>
 
@@ -28,15 +53,10 @@
 #include <gtk/gtk.h>
 #include <gio/gdesktopappinfo.h>
 
-#include <libxfdashboard/enums.h>
-#include <libxfdashboard/utils.h>
 #include <libxfdashboard/application-tracker.h>
-#include <libxfdashboard/stylable.h>
 #include <libxfdashboard/core.h>
-#include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/popup-menu-item-button.h>
-#include <libxfdashboard/popup-menu-item-separator.h>
 #include <libxfdashboard/desktop-app-info.h>
+#include <libxfdashboard/utils.h>
 
 
 /* Define this class in GObject system */
@@ -80,7 +100,7 @@ static GParamSpec* XfdashboardApplicationButtonProperties[PROP_LAST]={ 0, };
 
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Update text of button actor */
+/* Update text of button widget */
 static void _xfdashboard_application_button_update_text(XfdashboardApplicationButton *self)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -119,31 +139,39 @@ static void _xfdashboard_application_button_update_text(XfdashboardApplicationBu
 	if(text) g_free(text);
 }
 
-/* Update icon of button actor */
+/* Update icon of button widget */
 static void _xfdashboard_application_button_update_icon(XfdashboardApplicationButton *self)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
 	GIcon									*gicon;
+	XfdashboardImageInfo					*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self));
 
 	priv=self->priv;
 	gicon=NULL;
+	imageInfo=NULL;
 
-	/* Get icon and set up button icon*/
+	/* Get icon for application info */
 	if(priv->appInfo)
 	{
 		gicon=g_app_info_get_icon(G_APP_INFO(priv->appInfo));
 	}
 
-	if(gicon) xfdashboard_label_set_gicon(XFDASHBOARD_LABEL(self), gicon);
-		else xfdashboard_label_set_icon_name(XFDASHBOARD_LABEL(self), "image-missing");
+	/* Create image info for application icon if we got a gicon or set up an
+	 * icon for missing image and set up button icon.
+	 */
+	if(gicon) imageInfo=xfdashboard_image_info_new_from_gicon(gicon);
+		else imageInfo=xfdashboard_image_info_new_from_icon_name("image-missing");
+
+	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(self), imageInfo);
 
 	/* Release allocated resources */
+	if(imageInfo) xfdashboard_image_info_unref(imageInfo);
 	if(gicon) g_object_unref(gicon);
 }
 
-/* Update running state of button actor */
+/* Update running state of button widget */
 static void _xfdashboard_application_button_update_running_state(XfdashboardApplicationButton *self)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -152,8 +180,8 @@ static void _xfdashboard_application_button_update_running_state(XfdashboardAppl
 
 	priv=self->priv;
 
-	/* Get current running state of application and set class "running" if it running.
-	 * At all other cases remove this class.
+	/* Get current running state of application and set class "running" if it
+	 * is running. At all other cases remove this class.
 	 */
 	if(priv->appTracker &&
 		priv->appInfo &&
@@ -196,99 +224,6 @@ static void _xfdashboard_application_button_on_running_state_changed(Xfdashboard
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self));
 
 	_xfdashboard_application_button_update_running_state(self);
-}
-
-/* User selected to activate a window at pop-up menu */
-static void _xfdashboard_application_button_on_popup_menu_item_activate_window(XfdashboardPopupMenuItem *inMenuItem,
-																				gpointer inUserData)
-{
-	XfdashboardWindowTrackerWindow		*window;
-	XfdashboardWindowTrackerWorkspace	*workspace;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
-
-	window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(inUserData);
-
-	/* Switch to workspace of window to activate if neccessary */
-	workspace=xfdashboard_window_tracker_window_get_workspace(window);
-	if(workspace) xfdashboard_window_tracker_workspace_activate(workspace);
-
-	/* Activate window */
-	xfdashboard_window_tracker_window_activate(window);
-
-	/* Quit application */
-	xfdashboard_core_quit(NULL);
-}
-
-/* User selected to execute an application action */
-static void _xfdashboard_application_button_on_popup_menu_item_application_action(XfdashboardPopupMenuItem *inMenuItem,
-																					gpointer inUserData)
-{
-	XfdashboardApplicationButton			*self;
-	XfdashboardApplicationButtonPrivate		*priv;
-	XfdashboardDesktopAppInfoAction			*action;
-	GError									*error;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(inUserData));
-
-	self=XFDASHBOARD_APPLICATION_BUTTON(inUserData);
-	priv=self->priv;
-	error=NULL;
-
-	/* Get action to execute */
-	if(!XFDASHBOARD_IS_DESKTOP_APP_INFO(priv->appInfo))
-	{
-		g_warning("Could not get information about application '%s'",
-					g_app_info_get_display_name(priv->appInfo));
-		return;
-	}
-
-	action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION(g_object_get_data(G_OBJECT(inMenuItem), "popup-menu-item-app-action"));
-	if(!action)
-	{
-		g_warning("Could not get application action for application '%s'",
-					g_app_info_get_display_name(priv->appInfo));
-		return;
-	}
-
-	/* Execute action */
-	if(!xfdashboard_desktop_app_info_launch_action(XFDASHBOARD_DESKTOP_APP_INFO(priv->appInfo), action, NULL, &error))
-	{
-		/* Show notification about failed launch of action */
-		xfdashboard_notify(CLUTTER_ACTOR(self),
-							"dialog-error",
-							_("Could not execute action '%s' for application '%s': %s"),
-							xfdashboard_desktop_app_info_action_get_name(action),
-							g_app_info_get_display_name(priv->appInfo),
-							error ? error->message : _("Unknown error"));
-		g_error_free(error);
-	}
-		else
-		{
-			GIcon						*gicon;
-			const gchar					*iconName;
-
-			/* Get icon of application */
-			iconName=NULL;
-
-			gicon=g_app_info_get_icon(priv->appInfo);
-			if(gicon) iconName=g_icon_to_string(gicon);
-
-			/* Show notification about successful launch of action */
-			xfdashboard_notify(CLUTTER_ACTOR(self),
-								iconName,
-								_("Executed action '%s' for application '%s'"),
-								xfdashboard_desktop_app_info_action_get_name(action),
-								g_app_info_get_display_name(priv->appInfo));
-
-			/* Quit application */
-			xfdashboard_core_quit(NULL);
-
-			/* Release allocated resources */
-			g_object_unref(gicon);
-		}
 }
 
 
@@ -341,7 +276,7 @@ static void _xfdashboard_application_button_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_application_button_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_application_button_set_property(GObject *inObject,
 															guint inPropID,
 															const GValue *inValue,
@@ -373,6 +308,7 @@ static void _xfdashboard_application_button_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_application_button_get_property(GObject *inObject,
 															guint inPropID,
 															GValue *outValue,
@@ -411,7 +347,6 @@ static void _xfdashboard_application_button_get_property(GObject *inObject,
  */
 static void xfdashboard_application_button_class_init(XfdashboardApplicationButtonClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -420,6 +355,11 @@ static void xfdashboard_application_button_class_init(XfdashboardApplicationButt
 	gobjectClass->get_property=_xfdashboard_application_button_get_property;
 
 	/* Define properties */
+	/**
+	* XfdashboardApplicationButton:app-info:
+	*
+	* The #GAppInfo bound to this application button.
+	*/
 	XfdashboardApplicationButtonProperties[PROP_APP_INFO]=
 		g_param_spec_object("app-info",
 								"Application information",
@@ -427,13 +367,28 @@ static void xfdashboard_application_button_class_init(XfdashboardApplicationButt
 								G_TYPE_APP_INFO,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardApplicationButton:show-description:
+	*
+	* Whether to show also the description of bound application. If set to
+	* %FALSE only the title of application is shown using the format as set at
+	* XfdashboardApplicationButton:format-title-only. If set to %TRUE then the
+	* title and the description is shown using the format as set at
+	* XfdashboardApplicationButton:format-title-description.
+	*/
 	XfdashboardApplicationButtonProperties[PROP_SHOW_DESCRIPTION]=
 		g_param_spec_boolean("show-description",
 								"Show description",
-								"Show also description next to tile",
+								"Whether to show also description next to title",
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardApplicationButton:format-title-only:
+	*
+	* The markup format string used when only to show the title of bound
+	* application.
+	*/
 	XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_ONLY]=
 		g_param_spec_string("format-title-only",
 								"Format title only",
@@ -441,6 +396,12 @@ static void xfdashboard_application_button_class_init(XfdashboardApplicationButt
 								NULL,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardApplicationButton:format-title-description:
+	*
+	* The markup format string used when to show the title and the description
+	* of bound application.
+	*/
 	XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_DESCRIPTION]=
 		g_param_spec_string("format-title-description",
 								"Format title and description",
@@ -451,9 +412,9 @@ static void xfdashboard_application_button_class_init(XfdashboardApplicationButt
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardApplicationButtonProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardApplicationButtonProperties[PROP_SHOW_DESCRIPTION]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_ONLY]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_DESCRIPTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardApplicationButtonProperties[PROP_SHOW_DESCRIPTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_ONLY]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardApplicationButtonProperties[PROP_FORMAT_TITLE_DESCRIPTION]);
 }
 
 /* Object initialization
@@ -465,16 +426,21 @@ static void xfdashboard_application_button_init(XfdashboardApplicationButton *se
 
 	priv=self->priv=xfdashboard_application_button_get_instance_private(self);
 
-	/* This actor is react on events */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
+	/* Set up this widget */
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
 	/* Set up default values */
 	priv->appInfo=NULL;
 	priv->showDescription=FALSE;
 	priv->formatTitleOnly=NULL;
 	priv->formatTitleDescription=NULL;
-	priv->appTracker=xfdashboard_core_get_application_tracker(NULL);
 	priv->runningStateChangedID=0;
+
+	/* Get application tracker but take an extra reference because it is saved
+	 * as instance variable.
+	 */
+	priv->appTracker=xfdashboard_core_get_application_tracker();
+	g_object_ref(priv->appTracker);
 
 	/* Connect signals */
 	g_signal_connect(self,
@@ -483,10 +449,18 @@ static void xfdashboard_application_button_init(XfdashboardApplicationButton *se
 						NULL);
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/* Create new actor */
-ClutterActor* xfdashboard_application_button_new(void)
+/**
+ * xfdashboard_application_button_new:
+ *
+ * Creates a new empty application button which cannot launch any application.
+ * To bind an application to this button, use xfdashboard_application_button_set_app_info().
+ *
+ * Returns: (transfer full): A newly #XfdashboardApplicationButton
+ */
+GtkWidget* xfdashboard_application_button_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_APPLICATION_BUTTON,
 							"label-style", XFDASHBOARD_LABEL_STYLE_BOTH,
@@ -494,7 +468,16 @@ ClutterActor* xfdashboard_application_button_new(void)
 							NULL));
 }
 
-ClutterActor* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo)
+/**
+ * xfdashboard_application_button_new_from_app_info:
+ * @inAppInfo: A #GAppInfo
+ *
+ * Creates a new application button and bind the application provided at
+ * @inAppInfo.
+ *
+ * Returns: (transfer full): A newly #XfdashboardApplicationButton
+ */
+GtkWidget* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppInfo)
 {
 	g_return_val_if_fail(G_IS_APP_INFO(inAppInfo), NULL);
 
@@ -505,7 +488,15 @@ ClutterActor* xfdashboard_application_button_new_from_app_info(GAppInfo *inAppIn
 							NULL));
 }
 
-/* Get/set application information for this application button */
+/**
+ * xfdashboard_application_button_get_app_info:
+ * @self: A #XfdashboardApplicationButton
+ *
+ * Returns the #GAppInfo of the application which was bound to the application
+ * button at @self.
+ *
+ * Returns: (transfer none): The #GAppInfo of application bound to this button
+ */
 GAppInfo* xfdashboard_application_button_get_app_info(XfdashboardApplicationButton *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), NULL);
@@ -513,6 +504,14 @@ GAppInfo* xfdashboard_application_button_get_app_info(XfdashboardApplicationButt
 	return(self->priv->appInfo);
 }
 
+/**
+ * xfdashboard_application_button_set_app_info:
+ * @self: A #XfdashboardApplicationButton
+ * @inAppInfo: A #GAppInfo
+ *
+ * Bind the application provided at @inAppInfo to the application button at
+ * @self.
+ */
 void xfdashboard_application_button_set_app_info(XfdashboardApplicationButton *self, GAppInfo *inAppInfo)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -572,7 +571,7 @@ void xfdashboard_application_button_set_app_info(XfdashboardApplicationButton *s
 			g_free(signalName);
 		}
 
-		/* Update actor */
+		/* Update widget */
 		_xfdashboard_application_button_update_text(self);
 		_xfdashboard_application_button_update_icon(self);
 		_xfdashboard_application_button_update_running_state(self);
@@ -582,7 +581,17 @@ void xfdashboard_application_button_set_app_info(XfdashboardApplicationButton *s
 	}
 }
 
-/* Get/set flag to show description */
+/**
+ * xfdashboard_application_button_get_show_description:
+ * @self: A #XfdashboardApplicationButton
+ *
+ * Returns flags if description of application bound to the application button
+ * at @self should be displayed also. It returns %FALSE if only the name of the
+ * application should be displayed and %TRUE if also the description of the
+ * application should be displayed.
+ *
+ * Returns: %FALSE if only title should be display or %TRUE if description also
+ */
 gboolean xfdashboard_application_button_get_show_description(XfdashboardApplicationButton *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), FALSE);
@@ -590,6 +599,22 @@ gboolean xfdashboard_application_button_get_show_description(XfdashboardApplicat
 	return(self->priv->showDescription);
 }
 
+/**
+ * xfdashboard_application_button_set_show_description:
+ * @self: A #XfdashboardApplicationButton
+ * @inShowDescription: %FALSE for title only and %TRUE for title and description
+ *
+ * Sets flag at application button at @self if only title or description also
+ * should be displayed.
+ *
+ * If @inShowDescription is %FALSE only the title of the application will be
+ * displayed and the format string of property XfdashboardApplicationButton:format-title-only
+ * will be used. See also xfdashboard_application_button_set_format_title_only().
+ *
+ * If @inShowDescription is %TRUE the title and the description of the application
+ * will be displayed and the format string of property XfdashboardApplicationButton:format-title-description
+ * will be used. See also xfdashboard_application_button_set_format_title_description().
+ */
 void xfdashboard_application_button_set_show_description(XfdashboardApplicationButton *self, gboolean inShowDescription)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -604,7 +629,7 @@ void xfdashboard_application_button_set_show_description(XfdashboardApplicationB
 		/* Set value */
 		priv->showDescription=inShowDescription;
 
-		/* Update actor */
+		/* Update widget */
 		_xfdashboard_application_button_update_text(self);
 
 		/* Notify about property change */
@@ -612,7 +637,15 @@ void xfdashboard_application_button_set_show_description(XfdashboardApplicationB
 	}
 }
 
-/* Get/set format string to use when displaying only title */
+/**
+ * xfdashboard_application_button_get_format_title_only:
+ * @self: A #XfdashboardApplicationButton
+ *
+ * Returns the markup format sring used at application button at @self if only
+ * the title of the bound application should be displayed.
+ *
+ * Returns: (transfer none): The markup format string
+ */
 const gchar* xfdashboard_application_button_get_format_title_only(XfdashboardApplicationButton *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), NULL);
@@ -620,6 +653,14 @@ const gchar* xfdashboard_application_button_get_format_title_only(XfdashboardApp
 	return(self->priv->formatTitleOnly);
 }
 
+/**
+ * xfdashboard_application_button_set_format_title_only:
+ * @self: A #XfdashboardApplicationButton
+ * @inFormat: A markup format string
+ *
+ * Sets the markup format sring used at application button at @self if only the
+ * title of the bound application should be displayed.
+ */
 void xfdashboard_application_button_set_format_title_only(XfdashboardApplicationButton *self, const gchar *inFormat)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -636,7 +677,7 @@ void xfdashboard_application_button_set_format_title_only(XfdashboardApplication
 		if(priv->formatTitleOnly) g_free(priv->formatTitleOnly);
 		priv->formatTitleOnly=g_strdup(inFormat);
 
-		/* Update actor */
+		/* Update widget */
 		_xfdashboard_application_button_update_text(self);
 
 		/* Notify about property change */
@@ -644,7 +685,15 @@ void xfdashboard_application_button_set_format_title_only(XfdashboardApplication
 	}
 }
 
-/* Get/set format string to use when displaying title and description */
+/**
+ * xfdashboard_application_button_get_format_title_description:
+ * @self: A #XfdashboardApplicationButton
+ *
+ * Returns the markup format sring used at application button at @self if the
+ * title and the description of the bound application should be displayed.
+ *
+ * Returns: (transfer none): The markup format string
+ */
 const gchar* xfdashboard_application_button_get_format_title_description(XfdashboardApplicationButton *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), NULL);
@@ -652,6 +701,14 @@ const gchar* xfdashboard_application_button_get_format_title_description(Xfdashb
 	return(self->priv->formatTitleDescription);
 }
 
+/**
+ * xfdashboard_application_button_set_format_title_description:
+ * @self: A #XfdashboardApplicationButton
+ * @inFormat: A markup format string
+ *
+ * Sets the markup format sring used at application button at @self if the
+ * title and the description of the bound application should be displayed.
+ */
 void xfdashboard_application_button_set_format_title_description(XfdashboardApplicationButton *self, const gchar *inFormat)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -668,7 +725,7 @@ void xfdashboard_application_button_set_format_title_description(XfdashboardAppl
 		if(priv->formatTitleDescription) g_free(priv->formatTitleDescription);
 		priv->formatTitleDescription=g_strdup(inFormat);
 
-		/* Update actor */
+		/* Update widget */
 		_xfdashboard_application_button_update_text(self);
 
 		/* Notify about property change */
@@ -676,7 +733,16 @@ void xfdashboard_application_button_set_format_title_description(XfdashboardAppl
 	}
 }
 
-/* Get display name of application button */
+/**
+ * xfdashboard_application_button_get_display_name:
+ * @self: A #XfdashboardApplicationButton
+ *
+ * Returns the display name of bound application of application button at @self.
+ * This is the title used for display.
+ *
+ * Returns: (transfer none): The title of application or %NULL if no application
+ *   is bound to application button
+ */
 const gchar* xfdashboard_application_button_get_display_name(XfdashboardApplicationButton *self)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
@@ -697,37 +763,25 @@ const gchar* xfdashboard_application_button_get_display_name(XfdashboardApplicat
 	return(title);
 }
 
-/* Get icon name of application button */
-const gchar* xfdashboard_application_button_get_icon_name(XfdashboardApplicationButton *self)
-{
-	XfdashboardApplicationButtonPrivate		*priv;
-	const gchar								*iconName;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), NULL);
-
-	priv=self->priv;
-	iconName=NULL;
-
-	/* Get icon where available */
-	if(priv->appInfo)
-	{
-		GIcon						*gicon;
-
-		gicon=g_app_info_get_icon(priv->appInfo);
-		if(gicon) iconName=g_icon_to_string(gicon);
-	}
-
-	/* Return display name */
-	return(iconName);
-}
-
-/* Execute command of represented application by application button */
+/**
+ * xfdashboard_application_button_execute:
+ * @self: A #XfdashboardApplicationButton
+ * @inContext: A #GAppLaunchContext or %NULL
+ *
+ * Launches the bound application of application button at @self in the launch
+ * context provided at @inContext if not %NULL.
+ *
+ * Returns: %TRUE if launching aplication was successful and %FALSE if launch
+ *   has failed.
+ */
 gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *self, GAppLaunchContext *inContext)
 {
 	XfdashboardApplicationButtonPrivate		*priv;
 	GError									*error;
 	gboolean								started;
 	GAppLaunchContext						*context;
+	XfdashboardNotification					*notification;
+	XfdashboardImageInfo					*icon;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), FALSE);
 	g_return_val_if_fail(!inContext || G_IS_APP_LAUNCH_CONTEXT(inContext), FALSE);
@@ -738,14 +792,27 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 	/* Launch application */
 	if(!priv->appInfo)
 	{
-		xfdashboard_notify(CLUTTER_ACTOR(self),
-							"dialog-error",
-							_("Launching application '%s' failed: %s"),
-							xfdashboard_application_button_get_display_name(self),
-							_("No information available for application"));
+		/* Send notification */
+		notification=xfdashboard_notification_new();
+
+		icon=xfdashboard_image_info_new_from_icon_name("dialog-error");
+		xfdashboard_notification_set_icon(notification, icon);
+		xfdashboard_image_info_unref(icon);
+
+		xfdashboard_notification_set_subject_va(notification,
+												_("Launching application '%s' failed"),
+												xfdashboard_application_button_get_display_name(self));
+		xfdashboard_notification_set_message(notification,
+												_("No information available for application"));
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Show warning */
 		g_warning("Launching application '%s' failed: %s",
 					xfdashboard_application_button_get_display_name(self),
 					"No information available for application");
+
+		/* Return FALSE to indicate that application was not started */
 		return(FALSE);
 	}
 
@@ -755,24 +822,33 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 	error=NULL;
 	if(!g_app_info_launch(priv->appInfo, NULL, context, &error))
 	{
-		/* Show notification about failed application launch */
-		xfdashboard_notify(CLUTTER_ACTOR(self),
-							xfdashboard_application_button_get_icon_name(self),
-							_("Launching application '%s' failed: %s"),
-							xfdashboard_application_button_get_display_name(self),
-							(error && error->message) ? error->message : _("unknown error"));
+		/* Send notification about failed application launch */
+		notification=xfdashboard_notification_new();
+		xfdashboard_notification_set_subject_va(notification,
+												_("Launching application '%s' failed"),
+												xfdashboard_application_button_get_display_name(self));
+		xfdashboard_notification_set_message(notification,
+												(error && error->message) ? error->message : _("Unknown error"));
+		xfdashboard_notification_set_icon(notification, xfdashboard_label_get_icon(XFDASHBOARD_LABEL(self)));
+		xfdashboard_notification_send(notification);
+		g_object_unref(notification);
+
+		/* Show warning */
 		g_warning("Launching application '%s' failed: %s",
 					xfdashboard_application_button_get_display_name(self),
-					(error && error->message) ? error->message : "unknown error");
+					error ? error->message : "Unknown error");
 		if(error) g_error_free(error);
 	}
 		else
 		{
-			/* Show notification about successful application launch */
-			xfdashboard_notify(CLUTTER_ACTOR(self),
-								xfdashboard_application_button_get_icon_name(self),
-								_("Application '%s' launched"),
-								xfdashboard_application_button_get_display_name(self));
+			/* Send notification about successful application launch */
+			notification=xfdashboard_notification_new();
+			xfdashboard_notification_set_subject_va(notification,
+													_("Application '%s' launched"),
+													xfdashboard_application_button_get_display_name(self));
+			xfdashboard_notification_set_icon(notification, xfdashboard_label_get_icon(XFDASHBOARD_LABEL(self)));
+			xfdashboard_notification_send(notification);
+			g_object_unref(notification);
 
 			/* Emit signal for successful application launch */
 			g_signal_emit_by_name(xfdashboard_core_get_default(), "application-launched", priv->appInfo);
@@ -786,178 +862,4 @@ gboolean xfdashboard_application_button_execute(XfdashboardApplicationButton *se
 
 	/* Return status */
 	return(started);
-}
-
-/* Add each open window of applicatio as menu item to pop-up menu*/
-guint xfdashboard_application_button_add_popup_menu_items_for_windows(XfdashboardApplicationButton *self,
-																		XfdashboardPopupMenu *inMenu)
-{
-	XfdashboardApplicationButtonPrivate		*priv;
-	guint									numberItems;
-	const GList								*windows;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), 0);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), 0);
-
-	priv=self->priv;
-	numberItems=0;
-
-	/* Add each open window to pop-up of application */
-	windows=xfdashboard_application_tracker_get_window_list_by_app_info(priv->appTracker, priv->appInfo);
-	if(windows)
-	{
-		const GList							*iter;
-		GList								*sortedList;
-		XfdashboardWindowTracker			*windowTracker;
-		XfdashboardWindowTrackerWindow		*window;
-		XfdashboardWindowTrackerWorkspace	*activeWorkspace;
-		XfdashboardWindowTrackerWorkspace	*windowWorkspace;
-		gboolean							separatorAdded;
-		ClutterActor						*menuItem;
-		gchar								*windowName;
-
-		/* Create sorted list of windows. The window is added to begin
-		 * of list if it is on active workspace and to end of list if it
-		 * is on any other workspace.
-		 */
-		windowTracker=xfdashboard_core_get_window_tracker(NULL);
-		activeWorkspace=xfdashboard_window_tracker_get_active_workspace(windowTracker);
-
-		sortedList=NULL;
-		for(iter=windows; iter; iter=g_list_next(iter))
-		{
-			/* Get window currently iterated */
-			window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
-			if(!window) continue;
-
-			/* Get workspace of window */
-			windowWorkspace=xfdashboard_window_tracker_window_get_workspace(window);
-
-			/* If window is on active workspace add to begin of sorted list,
-			 * otherwise add to end of sorted list.
-			 */
-			if(windowWorkspace==activeWorkspace)
-			{
-				sortedList=g_list_prepend(sortedList, window);
-			}
-				else
-				{
-					sortedList=g_list_append(sortedList, window);
-				}
-		}
-
-		/* Now add menu items for each window in sorted list */
-		separatorAdded=FALSE;
-		for(iter=sortedList; iter; iter=g_list_next(iter))
-		{
-			/* Get window currently iterated */
-			window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
-			if(!window) continue;
-
-			/* Get workspace of window */
-			windowWorkspace=xfdashboard_window_tracker_window_get_workspace(window);
-
-			/* Add separator if currently iterated window is not on active
-			 * workspace then all following windows are not on active workspace
-			 * anymore and a separator is added to split them from the ones
-			 * on active workspace. But add this separator only once.
-			 */
-			if(windowWorkspace!=activeWorkspace &&
-				!separatorAdded)
-			{
-				menuItem=xfdashboard_popup_menu_item_separator_new();
-				clutter_actor_set_x_expand(menuItem, TRUE);
-				xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-
-				separatorAdded=TRUE;
-			}
-
-			/* Create menu item for window */
-			menuItem=xfdashboard_popup_menu_item_button_new();
-			clutter_actor_set_x_expand(menuItem, TRUE);
-			xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-
-			windowName=g_markup_printf_escaped("%s", xfdashboard_window_tracker_window_get_name(window));
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), windowName);
-			g_free(windowName);
-
-			g_signal_connect(menuItem,
-								"activated",
-								G_CALLBACK(_xfdashboard_application_button_on_popup_menu_item_activate_window),
-								window);
-
-			/* Count number of menu items created */
-			numberItems++;
-		}
-
-		/* Release allocated resources */
-		g_list_free(sortedList);
-		g_object_unref(windowTracker);
-	}
-
-	/* Return number of menu items added to pop-up menu */
-	return(numberItems);
-}
-
-/* Add application actions as menu items to pop-up menu */
-guint xfdashboard_application_button_add_popup_menu_items_for_actions(XfdashboardApplicationButton *self,
-																		XfdashboardPopupMenu *inMenu)
-{
-	XfdashboardApplicationButtonPrivate			*priv;
-	guint										numberItems;
-	const GList									*actions;
-	const GList									*iter;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_BUTTON(self), 0);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inMenu), 0);
-
-	priv=self->priv;
-	numberItems=0;
-
-	/* Check if application actions can be requested */
-	if(XFDASHBOARD_IS_DESKTOP_APP_INFO(priv->appInfo))
-	{
-		/* Get actions and create a menu item for each one */
-		actions=xfdashboard_desktop_app_info_get_actions(XFDASHBOARD_DESKTOP_APP_INFO(priv->appInfo));
-		for(iter=actions; iter; iter=g_list_next(iter))
-		{
-			XfdashboardDesktopAppInfoAction		*action;
-			const gchar							*iconName;
-			ClutterActor						*menuItem;
-
-			/* Get currently iterated application action */
-			action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION(iter->data);
-			if(!action) continue;
-
-			/* Get icon name to determine style of pop-up menu item */
-			iconName=xfdashboard_desktop_app_info_action_get_icon_name(action);
-
-			/* Create pop-up menu item. If icon name is available then set
-			 * style to both (text+icon) and set icon. If icon name is NULL
-			 * then keep style at text-only.
-			 */
-			menuItem=xfdashboard_popup_menu_item_button_new();
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(menuItem), xfdashboard_desktop_app_info_action_get_name(action));
-			if(iconName)
-			{
-				xfdashboard_label_set_icon_name(XFDASHBOARD_LABEL(menuItem), iconName);
-				xfdashboard_label_set_style(XFDASHBOARD_LABEL(menuItem), XFDASHBOARD_LABEL_STYLE_BOTH);
-			}
-			clutter_actor_set_x_expand(menuItem, TRUE);
-			xfdashboard_popup_menu_add_item(inMenu, XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-
-			g_object_set_data_full(G_OBJECT(menuItem), "popup-menu-item-app-action", g_object_ref(action), g_object_unref);
-
-			g_signal_connect(menuItem,
-								"activated",
-								G_CALLBACK(_xfdashboard_application_button_on_popup_menu_item_application_action),
-								self);
-
-			/* Count number of menu items created */
-			numberItems++;
-		}
-	}
-
-	/* Return number of menu items added to pop-up menu */
-	return(numberItems);
 }

@@ -21,6 +21,24 @@
  * 
  */
 
+/**
+ * SECTION:scrollbar
+ * @short_description: A scroll bar
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardScrollbar is a widget for a horizontal or vertical scrollbar. It
+ * contains a slider whose position and size represents the current value within
+ * the range and the value range it covers.
+ *
+ * The scrollbar gets the .horizontal or .vertical class applied, depending on
+ * the scrollbar's orientation. The slider gets the class .slider applied and
+ * while dragging the slider the pseudo-class :dragged is set.
+ */
+ 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/scrollbar.h>
 
 #include <glib/gi18n-lib.h>
@@ -33,30 +51,28 @@
 struct _XfdashboardScrollbarPrivate
 {
 	/* Properties related */
-	ClutterOrientation		orientation;
-	gfloat					value;
-	gfloat					valueRange;
-	gfloat					range;
-	gfloat					pageSizeFactor;
-	gfloat					spacing;
-	gfloat					sliderWidth;
-	gfloat					sliderRadius;
-	ClutterColor			*sliderColor;
+	GtkOrientation				orientation;
+
+	gfloat						value;
+	gfloat						valueRange;
+	gfloat						range;
+	gfloat						pageSizeFraction;
+
+	gint						spacing;
+	gint						sliderWidth;
 
 	/* Instance related */
-	ClutterContent			*slider;
-	ClutterSize				lastViewportSize;
-	ClutterSize				lastSliderSize;
-	gfloat					sliderPosition, sliderSize;
-	gfloat					dragAlignment;
-	ClutterInputDevice		*dragDevice;
-	guint					signalButtonReleasedID;
-	guint					signalMotionEventID;
+	GtkWidget					*slider;
+
+	gboolean					canDrag;
+	gdouble						dragStartX;
+	gdouble						dragStartY;
+	gfloat						dragAlignment;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardScrollbar,
 							xfdashboard_scrollbar,
-							XFDASHBOARD_TYPE_BACKGROUND)
+							XFDASHBOARD_TYPE_ACTOR)
 
 /* Properties */
 enum
@@ -65,13 +81,11 @@ enum
 
 	PROP_ORIENTATION,
 	PROP_VALUE,
-	PROP_VALUE_RANGE,
 	PROP_RANGE,
-	PROP_PAGE_SIZE_FACTOR,
+	PROP_VALUE_RANGE,
+	PROP_PAGE_SIZE_FRACTION,
 	PROP_SPACING,
 	PROP_SLIDER_WIDTH,
-	PROP_SLIDER_RADIUS,
-	PROP_SLIDER_COLOR,
 
 	PROP_LAST
 };
@@ -88,45 +102,47 @@ enum
 
 static guint XfdashboardScrollbarSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Get value from coord */
 static gfloat _xfdashboard_scrollbar_get_value_from_coord(XfdashboardScrollbar *self,
-															gfloat inX,
-															gfloat inY,
+															gint inX,
+															gint inY,
 															gfloat inAlignment)
 {
 	XfdashboardScrollbarPrivate		*priv;
-	gfloat							coord;
-	gfloat							width;
-	gfloat							value;
+	gint							coord;
+	gint							width;
+	gint							value;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
-	g_return_val_if_fail(inAlignment>=0.0f && inAlignment<=1.0f, 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0);
+	g_return_val_if_fail(inAlignment>=0.0f && inAlignment<=1.0f, 0);
 
 	priv=self->priv;
+	value=0;
 
 	/* Get coordinate for calculation depending on orientation and
 	 * subtract spacing
 	 */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
 		coord=inX;
-		width=priv->lastSliderSize.width;
+		width=gtk_widget_get_width(GTK_WIDGET(self));
 	}
 		else
 		{
 			coord=inY;
-			width=priv->lastSliderSize.height;
+			width=gtk_widget_get_height(GTK_WIDGET(self));
 		}
 
 	coord-=priv->spacing;
 
-	/* Apply alignment */
-	coord-=(priv->sliderSize*inAlignment);
+	/* Calculate new value by coordinate and apply alignment */
+	value=((gfloat)coord/(gfloat)width)*priv->range;
+	value-=(priv->valueRange*inAlignment);
 
-	/* Calculate new value to set by coordinate */
-	value=(coord/width)*priv->range;
+	/* Ensure value is within (selectable) range */
 	value=MAX(0.0f, value);
 	value=MIN(value, priv->range-priv->valueRange);
 
@@ -134,386 +150,304 @@ static gfloat _xfdashboard_scrollbar_get_value_from_coord(XfdashboardScrollbar *
 	return(value);
 }
 
-/* Pointer moved inside scroll bar (usually called after button-pressed event) */
-static gboolean _xfdashboard_scrollbar_on_motion_event(ClutterActor *inActor,
-														ClutterEvent *inEvent,
-														gpointer inUserData)
+/* Drag ends at scroll bar (will only be called if drag has begun) */
+static void _xfdashboard_scrollbar_on_drag_end(XfdashboardScrollbar* self,
+												gdouble inOffsetX,
+												gdouble inOffsetY,
+												gpointer inUserData)
 {
-	XfdashboardScrollbar			*self;
 	XfdashboardScrollbarPrivate		*priv;
-	gfloat							eventX, eventY;
-	gfloat							x, y;
-	gfloat							value;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor), FALSE);
-	g_return_val_if_fail(inEvent, FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
 
-	self=XFDASHBOARD_SCROLLBAR(inActor);
 	priv=self->priv;
 
-	/* Get coords where event happened */
-	clutter_event_get_coords(inEvent, &eventX, &eventY);
-	if(!clutter_actor_transform_stage_point(inActor, eventX, eventY, &x, &y)) return(FALSE);
-
-	/* Set value from motion */
-	value=_xfdashboard_scrollbar_get_value_from_coord(self, x, y, priv->dragAlignment);
-	xfdashboard_scrollbar_set_value(self, value);
-
-	return(CLUTTER_EVENT_STOP);
-}
-
-/* User released button in scroll bar */
-static gboolean _xfdashboard_scrollbar_on_button_released(ClutterActor *inActor,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
-{
-	XfdashboardScrollbar			*self;
-	XfdashboardScrollbarPrivate		*priv;
-	gfloat							eventX, eventY;
-	gfloat							x, y;
-	gfloat							value;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor), FALSE);
-	g_return_val_if_fail(inEvent, FALSE);
-
-	self=XFDASHBOARD_SCROLLBAR(inActor);
-	priv=self->priv;
-
-	/* If user did not release a left-click do nothing */
-	if(clutter_event_get_button(inEvent)!=1) return(FALSE);
-
-	/* Release exclusive handling of pointer events and
-	 * disconnect motion and button-release events
-	 */
-	if(priv->dragDevice)
-	{
-		clutter_input_device_ungrab(priv->dragDevice);
-		priv->dragDevice=NULL;
-	}
-
-	if(priv->signalMotionEventID)
-	{
-		g_signal_handler_disconnect(inActor, priv->signalMotionEventID);
-		priv->signalMotionEventID=0L;
-	}
-
-	if(priv->signalButtonReleasedID)
-	{
-		g_signal_handler_disconnect(inActor, priv->signalButtonReleasedID);
-		priv->signalButtonReleasedID=0L;
-	}
+	/* Prevent further drag'n'drop updates as it ended now */
+	priv->canDrag=FALSE;
 
 	/* Remove style */
-	xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(self), "pressed");
-
-	/* Get coords where event happened */
-	clutter_event_get_coords(inEvent, &eventX, &eventY);
-	if(!clutter_actor_transform_stage_point(inActor, eventX, eventY, &x, &y)) return(FALSE);
-
-	/* Set new value */
-	value=_xfdashboard_scrollbar_get_value_from_coord(self, x, y, priv->dragAlignment);
-	xfdashboard_scrollbar_set_value(self, value);
-
-	return(CLUTTER_EVENT_STOP);
+	xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->slider), "dragged");
 }
 
-/* User pressed button in scroll bar */
-static gboolean _xfdashboard_scrollbar_on_button_pressed(ClutterActor *inActor,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
+/* Drag begun and was updated at scroll bar */
+static void _xfdashboard_scrollbar_on_drag_update(XfdashboardScrollbar* self,
+													gdouble inOffsetX,
+													gdouble inOffsetY,
+													gpointer inUserData)
 {
-	XfdashboardScrollbar			*self;
 	XfdashboardScrollbarPrivate		*priv;
-	gfloat							eventX, eventY;
-	gfloat							x, y;
+	gdouble							widgetX, widgetY;
 	gfloat							value;
-	gfloat							dragOffset;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor), FALSE);
-	g_return_val_if_fail(inEvent, FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
 
-	self=XFDASHBOARD_SCROLLBAR(inActor);
 	priv=self->priv;
 
-	/* If user left-clicked into scroll bar adjust value to point
-	 * where the click happened
+	/* Check if drag'n'drop was allowed by button press event handler */
+	if(!priv->canDrag) return;
+
+	/* Translate coordinate where drag update into value but respect alignment */
+	widgetX=priv->dragStartX+inOffsetX;
+	widgetY=priv->dragStartY+inOffsetY;
+
+	value=_xfdashboard_scrollbar_get_value_from_coord(self, widgetX, widgetY, priv->dragAlignment);
+
+	/* Set value from motion */
+	xfdashboard_scrollbar_set_value(self, value);
+}
+
+/* Drag begins at scroll bar */
+static void _xfdashboard_scrollbar_on_drag_begin(XfdashboardScrollbar* self,
+													gdouble inStartX,
+													gdouble inStartY,
+													gpointer inUserData)
+{
+	XfdashboardScrollbarPrivate		*priv;
+	gfloat							value;
+
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
+
+	priv=self->priv;
+
+	/* Check if drag'n'drop was allowed by button press event handler */
+	if(!priv->canDrag) return;
+
+	/* Remember where drag begun */
+	priv->dragStartX=inStartX;
+	priv->dragStartY=inStartY;
+
+	/* Translate coordinate where click into value */
+	value=_xfdashboard_scrollbar_get_value_from_coord(self, inStartX, inStartY, 0.0f);
+
+	/* Calculate alignment to keep slider to same distance to pointer while
+	 * drag'n'drop of slider.
 	 */
-	if(clutter_event_get_button(inEvent)!=1) return(FALSE);
+	priv->dragAlignment=(value-priv->value)/priv->valueRange;
 
-	/* Get coords where event happened. If coords are not in bar handle set value
-	 * otherwise only determine offset used in event handlers and do not adjust
-	 * value as this would cause a movement of bar handle */
-	clutter_event_get_coords(inEvent, &eventX, &eventY);
-	if(!clutter_actor_transform_stage_point(inActor, eventX, eventY, &x, &y)) return(FALSE);
+	/* Add style */
+	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(priv->slider), "dragged");
+}
 
-	value=_xfdashboard_scrollbar_get_value_from_coord(self, x, y, 0.0f);
+/* Button press and release events started in scroll bar */
+static void _xfdashboard_scrollbar_on_button_pressed(XfdashboardScrollbar *self,
+														guint inNumberPress,
+														gdouble inX,
+														gdouble inY,
+														gpointer inUserData)
+{
+	XfdashboardScrollbarPrivate		*priv;
+	GtkGestureClick					*gesture;
+	gfloat							value;
+
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
+	g_return_if_fail(GTK_IS_GESTURE_CLICK(inUserData));
+
+	priv=self->priv;
+	gesture=GTK_GESTURE_CLICK(inUserData);
+
+	/* If user did not clicked into scroll bar with primary button or clicked
+	 * more than once into scrollbar, do nothing.
+	 */
+	if(gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(gesture))!=GDK_BUTTON_PRIMARY ||
+		inNumberPress>1)
+	{
+		return;
+	}
+
+	/* Translate coordinate where click into value */
+	value=_xfdashboard_scrollbar_get_value_from_coord(self, inX, inY, 0.0f);
+
+	/* If value translated from coordinates is within the values covered by
+	 * slider, just set new value.
+	 */
 	if(value<priv->value || value>=(priv->value+priv->valueRange))
 	{
 		/* Set new value */
-		value=_xfdashboard_scrollbar_get_value_from_coord(self, x, y, 0.5f);
+		value=_xfdashboard_scrollbar_get_value_from_coord(self, inX, inY, 0.5f);
 		xfdashboard_scrollbar_set_value(self, value);
-		return(FALSE);
+
+		/* Prevent drag'n'drop until button was released */
+		priv->canDrag=FALSE;
+		return;
 	}
 
-	/* Remember event values for drag'n'drop of slider */
-	dragOffset=-(priv->spacing+priv->sliderPosition);
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) dragOffset+=x;
-		else dragOffset+=y;
-
-	priv->dragAlignment=dragOffset/priv->sliderSize;
-
-	/* Connect signals for motion and button-release events */
-	priv->signalMotionEventID=g_signal_connect_after(inActor,
-														"motion-event",
-														G_CALLBACK(_xfdashboard_scrollbar_on_motion_event),
-														NULL);
-	priv->signalButtonReleasedID=g_signal_connect_after(inActor,
-															"button-release-event",
-															G_CALLBACK(_xfdashboard_scrollbar_on_button_released),
-															NULL);
-
-	/* Add style */
-	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "pressed");
-
-	/* Handle pointer events exclusively */
-	priv->dragDevice=clutter_event_get_device(inEvent);
-	clutter_input_device_grab(priv->dragDevice, inActor);
-
-	return(CLUTTER_EVENT_STOP);
+	/* If we get here, drag'n'drop of slider is possible as event happened in
+	 * slider.
+	 */
+	priv->canDrag=TRUE;
 }
 
 /* A scroll event occured in scroll bar (e.g. by mouse-wheel) */
-static gboolean _xfdashboard_scrollbar_on_scroll_event(ClutterActor *inActor,
-														ClutterEvent *inEvent,
-														gpointer inUserData)
+static gboolean _xfdashboard_scrollbar_on_scroll_event(XfdashboardScrollbar *self,
+														gdouble inDeltaX,
+														gdouble inDeltaY,
+														GtkEventControllerScroll *inEventController)
+{
+	XfdashboardScrollbarPrivate		*priv;
+	GdkModifierType					state;
+	gboolean						fineScrolling;
+	GdkScrollUnit					unit;
+	gdouble							delta;
+	gdouble							value;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), GDK_EVENT_STOP);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER(inEventController), GDK_EVENT_STOP);
+
+	priv=self->priv;
+	fineScrolling=FALSE;
+
+	/* Check if fine scrolling by pressing the SHIFT key is requested */
+	state=gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(inEventController));
+	if(state & GDK_SHIFT_MASK) fineScrolling=TRUE;
+
+	/* Get scroll unit */
+	unit=gtk_event_controller_scroll_get_unit(inEventController);
+
+	/* Depending on orientation get the delta to handle */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) delta=inDeltaX;
+		else delta=inDeltaY;
+
+	/* If delta is not zero, update this scrollbar by delta */
+	if(delta!=0.0f)
+	{
+		/* Get current value of scrollbar */
+		value=priv->value;
+
+		/* Adjust value of scrollbar by delta depending on unit */
+		if(unit==GDK_SCROLL_UNIT_WHEEL)
+		{
+			if(fineScrolling) value+=delta*(priv->valueRange*MIN(0.1f, priv->pageSizeFraction));
+				else value+=delta*(priv->valueRange*priv->pageSizeFraction);
+		}
+			else
+			{
+				value+=delta;
+			}
+
+		value=MAX(value, 0.0f);
+
+		/* Set new value at scrollbar */
+		xfdashboard_scrollbar_set_value(self, value);
+	}
+
+	return(GDK_EVENT_STOP);
+}
+
+
+/* IMPLEMENTATION: XfdashboardActor */
+
+/* Allocate position and size of actor and its children */
+static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
+											const GtkAllocation *inAllocation,
+											gint inBaseline)
 {
 	XfdashboardScrollbar			*self;
 	XfdashboardScrollbarPrivate		*priv;
-	gfloat							value;
-	gfloat							directionFactor;
+	gfloat							valueRange;
+	gint							barSize;
+	GtkAllocation					barAllocation;
+	gint							sliderAllocationWidth, sliderAllocationHeight;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor), FALSE);
-	g_return_val_if_fail(inEvent, FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(inActor));
+	g_return_if_fail(inAllocation!=NULL);
+	g_return_if_fail(inBaseline>=-1);
 
 	self=XFDASHBOARD_SCROLLBAR(inActor);
 	priv=self->priv;
+	valueRange=0;
 
-	/* Get direction of scroll event */
-	switch(clutter_event_get_scroll_direction(inEvent))
-	{
-		case CLUTTER_SCROLL_UP:
-		case CLUTTER_SCROLL_LEFT:
-			directionFactor=-priv->pageSizeFactor;
-			break;
-
-		case CLUTTER_SCROLL_DOWN:
-		case CLUTTER_SCROLL_RIGHT:
-			directionFactor=priv->pageSizeFactor;
-			break;
-
-		/* Unhandled directions */
-		default:
-			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot handle scroll direction %d in %s",
-								clutter_event_get_scroll_direction(inEvent),
-								G_OBJECT_TYPE_NAME(self));
-			return(CLUTTER_EVENT_PROPAGATE);
-	}
-
-	/* Calculate new value by increasing or decreasing value by value-range
-	 * of slider and adjust new value to fit into range (respecting value-range)
+	/* Calculate position and size of slider depending on value, range and
+	 * allocation of this widget (which will be reduced by spacing).
 	 */
-	value=priv->value+(priv->valueRange*directionFactor);
-	value=MAX(value, 0);
-	value=MIN(priv->range-priv->valueRange, value);
+	sliderAllocationWidth=MAX(0, inAllocation->width-(2*priv->spacing));
+	sliderAllocationHeight=MAX(0, inAllocation->height-(2*priv->spacing));
 
-	/* Set new value */
-	xfdashboard_scrollbar_set_value(self, value);
-
-	return(CLUTTER_EVENT_STOP);
-}
-
-/* Rectangle canvas should be redrawn */
-static gboolean _xfdashboard_scrollbar_on_draw_slider(XfdashboardScrollbar *self,
-														cairo_t *inContext,
-														int inWidth,
-														int inHeight,
-														gpointer inUserData)
-{
-	XfdashboardScrollbarPrivate		*priv;
-	gdouble							radius;
-	gdouble							top, left, bottom, right;
-	gdouble							barValueRange;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), TRUE);
-	g_return_val_if_fail(CLUTTER_IS_CANVAS(inUserData), TRUE);
-
-	priv=self->priv;
-
-	/* Clear current contents of the canvas */
-	cairo_save(inContext);
-	cairo_set_operator(inContext, CAIRO_OPERATOR_CLEAR);
-	cairo_paint(inContext);
-	cairo_restore(inContext);
-
-	cairo_set_operator(inContext, CAIRO_OPERATOR_OVER);
-
-	/* Set color for slider */
-	if(priv->sliderColor) clutter_cairo_set_source_color(inContext, priv->sliderColor);
-
-	/* Determine radius for rounded corners */
-	radius=MIN(priv->sliderRadius, inWidth/2.0f);
-	radius=MIN(radius, inHeight/2.0f);
-
-	/* Calculate bounding coordinates for slider and viewport */
-	priv->lastViewportSize.width=inWidth;
-	priv->lastViewportSize.height=inHeight;
-	priv->lastSliderSize.width=MAX(0, inWidth-(2*priv->spacing));
-	priv->lastSliderSize.height=MAX(0, inHeight-(2*priv->spacing));
-
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
-		if(priv->range > priv->lastViewportSize.width)
-		{
-			priv->sliderSize=(priv->lastViewportSize.width/priv->range)*priv->lastSliderSize.width;
-		}
-			else priv->sliderSize=priv->lastSliderSize.width;
+		valueRange=(gfloat)sliderAllocationWidth;
+		valueRange+=xfdashboard_actor_get_padding_left(XFDASHBOARD_ACTOR(self));
+		valueRange+=xfdashboard_actor_get_padding_right(XFDASHBOARD_ACTOR(self));
 
-		barValueRange=(priv->sliderSize/priv->lastSliderSize.width)*priv->range;
+		barSize=(valueRange/priv->range)*sliderAllocationWidth;
+		barSize=MAX(barSize, priv->sliderWidth);
 
-		priv->sliderPosition=MAX(0, (priv->value/priv->range)*priv->lastSliderSize.width);
-		priv->sliderPosition=MIN(priv->sliderPosition, priv->lastSliderSize.width);
-		if(priv->sliderPosition+priv->sliderSize>priv->lastSliderSize.width) priv->sliderPosition=priv->lastSliderSize.width-priv->sliderSize;
-
-		top=priv->spacing;
-		bottom=priv->lastSliderSize.height;
-		left=priv->sliderPosition;
-		right=priv->sliderPosition+priv->sliderSize;
+		barAllocation.x=((priv->value/priv->range)*sliderAllocationWidth)+priv->spacing;
+		barAllocation.y=priv->spacing;
+		barAllocation.width=barSize;
+		barAllocation.height=sliderAllocationHeight;
 	}
 		else
 		{
-			if(priv->range > priv->lastViewportSize.height)
-			{
-				priv->sliderSize=(priv->lastViewportSize.height/priv->range)*priv->lastSliderSize.height;
-			}
-				else priv->sliderSize=priv->lastSliderSize.height;
+			valueRange=(gfloat)sliderAllocationHeight;
+			valueRange+=xfdashboard_actor_get_padding_top(XFDASHBOARD_ACTOR(self));
+			valueRange+=xfdashboard_actor_get_padding_bottom(XFDASHBOARD_ACTOR(self));
 
-			barValueRange=(priv->sliderSize/priv->lastSliderSize.height)*priv->range;
+			barSize=(valueRange/priv->range)*sliderAllocationHeight;
+			barSize=MAX(barSize, priv->sliderWidth);
 
-			priv->sliderPosition=MAX(0, (priv->value/priv->range)*priv->lastSliderSize.height);
-			priv->sliderPosition=MIN(priv->sliderPosition, priv->lastSliderSize.height);
-			if(priv->sliderPosition+priv->sliderSize>priv->lastSliderSize.height) priv->sliderPosition=priv->lastSliderSize.height-priv->sliderSize;
-
-			left=priv->spacing;
-			right=priv->lastSliderSize.width;
-			top=priv->sliderPosition;
-			bottom=priv->sliderPosition+priv->sliderSize;
+			barAllocation.x=priv->spacing;
+			barAllocation.y=((priv->value/priv->range)*sliderAllocationHeight)+priv->spacing;
+			barAllocation.width=sliderAllocationWidth;
+			barAllocation.height=barSize;
 		}
 
-	/* Draw slider */
-	if(radius>0.0f)
+	barAllocation.x+=inAllocation->x;
+	barAllocation.y+=inAllocation->y;
+
+	gtk_widget_size_allocate(priv->slider, &barAllocation, inBaseline);
+
+	/* Only set value range only if changed */
+	if(valueRange!=priv->valueRange)
 	{
-		cairo_move_to(inContext, left, top+radius);
-		cairo_arc(inContext, left+radius, top+radius, radius, G_PI, G_PI*1.5);
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
 
-		cairo_line_to(inContext, right-radius, top);
-		cairo_arc(inContext, right-radius, top+radius, radius, G_PI*1.5, 0);
-
-		cairo_line_to(inContext, right, bottom-radius);
-		cairo_arc(inContext, right-radius, bottom-radius, radius, 0, G_PI/2.0);
-
-		cairo_line_to(inContext, left+radius, bottom);
-		cairo_arc(inContext, left+radius, bottom-radius, radius, G_PI/2.0, G_PI);
-
-		cairo_line_to(inContext, left, radius);
-	}
-		else
-		{
-			cairo_rectangle(inContext, left, top, right, bottom);
-		}
-
-	cairo_fill(inContext);
-
-	/* Set value if changed */
-	if(barValueRange!=priv->valueRange)
-	{
-		/* Set value */
-		priv->valueRange=barValueRange;
+		/* Set new value */
+		priv->valueRange=valueRange;
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE_RANGE]);
 
-		/* Adjust value to fit into range (respecting value-range) if needed */
-		if(priv->value+priv->valueRange>priv->range)
-		{
-			xfdashboard_scrollbar_set_value(self, priv->range-priv->valueRange);
-		}
-	}
+		/* Now as value range has changed, check if value is still in range by
+		 * setting the current value again.
+		 */
+		xfdashboard_scrollbar_set_value(self, priv->value);
 
-	/* Done drawing */
-	return(CLUTTER_EVENT_STOP);
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
+	}
 }
 
-/* IMPLEMENTATION: ClutterActor */
-
-/* Get preferred width/height */
-static void _xfdashboard_scrollbar_get_preferred_height(ClutterActor *self,
-														gfloat inForWidth,
-														gfloat *outMinHeight,
-														gfloat *outNaturalHeight)
+/* Get preferred width */
+static void _xfdashboard_scrollbar_get_preferred_width(XfdashboardActor *inActor,
+														gint inForHeight,
+														gint *outMinWidth,
+														gint *outNaturalWidth)
 {
-	XfdashboardScrollbarPrivate		*priv=XFDASHBOARD_SCROLLBAR(self)->priv;
-	gfloat							minHeight, naturalHeight;
+	XfdashboardScrollbar				*self;
+	XfdashboardScrollbarPrivate			*priv;
+	gint								minWidth, naturalWidth;
+	XfdashboardActorClass				*actorClass;
 
-	minHeight=naturalHeight=0.0f;
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
+	g_return_if_fail(inForHeight>=-1);
+
+	self=XFDASHBOARD_SCROLLBAR(inActor);
+	priv=self->priv;
+	minWidth=naturalWidth=0;
 
 	/* Determine sizes */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
-	{
-		minHeight=naturalHeight=(2*priv->spacing)+priv->sliderWidth;
-	}
-		else
-		{
-			/* Call parent's class method to determine sizes */
-			ClutterActorClass		*actorClass=CLUTTER_ACTOR_CLASS(xfdashboard_scrollbar_parent_class);
-
-			if(actorClass->get_preferred_height)
-			{
-				actorClass->get_preferred_height(self,
-												inForWidth,
-												&minHeight,
-												&naturalHeight);
-			}
-		}
-
-	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
-	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
-}
-
-static void _xfdashboard_scrollbar_get_preferred_width(ClutterActor *self,
-														gfloat inForHeight,
-														gfloat *outMinWidth,
-														gfloat *outNaturalWidth)
-{
-	XfdashboardScrollbarPrivate		*priv=XFDASHBOARD_SCROLLBAR(self)->priv;
-	gfloat							minWidth, naturalWidth;
-
-	minWidth=naturalWidth=0.0f;
-
-	/* Determine sizes */
-	if(priv->orientation==CLUTTER_ORIENTATION_VERTICAL)
+	if(priv->orientation==GTK_ORIENTATION_VERTICAL)
 	{
 		minWidth=naturalWidth=(2*priv->spacing)+priv->sliderWidth;
 	}
 		else
 		{
 			/* Call parent's class method to determine sizes */
-			ClutterActorClass		*actorClass=CLUTTER_ACTOR_CLASS(xfdashboard_scrollbar_parent_class);
-
+			actorClass=XFDASHBOARD_ACTOR_CLASS(xfdashboard_scrollbar_parent_class);
 			if(actorClass->get_preferred_width)
 			{
-				actorClass->get_preferred_width(self,
+				actorClass->get_preferred_width(inActor,
 												inForHeight,
 												&minWidth,
 												&naturalWidth);
@@ -525,21 +459,47 @@ static void _xfdashboard_scrollbar_get_preferred_width(ClutterActor *self,
 	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_scrollbar_allocate(ClutterActor *self,
-												const ClutterActorBox *inBox,
-												ClutterAllocationFlags inFlags)
+/* Get preferred width/height */
+static void _xfdashboard_scrollbar_get_preferred_height(XfdashboardActor *inActor,
+														gint inForWidth,
+														gint *outMinHeight,
+														gint *outNaturalHeight)
 {
-	XfdashboardScrollbarPrivate		*priv=XFDASHBOARD_SCROLLBAR(self)->priv;
+	XfdashboardScrollbar				*self;
+	XfdashboardScrollbarPrivate			*priv;
+	gint								minHeight, naturalHeight;
+	XfdashboardActorClass				*actorClass;
 
-	/* Chain up to store the allocation of the actor */
-	CLUTTER_ACTOR_CLASS(xfdashboard_scrollbar_parent_class)->allocate(self, inBox, inFlags);
+	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
+	g_return_if_fail(inForWidth>=-1);
 
-	/* Set size of slider canvas */
-	clutter_canvas_set_size(CLUTTER_CANVAS(priv->slider),
-								clutter_actor_box_get_width(inBox),
-								clutter_actor_box_get_height(inBox));
+	self=XFDASHBOARD_SCROLLBAR(inActor);
+	priv=self->priv;
+	minHeight=naturalHeight=0;
+
+	/* Determine sizes */
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+	{
+		minHeight=naturalHeight=(2*priv->spacing)+priv->sliderWidth;
+	}
+		else
+		{
+			/* Call parent's class method to determine sizes */
+			actorClass=XFDASHBOARD_ACTOR_CLASS(xfdashboard_scrollbar_parent_class);
+			if(actorClass->get_preferred_height)
+			{
+				actorClass->get_preferred_height(inActor,
+													inForWidth,
+													&minHeight,
+													&naturalHeight);
+			}
+		}
+
+	/* Store sizes computed */
+	if(outMinHeight) *outMinHeight=minHeight;
+	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -550,48 +510,24 @@ static void _xfdashboard_scrollbar_dispose(GObject *inObject)
 	XfdashboardScrollbarPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
-	if(priv->sliderColor)
-	{
-		clutter_color_free(priv->sliderColor);
-		priv->sliderColor=NULL;
-	}
-
 	if(priv->slider)
 	{
-		g_object_unref(priv->slider);
+		gtk_widget_unparent(priv->slider);
 		priv->slider=NULL;
-	}
-
-	if(priv->dragDevice)
-	{
-		clutter_input_device_ungrab(priv->dragDevice);
-		priv->dragDevice=NULL;
-	}
-
-	if(priv->signalMotionEventID)
-	{
-		g_signal_handler_disconnect(self, priv->signalMotionEventID);
-		priv->signalMotionEventID=0L;
-	}
-
-	if(priv->signalButtonReleasedID)
-	{
-		g_signal_handler_disconnect(self, priv->signalButtonReleasedID);
-		priv->signalButtonReleasedID=0L;
 	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_scrollbar_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_scrollbar_set_property(GObject *inObject,
 												guint inPropID,
 												const GValue *inValue,
 												GParamSpec *inSpec)
 {
 	XfdashboardScrollbar		*self=XFDASHBOARD_SCROLLBAR(inObject);
-	
+
 	switch(inPropID)
 	{
 		case PROP_ORIENTATION:
@@ -606,24 +542,16 @@ static void _xfdashboard_scrollbar_set_property(GObject *inObject,
 			xfdashboard_scrollbar_set_range(self, g_value_get_float(inValue));
 			break;
 
-		case PROP_PAGE_SIZE_FACTOR:
-			xfdashboard_scrollbar_set_page_size_factor(self, g_value_get_float(inValue));
+		case PROP_PAGE_SIZE_FRACTION:
+			xfdashboard_scrollbar_set_page_size_fraction(self, g_value_get_float(inValue));
 			break;
 
 		case PROP_SPACING:
-			xfdashboard_scrollbar_set_spacing(self, g_value_get_float(inValue));
+			xfdashboard_scrollbar_set_spacing(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_SLIDER_WIDTH:
-			xfdashboard_scrollbar_set_slider_width(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_SLIDER_RADIUS:
-			xfdashboard_scrollbar_set_slider_radius(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_SLIDER_COLOR:
-			xfdashboard_scrollbar_set_slider_color(self, clutter_value_get_color(inValue));
+			xfdashboard_scrollbar_set_slider_width(self, g_value_get_int(inValue));
 			break;
 
 		default:
@@ -632,6 +560,7 @@ static void _xfdashboard_scrollbar_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_scrollbar_get_property(GObject *inObject,
 												guint inPropID,
 												GValue *outValue,
@@ -649,32 +578,24 @@ static void _xfdashboard_scrollbar_get_property(GObject *inObject,
 			g_value_set_float(outValue, self->priv->value);
 			break;
 
-		case PROP_VALUE_RANGE:
-			g_value_set_float(outValue, self->priv->valueRange);
-			break;
-
 		case PROP_RANGE:
 			g_value_set_float(outValue, self->priv->range);
 			break;
 
-		case PROP_PAGE_SIZE_FACTOR:
-			g_value_set_float(outValue, self->priv->pageSizeFactor);
+		case PROP_VALUE_RANGE:
+			g_value_set_float(outValue, self->priv->valueRange);
+			break;
+
+		case PROP_PAGE_SIZE_FRACTION:
+			g_value_set_float(outValue, self->priv->pageSizeFraction);
 			break;
 
 		case PROP_SPACING:
-			g_value_set_float(outValue, self->priv->spacing);
+			g_value_set_int(outValue, self->priv->spacing);
 			break;
 
 		case PROP_SLIDER_WIDTH:
-			g_value_set_float(outValue, self->priv->sliderWidth);
-			break;
-
-		case PROP_SLIDER_RADIUS:
-			g_value_set_float(outValue, self->priv->sliderRadius);
-			break;
-
-		case PROP_SLIDER_COLOR:
-			clutter_value_set_color(outValue, self->priv->sliderColor);
+			g_value_set_int(outValue, self->priv->sliderWidth);
 			break;
 
 		default:
@@ -690,7 +611,6 @@ static void _xfdashboard_scrollbar_get_property(GObject *inObject,
 static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 {
 	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
@@ -698,19 +618,31 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 	gobjectClass->get_property=_xfdashboard_scrollbar_get_property;
 	gobjectClass->dispose=_xfdashboard_scrollbar_dispose;
 
-	clutterActorClass->get_preferred_width=_xfdashboard_scrollbar_get_preferred_width;
-	clutterActorClass->get_preferred_height=_xfdashboard_scrollbar_get_preferred_height;
-	clutterActorClass->allocate=_xfdashboard_scrollbar_allocate;
+	actorClass->allocate=_xfdashboard_scrollbar_allocate;
+	actorClass->get_preferred_width=_xfdashboard_scrollbar_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_scrollbar_get_preferred_height;
 
 	/* Define properties */
+	/**
+	 * XfdashboardScrollbar:orientation:
+	 *
+	 * The orientation of scrollbar.
+	 */
 	XfdashboardScrollbarProperties[PROP_ORIENTATION]=
 		g_param_spec_enum("orientation",
 							"Orientation",
 							"Defines if scrollbar is horizontal or vertical",
-							CLUTTER_TYPE_ORIENTATION,
-							CLUTTER_ORIENTATION_HORIZONTAL,
+							GTK_TYPE_ORIENTATION,
+							GTK_ORIENTATION_HORIZONTAL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardScrollbar:value:
+	 *
+	 * The current value of scrollbar.
+	 *
+	 * Note that values will be restricted to `range` minus `value-range`.
+	 */
 	XfdashboardScrollbarProperties[PROP_VALUE]=
 		g_param_spec_float("value",
 							"Value",
@@ -719,14 +651,11 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 							0.0f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardScrollbarProperties[PROP_VALUE_RANGE]=
-		g_param_spec_float("value-range",
-							"Value range",
-							"The range the slider of scroll bar covers",
-							0.0f, G_MAXFLOAT,
-							0.0f,
-							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-
+	/**
+	 * XfdashboardScrollbar:range:
+	 *
+	 * The maximum value of scrollbar.
+	 */
 	XfdashboardScrollbarProperties[PROP_RANGE]=
 		g_param_spec_float("range",
 							"Range",
@@ -735,56 +664,75 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 							1.0f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FACTOR]=
-		g_param_spec_float("page-size-factor",
-							"Page size factor",
-							"The factor of value range to increase or decrease value by on pointer scroll events.",
-							0.1f, 1.0f,
+	/**
+	 * XfdashboardScrollbar:value-range:
+	 *
+	 * The range the slider of scrollbar covers.
+	 */
+	XfdashboardScrollbarProperties[PROP_VALUE_RANGE]=
+		g_param_spec_float("value-range",
+							"Value range",
+							"The range the slider of scroll bar covers",
+							0.0f, G_MAXFLOAT,
+							1.0f,
+							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardScrollbar:page-size-fraction:
+	 *
+	 * The page fraction of scrollbar which is the fraction of the value range
+	 * the slider covers to increase or decrease the value of scrollbar on
+	 * pointer scroll events, i.e. by mouse wheel.
+	 */
+	XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FRACTION]=
+		g_param_spec_float("page-size-fraction",
+							"Page size fraction",
+							"The page fraction of value range to increase or decrease value by on pointer scroll events.",
+							0.0f, 1.0f,
 							0.5f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardScrollbar:spacing:
+	 *
+	 * The space in pixels between scrollbar and slider.
+	 */
 	XfdashboardScrollbarProperties[PROP_SPACING]=
-		g_param_spec_float("spacing",
+		g_param_spec_int("spacing",
 							"Spacing",
 							"The spacing between scrollbar and background",
-							0.0f, G_MAXFLOAT,
-							0.0f,
+							0, G_MAXINT,
+							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardScrollbar:spacing:
+	 *
+	 * The width in pixels of slider.
+	 */
 	XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]=
-		g_param_spec_float("slider-width",
+		g_param_spec_int("slider-width",
 							"Slider width",
 							"The width of slider",
-							1.0f, G_MAXFLOAT,
-							1.0f,
+							1, G_MAXINT,
+							1,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardScrollbarProperties[PROP_SLIDER_RADIUS]=
-		g_param_spec_float("slider-radius",
-							"Slider radius",
-							"The radius of slider's rounded corners",
-							0.0f, G_MAXFLOAT,
-							0.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardScrollbarProperties[PROP_SLIDER_COLOR]=
-		clutter_param_spec_color("slider-color",
-									"Slider color",
-									"Color of slider",
-									CLUTTER_COLOR_White,
-									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardScrollbarProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_ORIENTATION]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FACTOR]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_SPACING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_SLIDER_RADIUS]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardScrollbarProperties[PROP_SLIDER_COLOR]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardScrollbarProperties[PROP_ORIENTATION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FRACTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardScrollbarProperties[PROP_SPACING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardScrollbar::value-changed:
+	 * @self: A #XfdashboardScrollbar
+	 *
+	 * Emitted when the value at @self has been changed.
+	 */
 	XfdashboardScrollbarSignals[SIGNAL_VALUE_CHANGED]=
 		g_signal_new("value-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -792,10 +740,9 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 						G_STRUCT_OFFSET(XfdashboardScrollbarClass, value_changed),
 						NULL,
 						NULL,
-						g_cclosure_marshal_VOID__FLOAT,
+						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
-						1,
-						G_TYPE_FLOAT);
+						0);
 }
 
 /* Object initialization
@@ -804,80 +751,134 @@ static void xfdashboard_scrollbar_class_init(XfdashboardScrollbarClass *klass)
 static void xfdashboard_scrollbar_init(XfdashboardScrollbar *self)
 {
 	XfdashboardScrollbarPrivate		*priv;
+	GtkGesture						*gesture;
+	GtkEventController				*controller;
 
 	priv=self->priv=xfdashboard_scrollbar_get_instance_private(self);
 
 	/* Set up default values */
-	priv->orientation=CLUTTER_ORIENTATION_HORIZONTAL;
+	priv->orientation=GTK_ORIENTATION_HORIZONTAL;
 	priv->value=0.0f;
-	priv->valueRange=0.0f;
+	priv->valueRange=1.0f;
 	priv->range=1.0f;
-	priv->pageSizeFactor=0.5f;
+	priv->pageSizeFraction=0.5f;
 	priv->spacing=0.0f;
 	priv->sliderWidth=1.0f;
-	priv->sliderRadius=0.0f;
-	priv->sliderColor=NULL;
-	priv->slider=clutter_canvas_new();
-	priv->signalButtonReleasedID=0;
-	priv->signalMotionEventID=0;
-	priv->dragDevice=NULL;
+	priv->canDrag=FALSE;
 
 	/* Set up actor */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
-	clutter_actor_set_content(CLUTTER_ACTOR(self), priv->slider);
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) clutter_actor_set_request_mode(CLUTTER_ACTOR(self), CLUTTER_REQUEST_HEIGHT_FOR_WIDTH);
-		else clutter_actor_set_request_mode(CLUTTER_ACTOR(self), CLUTTER_REQUEST_WIDTH_FOR_HEIGHT);
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
+		else xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT);
 
-	/* Connect signals */
-	g_signal_connect_swapped(priv->slider, "draw", G_CALLBACK(_xfdashboard_scrollbar_on_draw_slider), self);
-	g_signal_connect(self, "button-press-event", G_CALLBACK(_xfdashboard_scrollbar_on_button_pressed), NULL);
-	g_signal_connect(self, "scroll-event", G_CALLBACK(_xfdashboard_scrollbar_on_scroll_event), NULL);
+	/* Connect signals (order is important as gestures are handled in reverse
+	 * order, so drag must be first added to be called last and drag gesture
+	 * relies on click gestures).
+	 */
+	gesture=gtk_gesture_drag_new();
+	g_signal_connect_swapped(gesture, "drag-begin", G_CALLBACK(_xfdashboard_scrollbar_on_drag_begin), self);
+	g_signal_connect_swapped(gesture, "drag-update", G_CALLBACK(_xfdashboard_scrollbar_on_drag_update), self);
+	g_signal_connect_swapped(gesture, "drag-end", G_CALLBACK(_xfdashboard_scrollbar_on_drag_end), self);
+	gtk_widget_add_controller(GTK_WIDGET(self), GTK_EVENT_CONTROLLER(gesture));
+
+	gesture=gtk_gesture_click_new();
+	gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(gesture), GDK_BUTTON_PRIMARY);
+	g_signal_connect_swapped(gesture, "pressed", G_CALLBACK(_xfdashboard_scrollbar_on_button_pressed), self);
+	gtk_widget_add_controller(GTK_WIDGET(self), GTK_EVENT_CONTROLLER(gesture));
+
+	controller=gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+	g_signal_connect_swapped(controller, "scroll", G_CALLBACK(_xfdashboard_scrollbar_on_scroll_event), self);
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+
+	/* Set up slider */
+	priv->slider=xfdashboard_actor_new();
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->slider), "slider");
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->slider);
 }
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new actor */
-ClutterActor* xfdashboard_scrollbar_new(ClutterOrientation inOrientation)
+/**
+ * xfdashboard_scrollbar_new:
+ * @inOrientation: The orientation of scrollbar
+ *
+ * Creates a new scrollbar widget with orientation of @inOrientation
+ *
+ * Returns: (transfer full): A newly #XfdashboardScrollbar
+ */
+GtkWidget* xfdashboard_scrollbar_new(GtkOrientation inOrientation)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_SCROLLBAR,
 							"orientation", inOrientation,
 							NULL));
 }
 
-/* Get/set orientation */
-gfloat xfdashboard_scrollbar_get_orientation(XfdashboardScrollbar *self)
+/**
+ * xfdashboard_scrollbar_get_orientation:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the orienation of scrollbar at @self.
+ *
+ * Returns: The orientation of scrollbar
+ */
+GtkOrientation xfdashboard_scrollbar_get_orientation(XfdashboardScrollbar *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), CLUTTER_ORIENTATION_HORIZONTAL);
+	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), GTK_ORIENTATION_HORIZONTAL);
 
 	return(self->priv->spacing);
 }
 
-void xfdashboard_scrollbar_set_orientation(XfdashboardScrollbar *self, ClutterOrientation inOrientation)
+/**
+ * xfdashboard_scrollbar_set_orientation:
+ * @self: A #XfdashboardScrollbar
+ * @inOrientation: The orientation of scrollbar
+ *
+ * Sets the orientation of scrollbar at @self to @inOrientation.
+ */
+void xfdashboard_scrollbar_set_orientation(XfdashboardScrollbar *self, GtkOrientation inOrientation)
 {
 	XfdashboardScrollbarPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inOrientation==CLUTTER_ORIENTATION_HORIZONTAL || inOrientation==CLUTTER_ORIENTATION_VERTICAL);
+	g_return_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL || inOrientation==GTK_ORIENTATION_VERTICAL);
 
 	priv=self->priv;
 
 	/* Only set value if it changes */
-	if(inOrientation==priv->orientation) return;
+	if(inOrientation!=priv->orientation)
+	{
+		/* Set new value */
+		priv->orientation=inOrientation;
 
-	/* Set new value */
-	priv->orientation=inOrientation;
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
+		{
+			xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
+			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "vertical");
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "horizontal");
+		}
+			else
+			{
+				xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT);
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "horizontal");
+				xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "vertical");
+			}
 
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) clutter_actor_set_request_mode(CLUTTER_ACTOR(self), CLUTTER_REQUEST_HEIGHT_FOR_WIDTH);
-		else clutter_actor_set_request_mode(CLUTTER_ACTOR(self), CLUTTER_REQUEST_WIDTH_FOR_HEIGHT);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
-	if(priv->slider) clutter_content_invalidate(priv->slider);
-	clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_ORIENTATION]);
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_ORIENTATION]);
+	}
 }
 
-/* Get/set value */
+/**
+ * xfdashboard_scrollbar_get_value:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the current value of scrollbar at @self.
+ *
+ * Note that values will be restricted to `range` minus `value-range`.
+ *
+ * Returns: The current value
+ */
 gfloat xfdashboard_scrollbar_get_value(XfdashboardScrollbar *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
@@ -885,10 +886,18 @@ gfloat xfdashboard_scrollbar_get_value(XfdashboardScrollbar *self)
 	return(self->priv->value);
 }
 
+/**
+ * xfdashboard_scrollbar_set_value:
+ * @self: A #XfdashboardScrollbar
+ * @inValue: The new value
+ *
+ * Sets the current value of scrollbar at @self to @inValue.
+ */
 void xfdashboard_scrollbar_set_value(XfdashboardScrollbar *self, gfloat inValue)
 {
 	XfdashboardScrollbarPrivate		*priv;
 	gboolean						enforceNewValue;
+	gfloat							oldValue;
 
 	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
 	g_return_if_fail(inValue>=0.0f);
@@ -897,10 +906,8 @@ void xfdashboard_scrollbar_set_value(XfdashboardScrollbar *self, gfloat inValue)
 
 	/* Check if value is within range */
 	enforceNewValue=FALSE;
-	if(inValue+priv->valueRange>priv->range)
+	if((inValue+priv->valueRange)>priv->range)
 	{
-		G_GNUC_UNUSED gfloat	oldValue;
-
 		oldValue=inValue;
 		inValue=MAX(0.0f, priv->range-priv->valueRange);
 		XFDASHBOARD_DEBUG(self, ACTOR,
@@ -912,19 +919,27 @@ void xfdashboard_scrollbar_set_value(XfdashboardScrollbar *self, gfloat inValue)
 	}
 
 	/* Only set value if it changes */
-	if(inValue==priv->value && enforceNewValue==FALSE) return;
+	if(inValue!=priv->value ||
+		enforceNewValue)
+	{
+		/* Set new value */
+		priv->value=inValue;
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
-	/* Set new value */
-	priv->value=inValue;
-	if(priv->slider) clutter_content_invalidate(priv->slider);
-	clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE]);
-	g_signal_emit(self, XfdashboardScrollbarSignals[SIGNAL_VALUE_CHANGED], 0, priv->value);
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_VALUE]);
+		g_signal_emit(self, XfdashboardScrollbarSignals[SIGNAL_VALUE_CHANGED], 0);
+	}
 }
 
-/* Get value range */
+/**
+ * xfdashboard_scrollbar_get_value_range:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the value range the slider of scrollbar at @self covers.
+ *
+ * Returns: The value range of slider
+ */
 gfloat xfdashboard_scrollbar_get_value_range(XfdashboardScrollbar *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
@@ -932,7 +947,14 @@ gfloat xfdashboard_scrollbar_get_value_range(XfdashboardScrollbar *self)
 	return(self->priv->valueRange);
 }
 
-/* Get/set range */
+/**
+ * xfdashboard_scrollbar_get_range:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the maximum value of scrollbar at @self.
+ *
+ * Returns: The current value
+ */
 gfloat xfdashboard_scrollbar_get_range(XfdashboardScrollbar *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
@@ -940,9 +962,17 @@ gfloat xfdashboard_scrollbar_get_range(XfdashboardScrollbar *self)
 	return(self->priv->range);
 }
 
+/**
+ * xfdashboard_scrollbar_set_range:
+ * @self: A #XfdashboardScrollbar
+ * @inValue: The new value
+ *
+ * Sets the maximum value of scrollbar at @self to @inValue.
+ */
 void xfdashboard_scrollbar_set_range(XfdashboardScrollbar *self, gfloat inRange)
 {
 	XfdashboardScrollbarPrivate		*priv;
+	gfloat							oldValue;
 
 	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
 	g_return_if_fail(inRange>=0.0f);
@@ -950,180 +980,163 @@ void xfdashboard_scrollbar_set_range(XfdashboardScrollbar *self, gfloat inRange)
 	priv=self->priv;
 
 	/* Only set value if it changes */
-	if(inRange==priv->range) return;
-
-	/* Freeze notification */
-	g_object_freeze_notify(G_OBJECT(self));
-
-	/* Set new value */
-	priv->range=inRange;
-	if(priv->slider) clutter_content_invalidate(priv->slider);
-	clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_RANGE]);
-
-	/* Check if value is still within new range otherwise adjust value */
-	if(priv->value>priv->range)
+	if(inRange!=priv->range)
 	{
-		G_GNUC_UNUSED gfloat	oldValue;
+		/* Freeze notification */
+		g_object_freeze_notify(G_OBJECT(self));
 
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Adjusting value %.2f in scrollbar to fit into new range %.2f",
-							priv->value,
-							priv->range);
-		oldValue=priv->value;
-		xfdashboard_scrollbar_set_value(self, priv->range);
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Adjusted value %.2f to %.2f in scrollbar to fit into new range %.2f",
-							oldValue,
-							priv->value,
-							priv->range);
+		/* Set new value */
+		priv->range=inRange;
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_RANGE]);
+
+		/* Check if value is still within new range otherwise adjust value */
+		if((priv->value+priv->valueRange)>priv->range)
+		{
+			oldValue=priv->value;
+			xfdashboard_scrollbar_set_value(self, MAX(0, priv->range-priv->valueRange));
+			XFDASHBOARD_DEBUG(self, ACTOR,
+								"Adjusted value %.2f to %.2f in scrollbar to fit into new range %.2f",
+								oldValue,
+								priv->value,
+								priv->range);
+		}
+
+		/* Thaw notification */
+		g_object_thaw_notify(G_OBJECT(self));
 	}
-
-	/* Thaw notification */
-	g_object_thaw_notify(G_OBJECT(self));
 }
 
-/* Get/set page-size factor */
-gfloat xfdashboard_scrollbar_get_page_size_factor(XfdashboardScrollbar *self)
+/**
+ * xfdashboard_scrollbar_get_page_size_fraction:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the page fraction of scrollbar at @self. The page fraction is the
+ * fraction of `value-range` the slider covers which is used to scroll by page.
+ *
+ * Returns: The page fraction between 0.0 and 1.0.
+ */
+gfloat xfdashboard_scrollbar_get_page_size_fraction(XfdashboardScrollbar *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
 
-	return(self->priv->pageSizeFactor);
+	return(self->priv->pageSizeFraction);
 }
 
-void xfdashboard_scrollbar_set_page_size_factor(XfdashboardScrollbar *self, gfloat inFactor)
+/**
+ * xfdashboard_scrollbar_set_page_size_fraction:
+ * @self: A #XfdashboardScrollbar
+ * @inFraction: The page fraction between 0.0 and 1.0
+ *
+ * Set the page fraction at scrollbar at @self to @inFraction. The page fraction is the
+ * fraction of `value-range` the slider covers which is used to scroll by page.
+ * The page fraction must be between 0.0 and 1.0.
+ */
+void xfdashboard_scrollbar_set_page_size_fraction(XfdashboardScrollbar *self, gfloat inFraction)
 {
 	XfdashboardScrollbarPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inFactor>=0.1f && inFactor<=1.0f);
+	g_return_if_fail(inFraction>=0.1f && inFraction<=1.0f);
 
 	priv=self->priv;
 
 	/* Only set value if it changes */
-	if(inFactor==priv->pageSizeFactor) return;
+	if(inFraction!=priv->pageSizeFraction)
+	{
+		/* Set new value */
+		priv->pageSizeFraction=inFraction;
 
-	/* Set new value */
-	priv->pageSizeFactor=inFactor;
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FACTOR]);
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_PAGE_SIZE_FRACTION]);
+	}
 }
 
-/* Get/set spacing */
-gfloat xfdashboard_scrollbar_get_spacing(XfdashboardScrollbar *self)
+/**
+ * xfdashboard_scrollbar_get_spacing:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the spacing in pixels between scrollbar at @self and the slider.
+ *
+ * Returns: The spacing
+ */
+gint xfdashboard_scrollbar_get_spacing(XfdashboardScrollbar *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0);
 
 	return(self->priv->spacing);
 }
 
-void xfdashboard_scrollbar_set_spacing(XfdashboardScrollbar *self, gfloat inSpacing)
+/**
+ * xfdashboard_scrollbar_set_spacing:
+ * @self: A #XfdashboardScrollbar
+ * @inSpacing: The spacing between scrollbar and slider in pixels
+ *
+ * Sets the spacing between scrollbar at @self and slider to @inSpacing in
+ * pixels.
+ */
+void xfdashboard_scrollbar_set_spacing(XfdashboardScrollbar *self, gint inSpacing)
 {
 	XfdashboardScrollbarPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inSpacing>=0.0f);
+	g_return_if_fail(inSpacing>=0);
 
 	priv=self->priv;
 
 	/* Only set value if it changes */
-	if(inSpacing==priv->spacing) return;
-
-	/* Set new value */
-	priv->spacing=inSpacing;
-	clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SPACING]);
-}
-
-/* Get/set slider width (thickness) */
-gfloat xfdashboard_scrollbar_get_slider_width(XfdashboardScrollbar *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
-
-	return(self->priv->sliderWidth);
-}
-
-void xfdashboard_scrollbar_set_slider_width(XfdashboardScrollbar *self, gfloat inWidth)
-{
-	XfdashboardScrollbarPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inWidth>=1.0f);
-
-	priv=self->priv;
-
-	/* Only set value if it changes */
-	if(inWidth==priv->sliderWidth) return;
-
-	/* Set new value */
-	priv->sliderWidth=inWidth;
-	clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]);
-}
-
-/* Get/set radius of rounded corners of slider */
-gfloat xfdashboard_scrollbar_get_slider_radius(XfdashboardScrollbar *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0.0f);
-
-	return(self->priv->sliderWidth);
-}
-
-void xfdashboard_scrollbar_set_slider_radius(XfdashboardScrollbar *self, gfloat inRadius)
-{
-	XfdashboardScrollbarPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inRadius>=0.0f);
-
-	priv=self->priv;
-
-	/* Only set value if it changes */
-	if(inRadius==priv->sliderRadius) return;
-
-	/* Set new value */
-	priv->sliderRadius=inRadius;
-	if(priv->slider) clutter_content_invalidate(priv->slider);
-
-	/* Notify about property change */
-	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SLIDER_RADIUS]);
-}
-
-/* Get/set color of slider */
-const ClutterColor* xfdashboard_scrollbar_get_slider_color(XfdashboardScrollbar *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), NULL);
-
-	return(self->priv->sliderColor);
-}
-
-void xfdashboard_scrollbar_set_slider_color(XfdashboardScrollbar *self, const ClutterColor *inColor)
-{
-	XfdashboardScrollbarPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
-	g_return_if_fail(inColor);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->sliderColor==NULL || clutter_color_equal(inColor, priv->sliderColor)==FALSE)
+	if(inSpacing!=priv->spacing)
 	{
-		/* Set value */
-		if(priv->sliderColor) clutter_color_free(priv->sliderColor);
-		priv->sliderColor=clutter_color_copy(inColor);
-
-		/* Invalidate canvas to get it redrawn */
-		if(priv->slider) clutter_content_invalidate(priv->slider);
+		/* Set new value */
+		priv->spacing=inSpacing;
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SLIDER_COLOR]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SPACING]);
+	}
+}
+
+/**
+ * xfdashboard_scrollbar_get_slider_width:
+ * @self: A #XfdashboardScrollbar
+ *
+ * Gets the width (thickness) of slider in pixels of scrollbar at @self.
+ *
+ * Returns: The width (thickness) of slider
+ */
+gint xfdashboard_scrollbar_get_slider_width(XfdashboardScrollbar *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_SCROLLBAR(self), 0);
+
+	return(self->priv->sliderWidth);
+}
+
+/**
+ * xfdashboard_scrollbar_set_slider_width:
+ * @self: A #XfdashboardScrollbar
+ * @inWidth: The width of slider in pixels
+ *
+ * Sets the width (thickness) of slider to @inWidth in pixels at @self.
+ */
+void xfdashboard_scrollbar_set_slider_width(XfdashboardScrollbar *self, gint inWidth)
+{
+	XfdashboardScrollbarPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_SCROLLBAR(self));
+	g_return_if_fail(inWidth>=1);
+
+	priv=self->priv;
+
+	/* Only set value if it changes */
+	if(inWidth!=priv->sliderWidth)
+	{
+		/* Set new value */
+		priv->sliderWidth=inWidth;
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardScrollbarProperties[PROP_SLIDER_WIDTH]);
 	}
 }

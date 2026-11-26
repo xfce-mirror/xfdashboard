@@ -7,7 +7,7 @@
  *                 We only need to use #ifdefs in window tracker object
  *                 and nowhere else in the code.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -27,18 +27,17 @@
  * 
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/x11/window-tracker-x11.h>
 
 #define WNCK_I_KNOW_THIS_IS_UNSTABLE
 #include <libwnck/libwnck.h>
 
 #include <glib/gi18n-lib.h>
-#include <clutter/clutter.h>
-#include <clutter/x11/clutter-x11.h>
-#ifdef CLUTTER_WINDOWING_GDK
-#include <clutter/gdk/clutter-gdk.h>
-#endif
-#include <gdk/gdkx.h>
+#include <gdk/x11/gdkx.h>
 #ifdef HAVE_XINERAMA
 #include <X11/extensions/Xinerama.h>
 #endif
@@ -64,7 +63,6 @@ struct _XfdashboardWindowTrackerX11Private
 
 	/* Instance related */
 	GList									*windows;
-	GList									*windowsStacked;
 	GList									*workspaces;
 	GList									*monitors;
 
@@ -72,11 +70,12 @@ struct _XfdashboardWindowTrackerX11Private
 	gboolean								isCoreSuspended;
 	guint									suspendSignalID;
 
+	WnckHandle								*handle;
 	WnckScreen								*screen;
 
 	gboolean								supportsMultipleMonitors;
-	GdkScreen								*gdkScreen;
 	GdkDisplay								*gdkDisplay;
+	GListModel								*gdkMonitors;
 	gboolean								needScreenSizeUpdate;
 	gint									screenWidth, screenHeight;
 };
@@ -247,17 +246,11 @@ static void _xfdashboard_window_tracker_x11_free_window(XfdashboardWindowTracker
 	g_assert(G_OBJECT(inWindow)->ref_count==1);
 #endif
 
-	/* Find entry in window lists and remove it if found */
+	/* Find entry in window list and remove it if found */
 	iter=g_list_find(priv->windows, inWindow);
 	if(iter)
 	{
 		priv->windows=g_list_delete_link(priv->windows, iter);
-	}
-
-	iter=g_list_find(priv->windowsStacked, inWindow);
-	if(iter)
-	{
-		priv->windowsStacked=g_list_delete_link(priv->windowsStacked, iter);
 	}
 
 	/* Free window object */
@@ -340,9 +333,11 @@ static void _xfdashboard_window_tracker_x11_build_stacked_windows_list(Xfdashboa
 	}
 	newWindowsStacked=g_list_reverse(newWindowsStacked);
 
+	g_assert(g_list_length(newWindowsStacked)==g_list_length(priv->windows));
+
 	/* Release old stacked windows list */
-	g_list_free(priv->windowsStacked);
-	priv->windowsStacked=newWindowsStacked;
+	g_list_free(priv->windows);
+	priv->windows=newWindowsStacked;
 }
 
 /* Create window object which must not exist yet */
@@ -909,6 +904,7 @@ static XfdashboardWindowTrackerMonitorX11* _xfdashboard_window_tracker_x11_monit
 																						guint inMonitorIndex)
 {
 	XfdashboardWindowTrackerX11Private		*priv;
+	GdkMonitor								*gdkMonitor;
 	XfdashboardWindowTrackerMonitorX11		*monitor;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self), NULL);
@@ -916,10 +912,19 @@ static XfdashboardWindowTrackerMonitorX11* _xfdashboard_window_tracker_x11_monit
 
 	priv=self->priv;
 
+	/* Get GDK monitor to wrap into object */
+	gdkMonitor=g_list_model_get_item(priv->gdkMonitors, inMonitorIndex);
+	if(!gdkMonitor)
+	{
+		g_critical("Cannot get monitor in GDK monitor list at index %u", inMonitorIndex);
+		return(NULL);
+	}
+	g_assert(GDK_IS_MONITOR(gdkMonitor));
+
 	/* Create monitor object */
 	monitor=XFDASHBOARD_WINDOW_TRACKER_MONITOR_X11(g_object_new(XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR_X11,
-															"monitor-index", inMonitorIndex,
-															NULL));
+																"monitor", gdkMonitor,
+																NULL));
 	priv->monitors=g_list_append(priv->monitors, monitor);
 
 	/* Connect signals */
@@ -946,6 +951,9 @@ static XfdashboardWindowTrackerMonitorX11* _xfdashboard_window_tracker_x11_monit
 	{
 		_xfdashboard_window_tracker_x11_on_primary_monitor_changed(self, monitor);
 	}
+
+	/* Release allocated resources */
+	g_object_unref(gdkMonitor);
 
 	/* Return newly created monitor */
 	return(monitor);
@@ -990,13 +998,15 @@ static void _xfdashboard_window_tracker_x11_monitor_free(XfdashboardWindowTracke
 	g_object_unref(inMonitor);
 }
 
-#ifdef HAVE_XINERAMA
 /* Number of monitors, primary monitor or size of any monitor changed */
 static void _xfdashboard_window_tracker_x11_on_monitors_changed(XfdashboardWindowTrackerX11 *self,
+																guint inPosition,
+																guint inRemovedCount,
+																guint inAddedCount,
 																gpointer inUserData)
+
 {
 	XfdashboardWindowTrackerX11Private		*priv;
-	GdkScreen								*screen;
 	gint									currentMonitorCount;
 	gint									newMonitorCount;
 	gint									i;
@@ -1004,16 +1014,15 @@ static void _xfdashboard_window_tracker_x11_on_monitors_changed(XfdashboardWindo
 	GList									*iter;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self));
-	g_return_if_fail(GDK_IS_SCREEN(inUserData));
+	g_return_if_fail(G_IS_LIST_MODEL(inUserData));
 
 	priv=self->priv;
-	screen=GDK_SCREEN(inUserData);
 
 	/* Get current monitor states */
 	currentMonitorCount=g_list_length(priv->monitors);
 
 	/* Get new monitor state */
-	newMonitorCount=gdk_display_get_n_monitors(gdk_screen_get_display(screen));
+	newMonitorCount=g_list_model_get_n_items(priv->gdkMonitors);
 	if(newMonitorCount!=currentMonitorCount)
 	{
 		XFDASHBOARD_DEBUG(self, WINDOWS,
@@ -1061,30 +1070,12 @@ static void _xfdashboard_window_tracker_x11_on_monitors_changed(XfdashboardWindo
 	 * were added or removed.
 	 */
 	priv->needScreenSizeUpdate=TRUE;
-}
-#endif
 
-/* Total size of screen changed */
-static void _xfdashboard_window_tracker_x11_on_screen_size_changed(XfdashboardWindowTrackerX11 *self,
-																	gpointer inUserData)
-{
-	XfdashboardWindowTrackerX11Private		*priv;
-	gint									w, h;
-
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(self));
-
-	priv=self->priv;
-
-	/* Get new total size of screen */
-	priv->needScreenSizeUpdate=TRUE;
-	xfdashboard_window_tracker_get_screen_size(XFDASHBOARD_WINDOW_TRACKER(self), &w, &h);
-
-	/* Emit signal to tell that screen size has changed */
-	XFDASHBOARD_DEBUG(self, WINDOWS,
-						"Screen size changed to %dx%d",
-						w,
-						h);
+	/* Emit signal to tell that screen size has changed as monitors were added
+	 * or removed.
+	 */
 	g_signal_emit_by_name(self, "screen-size-changed");
+
 }
 
 /* Window manager has changed */
@@ -1151,7 +1142,7 @@ static void _xfdashboard_window_tracker_x11_on_core_suspended_changed(Xfdashboar
 
 /* IMPLEMENTATION: Interface XfdashboardWindowTracker */
 
-/* Get list of all windows (if wanted in stack order) */
+/* Get list of all windows in stack order */
 static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows(XfdashboardWindowTracker *inWindowTracker)
 {
 	XfdashboardWindowTrackerX11				*self;
@@ -1162,23 +1153,8 @@ static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows(Xfdashb
 	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
 	priv=self->priv;
 
-	/* Return list of window objects created */
+	/* Return list of windows in stack order */
 	return(priv->windows);
-}
-
-/* Get list of all windows in stack order */
-static GList* _xfdashboard_window_tracker_x11_window_tracker_get_windows_stacked(XfdashboardWindowTracker *inWindowTracker)
-{
-	XfdashboardWindowTrackerX11				*self;
-	XfdashboardWindowTrackerX11Private		*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_X11(inWindowTracker), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
-	priv=self->priv;
-
-	/* Return list of window in stack order */
-	return(priv->windowsStacked);
 }
 
 /* Get active window */
@@ -1419,10 +1395,14 @@ static void _xfdashboard_window_tracker_x11_window_tracker_get_screen_size(Xfdas
 		 */
 		forceUpdate=TRUE;
 		left=top=right=bottom=0;
-		numberMonitors=gdk_display_get_n_monitors(priv->gdkDisplay);
+		numberMonitors=g_list_model_get_n_items(priv->gdkMonitors);
 		for(i=0; i<numberMonitors; i++)
 		{
-			monitor=gdk_display_get_monitor(priv->gdkDisplay, i);
+			/* Get monitor from list */
+			monitor=GDK_MONITOR(g_list_model_get_item(priv->gdkMonitors, i));
+			if(!monitor) continue;
+
+			/* Get geometry of window and update screen size */
 			gdk_monitor_get_geometry(monitor, &monitorRect);
 
 			if(forceUpdate || monitorRect.x<left) left=monitorRect.x;
@@ -1441,6 +1421,9 @@ static void _xfdashboard_window_tracker_x11_window_tracker_get_screen_size(Xfdas
 								i, numberMonitors,
 								monitorRect.x, monitorRect.y,
 								monitorRect.width, monitorRect.height);
+
+			/* Free taken reference on monitor when got from list */
+			g_object_unref(monitor);
 		}
 
 		/* Calculate screen size */
@@ -1482,89 +1465,12 @@ static const gchar* _xfdashboard_window_tracker_x11_window_tracker_get_window_ma
 
 }
 
-/* Get root (desktop) window */
-static XfdashboardWindowTrackerWindow* _xfdashboard_window_tracker_x11_window_tracker_get_root_window(XfdashboardWindowTracker *inWindowTracker)
-{
-	XfdashboardWindowTrackerX11				*self;
-	XfdashboardWindowTrackerX11Private		*priv;
-	gulong									backgroundWindowID;
-	GList									*windows;
-	XfdashboardWindowTrackerWindowX11		*window;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_X11(inWindowTracker), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_X11(inWindowTracker);
-	priv=self->priv;
-
-	/* Find and return root window (the desktop) by known ID */
-	backgroundWindowID=wnck_screen_get_background_pixmap(priv->screen);
-	if(backgroundWindowID)
-	{
-		WnckWindow							*backgroundWindow;
-
-		backgroundWindow=wnck_window_get(backgroundWindowID);
-		if(backgroundWindow)
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Found desktop window %s@%p by known background pixmap ID",
-								G_OBJECT_TYPE_NAME(backgroundWindow), backgroundWindow);
-
-			/* Get or create window object for wnck background window */
-			window=_xfdashboard_window_tracker_x11_create_window_for_wnck(self, backgroundWindow);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Resolved desktop window %s@%p to window object %s@%p",
-								G_OBJECT_TYPE_NAME(backgroundWindow), backgroundWindow,
-								G_OBJECT_TYPE_NAME(window), window);
-
-			/* Return window object found or created */
-			return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(window));
-		}
-	}
-
-	/* Either there was no known ID for the root window or the root window
-	 * could not be found (happened a lot when running in daemon mode).
-	 * So iterate through list of all known windows and lookup window of
-	 * type 'desktop'.
-	 */
-	for(windows=wnck_screen_get_windows(priv->screen); windows; windows=g_list_next(windows))
-	{
-		WnckWindow					*wnckWindow;
-		WnckWindowType				wnckWindowType;
-
-		wnckWindow=(WnckWindow*)windows->data;
-		wnckWindowType=wnck_window_get_window_type(wnckWindow);
-		if(wnckWindowType==WNCK_WINDOW_DESKTOP)
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Desktop window %s@%p found while iterating through window list",
-								G_OBJECT_TYPE_NAME(wnckWindow), wnckWindow);
-
-			/* Get or create window object for wnck background window */
-			window=_xfdashboard_window_tracker_x11_create_window_for_wnck(self, wnckWindow);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Resolved desktop window %s@%p to window object %s@%p",
-								G_OBJECT_TYPE_NAME(wnckWindow), wnckWindow,
-								G_OBJECT_TYPE_NAME(window), window);
-
-			/* Return window object found or created */
-			return(XFDASHBOARD_WINDOW_TRACKER_WINDOW(window));
-		}
-	}
-
-	/* If we get here either desktop window does not exist or is not known
-	 * in window list. So return NULL here.
-	 */
-	XFDASHBOARD_DEBUG(self, WINDOWS, "Desktop window could not be found");
-	return(NULL);
-}
-
 /* Interface initialization
  * Set up default functions
  */
 static void _xfdashboard_window_tracker_x11_window_tracker_iface_init(XfdashboardWindowTrackerInterface *iface)
 {
 	iface->get_windows=_xfdashboard_window_tracker_x11_window_tracker_get_windows;
-	iface->get_windows_stacked=_xfdashboard_window_tracker_x11_window_tracker_get_windows_stacked;
 	iface->get_active_window=_xfdashboard_window_tracker_x11_window_tracker_get_active_window;
 
 	iface->get_workspaces_count=_xfdashboard_window_tracker_x11_window_tracker_get_workspaces_count;
@@ -1582,8 +1488,6 @@ static void _xfdashboard_window_tracker_x11_window_tracker_iface_init(Xfdashboar
 	iface->get_screen_size=_xfdashboard_window_tracker_x11_window_tracker_get_screen_size;
 
 	iface->get_window_manager_name=_xfdashboard_window_tracker_x11_window_tracker_get_window_manager_name;
-
-	iface->get_root_window=_xfdashboard_window_tracker_x11_window_tracker_get_root_window;
 }
 
 
@@ -1667,12 +1571,6 @@ static void _xfdashboard_window_tracker_x11_dispose(GObject *inObject)
 		priv->windows=NULL;
 	}
 
-	if(priv->windowsStacked)
-	{
-		g_list_free(priv->windowsStacked);
-		priv->windowsStacked=NULL;
-	}
-
 	if(priv->activeWorkspace)
 	{
 		priv->activeWorkspace=NULL;
@@ -1697,10 +1595,9 @@ static void _xfdashboard_window_tracker_x11_dispose(GObject *inObject)
 		priv->monitors=NULL;
 	}
 
-	if(priv->gdkScreen)
+	if(priv->gdkMonitors)
 	{
-		g_signal_handlers_disconnect_by_data(priv->gdkScreen, self);
-		priv->gdkScreen=NULL;
+		priv->gdkMonitors=NULL;
 	}
 
 	if(priv->gdkDisplay)
@@ -1713,6 +1610,12 @@ static void _xfdashboard_window_tracker_x11_dispose(GObject *inObject)
 	{
 		g_signal_handlers_disconnect_by_data(priv->screen, self);
 		priv->screen=NULL;
+	}
+
+	if(priv->handle)
+	{
+		g_object_unref(priv->handle);
+		priv->handle=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -1808,17 +1711,13 @@ void xfdashboard_window_tracker_x11_init(XfdashboardWindowTrackerX11 *self)
 
 	XFDASHBOARD_DEBUG(self, WINDOWS, "Initializing X11 window tracker");
 
-	/* The very first call to libwnck should be setting the client type */
-	wnck_set_client_type(WNCK_CLIENT_TYPE_PAGER);
-
 	/* Set default values */
 	priv->windows=NULL;
-	priv->windowsStacked=NULL;
 	priv->workspaces=NULL;
 	priv->monitors=NULL;
-	priv->screen=wnck_screen_get_default();
+	priv->handle=NULL;
+	priv->screen=NULL;
 	priv->gdkDisplay=gdk_display_get_default();
-	priv->gdkScreen=gdk_display_get_default_screen(priv->gdkDisplay);
 	priv->needScreenSizeUpdate=TRUE;
 	priv->screenWidth=0;
 	priv->screenHeight=0;
@@ -1826,6 +1725,14 @@ void xfdashboard_window_tracker_x11_init(XfdashboardWindowTrackerX11 *self)
 	priv->activeWorkspace=NULL;
 	priv->primaryMonitor=NULL;
 	priv->supportsMultipleMonitors=FALSE;
+
+	/* The very first call to libwnck should be creating a handle and setting
+	 * the client type.
+	 */
+	priv->handle=wnck_handle_new(WNCK_CLIENT_TYPE_PAGER);
+
+	/* Get wnck default screen */
+	priv->screen=wnck_handle_get_default_screen(priv->handle);
 
 	/* Connect signals to screen */
 	g_signal_connect_swapped(priv->screen,
@@ -1859,52 +1766,40 @@ void xfdashboard_window_tracker_x11_init(XfdashboardWindowTrackerX11 *self)
 								G_CALLBACK(_xfdashboard_window_tracker_x11_on_active_workspace_changed),
 								self);
 
-	g_signal_connect_swapped(priv->gdkScreen,
-								"size-changed",
-								G_CALLBACK(_xfdashboard_window_tracker_x11_on_screen_size_changed),
-								self);
-
 	g_signal_connect_swapped(priv->screen,
 								"window-manager-changed",
 								G_CALLBACK(_xfdashboard_window_tracker_x11_on_window_manager_changed),
 								self);
 
+	/* Get monitors and connect signals to detect changes in monitors as size,
+	 * primary state and so on.
+	 */
+	priv->gdkMonitors=gdk_display_get_monitors(priv->gdkDisplay);
+	_xfdashboard_window_tracker_x11_on_monitors_changed(self,
+														0,
+														0,
+														g_list_model_get_n_items(priv->gdkMonitors),
+														priv->gdkMonitors);
+
+	/* This signal must be called at least after the default signal handler -
+	 * best at last. The reason is that all other signal handler should been
+	 * processed because this handler could destroy monitor instances even the
+	 * one of the primary monitor if it was not handled before. So give the
+	 * other signal handlers a chance ;)
+	 */
+	g_signal_connect_data(priv->gdkMonitors,
+							"items-changed",
+							G_CALLBACK(_xfdashboard_window_tracker_x11_on_monitors_changed),
+							self,
+							NULL,
+							G_CONNECT_AFTER | G_CONNECT_SWAPPED);
+
 #ifdef HAVE_XINERAMA
 	/* Check if multiple monitors are supported */
-	if(XineramaIsActive(GDK_SCREEN_XDISPLAY(priv->gdkScreen)))
+	if(XineramaIsActive(GDK_DISPLAY_XDISPLAY(priv->gdkDisplay)))
 	{
-		XfdashboardWindowTrackerMonitorX11	*monitor;
-		gint								numberMonitors;
-		gint								i;
-
 		/* Set flag that multiple monitors are supported */
 		priv->supportsMultipleMonitors=TRUE;
-
-		/* This signal must be called at least after the default signal handler - best at last.
-		 * The reason is that all other signal handler should been processed because this handler
-		 * could destroy monitor instances even the one of the primary monitor if it was not
-		 * handled before. So give the other signal handlers a chance ;)
-		 */
-		g_signal_connect_data(priv->gdkScreen,
-								"monitors-changed",
-								G_CALLBACK(_xfdashboard_window_tracker_x11_on_monitors_changed),
-								self,
-								NULL,
-								G_CONNECT_AFTER | G_CONNECT_SWAPPED);
-
-		/* Get monitors */
-		numberMonitors=gdk_display_get_n_monitors(priv->gdkDisplay);
-		for(i=0; i<numberMonitors; i++)
-		{
-			/* Create monitor object */
-			monitor=_xfdashboard_window_tracker_x11_monitor_new(self, i);
-
-			/* Remember primary monitor */
-			if(xfdashboard_window_tracker_monitor_is_primary(XFDASHBOARD_WINDOW_TRACKER_MONITOR(monitor)))
-			{
-				priv->primaryMonitor=monitor;
-			}
-		}
 	}
 #endif
 
@@ -1923,149 +1818,13 @@ void xfdashboard_window_tracker_x11_init(XfdashboardWindowTrackerX11 *self)
 /* Get last timestamp for use in libwnck */
 guint32 xfdashboard_window_tracker_x11_get_time(void)
 {
-	const ClutterEvent		*currentClutterEvent;
 	guint32					timestamp;
 	GdkDisplay				*display;
 
-	/* We don't use clutter_get_current_event_time as it can return
-	 * a too old timestamp if there is no current event.
-	 */
-	currentClutterEvent=clutter_get_current_event();
-	if(currentClutterEvent!=NULL) return(clutter_event_get_time(currentClutterEvent));
-
-	/* Next we try timestamp of last GTK+ event */
-	timestamp=gtk_get_current_event_time();
-	if(timestamp>0) return(timestamp);
-
 	/* Next we try to ask GDK for a timestamp */
 	display=gdk_display_get_default();
-	if(display)
-	{
-		timestamp=gdk_x11_display_get_user_time(display);
-		if(timestamp>0) return(timestamp);
-	}
-
-#ifdef CLUTTER_WINDOWING_X11
-	/* Next we try to get timestamp via Clutter X11 backend if available and used */
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_X11))
-	{
-		GdkWindow			*window;
-		GdkEventMask		eventMask;
-		GSList				*stages;
-		GSList				*iter;
-		ClutterStage		*stage;
-
-		/* Next we try to retrieve timestamp of last X11 event in clutter */
-		XFDASHBOARD_DEBUG(NULL, WINDOWS, "No timestamp for windows - trying timestamp of last X11 event in Clutter");
-		timestamp=(guint32)clutter_x11_get_current_event_time();
-		if(timestamp!=0)
-		{
-			XFDASHBOARD_DEBUG(NULL, WINDOWS,
-								"Got timestamp %u of last X11 event in Clutter",
-								timestamp);
-			return(timestamp);
-		}
-
-		/* Last resort is to get X11 server time via stage windows, so iterate
-		 * through stages, get their GDK-X11 window and try to retrieve timestamp.
-		 */
-		XFDASHBOARD_DEBUG(NULL, WINDOWS, "No timestamp for windows - trying last resort via X11 stage windows");
-		if(!display)
-		{
-			XFDASHBOARD_DEBUG(NULL, WINDOWS, "No default X11 display found in GDK to get timestamp for windows");
-			return(0);
-		}
-
-		timestamp=0;
-		stages=clutter_stage_manager_list_stages(clutter_stage_manager_get_default());
-		for(iter=stages; timestamp==0 && iter; iter=g_slist_next(iter))
-		{
-			/* Get stage */
-			stage=CLUTTER_STAGE(iter->data);
-			if(stage)
-			{
-				/* Get GDK window of stage */
-				window=gdk_x11_window_lookup_for_display(display, clutter_x11_get_stage_window(stage));
-				if(!window)
-				{
-					XFDASHBOARD_DEBUG(NULL, WINDOWS,
-										"No GDK-X11 window found for stage %s@%p to get timestamp for windows",
-										G_OBJECT_TYPE_NAME(stage),
-										stage);
-					continue;
-				}
-
-				/* Check if GDK window supports GDK_PROPERTY_CHANGE_MASK event
-				 * or application (or worst X server) will hang
-				 */
-				eventMask=gdk_window_get_events(window);
-				if(!(eventMask & GDK_PROPERTY_CHANGE_MASK))
-				{
-					XFDASHBOARD_DEBUG(NULL, WINDOWS,
-										"GDK-X11 window %p for stage %s@%p does not support GDK_PROPERTY_CHANGE_MASK to get timestamp for windows",
-										window,
-										G_OBJECT_TYPE_NAME(stage),
-										stage);
-					continue;
-				}
-
-				timestamp=gdk_x11_get_server_time(window);
-			}
-		}
-		g_slist_free(stages);
-	}
-#endif
-
-#ifdef CLUTTER_WINDOWING_GDK
-	/* Next we try to get timestamp via Clutter GDK backend if available and used */
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_GDK))
-	{
-		GdkWindow			*window;
-		GdkEventMask		eventMask;
-		GSList				*stages;
-		GSList				*iter;
-		ClutterStage		*stage;
-
-		/* Iterate through stages, get their GDK-X11 window and try to retrieve timestamp */
-		timestamp=0;
-		stages=clutter_stage_manager_list_stages(clutter_stage_manager_get_default());
-		for(iter=stages; timestamp==0 && iter; iter=g_slist_next(iter))
-		{
-			/* Get stage */
-			stage=CLUTTER_STAGE(iter->data);
-			if(stage)
-			{
-				/* Get GDK window of stage */
-				window=clutter_gdk_get_stage_window(stage);
-				if(!window)
-				{
-					XFDASHBOARD_DEBUG(NULL, WINDOWS,
-										"No GDK-X11 window found for stage %s@%p to get timestamp for windows",
-										G_OBJECT_TYPE_NAME(stage),
-										stage);
-					continue;
-				}
-
-				/* Check if GDK window supports GDK_PROPERTY_CHANGE_MASK event
-				 * or application (or worst X server) will hang
-				 */
-				eventMask=gdk_window_get_events(window);
-				if(!(eventMask & GDK_PROPERTY_CHANGE_MASK))
-				{
-					XFDASHBOARD_DEBUG(NULL, WINDOWS,
-										"GDK-X11 window %p for stage %s@%p does not support GDK_PROPERTY_CHANGE_MASK to get timestamp for windows",
-										window,
-										G_OBJECT_TYPE_NAME(stage),
-										stage);
-					continue;
-				}
-
-				timestamp=gdk_x11_get_server_time(window);
-			}
-		}
-		g_slist_free(stages);
-	}
-#endif
+	timestamp=gdk_x11_display_get_user_time(display);
+	if(timestamp>0) return(timestamp);
 
 	/* Return timestamp of last resort */
 	XFDASHBOARD_DEBUG(NULL, WINDOWS,
@@ -2101,28 +1860,4 @@ XfdashboardWindowTrackerWorkspace* xfdashboard_window_tracker_x11_get_workspace_
 	/* Lookup workspace object for requested wnck workspace and return it */
 	workspace=_xfdashboard_window_tracker_x11_get_workspace_for_wnck(self, inWorkspace);
 	return(XFDASHBOARD_WINDOW_TRACKER_WORKSPACE(workspace));
-}
-
-/* Get X server display but returns None if not determinable */
-Display* xfdashboard_window_tracker_x11_get_display(void)
-{
-	Display			*display;
-
-	display=None;
-
-#ifdef CLUTTER_WINDOWING_X11
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_X11))
-	{
-		display=clutter_x11_get_default_display();
-	}
-#endif
-
-#ifdef CLUTTER_WINDOWING_GDK
-	if(clutter_check_windowing_backend(CLUTTER_WINDOWING_GDK))
-	{
-		display=gdk_x11_display_get_xdisplay(clutter_gdk_get_default_display());
-	}
-#endif
-
-	return(display);
 }

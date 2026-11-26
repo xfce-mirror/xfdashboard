@@ -1,5 +1,5 @@
 /*
- * popup-menu-item-separator: A separator menu item
+ * popup-menu-item-separator: A separator pop-up menu item
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -28,10 +28,12 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <libxfdashboard/background.h>
+#include <libxfdashboard/actor.h>
+#include <libxfdashboard/gradient-color.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_POPUP_MENU_ITEM_SEPARATOR				(xfdashboard_popup_menu_item_separator_get_type())
 #define XFDASHBOARD_POPUP_MENU_ITEM_SEPARATOR(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_POPUP_MENU_ITEM_SEPARATOR, XfdashboardPopupMenuItemSeparator))
 #define XFDASHBOARD_IS_POPUP_MENU_ITEM_SEPARATOR(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_POPUP_MENU_ITEM_SEPARATOR))
@@ -53,7 +55,7 @@ struct _XfdashboardPopupMenuItemSeparator
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground							parent_instance;
+	XfdashboardActor								parent_instance;
 
 	/* Private structure */
 	XfdashboardPopupMenuItemSeparatorPrivate		*priv;
@@ -68,34 +70,17 @@ struct _XfdashboardPopupMenuItemSeparatorClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass						parent_class;
+	XfdashboardActorClass						parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
 };
 
+
 /* Public API */
-GType xfdashboard_popup_menu_item_separator_get_type(void);
+GType xfdashboard_popup_menu_item_separator_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_popup_menu_item_separator_new(void);
-
-gfloat xfdashboard_popup_menu_item_separator_get_minimum_height(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_minimum_height(XfdashboardPopupMenuItemSeparator *self, const gfloat inMinimumHeight);
-
-gfloat xfdashboard_popup_menu_item_separator_get_line_horizontal_alignment(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_line_horizontal_alignment(XfdashboardPopupMenuItemSeparator *self, const gfloat inAlignment);
-
-gfloat xfdashboard_popup_menu_item_separator_get_line_vertical_alignment(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_line_vertical_alignment(XfdashboardPopupMenuItemSeparator *self, const gfloat inAlignment);
-
-gfloat xfdashboard_popup_menu_item_separator_get_line_length(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_line_length(XfdashboardPopupMenuItemSeparator *self, const gfloat inLength);
-
-gfloat xfdashboard_popup_menu_item_separator_get_line_width(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_line_width(XfdashboardPopupMenuItemSeparator *self, const gfloat inWidth);
-
-const ClutterColor* xfdashboard_popup_menu_item_separator_get_line_color(XfdashboardPopupMenuItemSeparator *self);
-void xfdashboard_popup_menu_item_separator_set_line_color(XfdashboardPopupMenuItemSeparator *self, const ClutterColor *inColor);
+GtkWidget* xfdashboard_popup_menu_item_separator_new(void);
 
 G_END_DECLS
 

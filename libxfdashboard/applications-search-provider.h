@@ -1,6 +1,5 @@
 /*
- * applications-search-provider: Search provider for searching installed
- *                               applications
+ * applications-search-provider: Search provider querying installed applications
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -32,16 +31,6 @@
 #include <libxfdashboard/search-provider.h>
 
 G_BEGIN_DECLS
-
-/* Public definitions */
-typedef enum /*< flags,prefix=XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE >*/
-{
-	XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE=0,
-
-	XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NAMES=1 << 0,
-	XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_MOST_USED=1 << 1,
-} XfdashboardApplicationsSearchProviderSortMode;
-
 
 /* Object declaration */
 #define XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER				(xfdashboard_applications_search_provider_get_type())
@@ -77,10 +66,7 @@ struct _XfdashboardApplicationsSearchProviderClass
 
 
 /* Public API */
-GType xfdashboard_applications_search_provider_get_type(void);
-
-XfdashboardApplicationsSearchProviderSortMode xfdashboard_applications_search_provider_get_sort_mode(XfdashboardApplicationsSearchProvider *self);
-void xfdashboard_applications_search_provider_set_sort_mode(XfdashboardApplicationsSearchProvider *self, const XfdashboardApplicationsSearchProviderSortMode inMode);
+GType xfdashboard_applications_search_provider_get_type(void) G_GNUC_CONST;
 
 G_END_DECLS
 

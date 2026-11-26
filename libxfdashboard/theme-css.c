@@ -1,9 +1,7 @@
 /*
- * theme-css: A theme used for rendering xfdashboard actors with CSS.
- *            The parser and the handling of CSS files is heavily based
- *            on mx-css, mx-style and mx-stylable of library mx
+ * theme-css: A theme used for rendering xfdashboard widgets with CSS
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -26,7 +24,7 @@
 /**
  * SECTION:theme-css
  * @short_description: A theme CSS engine and resource manager
- * @include: libxfdashboard/theme-css.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardThemeCSS is a CSS engine and resource manager to apply property
  * values to actors derived from #XfdashboardStylable from matching selectors
@@ -34,13 +32,13 @@
  *
  * ## Note about resources parser
  *
- * Because all resources for CSS and XML are texts, the parser does convert texts
- * to their needed and native type like booleans, integers etc. The parser can
- * convert textual representation for most common property types. Boolean textual
- * representations for FALSE are "FALSE, "f", "no", "n", "0" and for TRUE they are
- * "TRUE", "t", "yes", "y", "1". Enumeration and flags can be specified either by
- * their names, their nicks or integer values. Flags can be combined with "|"
- * additionally.
+ * Because all resources for CSS and XML are texts, the parser does convert
+ * texts to their needed and native type like booleans, integers etc. The parser
+ * can convert textual representation for most common property types. Boolean
+ * textual representations for FALSE are "FALSE, "f", "no", "n", "0" and for
+ * TRUE they are "TRUE", "t", "yes", "y", "1". Enumeration and flags can be
+ * specified either by their names, their nicks or integer values. Flags can be
+ * combined with "|" additionally.
  *
  * # Styling {#XfdashboardThemeCSS.Styling}
  *
@@ -55,9 +53,9 @@
  * The CSS file must follow the CSS 1.1 specification with one known exception:
  * The keyword `!important` is not supported. Elements in CSS relate to the
  * class name of the corresponding #GObject in case-sensitive manner, e.g.
- * #XfdashboardButton. IDs in CSS relate to actor names as set in property `name`
- * at #ClutterActor or set with clutter_actor_set_name(), e.g. "#quicklaunch"
- * for quicklaunch actor.. Classes and pseudo-classes are used as expected.
+ * #XfdashboardButton. IDs in CSS relate to actor names as set in property
+ * `name` at #GtkWidget or set with gtk_widget_set_name(), e.g. "#quicklaunch"
+ * or quicklaunch actor. Classes and pseudo-classes are used as expected.
  *
  * For a list of actor names which can used as ID in CSS file, see section <link
  * linkend="XfdashboardThemeLayout.Layout">Layout</link>.
@@ -65,19 +63,20 @@
  * # @-rules {#XfdashboardThemeCSS.@-rules}
  *
  * @-rules are used to define and access constant values or to use any built-in
- * function, e.g. coloring functions.
+ * function, e.g. coloring functions but prefixing these functions calls with @
+ * is optional.
  *
  * ## @constants {#XfdashboardThemeCSS.@constants}
  *
  * Constants will be defined as a `@constants` selector. The property names in
- * this selector are the constants' names accessible via `@` followed by the name
- * within the other selectors in the CSS - called @-reference. The constants'
- * values can either be numbers, colors, strings or functions whereby strings
- * must be enclosed either by single or double quotation marks. The difference
- * between these two are, that strings enclosed by double quotation marks can
- * contain special character sequences like `\n` or `\r` etc. which will be
- * unescaped to new-lines and so. Strings enclosed in single quotation marks
- * will not be unescaped and used as-is.
+ * this selector are the constants' names accessible via `@` followed by the
+ * name within the other selectors in the CSS - called @-reference. The
+ * constants' values can either be numbers, colors, strings or functions whereby
+ * strings must be enclosed either by single or double quotation marks. The
+ * difference between these two are, that strings enclosed by double quotation
+ * marks can contain special character sequences like `\n` or `\r` etc. which
+ * will be unescaped to new-lines and so on. Strings enclosed in single
+ * quotation marks will not be unescaped and used as-is.
  *
  * <warning>
  *   <para>
@@ -93,14 +92,14 @@
  * ]|
  * </warning>
  *
- * Instead of fixed values you can use any of the built-in functions to calculate
- * the property's value. These functions cannot only be used in `@constants`
- * selectors but in any selector. To call a function, do prefix its name `@`
- * followed by a comma-seperated list of function parameters enclosed by brackets,
- * e.g.
+ * Instead of fixed values you can use any of the built-in functions to
+ * calculate the property's value. These functions cannot only be used in
+ * `@constants` selectors but in any selector. To call a function, do optionally
+ * prefix its name `@` followed by a comma-seperated list of function parameters
+ * enclosed by brackets, e.g.
  *
  * |[<!-- language="text" -->
- * @rgba(17, 34, 51, 100%)
+ * @rgba(17, 34, 51, 100%) or rgba(17, 34, 51, 100%)
  * ]|
  *
  * For a list of built-in function and their function paramters, see section
@@ -108,8 +107,9 @@
  * functions</link>.
  *
  * The `@constants` selector can be declared repeatedly. The latter block will
- * overwrite the values of any previously defined constant with the same constant
- * name. The `@-references` always refer the latest definition parsed so far.
+ * overwrite the values of any previously defined constant with the same
+ * constant name. The `@-references` always refer the latest definition parsed
+ * so far.
  *
  * The following example will define the constants named `color-fixed` and
  * `color-by-function` and both with value `#112233`.
@@ -118,7 +118,7 @@
  * @constants
  * {
  *   color-fixed: #112233;
- *   color-by-function: @rga(17, 34, 51);
+ *   color-by-function: rga(17, 34, 51);
  * }
  * ]|
  *
@@ -173,14 +173,18 @@
  *       <entry>
  *         An absolute or relative path to the CSS file to import. The filename
  *         should be quoted with either by single or double quotation marks.
- *         Relative paths will be looked up first relative to the path of current
- *         CSS file being parsed. If no such file exists the relative path will
- *         be used relative the theme's path.
+ *         Relative paths will be looked up first relative to the path of
+ *         current CSS file being parsed. If no such file exists the relative
+ *         path will be used relative the theme's path.
  *       </entry>
  *     </row>
  *   </tbody>
  * </table>
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/theme-css.h>
 
@@ -188,8 +192,8 @@
 #include <glib.h>
 #include <gio/gio.h>
 #include <gio/gfiledescriptorbased.h>
-#include <clutter/clutter.h>
 #include <gtk/gtk.h>
+#include <math.h>
 
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/css-selector.h>
@@ -204,6 +208,7 @@ struct _XfdashboardThemeCSSPrivate
 
 	GList		*selectors;
 	GList		*styles;
+	GList		*sharedValues;
 	GSList		*names;
 
 	GHashTable	*registeredFunctions;
@@ -227,7 +232,10 @@ enum
 
 static GParamSpec* XfdashboardThemeCSSProperties[PROP_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
+
+/* The type of CSS selector */
 typedef enum /*< skip,prefix=XFDASHBOARD_THEME_CSS_SELECTOR_TYPE >*/
 {
 	XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_NONE=0,
@@ -235,26 +243,45 @@ typedef enum /*< skip,prefix=XFDASHBOARD_THEME_CSS_SELECTOR_TYPE >*/
 	XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT
 } XfdashboardThemeCSSSelectorType;
 
+/* The CSS selector */
 typedef struct _XfdashboardThemeCSSSelector			XfdashboardThemeCSSSelector;
 struct _XfdashboardThemeCSSSelector
 {
-	XfdashboardThemeCSSSelectorType	type;
-	XfdashboardCssSelector			*selector;
-	GHashTable						*style;
+	XfdashboardThemeCSSSelectorType		type;
+	XfdashboardCssSelector				*selector;
+	GHashTable							*style;
 };
 
+/* The matching CSS selector and its score */
 typedef struct _XfdashboardThemeCSSSelectorMatch	XfdashboardThemeCSSSelectorMatch;
 struct _XfdashboardThemeCSSSelectorMatch
 {
-	XfdashboardThemeCSSSelector		*selector;
-	gint							score;
+	XfdashboardThemeCSSSelector			*selector;
+	gint								score;
 };
 
+/* The data object used to copy CSS values */
 typedef struct _XfdashboardThemeCSSTableCopyData	XfdashboardThemeCSSTableCopyData;
 struct _XfdashboardThemeCSSTableCopyData
 {
-	GHashTable						*table;
-	const gchar						*name;
+	GHashTable							*hashtable;
+	const gchar							*source;
+};
+
+/* The shared value for CSS values */
+typedef struct _XfdashboardThemeCSSSharedValue		XfdashboardThemeCSSSharedValue;
+struct _XfdashboardThemeCSSSharedValue
+{
+	gint								refCount;
+	gchar								*value;
+	GSList								*transformedValues;
+};
+
+/* The CSS value */
+struct _XfdashboardThemeCSSValue
+{
+	const gchar							*source;
+	XfdashboardThemeCSSSharedValue		*sharedValue;
 };
 
 #define XFDASHBOARD_THEME_CSS_FUNCTION_CALLBACK(f)	((XfdashboardThemeCSSFunctionCallback)(f))
@@ -275,12 +302,14 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																	GScanner *inScanner,
 																	GScanner *inScopeScanner,
 																	GList *inScopeSelectors,
+																	GHashTable *inScopeSharedValues,
 																	const gchar *inRecursionIdentifier);
 
 static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(XfdashboardThemeCSS *self,
 																		const gchar *inValue,
 																		GScanner *inScopeScanner,
 																		GList *inScopeSelectors,
+																		GHashTable *inScopeSharedValues,
 																		const gchar *inRecursionIdentifier);
 
 /* Helper function to set up GError object in this parser */
@@ -309,29 +338,167 @@ static void _xfdashboard_theme_css_set_error(XfdashboardThemeCSS *self,
 	g_free(message);
 }
 
+/* Create css shared value entry */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_new(const gchar *inValue)
+{
+	XfdashboardThemeCSSSharedValue		*self;
+
+	/* Create a css shared value entry and initialize it with provided value
+	 * as static string.
+	 */ 
+	self=g_new0(XfdashboardThemeCSSSharedValue, 1);
+	self->refCount=1;
+	self->value=g_strdup(inValue ? inValue : "");
+
+	/* Return new css shared value entry */
+	return(self);
+}
+
+/* Reference a css shared value entry */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_ref(XfdashboardThemeCSSSharedValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	/* Increase reference counter */
+	self->refCount++;
+
+	/* Return with increased reference counter */
+	return(self);
+}
+
+/* Unreference a css shared value entry */
+static void _xfdashboard_theme_css_shared_value_free_transformed_value(GValue *inData)
+{
+	g_return_if_fail(inData);
+
+	/* Release allocated resources */
+	g_value_unset(inData);
+	g_slice_free(GValue, inData);
+}
+
+static void _xfdashboard_theme_css_shared_value_unref(XfdashboardThemeCSSSharedValue *self)
+{
+	g_return_if_fail(self);
+
+	/* Decrease reference counter */
+	self->refCount--;
+
+	/* Return here and do not free memory and allocated resources if reference
+	 * counter is above zero.
+	 */
+	if(self->refCount>0) return;
+
+	/* Release memory of boxed type and its allocated resources */
+	if(self->value)
+	{
+		g_free(self->value);
+		self->value=NULL;
+	}
+
+	if(self->transformedValues)
+	{
+		g_slist_free_full(self->transformedValues, (GDestroyNotify)_xfdashboard_theme_css_shared_value_free_transformed_value);
+		self->transformedValues=NULL;
+	}
+
+	g_free(self);
+}
+
+/* Find a css shared value entry in already loaded list or in optional provided
+ * hash-table of currently loaded css file.
+ */
+static XfdashboardThemeCSSSharedValue* _xfdashboard_theme_css_shared_value_get(XfdashboardThemeCSS *self,
+																				GHashTable *inScopeSharedValues,
+																				const gchar *inValue)
+{
+	XfdashboardThemeCSSPrivate			*priv;
+	GList								*iter;
+	XfdashboardThemeCSSSharedValue		*sharedValue;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), NULL);
+	g_return_val_if_fail(inValue && *inValue, NULL);
+
+	priv=self->priv;
+
+	/* Lookup value in theme's already loaded shared values */
+	for(iter=priv->sharedValues; iter; iter=g_list_next(iter))
+	{
+		GHashTable						*sharedValuesTable;
+
+		/* Get currently iterated shared value hashtable */
+		sharedValuesTable=(GHashTable*)iter->data;
+		if(!sharedValuesTable) continue;
+
+		/* Lookup value in shared value hashtable */
+		if(g_hash_table_lookup_extended(sharedValuesTable, inValue, NULL, (gpointer*)&sharedValue))
+		{
+			/* Return found shared value */
+			return(sharedValue);
+		}
+	}
+
+	/* Lookup value in shared values of current scope if provided */
+	if(inScopeSharedValues)
+	{
+		/* Lookup value in provided hashtable of current scope */
+		if(g_hash_table_lookup_extended(inScopeSharedValues, inValue, NULL, (gpointer*)&sharedValue))
+		{
+			/* Return found shared value */
+			return(sharedValue);
+		}
+	}
+
+	/* If we get here, we did not find a matching shared value entry in any
+	 * list or hash-table. So return NULL.
+	 */
+	return(NULL);
+}
+
 /* Create css value instance */
 static XfdashboardThemeCSSValue* _xfdashboard_theme_css_value_new(void)
 {
-	return(g_slice_new0(XfdashboardThemeCSSValue));
+	XfdashboardThemeCSSValue			*self;
+
+	/* Create empty CSS self */
+	self=g_slice_new0(XfdashboardThemeCSSValue);
+
+	/* Return created CSS self */
+	return(self);
 }
 
 /* Destroy css value instance */
 static void _xfdashboard_theme_css_value_free(XfdashboardThemeCSSValue *self)
 {
+	g_return_if_fail(self);
+
+	/* Release allocated resources */
+	if(self->sharedValue) _xfdashboard_theme_css_shared_value_unref(self->sharedValue);
+
+	/* Free CSS self */
 	g_slice_free(XfdashboardThemeCSSValue, self);
 }
 
 
 /* Copy a property */
-static void _xfdashboard_theme_css_copy_table(gpointer *inKey, gpointer *inValue, XfdashboardThemeCSSTableCopyData *inData)
+static void _xfdashboard_theme_css_copy_table(gpointer inKey, gpointer inValue, gpointer inUserData)
 {
-	XfdashboardThemeCSSValue		*value;
+	XfdashboardThemeCSSValue			*value;
+	XfdashboardThemeCSSTableCopyData	*copyData;
 
+	g_return_if_fail(inKey);
+	g_return_if_fail(inValue);
+	g_return_if_fail(inUserData);
+
+	/* Get copy data */
+	copyData=(XfdashboardThemeCSSTableCopyData*)inUserData;
+
+	/* Create and set up CSS value from value and copy data */
 	value=_xfdashboard_theme_css_value_new();
-	value->source=inData->name;
-	value->value=(gchar*)inValue;
+	value->source=copyData->source;
+	value->sharedValue=_xfdashboard_theme_css_shared_value_ref((XfdashboardThemeCSSSharedValue*)inValue);
 
-	g_hash_table_insert(inData->table, inKey, value);
+	/* Add CSS value to hashtable at copy data */
+	g_hash_table_insert(copyData->hashtable, inKey, value);
 }
 
 /* Free selector match */
@@ -401,8 +568,8 @@ static XfdashboardThemeCSSSelector* _xfdashboard_theme_css_selector_new(const gc
 }
 
 /* Get function argument and transform it to requested type.
- * Returned value must first be cleared with g_value_unset and
- * then freed with g_free.
+ * Returned value must first be cleared with g_value_unset() and then freed with
+ * g_free().
  */
 static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 													GList *inArguments,
@@ -422,12 +589,15 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	numberArguments=g_list_length(inArguments);
 	if(inArgumentIndex>=numberArguments)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Cannot get argument %d because only %d arguments are available",
 											inArgumentIndex,
 											numberArguments);
+
+		/* Return NULL to indicate error */
 		return(NULL);
 	}
 
@@ -435,11 +605,14 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	resultValue=g_new0(GValue, 1);
 	if(!resultValue)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Cannot allocate memory for argument %d",
 											inArgumentIndex);
+
+		/* Return NULL to indicate error */
 		return(NULL);
 	}
 
@@ -452,7 +625,7 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	/* Transform argument value to result value of requested type */
 	if(!g_value_transform(&argValue, resultValue))
 	{
-		/* Set error */
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
@@ -461,7 +634,7 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 											g_type_name(G_VALUE_TYPE(&argValue)),
 											g_type_name(G_VALUE_TYPE(resultValue)));
 
-		/* Unset result value so that NULL will returned at the end */
+		/* Unset result value so that NULL will be returned at the end */
 		g_value_unset(resultValue);
 		g_free(resultValue);
 		resultValue=NULL;
@@ -470,12 +643,148 @@ static GValue* _xfdashboard_theme_css_get_argument(XfdashboardThemeCSS *self,
 	/* Release allocated resources */
 	g_value_unset(&argValue);
 
-	/* Return argument value of requested type */
+	/* Return argument value of requested type which may be NULL on error */
 	return(resultValue);
 }
 
-/* Helper function to convert a string containing either a number or a percentage
- * to color component value which must be between 0 and 255.
+/* Helper function to convert GdkRGBA colors to the HLS format */
+static void _xfdashboard_theme_css_color_to_hls(const GdkRGBA *inColor,
+												gfloat *outHue,
+												gfloat *outLuminance,
+												gfloat *outSaturation)
+{
+	gfloat		min, max, delta;
+	gfloat		h, l, s;
+
+	g_return_if_fail(inColor);
+
+	/* Get min and max of RGB components */
+	if(inColor->red>inColor->green)
+	{
+		if(inColor->red > inColor->blue) max=inColor->red;
+			else max=inColor->blue;
+
+		if(inColor->green < inColor->blue) min=inColor->green;
+			else min=inColor->blue;
+	}
+		else
+		{
+			if(inColor->green > inColor->blue) max=inColor->green;
+				else max=inColor->blue;
+
+			if(inColor->red < inColor->blue) min=inColor->red;
+				else min=inColor->blue;
+		}
+
+	/* Convert to HLS format */
+	l=(max+min)/2;
+	s=0;
+	h=0;
+
+	if(max!=min)
+	{
+		if(l<=0.5) s=(max-min) / (max+min);
+			else s=(max-min) / (2.0-max-min);
+
+		delta=max-min;
+
+		if(inColor->red==max) h=(inColor->green-inColor->blue) / delta;
+			else if(inColor->green==max) h=2.0+(inColor->blue-inColor->red) / delta;
+			else if(inColor->blue==max) h=4.0+(inColor->red-inColor->green) / delta;
+
+		h*=60;
+		if(h<0) h+=360.0;
+	}
+
+	/* Store result */
+	if(outHue) *outHue=h;
+	if(outLuminance) *outLuminance=l;
+	if(outSaturation) *outSaturation=s;
+}
+
+/* Helper function to convert colors in HLS format to GdkRGBA colors */
+static void _xfdashboard_theme_css_color_from_hls(gfloat inHue,
+													gfloat inLuminance,
+													gfloat inSaturation,
+													GdkRGBA *outColor)
+{
+	gfloat		tmp1, tmp2;
+	gfloat		tmp3[3];
+	gfloat		clr[3];
+	gint		i;
+
+	g_return_if_fail(outColor);
+
+	/* If saturation is zero, set up a gray color and return */
+	if(inSaturation==0)
+	{
+		/* Set up gray color */
+		outColor->red=outColor->green=outColor->blue=inLuminance;
+
+		/* Return */
+		return;
+	}
+
+	/* Convert to RGB */
+	inHue /= 360.0;
+
+	if(inLuminance<=0.5) tmp2=inLuminance*(1.0+inSaturation);
+		else tmp2=inLuminance+inSaturation-(inLuminance*inSaturation);
+
+	tmp1=2.0*inLuminance-tmp2;
+
+	tmp3[0]=inHue+1.0/3.0;
+	tmp3[1]=inHue;
+	tmp3[2]=inHue-1.0/3.0;
+
+	for(i=0; i<3; i++)
+	{
+		if(tmp3[i]<0) tmp3[i]+=1.0;
+		if(tmp3[i]>1) tmp3[i]-=1.0;
+
+		if(6.0*tmp3[i]<1.0) clr[i]=tmp1+(tmp2-tmp1)*tmp3[i]*6.0;
+			else if(2.0*tmp3[i]<1.0) clr[i]=tmp2;
+			else if(3.0*tmp3[i]<2.0) clr[i]=(tmp1+(tmp2-tmp1)*((2.0/3.0)-tmp3[i])*6.0);
+			else clr[i]=tmp1;
+	}
+
+	/* Store result */
+	outColor->red=floorf(clr[0]+0.5);
+	outColor->green=floorf(clr[1]+0.5);
+	outColor->blue=floorf(clr[2]+0.5);
+}
+
+/* Helper function to shade a GdkRGBA color by a factor */
+static void _xfdashboard_theme_css_color_shade(const GdkRGBA *inColor,
+												gdouble inFactor,
+												GdkRGBA *outColor)
+{
+	gfloat h, l, s;
+
+	g_return_if_fail(inColor);
+	g_return_if_fail(outColor);
+
+	/* Convert input color to HLS */
+	_xfdashboard_theme_css_color_to_hls(inColor, &h, &l, &s);
+
+	/* Shade color */
+	l*=inFactor;
+	if(l<0.0) l=0.0;
+		else if(l>1.0) l=1.0;
+
+	s*=inFactor;
+	if(s<0.0) s=0.0;
+		else if(s>1.0) s=1.0;
+
+	/* Convert shade color in HLS to output color */
+	_xfdashboard_theme_css_color_from_hls(h, l, s, outColor);
+
+	/* But keep alpha from input color in output color */
+	outColor->alpha=inColor->alpha;
+}
+
+/* Helper function to convert a string containing either a number or a
+ * percentage to color component value which must be between 0.0 and 255.0.
  */
 static gboolean _xfdashboard_theme_css_parse_string_to_color_component(XfdashboardThemeCSS *self,
 																		const gchar *inString,
@@ -490,22 +799,25 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 	/* Check if string is given */
 	if(!inString || *inString==0)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
 											"Missing string to convert to color component value.");
+
+		/* Return with error status */
 		return(FALSE);
 	}
 
-	/* Parse string to value between 0.0 and 255.0 or percentage between 0.0 and 100.0
-	 * which will be transformed to a value between 0.0 and 255.0
+	/* Parse string to value between 0.0 and 255.0 or percentage between 0.0 an
+	 * 100.0 which will be transformed to a value between 0.0 and 255.0.
 	 */
 	componentValue=g_ascii_strtod(inString, &end);
 	if(*end)
 	{
 		if(*end=='%')
 		{
-			componentValue=(componentValue/100.0f)*256.0f;
+			componentValue=(componentValue/100.0)*256.0;
 			end++;
 		}
 
@@ -516,7 +828,7 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 				gchar		*message;
 
 				/* Set error message */
-				message=g_strdup_printf("Cannot convert string '%s' to color component value.", inString);
+				message=g_strdup_printf("Cannot convert string '%s' to color factor value.", inString);
 				_xfdashboard_theme_css_set_error(self,
 													outError,
 													XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
@@ -533,16 +845,12 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 	/* Check if component value is in range (between 0.0 and 255.0) */
 	if(componentValue<0.0 || componentValue>=256.0)
 	{
-		gchar		*message;
-
 		/* Set error message */
-		message=g_strdup_printf("Color component value %.2f out of range", componentValue);
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
-											"%s",
-											message);
-		g_free(message);
+											"Color factor value %.2f is out of range",
+											componentValue);
 
 		/* Return with error status */
 		return(FALSE);
@@ -556,7 +864,8 @@ static gboolean _xfdashboard_theme_css_parse_string_to_color_component(Xfdashboa
 /* CSS function: try_icons(icon_name[, ...])
  * Takes a variable number of arguments. Each argument is a string containing
  * the icon name to lookup. The first one which could be found successfully
- * will be returned. If no one could be found an empty string will be returned.
+ * will be returned. If no one could be found the last string looked up will be
+ * returned.
  */
 static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *self,
 															const gchar *inName,
@@ -574,7 +883,7 @@ static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *s
 	g_return_val_if_fail(!outError || *outError==NULL, FALSE);
 
 	priv=self->priv;
-	iconTheme=gtk_icon_theme_get_default();
+	iconTheme=gtk_icon_theme_get_for_display(gdk_display_get_default());
 
 	/* Initialize result with empty string. It will be overriden with found
 	 * icon name if successful.
@@ -597,7 +906,6 @@ static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *s
 		{
 			/* Set up result */
 			g_value_set_string(outResult, iconName);
-
 			return(TRUE);
 		}
 
@@ -628,6 +936,17 @@ static gboolean _xfdashboard_theme_css_function_try_icons(XfdashboardThemeCSS *s
 
 		/* The icon name could not be found try next one */
 		inArguments=g_list_next(inArguments);
+
+		/* If no argument to try is left, use the currently checked one, which
+		 * is the last one in list
+		 */
+		if(!inArguments)
+		{
+			/* Set up result */
+			g_value_set_string(outResult, iconName);
+
+			return(TRUE);
+		}
 	}
 
 	return(TRUE);
@@ -644,8 +963,8 @@ static gboolean _xfdashboard_theme_css_function_lighter_darker(XfdashboardThemeC
 {
 	GError			*error;
 	GValue			*value;
-	ClutterColor	*color;
-	ClutterColor	result;
+	GdkRGBA			*color;
+	GdkRGBA			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inName && *inName, FALSE);
@@ -656,31 +975,34 @@ static gboolean _xfdashboard_theme_css_function_lighter_darker(XfdashboardThemeC
 	error=NULL;
 
 	/* Get color to lighten or to darken */
-	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, CLUTTER_TYPE_COLOR, &error);
+	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, GDK_TYPE_RGBA, &error);
 	if(!value)
 	{
 		g_propagate_error(outError, error);
 		return(FALSE);
 	}
 
-	color=clutter_color_copy(clutter_value_get_color(value));
+	color=gdk_rgba_copy(g_value_get_boxed(value));
 	g_value_unset(value);
 	g_free(value);
 
 	/* Lighten or darken color */
-	if(g_strcmp0(inName, "lighter")==0) clutter_color_lighten(color, &result);
-		else clutter_color_darken(color, &result);
+	if(g_strcmp0(inName, "lighter")==0) _xfdashboard_theme_css_color_shade(color, 1.3, &result);
+		else _xfdashboard_theme_css_color_shade(color, 0.7, &result);
 
 	/* Set up result */
-	g_value_init(outResult, CLUTTER_TYPE_COLOR);
-	clutter_value_set_color(outResult, &result);
+	g_value_init(outResult, GDK_TYPE_RGBA);
+	g_value_set_boxed(outResult, &result);
+
+	/* Release allocated resources */
+	gdk_rgba_free(color);
 
 	return(TRUE);
 }
 
 /* CSS function: alpha(color, factor)
- * Takes two arguments. First one is a color and the second one is the factor to increase
- * or descrease alpha value of color with.
+ * Takes two arguments. First one is a color and the second one is the factor to
+ * increase or descrease alpha value of color with.
  */
 static gboolean _xfdashboard_theme_css_function_alpha(XfdashboardThemeCSS *self,
 														const gchar *inName,
@@ -690,10 +1012,10 @@ static gboolean _xfdashboard_theme_css_function_alpha(XfdashboardThemeCSS *self,
 {
 	GError			*error;
 	GValue			*value;
-	ClutterColor	*color;
+	GdkRGBA			*color;
 	gdouble			factor;
 	gdouble			alpha;
-	ClutterColor	result;
+	GdkRGBA			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inName && *inName, FALSE);
@@ -704,14 +1026,14 @@ static gboolean _xfdashboard_theme_css_function_alpha(XfdashboardThemeCSS *self,
 	error=NULL;
 
 	/* Get color to adjust alpha value */
-	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, CLUTTER_TYPE_COLOR, &error);
+	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, GDK_TYPE_RGBA, &error);
 	if(!value)
 	{
 		g_propagate_error(outError, error);
 		return(FALSE);
 	}
 
-	color=clutter_color_copy(clutter_value_get_color(value));
+	color=gdk_rgba_copy(g_value_get_boxed(value));
 	g_value_unset(value);
 	g_free(value);
 
@@ -720,7 +1042,7 @@ static gboolean _xfdashboard_theme_css_function_alpha(XfdashboardThemeCSS *self,
 	if(!value)
 	{
 		/* Release allocated resources */
-		clutter_color_free(color);
+		gdk_rgba_free(color);
 
 		/* Propagate error message and return failure result */
 		g_propagate_error(outError, error);
@@ -734,26 +1056,26 @@ static gboolean _xfdashboard_theme_css_function_alpha(XfdashboardThemeCSS *self,
 	/* Change alpha value of color by factor */
 	alpha=(gdouble)color->alpha * factor;
 	if(alpha<0.0) alpha=0.0;
-		else if(alpha>255.0) alpha=255.0;
+		else if(alpha>1.0) alpha=1.0;
 
-	clutter_color_init(&result,
-						color->red,
-						color->green,
-						color->blue,
-						(guint8)alpha);
+	result.red=color->red;
+	result.green=color->green;
+	result.blue=color->blue;
+	result.alpha=alpha;
 
 	/* Set up result */
-	g_value_init(outResult, CLUTTER_TYPE_COLOR);
-	clutter_value_set_color(outResult, &result);
+	g_value_init(outResult, GDK_TYPE_RGBA);
+	g_value_set_boxed(outResult, &result);
 
 	/* Release allocated resources */
-	clutter_color_free(color);
+	gdk_rgba_free(color);
 
 	return(TRUE);
 }
 
 /* CSS function: shade(color, factor)
- * Takes two arguments. First one is a color and the second one is the shade factor.
+ * Takes two arguments. First one is a color and the second one is the shade
+ * factor.
  */
 static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 														const gchar *inName,
@@ -763,9 +1085,9 @@ static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 {
 	GError			*error;
 	GValue			*value;
-	ClutterColor	*color;
+	GdkRGBA			*color;
 	gdouble			factor;
-	ClutterColor	result;
+	GdkRGBA			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inName && *inName, FALSE);
@@ -776,14 +1098,14 @@ static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 	error=NULL;
 
 	/* Get color to shade */
-	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, CLUTTER_TYPE_COLOR, &error);
+	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, GDK_TYPE_RGBA, &error);
 	if(!value)
 	{
 		g_propagate_error(outError, error);
 		return(FALSE);
 	}
 
-	color=clutter_color_copy(clutter_value_get_color(value));
+	color=gdk_rgba_copy(g_value_get_boxed(value));
 	g_value_unset(value);
 	g_free(value);
 
@@ -792,7 +1114,7 @@ static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 	if(!value)
 	{
 		/* Release allocated resources */
-		clutter_color_free(color);
+		gdk_rgba_free(color);
 
 		/* Propagate error message and return failure result */
 		g_propagate_error(outError, error);
@@ -804,11 +1126,11 @@ static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 	g_free(value);
 
 	/* Shade color by factor */
-	clutter_color_shade(color, factor, &result);
+	_xfdashboard_theme_css_color_shade(color, factor, &result);
 
 	/* Set up result */
-	g_value_init(outResult, CLUTTER_TYPE_COLOR);
-	clutter_value_set_color(outResult, &result);
+	g_value_init(outResult, GDK_TYPE_RGBA);
+	g_value_set_boxed(outResult, &result);
 
 	return(TRUE);
 }
@@ -816,8 +1138,8 @@ static gboolean _xfdashboard_theme_css_function_shade(XfdashboardThemeCSS *self,
 /* CSS function: mix(color1, color2, factor)
  * Takes three arguments. First two are colors and the third one is a factor
  * between 0.0 and 1.0 defining how much the resulting color moved from color1
- * to color2. The factor is more or less a progress fraction of the transformation
- * of color1 to color2.
+ * to color2. The factor is more or less a progress fraction of the
+ * transformation of color1 to color2.
  */
 static gboolean _xfdashboard_theme_css_function_mix(XfdashboardThemeCSS *self,
 													const gchar *inName,
@@ -827,10 +1149,10 @@ static gboolean _xfdashboard_theme_css_function_mix(XfdashboardThemeCSS *self,
 {
 	GError			*error;
 	GValue			*value;
-	ClutterColor	*color1;
-	ClutterColor	*color2;
+	GdkRGBA			*color1;
+	GdkRGBA			*color2;
 	gdouble			factor;
-	ClutterColor	result;
+	GdkRGBA			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inName && *inName, FALSE);
@@ -841,30 +1163,30 @@ static gboolean _xfdashboard_theme_css_function_mix(XfdashboardThemeCSS *self,
 	error=NULL;
 
 	/* Get first color (initial) */
-	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, CLUTTER_TYPE_COLOR, &error);
+	value=_xfdashboard_theme_css_get_argument(self, inArguments, 0, GDK_TYPE_RGBA, &error);
 	if(!value)
 	{
 		g_propagate_error(outError, error);
 		return(FALSE);
 	}
 
-	color1=clutter_color_copy(clutter_value_get_color(value));
+	color1=gdk_rgba_copy(g_value_get_boxed(value));
 	g_value_unset(value);
 	g_free(value);
 
 	/* Get second color (final) */
-	value=_xfdashboard_theme_css_get_argument(self, inArguments, 1, CLUTTER_TYPE_COLOR, &error);
+	value=_xfdashboard_theme_css_get_argument(self, inArguments, 1, GDK_TYPE_RGBA, &error);
 	if(!value)
 	{
 		/* Release allocated resources */
-		clutter_color_free(color1);
+		gdk_rgba_free(color1);
 
 		/* Propagate error message and return failure result */
 		g_propagate_error(outError, error);
 		return(FALSE);
 	}
 
-	color2=clutter_color_copy(clutter_value_get_color(value));
+	color2=gdk_rgba_copy(g_value_get_boxed(value));
 	g_value_unset(value);
 	g_free(value);
 
@@ -873,8 +1195,8 @@ static gboolean _xfdashboard_theme_css_function_mix(XfdashboardThemeCSS *self,
 	if(!value)
 	{
 		/* Release allocated resources */
-		clutter_color_free(color2);
-		clutter_color_free(color1);
+		gdk_rgba_free(color2);
+		gdk_rgba_free(color1);
 
 		/* Propagate error message and return failure result */
 		g_propagate_error(outError, error);
@@ -887,31 +1209,30 @@ static gboolean _xfdashboard_theme_css_function_mix(XfdashboardThemeCSS *self,
 
 	if(factor<0.0 || factor>1.0)
 	{
-		gchar		*message;
-
 		/* Release allocated resources */
-		clutter_color_free(color2);
-		clutter_color_free(color1);
+		gdk_rgba_free(color2);
+		gdk_rgba_free(color1);
 
 		/* Set error message */
-		message=g_strdup_printf("Factor %.2f is out of range", factor);
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_FUNCTION_ERROR,
-											"%s",
-											message);
-		g_free(message);
+											"Factor %.2f is out of range [0.0 ... 1.0]",
+											factor);
 
 		/* Return with error status */
 		return(FALSE);
 	}
 
 	/* Compute mixed color by factor */
-	clutter_color_interpolate(color1, color2, factor, &result);
+	result.red=color1->red+(color2->red-color1->red)*factor;
+	result.green=color1->green+(color2->green-color1->green)*factor;
+	result.blue=color1->blue+(color2->blue-color1->blue)*factor;
+	result.alpha=color1->alpha+(color2->alpha-color1->alpha)*factor;
 
 	/* Set up result */
-	g_value_init(outResult, CLUTTER_TYPE_COLOR);
-	clutter_value_set_color(outResult, &result);
+	g_value_init(outResult, GDK_TYPE_RGBA);
+	g_value_set_boxed(outResult, &result);
 
 	return(TRUE);
 }
@@ -930,8 +1251,9 @@ static gboolean _xfdashboard_theme_css_function_rgb_rgba(XfdashboardThemeCSS *se
 	GValue			*value;
 	gboolean		isRGBA;
 	gint			i;
-	guint8			color[4];
-	ClutterColor	result;
+	guint8			color[3];
+	gdouble			alpha;
+	GdkRGBA			result;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inName && *inName, FALSE);
@@ -944,8 +1266,8 @@ static gboolean _xfdashboard_theme_css_function_rgb_rgba(XfdashboardThemeCSS *se
 	/* Check if RGB or RGBA should be computed */
 	isRGBA=(g_strcmp0(inName, "rgba")==0 ? TRUE : FALSE);
 
-	/* Get arguments and compute color component values but stop on
-	 * first argument failing.
+	/* Get arguments and compute color component values but stop on first
+	 * argument failing.
 	 */
 	for(i=0; i<3; i++)
 	{
@@ -979,8 +1301,6 @@ static gboolean _xfdashboard_theme_css_function_rgb_rgba(XfdashboardThemeCSS *se
 
 	if(isRGBA)
 	{
-		gfloat		alpha;
-
 		/* Get alpha factor */
 		value=_xfdashboard_theme_css_get_argument(self, inArguments, 3, G_TYPE_DOUBLE, &error);
 		if(!value)
@@ -1010,18 +1330,42 @@ static gboolean _xfdashboard_theme_css_function_rgb_rgba(XfdashboardThemeCSS *se
 			/* Return with error status */
 			return(FALSE);
 		}
-
-		/* Set alpha factor */
-		color[3]=(guint8)(alpha*255.0f);
 	}
-		else color[3]=0xff;
+		else alpha=1.0;
 
 	/* Set up result */
-	clutter_color_init(&result, color[0], color[1], color[2], color[3]);
+	result.red=color[0]/255.0;
+	result.green=color[1]/255.0;
+	result.blue=color[2]/255.0;
+	result.alpha=alpha;
 
-	g_value_init(outResult, CLUTTER_TYPE_COLOR);
-	clutter_value_set_color(outResult, &result);
+	g_value_init(outResult, GDK_TYPE_RGBA);
+	g_value_set_boxed(outResult, &result);
 
+	return(TRUE);
+}
+
+/* Check if identifier is a registered CSS function */
+static gboolean _xfdashboard_theme_css_is_function_identifier(XfdashboardThemeCSS *self,
+																const gchar *inIdentifier)
+{
+	XfdashboardThemeCSSPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
+	g_return_val_if_fail(inIdentifier && *inIdentifier, FALSE);
+
+	priv=self->priv;
+
+	/* If no hash-table for mapping function names to function callback exists
+	 * or no function with requested identifier was registered, return FALSE.
+	 */
+	if(!priv->registeredFunctions ||
+		!g_hash_table_lookup_extended(priv->registeredFunctions, inIdentifier, NULL, NULL))
+	{
+		return(FALSE);
+	}
+
+	/* If we get here the identifier was registered as function */
 	return(TRUE);
 }
 
@@ -1069,14 +1413,14 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 															GScanner *ioScanner,
 															GScanner *inScopeScanner,
 															GList *inScopeSelectors,
-															const gchar *inRecursionIdentifier)
+															GHashTable *inScopeSharedValues,
+															const gchar *inRecursionIdentifier,
+															gboolean inUseCurrentToken)
 {
 	XfdashboardThemeCSSPrivate				*priv;
 	GTokenType								token;
 	gchar									*identifier;
 	GList									*iter;
-	XfdashboardThemeCSSSelector				*selector;
-	gpointer								value;
 	gchar									*errorMessage;
 	XfdashboardThemeCSSFunctionCallback		functionCallback;
 
@@ -1087,7 +1431,8 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 	priv=self->priv;
 
 	/* Get identifier */
-	token=g_scanner_get_next_token(ioScanner);
+	if(inUseCurrentToken) token=g_scanner_cur_token(ioScanner);
+		else token=g_scanner_get_next_token(ioScanner);
 	if(token!=G_TOKEN_IDENTIFIER)
 	{
 		g_scanner_unexp_token(inScopeScanner,
@@ -1102,8 +1447,8 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 
 	identifier=g_strdup(ioScanner->value.v_identifier);
 
-	/* Check if identifier is a function then parse function argument and
-	 * call function.
+	/* Check if identifier is a function then parse and collect function
+	 * arguments and call function.
 	 */
 	if(g_hash_table_lookup_extended(priv->registeredFunctions, identifier, NULL, (gpointer*)&functionCallback))
 	{
@@ -1123,9 +1468,7 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 		oldScannerConfig=ioScanner->config;
 
 #if GLIB_CHECK_VERSION(2, 67, 4)
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 		scannerConfig=(GScannerConfig*)g_memdup2(ioScanner->config, sizeof(GScannerConfig));
-G_GNUC_END_IGNORE_DEPRECATIONS
 #else
 		scannerConfig=(GScannerConfig*)g_memdup(ioScanner->config, sizeof(GScannerConfig));
 #endif
@@ -1148,8 +1491,25 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 			{
 				switch((gint)token)
 				{
+					case G_TOKEN_IDENTIFIER:
 					case '@':
-						token=g_scanner_peek_next_token(ioScanner);
+						/* If token is '@' then peek next token and resolve the
+						 * identififer ... */
+						if((gint)token=='@')
+						{
+							token=g_scanner_get_next_token(ioScanner);
+						}
+							/* ... otherwise token is already an identifier and
+							 * we check if is not a registered function because
+							 * then we add the identifier to argument as-is and
+							 * break to continue with next token.
+							 */
+							else if(!_xfdashboard_theme_css_is_function_identifier(self, ioScanner->value.v_identifier))
+							{
+								arg=_xfdashboard_theme_css_append_string(arg, ioScanner->value.v_identifier);
+								break;
+							}
+
 						if(token==G_TOKEN_IDENTIFIER)
 						{
 							gchar		*orginalValue;
@@ -1166,7 +1526,9 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 																						ioScanner,
 																						inScopeScanner,
 																						inScopeSelectors,
-																						inRecursionIdentifier);
+																						inScopeSharedValues,
+																						inRecursionIdentifier,
+																						TRUE);
 
 							/* Resolve resolved value to get final value */
 							if(resolvedValue)
@@ -1178,6 +1540,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 																											resolvedValue,
 																											inScopeScanner,
 																											inScopeSelectors,
+																											inScopeSharedValues,
 																											inRecursionIdentifier);
 
 								/* Release old value and set new one */
@@ -1243,10 +1606,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 														"Missing function argument",
 														FALSE);
 							}
-						break;
-
-					case G_TOKEN_IDENTIFIER:
-						arg=_xfdashboard_theme_css_append_string(arg, ioScanner->value.v_identifier);
 						break;
 
 					case G_TOKEN_STRING:
@@ -1371,6 +1730,12 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 				/* Transform function value into a string */
 				g_value_init(&stringValue, G_TYPE_STRING);
 
+				XFDASHBOARD_DEBUG(self, THEME,
+									"Transforming result of function %s from %s to %s",
+									identifier,
+									G_VALUE_TYPE_NAME(&functionValue),
+									G_VALUE_TYPE_NAME(&stringValue));
+
 				if(g_value_transform(&functionValue, &stringValue))
 				{
 					result=g_value_dup_string(&stringValue);
@@ -1410,7 +1775,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 										"Calling function %s with %d arguments failed: %s",
 										identifier,
 										g_list_length(arguments),
-										(functionError && functionError->message) ? functionError->message : "Unknown error");
+										functionError ? functionError->message : "Unknown error");
 
 					/* Set error message */
 					if(functionError && functionError->message)
@@ -1449,8 +1814,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 	/* Identifier is a constant so lookup constant by iterating through all
 	 * constants selectors backwards and use first value found. We iterate
-	 * through these selectors backwards (first in selectors of current file/scope
-	 * then all previous ones) to let last definition win.
+	 * through these selectors backwards (first in selectors of current
+	 * file/scope  then all previous ones) to let last definition win.
 	 */
 	if(inRecursionIdentifier &&
 		g_strcmp0(identifier, inRecursionIdentifier)==0)
@@ -1479,36 +1844,46 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 	for(iter=g_list_last(inScopeSelectors); iter; iter=g_list_previous(iter))
 	{
+		XfdashboardThemeCSSSelector			*selector;
+		XfdashboardThemeCSSSharedValue		*sharedValue;
+
+		/* Get selector */
 		selector=(XfdashboardThemeCSSSelector*)iter->data;
 
 		/* Handle only constants selectors */
 		if(selector->type==XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT)
 		{
-			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, &value))
+			/* Lookup (shared) value of constant selector */
+			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, (gpointer*)&sharedValue))
 			{
 				/* Release allocated resources */
 				g_free(identifier);
 
 				/* Return value found */
-				return(g_strdup(value));
+				return(g_strdup(sharedValue->value));
 			}
 		}
 	}
 
 	for(iter=g_list_last(priv->selectors); iter; iter=g_list_previous(iter))
 	{
+		XfdashboardThemeCSSSelector			*selector;
+		XfdashboardThemeCSSSharedValue		*sharedValue;
+
+		/* Get selector */
 		selector=(XfdashboardThemeCSSSelector*)iter->data;
 
 		/* Handle only constants selectors */
 		if(selector->type==XFDASHBOARD_THEME_CSS_SELECTOR_TYPE_CONSTANT)
 		{
-			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, &value))
+			/* Lookup (shared) value of constant selector */
+			if(g_hash_table_lookup_extended(selector->style, identifier, NULL, (gpointer*)&sharedValue))
 			{
 				/* Release allocated resources */
 				g_free(identifier);
 
 				/* Return value found */
-				return(g_strdup(value));
+				return(g_strdup(sharedValue->value));
 			}
 		}
 	}
@@ -1535,6 +1910,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																	GScanner *inScanner,
 																	GScanner *inScopeScanner,
 																	GList *inScopeSelectors,
+																	GHashTable *inScopeSharedValues,
 																	const gchar *inRecursionIdentifier)
 {
 	GTokenType		token;
@@ -1556,7 +1932,35 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 		switch(token)
 		{
 			case G_TOKEN_IDENTIFIER:
-				value=_xfdashboard_theme_css_append_string(value, inScanner->value.v_identifier);
+				if(_xfdashboard_theme_css_is_function_identifier(self, inScanner->value.v_identifier))
+				{
+					gchar		*functionValue;
+
+					/* Resolve value and append resolved value but stop parsing
+					 * and return NULL if unresolvable.
+					 */
+					functionValue=_xfdashboard_theme_css_parse_at_identifier(self,
+																				inScanner,
+																				inScopeScanner,
+																				inScopeSelectors,
+																				inScopeSharedValues,
+																				inRecursionIdentifier,
+																				TRUE);
+					if(!functionValue)
+					{
+						g_free(value);
+						return(NULL);
+					}
+
+					value=_xfdashboard_theme_css_append_string(value, functionValue);
+
+					/* Release allocated resources */
+					g_free(functionValue);
+				}
+					else
+					{
+						value=_xfdashboard_theme_css_append_string(value, inScanner->value.v_identifier);
+					}
 				break;
 
 			case G_TOKEN_STRING:
@@ -1564,21 +1968,29 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 				break;
 
 			case G_TOKEN_CHAR:
-				/* Check for character '@' identifing an identifier which needs to get resolved ... */
+				/* Check for character '@' identifing an identifier which needs
+				 * to get resolved ...
+				 */
 				if(inScanner->value.v_char=='@')
 				{
 					gchar		*constantValue;
 
-					/* Resolve value and append resolved value but stop parsing and return NULL
-					 * if unresolvable. Also remember '@' identifier we have resolved to get the
-					 * new value resolved.
+					/* Resolve value and append resolved value but stop parsing
+					 * and return NULL if unresolvable. Also remember the '@'
+					 * identifier we have resolved to get new value resolved.
 					 */
 					token=g_scanner_peek_next_token(inScanner);
 					if(token!=G_TOKEN_IDENTIFIER) return(NULL);
 
-					haveResolvedAtIdentifier=g_strdup(inScanner->next_value.v_identifier);
+					if(!haveResolvedAtIdentifier) haveResolvedAtIdentifier=g_strdup(inScanner->next_value.v_identifier);
 
-					constantValue=_xfdashboard_theme_css_parse_at_identifier(self, inScanner, inScopeScanner, inScopeSelectors, inRecursionIdentifier);
+					constantValue=_xfdashboard_theme_css_parse_at_identifier(self,
+																				inScanner,
+																				inScopeScanner,
+																				inScopeSelectors,
+																				inScopeSharedValues,
+																				inRecursionIdentifier,
+																				FALSE);
 					if(!constantValue)
 					{
 						g_free(value);
@@ -1604,15 +2016,16 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 		token=g_scanner_get_next_token(inScanner);
 	}
 
-	/* If any '@' identifier was found and resolved, we need to re-parse resolved value
-	 * for further '@' identifiers.
+	/* If any '@' identifier was found and resolved, we need to re-parse
+	 * resolved value for further '@' identifiers.
 	 */
 	if(haveResolvedAtIdentifier)
 	{
 		gchar		*resolvedValue;
 
-		/* Call ourselve recursive (via _xfdashboard_theme_css_resolve_at_identifier_by_string)
-		 * to resolve any '@' identifier which might be in value resolved this time.
+		/* Call ourselve recursive to resolve any '@' identifier which might be
+		 * in value resolved this time using the resolver function
+		 * _xfdashboard_theme_css_resolve_at_identifier_by_string().
 		 */
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Resolving css value '%s' because of constant identifier '%s'",
@@ -1623,6 +2036,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 																				value,
 																				inScopeScanner,
 																				inScopeSelectors,
+																				inScopeSharedValues,
 																				haveResolvedAtIdentifier);
 
 		XFDASHBOARD_DEBUG(self, THEME,
@@ -1647,6 +2061,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 																		const gchar *inText,
 																		GScanner *inScopeScanner,
 																		GList *inScopeSelectors,
+																		GHashTable *inScopeSharedValues,
 																		const gchar *inRecursionIdentifier)
 {
 	GScanner		*scanner;
@@ -1684,9 +2099,11 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 	scanner=g_scanner_new(NULL);
 
 	/* Set up scanner config
-	 * - Identifiers are allowed to contain '-' (minus sign) as non-first characters
+	 * - Identifiers are allowed to contain '-' (minus sign) as non-first
+	 *   characters
 	 * - Disallow scanning float values as we need '.' for identifiers
-	 * - Set up single comment line not to include '#' as this character is need for identifiers
+	 * - Set up single comment line not to include '#' as this character is need
+	 *   for identifiers
 	 * - Disable parsing HEX values
 	 * - Identifiers cannot be single quoted
 	 * - Identifiers cannot be double quoted
@@ -1708,6 +2125,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 																scanner,
 																inScopeScanner,
 																inScopeSelectors,
+																inScopeSharedValues,
 																inRecursionIdentifier);
 
 	/* Destroy scanner */
@@ -1724,6 +2142,7 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_by_string(Xfdashboard
 static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS *self,
 																GScanner *inScanner,
 																GList *inScopeSelectors,
+																GHashTable *inScopeSharedValues,
 																gboolean inDoResolveAt,
 																gchar **outKey,
 																gchar **outValue)
@@ -1738,8 +2157,8 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 	g_return_val_if_fail(outKey && *outKey==NULL, G_TOKEN_ERROR);
 	g_return_val_if_fail(outValue && *outValue==NULL, G_TOKEN_ERROR);
 
-	/* Parse property name. Property names can start with '-' but it needs
-	 * an identifier at least
+	/* Parse property name. Property names can start with '-' but it needs an
+	 * identifier at least
 	 */
 	propertyStartsWithDash=FALSE;
 
@@ -1752,6 +2171,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 
 	if(token!=G_TOKEN_IDENTIFIER)
 	{
+		/* Show parser error message */
 		g_scanner_unexp_token(inScanner,
 								G_TOKEN_IDENTIFIER,
 								NULL,
@@ -1760,6 +2180,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 								"Invalid property name",
 								TRUE);
 
+		/* Return error result */
 		return(G_TOKEN_IDENTIFIER);
 	}
 
@@ -1786,9 +2207,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_key_value(XfdashboardThemeCSS
 
 	/* Set parser option to parse property value and parse them */
 #if GLIB_CHECK_VERSION(2, 67, 4)
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 	scannerConfig=(GScannerConfig*)g_memdup2(inScanner->config, sizeof(GScannerConfig));
-G_GNUC_END_IGNORE_DEPRECATIONS
 #else
 	scannerConfig=(GScannerConfig*)g_memdup(inScanner->config, sizeof(GScannerConfig));
 #endif
@@ -1818,10 +2237,12 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 				break;
 
 			case G_TOKEN_STRING:
-				/* If we should not re-scan the value to resolve it then we need to enclose the string
-				 * we get from scanner with single quotation marks. It must be single quotation marks
-				 * because the value is already escaped and they are needed to get G_TOKEN_STRING tokens
-				 * from subsequent scanner in further resolving attempts.
+				/* If we should not re-scan the value to resolve it then we need
+				 * to enclose the string we get from scanner with single
+				 * quotation marks. It must be single quotation marks because
+				 * the value is already escaped and they are needed to get
+				 * G_TOKEN_STRING tokens from subsequent scanner in further
+				 * resolving attempts.
 				 */
 				if(!inDoResolveAt) *outValue=_xfdashboard_theme_css_append_char(*outValue, '\'');
 				*outValue=_xfdashboard_theme_css_append_string(*outValue, inScanner->value.v_string);
@@ -1884,6 +2305,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 																				*outValue,
 																				inScanner,
 																				inScopeSelectors,
+																				inScopeSharedValues,
 																				NULL);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Resolved css value '%s' to '%s'",
@@ -1915,15 +2337,18 @@ static GTokenType _xfdashboard_theme_css_parse_css_styles(XfdashboardThemeCSS *s
 															GScanner *inScanner,
 															GList *inScopeSelectors,
 															gboolean inDoResolveAt,
-															GHashTable *ioHashtable)
+															GHashTable *ioStyles,
+															GHashTable *ioSharedValues)
 {
-	GTokenType		token;
-	gchar			*key;
-	gchar			*value;
+	GTokenType						token;
+	gchar							*key;
+	gchar							*value;
+	XfdashboardThemeCSSSharedValue	*sharedValue;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
-	g_return_val_if_fail(ioHashtable, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioStyles, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioSharedValues, G_TOKEN_ERROR);
 
 	/* Check that style begin with left curly bracket */
 	token=g_scanner_get_next_token(inScanner);
@@ -1940,13 +2365,41 @@ static GTokenType _xfdashboard_theme_css_parse_css_styles(XfdashboardThemeCSS *s
 		token=_xfdashboard_theme_css_parse_css_key_value(self,
 															inScanner,
 															inScopeSelectors,
+															ioSharedValues,
 															inDoResolveAt,
 															&key,
 															&value);
 		if(token!=G_TOKEN_NONE) return(token);
 
+		/* Determine if a shared value entry is already available in theme or
+		 * was loaded in this scope. If no such shared value exists, create a
+		 * new one in this scope.
+		 */
+		sharedValue=_xfdashboard_theme_css_shared_value_get(self, ioSharedValues, value);
+		if(!sharedValue)
+		{
+			/* Create a new shared value entry for value */
+			sharedValue=_xfdashboard_theme_css_shared_value_new(value);
+			if(!sharedValue)
+			{
+				/* Show parser error message */
+				g_scanner_error(inScanner,
+								"Could not create entry for value of key '%s'",
+								key);
+
+				/* Return error result */
+				return(G_TOKEN_ERROR);
+			}
+
+			/* Add new shared value entry for value to this scope */
+			g_hash_table_insert(ioSharedValues, sharedValue->value, sharedValue);
+		}
+
 		/* Insert key and value into hashtable */
-		g_hash_table_insert(ioHashtable, key, value);
+		g_hash_table_insert(ioStyles, key, _xfdashboard_theme_css_shared_value_ref(sharedValue));
+
+		/* Release allocated resources */
+		g_free(value);
 
 		/* Get next token */
 		token=g_scanner_peek_next_token(inScanner);
@@ -1982,9 +2435,7 @@ static GTokenType _xfdashboard_theme_css_command_import(XfdashboardThemeCSS *sel
 
 	/* Set parser option to parse property value and parse them */
 #if GLIB_CHECK_VERSION(2, 67, 4)
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 	scannerConfig=(GScannerConfig*)g_memdup2(inScanner->config, sizeof(GScannerConfig));
-G_GNUC_END_IGNORE_DEPRECATIONS
 #else
 	scannerConfig=(GScannerConfig*)g_memdup(inScanner->config, sizeof(GScannerConfig));
 #endif
@@ -2018,8 +2469,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 		return(G_TOKEN_LEFT_PAREN);
 	}
 
-	/* Expect only identifiers, characters and strings and concetenate
-	 * them to a filename. But stop at closing ')' character.
+	/* Expect only identifiers, characters and strings and concetenate them to
+	 * a filename. But stop at closing ')' character.
 	 */
 	token=g_scanner_get_next_token(inScanner);
 	while((token==G_TOKEN_CHAR && inScanner->value.v_char!=')') ||
@@ -2110,8 +2561,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
 		foundFile=FALSE;
 
-		/* Path to file is relative so check if a file, relative to
-		 * path of CSS file currently parsed, exists.
+		/* Path to file is relative so check if a file, relative to path of CSS
+		 * file currently parsed, exists.
 		 */
 		if(inScanner->input_fd>0 &&
 			inScanner->input_name)
@@ -2136,9 +2587,9 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 			g_free(tempFilename);
 		}
 
-		/* If current CSS being parsed is not a file or the relative path
-		 * to current CSS file to import does not exist, assume it is a
-		 * relative path to theme.
+		/* If current CSS being parsed is not a file or the relative path to
+		 * current CSS file to import does not exist, assume it is a relative
+		 * path to theme.
 		 */
 		if(!foundFile)
 		{
@@ -2165,7 +2616,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 		/* Build error message */
 		errorMessage=g_strdup_printf("Failed to import CSS file '%s': %s",
 										filename,
-										error && error->message ? error->message : "Unknown error");
+										error ? error->message : "Unknown error");
 
 		/* Show parser error message */
 		g_scanner_unexp_token(inScanner,
@@ -2220,8 +2671,8 @@ static gboolean _xfdashboard_theme_css_parse_css_ruleset_finish(XfdashboardCssSe
 	g_return_val_if_fail(inScanner, XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE);
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(inUserData), XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE);
 
-	/* Scanner is in good state if current token in stream is a comma
-	 * or a left curly bracket.
+	/* Scanner is in good state if current token in stream is a comma or a left
+	 * curly bracket.
 	 */
 	if(inPeekNextToken=='{') return(XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK);
 
@@ -2245,12 +2696,14 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 	GTokenType						token;
 	XfdashboardThemeCSSSelector		*selector;
 	gboolean						hasAtSelector;
+	guint							numberSelectors;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioSelectors, G_TOKEN_ERROR);
 
 	priv=self->priv;
+	numberSelectors=0;
 
 	/* Parse comma-seperated selectors until a left curly bracket is found */
 	selector=NULL;
@@ -2259,8 +2712,11 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 	token=g_scanner_peek_next_token(inScanner);
 	while(token!=G_TOKEN_LEFT_CURLY)
 	{
-		/* Check if a @-identifier was parsed because it can only be one
-		 * in a ruleset and @-identifers and selectors cannot be mixed.
+		/* A selector or @-identifier is parsed, so count it */
+		numberSelectors++;
+
+		/* Check if a @-identifier was parsed because it can only be one in a
+		 * ruleset and @-identifers and selectors cannot be mixed.
 		 */
 		if(hasAtSelector)
 		{
@@ -2283,7 +2739,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 			case '.':
 			case ':':
 			case ',':
-				/* A selector must have been defined before other one can follow comma-separated */
+				/* A selector must have been defined before other one can follow
+				 * in comma-separated syntax.
+				 */
 				if(token==',' && g_list_length(*ioSelectors)==0)
 				{
 					g_scanner_unexp_token(inScanner,
@@ -2291,12 +2749,12 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 											NULL,
 											NULL,
 											NULL,
-											"A selector must have been defined before other one can follow comma-separated.",
+											"A selector must have been defined before other one can follow comma-separated",
 											TRUE);
 					return(token);
 				}
 
-				/* Create new selector and add it to list of read-in selectors */
+				/* Create new selector and add to list of read-in selectors */
 				selector=_xfdashboard_theme_css_selector_new(inScanner->input_name);
 				*ioSelectors=g_list_prepend(*ioSelectors, selector);
 
@@ -2330,6 +2788,22 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 					return(token);
 				}
 
+				/* Check if a @-identifier is the first "selector" parsed,
+				 * because selectors and @-identifers cannot be mixed.
+				 */
+				if(numberSelectors>1)
+				{
+					g_scanner_get_next_token(inScanner);
+					g_scanner_unexp_token(inScanner,
+											G_TOKEN_LEFT_CURLY,
+											NULL,
+											NULL,
+											NULL,
+											"Mixing selectors and '@' identifiers in a ruleset is not allowed",
+											TRUE);
+					return(G_TOKEN_LEFT_CURLY);
+				}
+
 				/* Handle '@constants'-identifier */
 				if(g_strcmp0(inScanner->value.v_identifier, "constants")==0)
 				{
@@ -2351,7 +2825,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 																	ioSelectors);
 						if(token!=G_TOKEN_NONE) return(token);
 					}
-					/* If we get here the '@'-identifier is unknown and could not be handled, skip it */
+					/* If we get here the '@'-identifier is unknown and could
+					 * not be handled, skip it.
+					 */
 					else
 					{
 						gchar		*message;
@@ -2372,8 +2848,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 						/* Release allocated resources */
 						g_free(message);
 
-						/* As this is just a warning return G_TOKEN_NONE to continue
-						 * parsing CSS. Otherwise parses would stop with error.
+						/* As this is just a warning return G_TOKEN_NONE to
+						 * continue parsing CSS. Otherwise parses would stop
+						 * with error.
 						 */
 						return(G_TOKEN_NONE);
 					}
@@ -2397,8 +2874,8 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 					return(G_TOKEN_LEFT_CURLY);
 				}
 
-				/* ... otherwise it is ok so return G_TOKEN_EOF for
-				 * success result and to stop further parses.
+				/* ... otherwise it is ok so return G_TOKEN_EOF for success
+				 * result and to stop further parses.
 				 */
 				return(G_TOKEN_EOF);
 
@@ -2425,7 +2902,8 @@ static GTokenType _xfdashboard_theme_css_parse_css_ruleset(XfdashboardThemeCSS *
 static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *self,
 															GScanner *inScanner,
 															GList **ioSelectors,
-															GList **ioStyles)
+															GList **ioStyles,
+															GHashTable *ioSharedValues)
 {
 	GTokenType						token;
 	GList							*selectors;
@@ -2438,6 +2916,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioSelectors, G_TOKEN_ERROR);
 	g_return_val_if_fail(ioStyles, G_TOKEN_ERROR);
+	g_return_val_if_fail(ioSharedValues, G_TOKEN_ERROR);
 
 	selectors=NULL;
 	styles=NULL;
@@ -2446,13 +2925,15 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	token=_xfdashboard_theme_css_parse_css_ruleset(self, inScanner, &selectors);
 	if(token!=G_TOKEN_NONE)
 	{
+		/* Release allocated resources */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
 
+		/* Return token as error */
 		return(token);
 	}
 
-	/* Determine if we should resolve '@' identifiers or to copy property value only
-	 * because a '@' selector is parsed.
+	/* Determine if we should resolve '@' identifiers or to copy property value
+	 * only because a '@' selector is parsed.
 	 */
 	doResolveAt=TRUE;
 	for(iter=selectors; iter; iter=g_list_next(iter))
@@ -2462,6 +2943,7 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 		{
 			g_assert(g_list_length(selectors)==1);
 			doResolveAt=FALSE;
+			break;
 		}
 	}
 
@@ -2469,19 +2951,21 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 	styles=g_hash_table_new_full(g_str_hash,
 									g_str_equal,
 									g_free,
-									(GDestroyNotify)g_free);
+									(GDestroyNotify)_xfdashboard_theme_css_shared_value_unref);
 
 	token=_xfdashboard_theme_css_parse_css_styles(self,
 													inScanner,
 													*ioSelectors,
 													doResolveAt,
-													styles);
+													styles,
+													ioSharedValues);
 	if(token!=G_TOKEN_NONE)
 	{
+		/* Release allocated resources */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
-
 		g_hash_table_unref(styles);
 
+		/* Return token as error */
 		return(token);
 	}
 
@@ -2492,7 +2976,9 @@ static GTokenType _xfdashboard_theme_css_parse_css_block(XfdashboardThemeCSS *se
 		selector->style=g_hash_table_ref(styles);
 	}
 
-	/* Store selectors and styles */
+	/* Store selectors and styles. Shared values are already stored in
+	 * hashtable.
+	 */
 	*ioSelectors=g_list_concat(*ioSelectors, selectors);
 	*ioStyles=g_list_append(*ioStyles, styles);
 
@@ -2505,6 +2991,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 													gint inPriority,
 													GList **outSelectors,
 													GList **outStyles,
+													GList **outSharedValues,
 													GError **outError)
 {
 	XfdashboardThemeCSSPrivate		*priv;
@@ -2513,17 +3000,26 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	gboolean						success;
 	GList							*selectors;
 	GList							*styles;
+	GHashTable						*sharedValues;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(G_IS_INPUT_STREAM(inStream), FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
 	g_return_val_if_fail(outSelectors && *outSelectors==NULL, FALSE);
 	g_return_val_if_fail(outStyles && *outStyles==NULL, FALSE);
+	g_return_val_if_fail(outSharedValues && *outSharedValues==NULL, FALSE);
 
 	priv=self->priv;
 	success=TRUE;
 	selectors=NULL;
 	styles=NULL;
+	sharedValues=NULL;
+
+	/* Create hashtable for shared values of this css source */
+	sharedValues=g_hash_table_new_full(g_str_hash,
+										g_str_equal,
+										NULL,
+										(GDestroyNotify)_xfdashboard_theme_css_shared_value_unref);
 
 	/* Create scanner object with default settings */
 	scanner=g_scanner_new(NULL);
@@ -2531,9 +3027,11 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	scanner->user_data=GINT_TO_POINTER(inPriority);
 
 	/* Set up scanner config
-	 * - Identifiers are allowed to contain '-' (minus sign) as non-first characters
+	 * - Identifiers are allowed to contain '-' (minus sign) as non-first
+	 *   characters
 	 * - Disallow scanning float values as we need '.' for identifiers
-	 * - Set up single comment line not to include '#' as this character is need for identifiers
+	 * - Set up single comment line not to include '#' as this character is need
+	 *   for identifiers
 	 * - Disable parsing HEX values
 	 * - Identifiers cannot be single quoted
 	 * - Identifiers cannot be double quoted
@@ -2553,7 +3051,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	}
 		else
 		{
-			/* Set error */
+			/* Set error message */
 			_xfdashboard_theme_css_set_error(self,
 												outError,
 												XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
@@ -2563,6 +3061,9 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 			/* Destroy scanner */
 			g_scanner_destroy(scanner);
 
+			/* Release allocated resources */
+			if(sharedValues) g_hash_table_destroy(sharedValues);
+
 			/* Return failure result */
 			return(FALSE);
 		}
@@ -2571,7 +3072,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	token=g_scanner_peek_next_token(scanner);
 	while(token!=G_TOKEN_EOF)
 	{
-		token=_xfdashboard_theme_css_parse_css_block(self, scanner, &selectors, &styles);
+		token=_xfdashboard_theme_css_parse_css_block(self, scanner, &selectors, &styles, sharedValues);
 		if(token!=G_TOKEN_NONE) break;
 
 		/* Get next token of input stream */
@@ -2581,8 +3082,8 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	/* Check that we reached end of stream when we stopped parsing */
 	if(token!=G_TOKEN_EOF)
 	{
-		/* It is not the end of stream so print parser error message
-		 * and set error
+		/* It is not the end of stream so print parser error message and set
+		 * error message.
 		 */
 		g_scanner_unexp_token(scanner,
 								G_TOKEN_EOF,
@@ -2599,12 +3100,15 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 
 		success=FALSE;
 
-		/* Free selectors and styles */
+		/* Free selectors, styles and shared values */
 		g_list_free_full(selectors, (GDestroyNotify)_xfdashboard_theme_css_selector_free);
 		selectors=NULL;
 
 		g_list_free_full(styles, (GDestroyNotify)g_hash_table_unref);
 		styles=NULL;
+
+		g_hash_table_destroy(sharedValues);
+		sharedValues=NULL;
 	}
 
 	/* Add lines parsed in scanner to line offset */
@@ -2613,6 +3117,7 @@ static gboolean _xfdashboard_theme_css_parse_css(XfdashboardThemeCSS *self,
 	/* Return selectors and styles */
 	if(outSelectors) *outSelectors=selectors;
 	if(outStyles) *outStyles=styles;
+	if(outSharedValues) *outSharedValues=g_list_append(*outSharedValues, sharedValues);
 
 	/* Destroy scanner */
 	g_scanner_destroy(scanner);
@@ -2661,6 +3166,7 @@ static gint _xfdashboard_theme_css_sort_by_score(XfdashboardThemeCSSSelectorMatc
 	return(0);
 }
 
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -2686,6 +3192,12 @@ static void _xfdashboard_theme_css_dispose(GObject *inObject)
 	{
 		g_list_free_full(priv->styles, (GDestroyNotify)g_hash_table_unref);
 		priv->styles=NULL;
+	}
+
+	if(priv->sharedValues)
+	{
+		g_list_free_full(priv->sharedValues, (GDestroyNotify)g_hash_table_unref);
+		priv->sharedValues=NULL;
 	}
 
 	if(priv->names)
@@ -2744,6 +3256,11 @@ void xfdashboard_theme_css_class_init(XfdashboardThemeCSSClass *klass)
 	gobjectClass->set_property=_xfdashboard_theme_css_set_property;
 
 	/* Define properties */
+	/**
+	 * XfdashboardThemeCSS:theme-path:
+	 *
+	 * The path where this theme was found and loaded from.
+	 */
 	XfdashboardThemeCSSProperties[PROP_THEME_PATH]=
 		g_param_spec_string("theme-path",
 							"Theme path",
@@ -2767,6 +3284,7 @@ void xfdashboard_theme_css_init(XfdashboardThemeCSS *self)
 	priv->themePath=NULL;
 	priv->selectors=NULL;
 	priv->styles=NULL;
+	priv->sharedValues=NULL;
 	priv->names=NULL;
 	priv->registeredFunctions=NULL;
 	priv->offsetLine=0;
@@ -2808,9 +3326,8 @@ G_DEFINE_QUARK(xfdashboard-theme-css-error-quark, xfdashboard_theme_css_error);
  * It is neccessary to call xfdashboard_theme_css_add_file() for each CSS
  * file to load before any style can be applied to actors.
  *
- * Return value: An initialized and empty #XfdashboardThemeCSS
+ * Returns: (transfer full): An initialized and empty #XfdashboardThemeCSS
  */
-/* Create new instance */
 XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
 {
 	return(XFDASHBOARD_THEME_CSS(g_object_new(XFDASHBOARD_TYPE_THEME_CSS,
@@ -2831,10 +3348,9 @@ XfdashboardThemeCSS* xfdashboard_theme_css_new(const gchar *inThemePath)
  * If loading CSS resource fails, the error message will be placed inside error
  * at @outError (if not %NULL).
  *
- * Return value: %TRUE if CSS file could be loaded or %FALSE if not and error
+ * Returns: %TRUE if CSS file could be loaded or %FALSE if not and error
  *   is stored at @outError.
  */
-/* Load a CSS file into theme */
 gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 											const gchar *inPath,
 											gint inPriority,
@@ -2846,6 +3362,7 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	GError							*error;
 	GList							*selectors;
 	GList							*styles;
+	GList							*sharedValues;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_THEME_CSS(self), FALSE);
 	g_return_val_if_fail(inPath!=NULL && *inPath!=0, FALSE);
@@ -2854,17 +3371,20 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	priv=self->priv;
 	selectors=NULL;
 	styles=NULL;
+	sharedValues=NULL;
 
 	/* Load and parse CSS file */
 	file=g_file_new_for_path(inPath);
 	if(!file)
 	{
+		/* Set error message */
 		_xfdashboard_theme_css_set_error(self,
 											outError,
 											XFDASHBOARD_THEME_CSS_ERROR_UNSUPPORTED_STREAM,
 											"Could not get file for path '%s'",
 											inPath);
 
+		/* Return with error status */
 		return(FALSE);
 	}
 
@@ -2886,6 +3406,7 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 										inPriority,
 										&selectors,
 										&styles,
+										&sharedValues,
 										&error);
 	if(error)
 	{
@@ -2897,9 +3418,9 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 		return(FALSE);
 	}
 
-	/* If we get here adding, loading and parsing CSS file was successful
-	 * so add filename to list of loaded sources, add selectors and styles
-	 * to list of selectors and styles in this theme and return TRUE
+	/* If we get here adding, loading and parsing CSS file was successful so add
+	 * filename to list of loaded sources, add selectors and styles to list of
+	 * selectors and styles in this theme and return TRUE.
 	 */
 	priv->names=g_slist_prepend(priv->names, strdup(inPath));
 
@@ -2916,6 +3437,16 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
 	if(styles)
 	{
 		priv->styles=g_list_concat(priv->styles, styles);
+		XFDASHBOARD_DEBUG(self, THEME,
+							"Successfully parsed '%s' and added %d styles - total %d styles",
+							inPath,
+							g_list_length(styles),
+							g_list_length(priv->styles));
+	}
+
+	if(sharedValues)
+	{
+		priv->sharedValues=g_list_concat(priv->sharedValues, sharedValues);
 		XFDASHBOARD_DEBUG(self, THEME,
 							"Successfully parsed '%s' and added %d styles - total %d styles",
 							inPath,
@@ -2948,11 +3479,10 @@ gboolean xfdashboard_theme_css_add_file(XfdashboardThemeCSS *self,
  * The caller is responsible to free the returned hash.table with
  * g_hash_table_destroy().
  *
- * Return value: (transfer full): A #GHashtable with all matching properties and
- *   their values or %NULL in case of errors. The returned hash-table must be
- *   destroyed with g_hash_table_destroy() after use.
+ * Returns: (nullable) (transfer full): A #GHashtable with all matching
+ *   properties and their values or %NULL in case of errors. The returned
+ *   hash-table must be destroyed with g_hash_table_destroy() after use.
  */
-/* Return properties for a stylable actor */
 GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 													XfdashboardStylable *inStylable)
 {
@@ -3009,7 +3539,7 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 			if(score>=0)
 			{
 				match=g_slice_new(XfdashboardThemeCSSSelectorMatch);
-				match->selector=entry->data;
+				match->selector=selector;
 				match->score=score;
 				matches=g_list_prepend(matches, match);
 			}
@@ -3028,13 +3558,17 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 	for(entry=matches; entry; entry=g_list_next(entry))
 	{
 		XfdashboardThemeCSSTableCopyData	copyData;
+		XfdashboardCssSelectorRule			*rule;
 
 		/* Get selector */
 		match=(XfdashboardThemeCSSSelectorMatch*)entry->data;
 
+		/* Get CSS selector rule */
+		rule=xfdashboard_css_selector_get_rule(match->selector->selector);
+
 		/* Copy selector properties to result set */
-		copyData.name=xfdashboard_css_selector_rule_get_source(xfdashboard_css_selector_get_rule(match->selector->selector));
-		copyData.table=result;
+		copyData.source=xfdashboard_css_selector_rule_get_full_source(rule);
+		copyData.hashtable=result;
 
 		g_hash_table_foreach(match->selector->style,
 								(GHFunc)_xfdashboard_theme_css_copy_table,
@@ -3055,4 +3589,138 @@ GHashTable* xfdashboard_theme_css_get_properties(XfdashboardThemeCSS *self,
 
 	/* Return found properties */
 	return(result);
+}
+
+/**
+ * xfdashboard_theme_css_value_get_value:
+ * @self: A #XfdashboardThemeCSSValue
+ *
+ * Returns the string value as read from CSS file or calculated from CSS value
+ * at @self.
+ *
+ * Returns: (transfer none): The CSS value
+ */
+const gchar* xfdashboard_theme_css_value_get_value(XfdashboardThemeCSSValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+	g_return_val_if_fail(self->sharedValue, NULL);
+
+	return(self->sharedValue->value);
+}
+
+/**
+ * xfdashboard_theme_css_value_get_source:
+ * @self: A #XfdashboardThemeCSSValue
+ *
+ * Returns the source where CSS string value of @self was read in or calculated
+ * from CSS file.
+ *
+ * Returns: (transfer none): The source of CSS value
+ */
+const gchar* xfdashboard_theme_css_value_get_source(XfdashboardThemeCSSValue *self)
+{
+	g_return_val_if_fail(self, NULL);
+
+	return(self->source);
+}
+
+/**
+ * xfdashboard_theme_css_value_transform:
+ * @self: A #XfdashboardThemeCSSValue
+ * @inType: The #GType to convert CSS value to
+ * @outError: A return location for a #GError or %NULL
+ *
+ * Returns the converted value of CSS value at @self to the requested type at
+ * @inType. If the CSS value was already converted once to the requested type,
+ * the value from cache is returned, otherwise the value will be converted and
+ * the resulting value stored in cache for later use.
+ *
+ * If conversion fails, the error message will be placed inside error at
+ * @outError (if not %NULL).
+ *
+ * Returns: (nullable) (transfer none): The converted value of CSS value or
+ *   %NULL if value could not be converted and error is stored at @outError.
+ */
+GValue* xfdashboard_theme_css_value_transform(XfdashboardThemeCSSValue *self,
+												GType inType,
+												GError **outError)
+{
+	XfdashboardThemeCSSSharedValue	*sharedValue;
+	GValue							sourceValue=G_VALUE_INIT;
+	GValue							*destValue;
+	GSList							*iter;
+
+	g_return_val_if_fail(self, NULL);
+	g_return_val_if_fail(self->sharedValue, NULL);
+	g_return_val_if_fail(self->sharedValue->value, NULL);
+	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
+
+	sharedValue=self->sharedValue;
+
+	/* Lookup list of already transformed values of CSS value if it has a match
+	 * for requested type and return the transformed value from list if found.
+	 */
+	for(iter=sharedValue->transformedValues; iter; iter=g_slist_next(iter))
+	{
+		/* Get currently iterated already transformed value of CSS value */
+		destValue=(GValue*)iter->data;
+		if(!destValue) continue;
+
+		/* Check if type of currently iterated already transformed value matches
+		 * the requested type.
+		 */
+		if(G_VALUE_TYPE(destValue)==inType)
+		{
+			/* Return found pre-transformed value */
+			return(destValue);
+		}
+	}
+
+	/* Set up source GValue to transform from string to requested value type as
+	 * we did not find any previous transformation of this value for the
+	 * requested type. So try it now and store the transformed value for re-use.
+	 */
+	g_value_init(&sourceValue, G_TYPE_STRING);
+	g_value_set_string(&sourceValue, sharedValue->value);
+
+	destValue=g_slice_new0(GValue);
+	if(!destValue)
+	{
+		/* Set error message */
+		_xfdashboard_theme_css_set_error(NULL,
+											outError,
+											XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR,
+											"Cannot allocate memory for conversion");
+
+		/* Return NULL to indicate failure */
+		return(NULL);
+	}
+
+	g_value_init(destValue, inType);
+	if(!g_value_transform(&sourceValue, destValue))
+	{
+		/* Set error message */
+		_xfdashboard_theme_css_set_error(NULL,
+											outError,
+											XFDASHBOARD_THEME_CSS_ERROR_CONVERSION_ERROR,
+											"Cannot convert value");
+
+		/* Transformation failed, so release allocated resources */
+		g_value_unset(&sourceValue);
+		g_slice_free(GValue, destValue);
+
+		/* Return NULL to indicate failure */
+		return(NULL);
+	}
+
+	/* Transformation succeeded, so store transformed value in list of already
+	 * transformed values of CSS value.
+	 */
+	sharedValue->transformedValues=g_slist_prepend(sharedValue->transformedValues, destValue);
+
+	/* Release allocated resources */
+	g_value_unset(&sourceValue);
+
+	/* Return transformed value */
+	return(destValue);
 }

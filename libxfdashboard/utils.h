@@ -1,7 +1,7 @@
 /*
  * utils: Common functions, helpers and definitions
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,118 +28,73 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
-#include <gio/gio.h>
+#include <glib.h>
+#include <glib-object.h>
+#include <gtk/gtk.h>
 
+#include <libxfdashboard/popup-menu.h>
 #include <libxfdashboard/window-tracker-workspace.h>
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/scene.h>
 #include <libxfdashboard/stage.h>
-#include <libxfdashboard/css-selector.h>
 
 G_BEGIN_DECLS
 
-/* Debug macros */
-#define _DEBUG_OBJECT_NAME(x) \
-	((x)!=NULL ? G_OBJECT_TYPE_NAME((x)) : "<nil>")
-
-#define _DEBUG_BOX(msg, box) \
-	g_message("%s: %s: x1=%.2f, y1=%.2f, x2=%.2f, y2=%.2f [%.2fx%.2f]", \
-				__func__, \
-				msg, \
-				(box).x1, (box).y1, (box).x2, (box).y2, \
-				(box).x2-(box).x1, (box).y2-(box).y1)
-
-#define _DEBUG_NOTIFY(self, property, format, ...) \
-	g_message("%s: Property '%s' of %p (%s) changed to "format, \
-				__func__, \
-				property, \
-				(self), (self) ? G_OBJECT_TYPE_NAME((self)) : "<nil>", \
-				## __VA_ARGS__)
-
-/* Gobject type of pointer array (GPtrArray) */
-#define XFDASHBOARD_TYPE_POINTER_ARRAY		(xfdashboard_pointer_array_get_type())
-
 /* Public API */
+gboolean xfdashboard_is_valid_id(const gchar *inString);
 
+void xfdashboard_notify(const gchar *inIconString,
+						const gchar *inMessage, ...)
+						G_GNUC_PRINTF(2, 3);
+
+gboolean xfdashboard_parse_rgba_color(const gchar *inString, GdkRGBA *outColor);
+
+gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);
+gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname);
+
+gchar** xfdashboard_split_string(const gchar *inString, const gchar *inDelimiters);
+gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
+
+GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace);
+
+gboolean xfdashboard_transform_coords_from_widget_to_stage(GtkWidget *inSourceWidget,
+															gint inWidgetX, gint inWidgetY,
+															gint *outStageX, gint *outStageY);
+
+gboolean xfdashboard_transform_coords_from_stage_to_widget(GtkWidget *inDestWidget,
+															gint inStageX, gint inStageY,
+															gint *outWidgetX, gint *outWidgetY);
+
+XfdashboardScene* xfdashboard_get_scene_of_widget(GtkWidget *inWidget);
+
+guint xfdashboard_populate_popup_window_menu_items_for_app_info(XfdashboardPopupMenu *inMenu,
+																GAppInfo *inAppInfo);
+guint xfdashboard_populate_popup_window_menu_items_for_desktop_action(XfdashboardPopupMenu *inMenu,
+																		GAppInfo *inAppInfo);
+
+gint xfdashboard_strcmp0_utf8_nocase(const gchar *inLeft, const gchar *inRight);
+
+guint xfdashboard_variant_hash(GVariant *inValue);
+
+XfdashboardStage* xfdashboard_stage_of_widget(GtkWidget *inWidget);
+
+#if !GLIB_CHECK_VERSION(2, 80, 0)
 /**
  * GTYPE_TO_POINTER:
  * @gtype: A #GType to stuff into the pointer
  *
  * Stuffs the #GType specified at @gtype into a pointer type.
  */
-#ifdef GTYPE_TO_POINTER /* added in glib 2.80 */
-#undef GTYPE_TO_POINTER
-#endif
-#define GTYPE_TO_POINTER(gtype) \
-	(GSIZE_TO_POINTER(gtype))
+#define GTYPE_TO_POINTER(gtype) ((gpointer)(guintptr)(gtype))
 
 /**
- * GPOINTER_TO_GTYPE:
+ * GPOINTER_TO_TYPE:
  * @pointer: A pointer to extract a #GType from
  *
- * Extracts a #GType from a pointer. The #GType must have been stored in the pointer with GTYPE_TO_POINTER().
+ * Extracts a #GType from a pointer. The #GType must have been stored in the
+ * pointer with GTYPE_TO_POINTER().
  */
-#ifdef GPOINTER_TO_GTYPE /* added in glib 2.80 */
-#undef GPOINTER_TO_GTYPE
+#define GPOINTER_TO_TYPE(pointer) ((GType)(guintptr)(pointer))
 #endif
-#define GPOINTER_TO_GTYPE(pointer) \
-	((GType)GPOINTER_TO_SIZE(pointer))
-
-void xfdashboard_notify(ClutterActor *inSender,
-							const gchar *inIconName,
-							const gchar *inFormat, ...)
-							G_GNUC_PRINTF(3, 4);
-
-GAppLaunchContext* xfdashboard_create_app_context(XfdashboardWindowTrackerWorkspace *inWorkspace);
-
-ClutterActor* xfdashboard_find_actor_by_name(ClutterActor *inActor, const gchar *inName);
-
-/**
- * XfdashboardTraversalCallback:
- * @inActor: The actor currently processed and has matched the selector in traversal
- * @inUserData: Data passed to the function, set with xfdashboard_traverse_actor()
- *
- * A callback called each time an actor matches the provided css selector
- * in xfdashboard_traverse_actor().
- *
- * Returns: %FALSE if the traversal should be stopped. #XFDASHBOARD_TRAVERSAL_STOP
- * and #XFDASHBOARD_TRAVERSAL_CONTINUE are more memorable names for the return value.
- */
-typedef gboolean (*XfdashboardTraversalCallback)(ClutterActor *inActor, gpointer inUserData);
-
-/**
- * XFDASHBOARD_TRAVERSAL_STOP:
- *
- * Use this macro as the return value of a #XfdashboardTraversalCallback to stop
- * further traversal in xfdashboard_traverse_actor().
- */
-#define XFDASHBOARD_TRAVERSAL_STOP			(FALSE)
-
-/**
- * XFDASHBOARD_TRAVERSAL_CONTINUE:
- *
- * Use this macro as the return value of a #XfdashboardTraversalCallback to continue
- * further traversal in xfdashboard_traverse_actor().
- */
-#define XFDASHBOARD_TRAVERSAL_CONTINUE		(TRUE)
-
-void xfdashboard_traverse_actor(ClutterActor *inRootActor,
-								XfdashboardCssSelector *inSelector,
-								XfdashboardTraversalCallback inCallback,
-								gpointer inUserData);
-
-XfdashboardStageInterface* xfdashboard_get_stage_of_actor(ClutterActor *inActor);
-
-gchar** xfdashboard_split_string(const gchar *inString, const gchar *inDelimiters);
-
-gboolean xfdashboard_is_valid_id(const gchar *inString);
-
-gchar* xfdashboard_get_enum_value_name(GType inEnumClass, gint inValue);
-gint xfdashboard_get_enum_value_from_nickname(GType inEnumClass, const gchar *inNickname);
-
-void xfdashboard_dump_actor(ClutterActor *inActor);
-
-gboolean xfdashboard_strv_equal(const gchar **inLeft, const gchar **inRight);
 
 G_END_DECLS
 

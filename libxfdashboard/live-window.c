@@ -3,7 +3,7 @@
  *              be updated if changed and visible on active workspace.
  *              It also provides controls to manipulate it.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -23,21 +23,32 @@
  * 
  */
 
+/**
+ * SECTION:live-window
+ * @short_description: A widget to display live window previews
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardLiveWindow is an actor to display live window previews using
+ * #XfdashboardWindowContent. In contrast to #XfdashboardLiveWindowSimple it
+ * also shows a control layer above the window to display additional information
+ * and manipulating controls, e.g. a close button to close the window.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/live-window.h>
 
 #include <glib/gi18n-lib.h>
-#include <clutter/clutter.h>
-#include <clutter/x11/clutter-x11.h>
 #include <gtk/gtk.h>
 #include <math.h>
 
 #include <libxfdashboard/button.h>
-#include <libxfdashboard/stage.h>
 #include <libxfdashboard/click-action.h>
-#include <libxfdashboard/window-content.h>
-#include <libxfdashboard/image-content.h>
-#include <libxfdashboard/stylable.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/overlay-layout.h>
+#include <libxfdashboard/utils.h>
 
 
 /* Define this class in GObject system */
@@ -46,20 +57,17 @@ struct _XfdashboardLiveWindowPrivate
 	/* Properties related */
 	guint								windowNumber;
 
-	gfloat								paddingClose;
-	gfloat								paddingTitle;
-
 	gboolean							showSubwindows;
 	gboolean							allowSubwindows;
 
 	/* Instance related */
 	XfdashboardWindowTracker			*windowTracker;
 
-	ClutterActor						*actorSubwindowsLayer;
-	ClutterActor						*actorControlLayer;
-	ClutterActor						*actorClose;
-	ClutterActor						*actorWindowNumber;
-	ClutterActor						*actorTitle;
+	GtkWidget							*widgetSubwindowsLayer;
+	GtkWidget							*widgetControlLayer;
+	GtkWidget							*widgetClose;
+	GtkWidget							*widgetWindowNumber;
+	GtkWidget							*widgetTitle;
 
 	GBinding							*settingsAllowSubwindowsBinding;
 };
@@ -74,9 +82,6 @@ enum
 	PROP_0,
 
 	PROP_WINDOW_NUMBER,
-
-	PROP_CLOSE_BUTTON_PADDING,
-	PROP_TITLE_ACTOR_PADDING,
 
 	PROP_SHOW_SUBWINDOWS,
 	PROP_ALLOW_SUBWINDOWS,
@@ -158,12 +163,11 @@ static gboolean _xfdashboard_live_window_should_display_subwindow(XfdashboardLiv
 }
 
 /* Find actor for requested sub-window */
-static ClutterActor* _xfdashboard_live_window_find_subwindow_actor(XfdashboardLiveWindow *self,
+static GtkWidget* _xfdashboard_live_window_find_subwindow_widget(XfdashboardLiveWindow *self,
 																	XfdashboardWindowTrackerWindow *inWindow)
 {
 	XfdashboardLiveWindowPrivate		*priv;
-	ClutterActorIter					iter;
-	ClutterActor						*child;
+	GtkWidget							*child;
 	XfdashboardWindowTrackerWindow		*childWindow;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self), NULL);
@@ -174,13 +178,12 @@ static ClutterActor* _xfdashboard_live_window_find_subwindow_actor(XfdashboardLi
 	/* Iterate through actors at sub-windows layer and return the actor handling
 	 * the requested window.
 	 */
-	if(priv->actorSubwindowsLayer)
+	if(priv->widgetSubwindowsLayer)
 	{
-		clutter_actor_iter_init(&iter, priv->actorSubwindowsLayer);
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
-			/* Skip actor not handling live windows */
-			if(!XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(child)) continue;
+			/* Skip widgets not handling live windows */
+			if(!!XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(child)) continue;
 
 			/* Check if this actor handles the requested window */
 			childWindow=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(child));
@@ -197,11 +200,11 @@ static ClutterActor* _xfdashboard_live_window_find_subwindow_actor(XfdashboardLi
 /* A sub-window changed workspace, so check if this sub-window should not be
  * shown anymore and find associated actor to destroy.
  */
-static void _xfdashboard_live_window_on_subwindow_actor_workspace_changed(XfdashboardLiveWindow *self,
+static void _xfdashboard_live_window_on_subwindow_widget_workspace_changed(XfdashboardLiveWindow *self,
 																			gpointer inUserData)
 {
 	XfdashboardWindowTrackerWindow		*window;
-	ClutterActor						*actor;
+	GtkWidget							*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
@@ -216,19 +219,19 @@ static void _xfdashboard_live_window_on_subwindow_actor_workspace_changed(Xfdash
 	/* This window should not displayed anymore. Find associated actor and
 	 * destroy it.
 	 */
-	actor=_xfdashboard_live_window_find_subwindow_actor(self, window);
-	if(actor) xfdashboard_actor_destroy(actor);
+	widget=_xfdashboard_live_window_find_subwindow_widget(self, window);
+	if(widget) gtk_widget_unparent(widget);
 }
 
 /* A sub-window changed its state, so check if this sub-window should not be
  * shown anymore and find associated actor to destroy it
  */
-static void _xfdashboard_live_window_on_subwindow_actor_state_changed(XfdashboardLiveWindow *self,
+static void _xfdashboard_live_window_on_subwindow_widget_state_changed(XfdashboardLiveWindow *self,
 																		XfdashboardWindowTrackerWindowState inOldState,
 																		gpointer inUserData)
 {
 	XfdashboardWindowTrackerWindow		*window;
-	ClutterActor						*actor;
+	GtkWidget							*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
@@ -243,34 +246,34 @@ static void _xfdashboard_live_window_on_subwindow_actor_state_changed(Xfdashboar
 	/* This window should not displayed anymore. Find associated actor and
 	 * destroy it.
 	 */
-	actor=_xfdashboard_live_window_find_subwindow_actor(self, window);
-	if(actor) xfdashboard_actor_destroy(actor);
+	widget=_xfdashboard_live_window_find_subwindow_widget(self, window);
+	if(widget) gtk_widget_unparent(widget);
 }
 
 /* A sub-window actor is going to be destroyed, so clean up */
-static void _xfdashboard_live_window_on_subwindow_actor_destroyed(XfdashboardLiveWindow *self,
+static void _xfdashboard_live_window_on_subwindow_widget_destroyed(XfdashboardLiveWindow *self,
 																	gpointer inUserData)
 {
-	ClutterActor						*actor;
+	GtkWidget							*widget;
 	XfdashboardWindowTrackerWindow		*window;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inUserData));
+	g_return_if_fail(GTK_IS_WIDGET(inUserData));
 
-	actor=CLUTTER_ACTOR(inUserData);
+	widget=GTK_WIDGET(inUserData);
 
 	/* Check if the actor going to be destroyed is an actor showing live windows */
-	if(!XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(actor)) return;
+	if(!XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(widget)) return;
 
 	/* Get associated window of the live window actor going to be destroyed */
-	window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(actor));
+	window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(widget));
 	if(!window) return;
 
 	/* Disconnect signals to prevent them get called even when this actor does
 	 * not exist anymore.
 	 */
-	g_signal_handlers_disconnect_by_func(window, _xfdashboard_live_window_on_subwindow_actor_workspace_changed, self);
-	g_signal_handlers_disconnect_by_func(window, _xfdashboard_live_window_on_subwindow_actor_state_changed, self);
+	g_signal_handlers_disconnect_by_func(window, _xfdashboard_live_window_on_subwindow_widget_workspace_changed, self);
+	g_signal_handlers_disconnect_by_func(window, _xfdashboard_live_window_on_subwindow_widget_state_changed, self);
 }
 
 /* A window was opened and might be a sub-window of this one and should be shown */
@@ -278,8 +281,8 @@ static void _xfdashboard_live_window_on_subwindow_opened(XfdashboardLiveWindow *
 															XfdashboardWindowTrackerWindow *inWindow,
 															gpointer inUserData)
 {
-	XfdashboardLiveWindowPrivate			*priv;
-	ClutterActor							*actor;
+	XfdashboardLiveWindowPrivate		*priv;
+	GtkWidget							*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
@@ -290,19 +293,19 @@ static void _xfdashboard_live_window_on_subwindow_opened(XfdashboardLiveWindow *
 	if(!_xfdashboard_live_window_should_display_subwindow(self, inWindow)) return;
 
 	/* Before adding an actor for this window, check if an actor already exists */
-	if(_xfdashboard_live_window_find_subwindow_actor(self, inWindow)) return;
+	if(_xfdashboard_live_window_find_subwindow_widget(self, inWindow)) return;
 
 	/* Add child to this window */
-	actor=xfdashboard_live_window_simple_new_for_window(inWindow);
-	clutter_actor_set_reactive(actor, FALSE);
-	clutter_actor_show(actor);
-	clutter_actor_add_child(priv->actorSubwindowsLayer, actor);
+	widget=xfdashboard_live_window_simple_new_for_window(inWindow);
+	gtk_widget_set_sensitive(widget, FALSE);
+	gtk_widget_set_visible(widget, TRUE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(priv->widgetSubwindowsLayer), widget);
 
 	/* Connect signals */
-	g_signal_connect_swapped(actor, "destroy", G_CALLBACK(_xfdashboard_live_window_on_subwindow_actor_destroyed), self);
+	g_signal_connect_swapped(widget, "destroy", G_CALLBACK(_xfdashboard_live_window_on_subwindow_widget_destroyed), self);
 
-	g_signal_connect_swapped(inWindow, "workspace-changed", G_CALLBACK(_xfdashboard_live_window_on_subwindow_actor_workspace_changed), self);
-	g_signal_connect_swapped(inWindow, "state-changed", G_CALLBACK(_xfdashboard_live_window_on_subwindow_actor_state_changed), self);
+	g_signal_connect_swapped(inWindow, "workspace-changed", G_CALLBACK(_xfdashboard_live_window_on_subwindow_widget_workspace_changed), self);
+	g_signal_connect_swapped(inWindow, "state-changed", G_CALLBACK(_xfdashboard_live_window_on_subwindow_widget_state_changed), self);
 }
 
 /* A window has changed workspace and might be a sub-window of this one
@@ -327,49 +330,36 @@ static void _xfdashboard_live_window_on_subwindow_workspace_changed(XfdashboardL
 	_xfdashboard_live_window_on_subwindow_opened(self, inWindow, NULL);
 }
 
-/* This actor was clicked */
+/* The close button of widget was clicked */
+static void _xfdashboard_live_window_on_close_clicked(XfdashboardLiveWindow *self,
+														gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
+	g_return_if_fail(XFDASHBOARD_IS_BUTTON(inUserData));
+
+	/* Emit "close" signal */
+	g_signal_emit(self, XfdashboardLiveWindowSignals[SIGNAL_CLOSE], 0);
+}
+
+/* This widget was clicked */
 static void _xfdashboard_live_window_on_clicked(XfdashboardLiveWindow *self,
-												ClutterActor *inActor,
 												gpointer inUserData)
 {
-	XfdashboardLiveWindowPrivate	*priv;
-	XfdashboardClickAction			*action;
-	gfloat							eventX, eventY;
-	gfloat							relX, relY;
-	ClutterActorBox					closeBox;
+	XfdashboardClickAction					*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inActor));
 	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
 
-	priv=self->priv;
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
 
-	/* Only emit any of these signals if click was perform with left button 
+	/* Only emit any of these signals if click was perform with primary button 
 	 * or is a short touchscreen touch event.
 	 */
-	if(!xfdashboard_click_action_is_left_button_or_tap(action))
+	if(xfdashboard_click_action_get_press_count(action)==1)
 	{
-		return;
+		/* Emit "clicked" signal */
+		g_signal_emit(self, XfdashboardLiveWindowSignals[SIGNAL_CLICKED], 0);
 	}
-
-	/* Check if click happened in "close button" */
-	if(clutter_actor_is_visible(priv->actorClose))
-	{
-		xfdashboard_click_action_get_coords(action, &eventX, &eventY);
-		if(clutter_actor_transform_stage_point(CLUTTER_ACTOR(self), eventX, eventY, &relX, &relY))
-		{
-			clutter_actor_get_allocation_box(priv->actorClose, &closeBox);
-			if(clutter_actor_box_contains(&closeBox, relX, relY))
-			{
-				g_signal_emit(self, XfdashboardLiveWindowSignals[SIGNAL_CLOSE], 0);
-				return;
-			}
-		}
-	}
-
-	/* Emit "clicked" signal */
-	g_signal_emit(self, XfdashboardLiveWindowSignals[SIGNAL_CLICKED], 0);
 }
 
 /* Action items of window has changed */
@@ -390,14 +380,13 @@ static void _xfdashboard_live_window_on_actions_changed(XfdashboardLiveWindow *s
 	if(inWindow!=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(self))) return;
 
 	/* Determine current and new state of actions */
-	currentCloseVisible=(clutter_actor_is_visible(priv->actorClose) ? TRUE : FALSE);
+	currentCloseVisible=(gtk_widget_is_visible(priv->widgetClose) ? TRUE : FALSE);
 	newCloseVisible=((xfdashboard_window_tracker_window_get_actions(inWindow) & XFDASHBOARD_WINDOW_TRACKER_WINDOW_ACTION_CLOSE) ? TRUE : FALSE);
 
 	/* Show or hide close button actor */
 	if(newCloseVisible!=currentCloseVisible)
 	{
-		if(newCloseVisible) clutter_actor_show(priv->actorClose);
-			else clutter_actor_hide(priv->actorClose);
+		gtk_widget_set_visible(priv->widgetClose, newCloseVisible);
 	}
 }
 
@@ -407,7 +396,7 @@ static void _xfdashboard_live_window_on_icon_changed(XfdashboardLiveWindow *self
 														gpointer inUserData)
 {
 	XfdashboardLiveWindowPrivate	*priv;
-	ClutterContent					*icon;
+	XfdashboardImageInfo			*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
@@ -418,9 +407,8 @@ static void _xfdashboard_live_window_on_icon_changed(XfdashboardLiveWindow *self
 	if(inWindow!=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(self))) return;
 
 	/* Set new icon in title actor */
-	icon=xfdashboard_image_content_new_for_pixbuf(xfdashboard_window_tracker_window_get_icon(inWindow));
-	xfdashboard_label_set_icon_image(XFDASHBOARD_LABEL(priv->actorTitle), CLUTTER_IMAGE(icon));
-	g_object_unref(icon);
+	imageInfo=xfdashboard_window_tracker_window_get_icon(inWindow);
+	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(priv->widgetTitle), imageInfo);
 }
 
 /* Title of window has changed */
@@ -441,7 +429,7 @@ static void _xfdashboard_live_window_on_name_changed(XfdashboardLiveWindow *self
 
 	/* Set new name in title actor */
 	windowName=g_markup_printf_escaped("%s", xfdashboard_window_tracker_window_get_name(inWindow));
-	xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->actorTitle), windowName);
+	xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->widgetTitle), windowName);
 	g_free(windowName);
 }
 
@@ -473,12 +461,12 @@ static void _xfdashboard_live_window_set_window_number(XfdashboardLiveWindow *se
 
 			/* Update text in window number */
 			numberText=g_markup_printf_escaped("%u", priv->windowNumber % 10);
-			xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->actorWindowNumber), numberText);
+			xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->widgetWindowNumber), numberText);
 			g_free(numberText);
 
 			/* Show window number and hide close button */
-			clutter_actor_show(priv->actorWindowNumber);
-			clutter_actor_hide(priv->actorClose);
+			gtk_widget_set_visible(priv->widgetWindowNumber, TRUE);
+			gtk_widget_set_visible(priv->widgetClose, FALSE);
 		}
 			/* ... otherwise hide window number and show close button again
 			 * if possible which depends on windows state.
@@ -491,9 +479,9 @@ static void _xfdashboard_live_window_set_window_number(XfdashboardLiveWindow *se
 				/* Only show close button again if window supports close action */
 				if(xfdashboard_window_tracker_window_get_actions(window) & XFDASHBOARD_WINDOW_TRACKER_WINDOW_ACTION_CLOSE)
 				{
-					clutter_actor_show(priv->actorClose);
+					gtk_widget_set_visible(priv->widgetClose, TRUE);
 				}
-				clutter_actor_hide(priv->actorWindowNumber);
+				gtk_widget_set_visible(priv->widgetWindowNumber, FALSE);
 			}
 
 		/* Notify about property change */
@@ -515,16 +503,16 @@ static void _xfdashboard_live_window_setup_subwindows_layer(XfdashboardLiveWindo
 	priv=self->priv;
 
 	/* Do not setup sub-windows layer if there is no such layer */
-	if(!priv->actorSubwindowsLayer) return;
+	if(!priv->widgetSubwindowsLayer) return;
 
 	/* Destroy all sub-windows and do not create sub-windows actor if showing
 	 * them was disabled.
 	 */
-	xfdashboard_actor_destroy_all_children(priv->actorSubwindowsLayer);
+	xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(priv->widgetSubwindowsLayer));
 	if(!priv->allowSubwindows || !priv->showSubwindows) return;
 
 	/* Create sub-window actors for the windows belonging to this one */
-	windowList=xfdashboard_window_tracker_get_windows_stacked(priv->windowTracker);
+	windowList=xfdashboard_window_tracker_get_windows(priv->windowTracker);
 	for( ; windowList; windowList=g_list_next(windowList))
 	{
 		/* Get window at current position of iterator */
@@ -565,188 +553,188 @@ static void _xfdashboard_live_window_on_window_changed(GObject *inObject,
 	_xfdashboard_live_window_setup_subwindows_layer(self);
 }
 
-/* IMPLEMENTATION: ClutterActor */
 
-/* Get preferred width/height */
-static void _xfdashboard_live_window_get_preferred_height(ClutterActor *self,
-															gfloat inForWidth,
-															gfloat *outMinHeight,
-															gfloat *outNaturalHeight)
+/* IMPLEMENTATION: XfdashboardContainer */
+
+/* Get preferred width */
+static void _xfdashboard_live_window_get_preferred_width(XfdashboardActor *inActor,
+															gint inForHeight,
+															gint *outMinimumWidth,
+															gint *outNaturalWidth)
 {
-	XfdashboardLiveWindowPrivate	*priv=XFDASHBOARD_LIVE_WINDOW(self)->priv;
-	gfloat							minHeight, naturalHeight;
-	gfloat							childMinHeight, childNaturalHeight;
-	ClutterActorIter				iter;
-	ClutterActor					*child;
+	XfdashboardLiveWindow			*self;
+	XfdashboardLiveWindowPrivate	*priv;
+	gint							minWidth, naturalWidth;
+	gint							childMinWidth, childNaturalWidth;
+	GtkWidget						*child;
 
-	minHeight=naturalHeight=0.0f;
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inActor));
+	g_return_if_fail(inForHeight>=-1);
+
+	self=XFDASHBOARD_LIVE_WINDOW(inActor);
+	priv=self->priv;
+	minWidth=naturalWidth=0;
 
 	/* Chain up to determine size of window of this actor (should usually be the largest actor) */
-	CLUTTER_ACTOR_CLASS(xfdashboard_live_window_parent_class)->get_preferred_height(self, inForWidth, &minHeight, &naturalHeight);
+	XFDASHBOARD_ACTOR_CLASS(xfdashboard_live_window_parent_class)->get_preferred_width(inActor, inForHeight, &minWidth, &naturalWidth);
 
 	/* Determine size of each sub-window */
-	clutter_actor_iter_init(&iter, priv->actorSubwindowsLayer);
-	while(clutter_actor_iter_next(&iter, &child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		if(clutter_actor_is_visible(child))
-		{
-			clutter_actor_get_preferred_height(child,
-												inForWidth,
-												&childMinHeight,
-												&childNaturalHeight);
-			if(childMinHeight>minHeight) minHeight=childMinHeight;
-			if(childNaturalHeight>naturalHeight) naturalHeight=childNaturalHeight;
-		}
+		/* Only check visible children */
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
+
+		/* Get size of child */
+		gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinWidth, &childNaturalWidth, NULL, NULL);
+
+		/* Remember largest size */
+		minWidth=MAX(minWidth, childMinWidth);
+		naturalWidth=MAX(naturalWidth, childNaturalWidth);
 	}
 
 	/* Determine size of title actor if visible */
-	if(clutter_actor_is_visible(priv->actorTitle))
+	if(gtk_widget_get_visible(priv->widgetTitle))
 	{
-		clutter_actor_get_preferred_height(priv->actorTitle,
-											inForWidth,
-											&childMinHeight,
-											&childNaturalHeight);
-		childMinHeight+=(2*priv->paddingTitle);
-		childNaturalHeight+=(2*priv->paddingTitle);
-		if(childMinHeight>minHeight) minHeight=childMinHeight;
-		if(childNaturalHeight>naturalHeight) naturalHeight=childNaturalHeight;
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetTitle, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinWidth, &childNaturalWidth, NULL, NULL);
+
+		/* Remember largest size */
+		minWidth=MAX(minWidth, childMinWidth);
+		naturalWidth=MAX(naturalWidth, childNaturalWidth);
 	}
 
 	/* Determine size of close button actor if visible */
-	if(clutter_actor_is_visible(priv->actorClose))
+	if(gtk_widget_get_visible(priv->widgetClose))
 	{
-		clutter_actor_get_preferred_height(priv->actorClose,
-											inForWidth,
-											&childMinHeight,
-											&childNaturalHeight);
-		childMinHeight+=(2*priv->paddingClose);
-		childNaturalHeight+=(2*priv->paddingClose);
-		if(childMinHeight>minHeight) minHeight=childMinHeight;
-		if(childNaturalHeight>naturalHeight) naturalHeight=childNaturalHeight;
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetClose, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinWidth, &childNaturalWidth, NULL, NULL);
+
+		/* Remember largest size */
+		minWidth=MAX(minWidth, childMinWidth);
+		naturalWidth=MAX(naturalWidth, childNaturalWidth);
 	}
 
 	/* Determine size of window number button actor if visible */
-	if(clutter_actor_is_visible(priv->actorWindowNumber))
+	if(gtk_widget_get_visible(priv->widgetWindowNumber))
 	{
-		clutter_actor_get_preferred_height(priv->actorWindowNumber,
-											inForWidth,
-											&childMinHeight,
-											&childNaturalHeight);
-		childMinHeight+=(2*priv->paddingClose);
-		childNaturalHeight+=(2*priv->paddingClose);
-		if(childMinHeight>minHeight) minHeight=childMinHeight;
-		if(childNaturalHeight>naturalHeight) naturalHeight=childNaturalHeight;
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetWindowNumber, GTK_ORIENTATION_HORIZONTAL, inForHeight, &childMinWidth, &childNaturalWidth, NULL, NULL);
+
+		/* Remember largest size */
+		minWidth=MAX(minWidth, childMinWidth);
+		naturalWidth=MAX(naturalWidth, childNaturalWidth);
 	}
 
 	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
-	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
-}
-
-static void _xfdashboard_live_window_get_preferred_width(ClutterActor *self,
-															gfloat inForHeight,
-															gfloat *outMinWidth,
-															gfloat *outNaturalWidth)
-{
-	XfdashboardLiveWindowPrivate	*priv=XFDASHBOARD_LIVE_WINDOW(self)->priv;
-	gfloat							minWidth, naturalWidth;
-	gfloat							childMinWidth, childNaturalWidth;
-	ClutterActorIter				iter;
-	ClutterActor					*child;
-
-	minWidth=naturalWidth=0.0f;
-
-	/* Chain up to determine size of window of this actor (should usually be the largest actor) */
-	CLUTTER_ACTOR_CLASS(xfdashboard_live_window_parent_class)->get_preferred_width(self, inForHeight, &minWidth, &naturalWidth);
-
-	/* Determine size of each sub-window */
-	clutter_actor_iter_init(&iter, priv->actorSubwindowsLayer);
-	while(clutter_actor_iter_next(&iter, &child))
-	{
-		if(clutter_actor_is_visible(child))
-		{
-			clutter_actor_get_preferred_width(child,
-												inForHeight,
-												&childMinWidth,
-												&childNaturalWidth);
-			if(childMinWidth>minWidth) minWidth=childMinWidth;
-			if(childNaturalWidth>naturalWidth) naturalWidth=childNaturalWidth;
-		}
-	}
-
-	/* Determine size of title actor if visible */
-	if(clutter_actor_is_visible(priv->actorTitle))
-	{
-		clutter_actor_get_preferred_width(priv->actorTitle,
-											inForHeight,
-											&childMinWidth,
-											 &childNaturalWidth);
-		childMinWidth+=(2*priv->paddingTitle);
-		childNaturalWidth+=(2*priv->paddingTitle);
-		if(childMinWidth>minWidth) minWidth=childMinWidth;
-		if(childNaturalWidth>naturalWidth) naturalWidth=childNaturalWidth;
-	}
-
-	/* Determine size of close button actor if visible */
-	if(clutter_actor_is_visible(priv->actorClose))
-	{
-		clutter_actor_get_preferred_width(priv->actorClose,
-											inForHeight,
-											&childMinWidth,
-											&childNaturalWidth);
-		childMinWidth+=(2*priv->paddingClose);
-		childNaturalWidth+=(2*priv->paddingClose);
-		if(childMinWidth>minWidth) minWidth=childMinWidth;
-		if(childNaturalWidth>naturalWidth) naturalWidth=childNaturalWidth;
-	}
-
-	/* Determine size of window number button actor if visible */
-	if(clutter_actor_is_visible(priv->actorWindowNumber))
-	{
-		clutter_actor_get_preferred_width(priv->actorWindowNumber,
-											inForHeight,
-											&childMinWidth,
-											&childNaturalWidth);
-		childMinWidth+=(2*priv->paddingClose);
-		childNaturalWidth+=(2*priv->paddingClose);
-		if(childMinWidth>minWidth) minWidth=childMinWidth;
-		if(childNaturalWidth>naturalWidth) naturalWidth=childNaturalWidth;
-	}
-
-	/* Store sizes computed */
-	if(outMinWidth) *outMinWidth=minWidth;
+	if(outMinimumWidth) *outMinimumWidth=minWidth;
 	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_live_window_allocate(ClutterActor *self,
-												const ClutterActorBox *inBox,
-												ClutterAllocationFlags inFlags)
+/* Get preferred height */
+static void _xfdashboard_live_window_get_preferred_height(XfdashboardActor *inActor,
+															gint inForWidth,
+															gint *outMinimumHeight,
+															gint *outNaturalHeight)
 {
-	XfdashboardLiveWindowPrivate		*priv=XFDASHBOARD_LIVE_WINDOW(self)->priv;
+	XfdashboardLiveWindow			*self;
+	XfdashboardLiveWindowPrivate	*priv;
+	gint							minHeight, naturalHeight;
+	gint							childMinHeight, childNaturalHeight;
+	GtkWidget						*child;
 
-	/* Chain up to store the allocation of the actor */
-	CLUTTER_ACTOR_CLASS(xfdashboard_live_window_parent_class)->allocate(self, inBox, inFlags);
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inActor));
+	g_return_if_fail(inForWidth>=-1);
+
+	self=XFDASHBOARD_LIVE_WINDOW(inActor);
+	priv=self->priv;
+	minHeight=naturalHeight=0.0f;
+
+	/* Chain up to determine size of window of this actor (should usually be the largest actor) */
+	XFDASHBOARD_ACTOR_CLASS(xfdashboard_live_window_parent_class)->get_preferred_height(inActor, inForWidth, &minHeight, &naturalHeight);
+
+	/* Determine size of each sub-window */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Only check visible children */
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
+
+		/* Get size of child */
+		gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinHeight, &childNaturalHeight, NULL, NULL);
+
+		/* Remember largest size */
+		minHeight=MAX(minHeight, childMinHeight);
+		naturalHeight=MAX(naturalHeight, childNaturalHeight);
+	}
+
+	/* Determine size of title actor if visible */
+	if(gtk_widget_get_visible(priv->widgetTitle))
+	{
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetTitle, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinHeight, &childNaturalHeight, NULL, NULL);
+
+		/* Remember largest size */
+		minHeight=MAX(minHeight, childMinHeight);
+		naturalHeight=MAX(naturalHeight, childNaturalHeight);
+	}
+
+	/* Determine size of close button actor if visible */
+	if(gtk_widget_get_visible(priv->widgetClose))
+	{
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetClose, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinHeight, &childNaturalHeight, NULL, NULL);
+
+		/* Remember largest size */
+		minHeight=MAX(minHeight, childMinHeight);
+		naturalHeight=MAX(naturalHeight, childNaturalHeight);
+	}
+
+	/* Determine size of window number button actor if visible */
+	if(gtk_widget_get_visible(priv->widgetWindowNumber))
+	{
+		/* Get size of child */
+		gtk_widget_measure(priv->widgetWindowNumber, GTK_ORIENTATION_VERTICAL, inForWidth, &childMinHeight, &childNaturalHeight, NULL, NULL);
+
+		/* Remember largest size */
+		minHeight=MAX(minHeight, childMinHeight);
+		naturalHeight=MAX(naturalHeight, childNaturalHeight);
+	}
+
+	/* Store sizes computed */
+	if(outMinimumHeight) *outMinimumHeight=minHeight;
+	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
+}
+
+/* Allocate position and size of container and its children */
+static void _xfdashboard_live_window_allocate(XfdashboardActor *inActor,
+												const GtkAllocation *inAllocation,
+												gint inBaseline)
+{
+	XfdashboardLiveWindow				*self;
+	XfdashboardLiveWindowPrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(inActor));
+	g_return_if_fail(inAllocation);
+
+	self=XFDASHBOARD_LIVE_WINDOW(inActor);
+	priv=self->priv;
 
 	/* Set allocation of sub-windows layer if available */
-	if(priv->actorSubwindowsLayer)
+	if(priv->widgetSubwindowsLayer)
 	{
-		ClutterActorBox					boxActorLayer;
-		ClutterActorBox					boxActorChild;
-		ClutterActorIter				iter;
-		ClutterActor					*child;
+		GtkAllocation					allocationLayer;
+		GtkAllocation					allocationChild;
+		GtkWidget						*child;
 		XfdashboardWindowTrackerWindow	*window;
-		gfloat							largestWidth, largestHeight;
-		gfloat							childWidth, childHeight;
-		gfloat							scaleWidth, scaleHeight;
-		gfloat							layerWidth, layerHeight;
-		gfloat							left, right, top, bottom;
+		GtkRequisition					largestNatural;
+		GtkRequisition					childNatural;
+		GtkRequisition					layerNatural;
+		gfloat							scaleNaturalWidth, scaleNaturalHeight;
 
 		/* Calculate and set allocation at each sub-window on sub-windows layer.
-		 * They need to be scaled down and to keep their aspect ratio to fit into
-		 * allocation of sub-windows layer.
+		 * They need to be scaled down and to keep their aspect ratio to fit
+		 * into allocation of sub-windows layer.
 		 */
-		largestWidth=largestHeight=0.0f;
+		largestNatural.width=largestNatural.height=0;
 
 		window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(self));
 		if(window)
@@ -754,154 +742,90 @@ static void _xfdashboard_live_window_allocate(ClutterActor *self,
 			gint						windowWidth, windowHeight;
 
 			xfdashboard_window_tracker_window_get_geometry(window, NULL, NULL, &windowWidth, &windowHeight);
-			if(windowWidth>largestWidth) largestWidth=windowWidth;
-			if(windowHeight>largestHeight) largestHeight=windowHeight;
+			if(windowWidth>largestNatural.width) largestNatural.width=windowWidth;
+			if(windowHeight>largestNatural.height) largestNatural.height=windowHeight;
 		}
 
-		clutter_actor_iter_init(&iter, priv->actorSubwindowsLayer);
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 		{
-			if(clutter_actor_is_visible(child))
-			{
-				clutter_actor_get_preferred_size(child, NULL, NULL, &childWidth, &childHeight);
-				if(childWidth>largestWidth) largestWidth=childWidth;
-				if(childHeight>largestHeight) largestHeight=childHeight;
-			}
+			/* Only check visible children */
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
+
+			/* Get size of child */
+			gtk_widget_get_preferred_size(child, NULL, &childNatural);
+
+			/* Remember largest size */
+			largestNatural.width=MAX(largestNatural.width, childNatural.width);
+			largestNatural.height=MAX(largestNatural.height, childNatural.height);
 		}
 
 		/* Set allocation on sub-windows layer which covers the largest width and
 		 * largest height of all windows (including main window of this actor itself)
 		 * scaled down to fit into this actor's allocation and centered position.
 		 */
-		scaleWidth=clutter_actor_box_get_width(inBox)/largestWidth;
-		scaleHeight=clutter_actor_box_get_height(inBox)/largestHeight;
+		scaleNaturalWidth=(gfloat)inAllocation->width / (gfloat)largestNatural.width;
+		scaleNaturalHeight=(gfloat)inAllocation->height / (gfloat)largestNatural.height;
 
-		layerWidth=largestWidth*scaleWidth;
-		left=(clutter_actor_box_get_width(inBox)-layerWidth)/2.0f;
-		right=left+layerWidth;
+		layerNatural.width=(gfloat)largestNatural.width*scaleNaturalWidth;
+		allocationLayer.x=inAllocation->x+((inAllocation->width-layerNatural.width)/2);
+		allocationLayer.width=layerNatural.width;
 
-		layerHeight=largestHeight*scaleHeight;
-		top=(clutter_actor_box_get_height(inBox)-layerHeight)/2.0f;
-		bottom=top+layerHeight;
+		layerNatural.height=(gfloat)largestNatural.height*scaleNaturalHeight;
+		allocationLayer.y=inAllocation->y+((inAllocation->height-layerNatural.height)/2);
+		allocationLayer.height=layerNatural.height;
 
-		clutter_actor_box_init(&boxActorLayer, floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(priv->actorSubwindowsLayer, &boxActorLayer, inFlags);
+		gtk_widget_size_allocate(priv->widgetSubwindowsLayer, &allocationLayer, inBaseline);
 
-		clutter_actor_iter_init(&iter, priv->actorSubwindowsLayer);
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(priv->widgetSubwindowsLayer)); child; child=gtk_widget_get_next_sibling(child))
 		{
-			if(clutter_actor_is_visible(child))
-			{
-				/* Get natural size of sub-window */
-				clutter_actor_get_preferred_size(child, NULL, NULL, &childWidth, &childHeight);
+			/* Only check visible children */
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
-				/* Scale down to fit size of allocation of sub-windows layer */
-				childWidth=childWidth*scaleWidth;
-				childHeight=childHeight*scaleHeight;
+			/* Get natural size of sub-window */
+			gtk_widget_get_preferred_size(child, NULL, &childNatural);
 
-				/* Center sub-window in allocation of sub-windows layer */
-				left=(layerWidth-childWidth)/2.0f;
-				right=left+childWidth;
+			/* Scale down to fit size of allocation of sub-windows layer */
+			childNatural.width=(gfloat)childNatural.width*scaleNaturalWidth;
+			childNatural.height=(gfloat)childNatural.height*scaleNaturalHeight;
 
-				top=(layerHeight-childHeight)/2.0f;
-				bottom=top+childHeight;
+			/* Center sub-window in allocation of sub-windows layer */
+			allocationChild.x=inAllocation->x+((layerNatural.width-childNatural.width)/2);
+			allocationChild.width=childNatural.width;
 
-				/* Set allocation of sub-window */
-				clutter_actor_box_init(&boxActorChild, floor(left), floor(top), floor(right), floor(bottom));
-				clutter_actor_allocate(child, &boxActorChild, inFlags);
-			}
+			allocationChild.y=inAllocation->y+((layerNatural.height-childNatural.height)/2);
+			allocationChild.height=childNatural.height;
+
+			/* Set allocation of sub-window */
+			gtk_widget_size_allocate(child, &allocationChild, inBaseline);
 		}
 	}
 
 	/* Set allocation of controls layer if available */
-	if(priv->actorControlLayer)
+	if(priv->widgetControlLayer)
 	{
-		ClutterActorBox					boxActorLayer;
-		ClutterActorBox					boxActorClose;
-		ClutterActorBox					boxActorWindowNumber;
-		ClutterActorBox					boxActorTitle;
-		ClutterActorBox					*referedBoxActor;
-		gfloat							layerWidth, layerHeight;
-		gfloat							closeWidth, closeHeight;
-		gfloat							windowNumberWidth, windowNumberHeight;
-		gfloat							titleWidth, titleHeight;
-		gfloat							left, top, right, bottom;
-		gfloat							maxWidth;
+		GtkAllocation					allocationLayer;
 
 		/* Set allocation on control layer which matches the actor's allocation at
 		 * width and height but with origin position.
 		 */
-		clutter_actor_box_get_size(inBox, &layerWidth, &layerHeight);
-		clutter_actor_box_init(&boxActorLayer, 0.0f, 0.0f, layerWidth, layerHeight);
-		clutter_actor_allocate(priv->actorControlLayer, &boxActorLayer, inFlags);
+		allocationLayer.x=inAllocation->x;
+		allocationLayer.y=inAllocation->y;
+		allocationLayer.width=inAllocation->width;
+		allocationLayer.height=inAllocation->height;
+
+		gtk_widget_size_allocate(priv->widgetControlLayer, &allocationLayer, inBaseline);
 
 		/* Set allocation on close actor */
-		clutter_actor_get_preferred_size(priv->actorClose, NULL, NULL, &closeWidth, &closeHeight);
-
-		right=clutter_actor_box_get_x(&boxActorLayer)+clutter_actor_box_get_width(&boxActorLayer)-priv->paddingClose;
-		left=MAX(right-closeWidth, priv->paddingClose);
-		top=clutter_actor_box_get_y(&boxActorLayer)+priv->paddingClose;
-		bottom=top+closeHeight;
-
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-
-		clutter_actor_box_init(&boxActorClose, floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(priv->actorClose, &boxActorClose, inFlags);
+		gtk_widget_size_allocate(priv->widgetClose, &allocationLayer, inBaseline);
 
 		/* Set allocation on window number actor (expand to size of close button if needed) */
-		clutter_actor_get_preferred_size(priv->actorWindowNumber, NULL, NULL, &windowNumberWidth, &windowNumberHeight);
+		gtk_widget_size_allocate(priv->widgetWindowNumber, &allocationLayer, inBaseline);
 
-		right=clutter_actor_box_get_x(&boxActorLayer)+clutter_actor_box_get_width(&boxActorLayer)-priv->paddingClose;
-		left=MAX(right-windowNumberWidth, priv->paddingClose);
-		top=clutter_actor_box_get_y(&boxActorLayer)+priv->paddingClose;
-		bottom=top+windowNumberHeight;
-
-		left=MIN(left, clutter_actor_box_get_x(&boxActorClose));
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-		bottom=MAX(bottom, clutter_actor_box_get_y(&boxActorClose)+clutter_actor_box_get_height(&boxActorClose));
-
-		clutter_actor_box_init(&boxActorWindowNumber, floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(priv->actorWindowNumber, &boxActorWindowNumber, inFlags);
-
-		/* Set allocation on title actor
-		 * But prevent that title overlaps close button
-		 */
-		if(priv->windowNumber>0) referedBoxActor=&boxActorWindowNumber;
-			else referedBoxActor=&boxActorClose;
-
-		clutter_actor_get_preferred_size(priv->actorTitle, NULL, NULL, &titleWidth, &titleHeight);
-
-		maxWidth=clutter_actor_box_get_width(&boxActorLayer)-(2*priv->paddingTitle);
-		if(titleWidth>maxWidth) titleWidth=maxWidth;
-
-		left=clutter_actor_box_get_x(&boxActorLayer)+((clutter_actor_box_get_width(&boxActorLayer)-titleWidth)/2.0f);
-		right=left+titleWidth;
-		bottom=clutter_actor_box_get_y(&boxActorLayer)+clutter_actor_box_get_height(&boxActorLayer)-(2*priv->paddingTitle);
-		top=bottom-titleHeight;
-		if(left>right) left=right-1.0f;
-		if(top<(clutter_actor_box_get_y(referedBoxActor)+clutter_actor_box_get_height(referedBoxActor)))
-		{
-			if(right>=clutter_actor_box_get_x(referedBoxActor))
-			{
-				right=clutter_actor_box_get_x(referedBoxActor)-MIN(priv->paddingTitle, priv->paddingClose);
-			}
-
-			if(top<clutter_actor_box_get_y(referedBoxActor))
-			{
-				top=clutter_actor_box_get_y(referedBoxActor);
-				bottom=top+titleHeight;
-			}
-		}
-
-		right=MAX(left, right);
-		bottom=MAX(top, bottom);
-
-		clutter_actor_box_init(&boxActorTitle, floor(left), floor(top), floor(right), floor(bottom));
-		clutter_actor_allocate(priv->actorTitle, &boxActorTitle, inFlags);
+		/* Set allocation on title actor */
+		gtk_widget_size_allocate(priv->widgetTitle, &allocationLayer, inBaseline);
 	}
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -919,34 +843,34 @@ static void _xfdashboard_live_window_dispose(GObject *inObject)
 		priv->windowTracker=NULL;
 	}
 
-	if(priv->actorTitle)
+	if(priv->widgetTitle)
 	{
-		clutter_actor_destroy(priv->actorTitle);
-		priv->actorTitle=NULL;
+		gtk_widget_unparent(priv->widgetTitle);
+		priv->widgetTitle=NULL;
 	}
 
-	if(priv->actorClose)
+	if(priv->widgetClose)
 	{
-		clutter_actor_destroy(priv->actorClose);
-		priv->actorClose=NULL;
+		gtk_widget_unparent(priv->widgetClose);
+		priv->widgetClose=NULL;
 	}
 
-	if(priv->actorWindowNumber)
+	if(priv->widgetWindowNumber)
 	{
-		clutter_actor_destroy(priv->actorWindowNumber);
-		priv->actorWindowNumber=NULL;
+		gtk_widget_unparent(priv->widgetWindowNumber);
+		priv->widgetWindowNumber=NULL;
 	}
 
-	if(priv->actorControlLayer)
+	if(priv->widgetControlLayer)
 	{
-		clutter_actor_destroy(priv->actorControlLayer);
-		priv->actorControlLayer=NULL;
+		gtk_widget_unparent(priv->widgetControlLayer);
+		priv->widgetControlLayer=NULL;
 	}
 
-	if(priv->actorSubwindowsLayer)
+	if(priv->widgetSubwindowsLayer)
 	{
-		clutter_actor_destroy(priv->actorSubwindowsLayer);
-		priv->actorSubwindowsLayer=NULL;
+		gtk_widget_unparent(priv->widgetSubwindowsLayer);
+		priv->widgetSubwindowsLayer=NULL;
 	}
 
 	if(priv->settingsAllowSubwindowsBinding)
@@ -959,26 +883,20 @@ static void _xfdashboard_live_window_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_live_window_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_live_window_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
 													GParamSpec *inSpec)
 {
-	XfdashboardLiveWindow			*self=XFDASHBOARD_LIVE_WINDOW(inObject);
-	
+	XfdashboardLiveWindow			*self;
+
+	self=XFDASHBOARD_LIVE_WINDOW(inObject);
+
 	switch(inPropID)
 	{
 		case PROP_WINDOW_NUMBER:
 			_xfdashboard_live_window_set_window_number(self, g_value_get_uint(inValue));
-			break;
-
-		case PROP_CLOSE_BUTTON_PADDING:
-			xfdashboard_live_window_set_close_button_padding(self, g_value_get_float(inValue));
-			break;
-
-		case PROP_TITLE_ACTOR_PADDING:
-			xfdashboard_live_window_set_title_actor_padding(self, g_value_get_float(inValue));
 			break;
 
 		case PROP_SHOW_SUBWINDOWS:
@@ -995,33 +913,30 @@ static void _xfdashboard_live_window_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_live_window_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
 													GParamSpec *inSpec)
 {
-	XfdashboardLiveWindow	*self=XFDASHBOARD_LIVE_WINDOW(inObject);
+	XfdashboardLiveWindow			*self;
+	XfdashboardLiveWindowPrivate	*priv;
+
+	self=XFDASHBOARD_LIVE_WINDOW(inObject);
+	priv=self->priv;
 
 	switch(inPropID)
 	{
 		case PROP_WINDOW_NUMBER:
-			g_value_set_uint(outValue, self->priv->windowNumber);
-			break;
-
-		case PROP_CLOSE_BUTTON_PADDING:
-			g_value_set_float(outValue, self->priv->paddingClose);
-			break;
-
-		case PROP_TITLE_ACTOR_PADDING:
-			g_value_set_float(outValue, self->priv->paddingTitle);
+			g_value_set_uint(outValue, priv->windowNumber);
 			break;
 
 		case PROP_SHOW_SUBWINDOWS:
-			g_value_set_boolean(outValue, self->priv->showSubwindows);
+			g_value_set_boolean(outValue, priv->showSubwindows);
 			break;
 
 		case PROP_ALLOW_SUBWINDOWS:
-			g_value_set_boolean(outValue, self->priv->allowSubwindows);
+			g_value_set_boolean(outValue, priv->allowSubwindows);
 			break;
 
 		default:
@@ -1036,20 +951,26 @@ static void _xfdashboard_live_window_get_property(GObject *inObject,
  */
 static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	clutterActorClass->get_preferred_width=_xfdashboard_live_window_get_preferred_width;
-	clutterActorClass->get_preferred_height=_xfdashboard_live_window_get_preferred_height;
-	clutterActorClass->allocate=_xfdashboard_live_window_allocate;
-
 	gobjectClass->dispose=_xfdashboard_live_window_dispose;
 	gobjectClass->set_property=_xfdashboard_live_window_set_property;
 	gobjectClass->get_property=_xfdashboard_live_window_get_property;
 
+	actorClass->allocate=_xfdashboard_live_window_allocate;
+	actorClass->get_preferred_width=_xfdashboard_live_window_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_live_window_get_preferred_height;
+
 	/* Define properties */
+	/**
+	 * XfdashboardLiveWindow:window-number:
+	 *
+	 * A number between 0 and 10 assigned to this window widget. If set to
+	 * non-zero the close button will be hidden and the window number will be
+	 * shown instead. If set to zero the close button will be shown again.
+	 */
 	XfdashboardLiveWindowProperties[PROP_WINDOW_NUMBER]=
 		g_param_spec_uint("window-number",
 							"Window number",
@@ -1058,22 +979,13 @@ static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass
 							0,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardLiveWindowProperties[PROP_CLOSE_BUTTON_PADDING]=
-		g_param_spec_float("close-padding",
-							"Close button padding",
-							"Padding of close button to window actor in pixels",
-							0.0f, G_MAXFLOAT,
-							0.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardLiveWindowProperties[PROP_TITLE_ACTOR_PADDING]=
-		g_param_spec_float("title-padding",
-							"Title actor padding",
-							"Padding of title actor to window actor in pixels",
-							0.0f, G_MAXFLOAT,
-							0.0f,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
+	/**
+	 * XfdashboardLiveWindow:show-subwindows:
+	 *
+	 * A flag indicating if live windows should also show sub-windows like
+	 * dialogs etc. within the main window. If set to %TRUE they will be shown
+	 * and not shown if set to %FALSE.
+	 */
 	XfdashboardLiveWindowProperties[PROP_SHOW_SUBWINDOWS]=
 		g_param_spec_boolean("show-subwindows",
 								"Show sub-windows",
@@ -1084,9 +996,12 @@ static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass
 	/**
 	 * XfdashboardLiveWindow:allow-subwindows:
 	 *
-	 * A flag indicating if live windows should also show sub-windows like dialogs etc.
-	 * within the main window. If set to %TRUE they will be shown and not shown if
-	 * set to %FALSE.
+	 * A flag indicating if sub-windows of live windows, e.g. dialogs etc., are
+	 * allowed at all and should be shown within the main window. If set to
+	 * %TRUE they are allowed and may be shown (if
+	 * XfdashboardLiveWindow:show-subwindows is also set to %TRUE), but if set
+	 * to %FALSE they will not be shown regardless of value set at
+	 * XfdashboardLiveWindow:show-subwindows.
 	 */
 	XfdashboardLiveWindowProperties[PROP_ALLOW_SUBWINDOWS]=
 		g_param_spec_boolean("allow-subwindows",
@@ -1098,11 +1013,15 @@ static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardLiveWindowProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLiveWindowProperties[PROP_CLOSE_BUTTON_PADDING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLiveWindowProperties[PROP_TITLE_ACTOR_PADDING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLiveWindowProperties[PROP_SHOW_SUBWINDOWS]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLiveWindowProperties[PROP_SHOW_SUBWINDOWS]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardLiveWindow::clicked:
+	 * @self: A #XfdashboardLiveWindow
+	 *
+	 * This signal is emitted whenever this widget was clicked.
+	 */
 	XfdashboardLiveWindowSignals[SIGNAL_CLICKED]=
 		g_signal_new("clicked",
 						G_TYPE_FROM_CLASS(klass),
@@ -1114,6 +1033,12 @@ static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardLiveWindow::close:
+	 * @self: A #XfdashboardLiveWindow
+	 *
+	 * This signal is emitted when the close button of this widget was clicked.
+	 */
 	XfdashboardLiveWindowSignals[SIGNAL_CLOSE]=
 		g_signal_new("close",
 						G_TYPE_FROM_CLASS(klass),
@@ -1132,58 +1057,61 @@ static void xfdashboard_live_window_class_init(XfdashboardLiveWindowClass *klass
 static void xfdashboard_live_window_init(XfdashboardLiveWindow *self)
 {
 	XfdashboardLiveWindowPrivate	*priv;
-	ClutterAction					*action;
+	XfdashboardAction				*action;
 	XfdashboardSettings				*settings;
 
 	priv=self->priv=xfdashboard_live_window_get_instance_private(self);
 
 	/* This actor reacts on events */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
 	/* Set default values */
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
 	priv->windowNumber=0;
-	priv->paddingTitle=0.0f;
-	priv->paddingClose=0.0f;
 	priv->showSubwindows=TRUE;
 	priv->allowSubwindows=TRUE;
 
 	/* Set up container for sub-windows and add it before the container for controls
 	 * to keep the controls on top.
 	 */
-	priv->actorSubwindowsLayer=xfdashboard_actor_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->actorSubwindowsLayer), "subwindows-layer");
-	clutter_actor_set_reactive(priv->actorSubwindowsLayer, FALSE);
-	clutter_actor_show(priv->actorSubwindowsLayer);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->actorSubwindowsLayer);
+	priv->widgetSubwindowsLayer=xfdashboard_actor_new();
+	gtk_widget_set_sensitive(priv->widgetSubwindowsLayer, FALSE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetSubwindowsLayer);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetSubwindowsLayer), "subwindows-layer");
 
 	/* Set up container for controls and add child actors (order is important) */
-	priv->actorControlLayer=xfdashboard_actor_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->actorControlLayer), "controls-layer");
-	clutter_actor_set_reactive(priv->actorControlLayer, FALSE);
-	clutter_actor_show(priv->actorControlLayer);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->actorControlLayer);
+	priv->widgetControlLayer=xfdashboard_actor_new();
+	gtk_widget_set_sensitive(priv->widgetControlLayer, TRUE);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(priv->widgetControlLayer), xfdashboard_overlay_layout_new());
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->widgetControlLayer);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetControlLayer), "controls-layer");
 
-	priv->actorTitle=xfdashboard_button_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->actorTitle), "title");
-	clutter_actor_set_reactive(priv->actorTitle, FALSE);
-	clutter_actor_show(priv->actorTitle);
-	clutter_actor_add_child(priv->actorControlLayer, priv->actorTitle);
+	priv->widgetTitle=xfdashboard_label_new();
+	gtk_widget_set_sensitive(priv->widgetTitle, TRUE);
+	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->widgetTitle), XFDASHBOARD_LABEL_STYLE_BOTH);
+	xfdashboard_label_set_sync_icon_size(XFDASHBOARD_LABEL(priv->widgetTitle), TRUE);
+	gtk_widget_set_hexpand(priv->widgetTitle, TRUE);
+	gtk_widget_set_vexpand(priv->widgetTitle, TRUE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(priv->widgetControlLayer), priv->widgetTitle);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetTitle), "title");
 
-	priv->actorClose=xfdashboard_button_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->actorClose), "close-button");
-	clutter_actor_set_reactive(priv->actorClose, FALSE);
-	clutter_actor_show(priv->actorClose);
-	clutter_actor_add_child(priv->actorControlLayer, priv->actorClose);
+	priv->widgetClose=xfdashboard_button_new_with_text("X");
+	gtk_widget_set_sensitive(priv->widgetClose, TRUE);
+	gtk_widget_set_hexpand(priv->widgetClose, TRUE);
+	gtk_widget_set_vexpand(priv->widgetClose, TRUE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(priv->widgetControlLayer), priv->widgetClose);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetClose), "close-button");
 
-	priv->actorWindowNumber=xfdashboard_button_new();
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->actorWindowNumber), "window-number");
-	clutter_actor_set_reactive(priv->actorWindowNumber, FALSE);
-	clutter_actor_hide(priv->actorWindowNumber);
-	clutter_actor_add_child(priv->actorControlLayer, priv->actorWindowNumber);
+	priv->widgetWindowNumber=xfdashboard_button_new();
+	gtk_widget_set_sensitive(priv->widgetWindowNumber, FALSE);
+	gtk_widget_set_visible(priv->widgetWindowNumber, FALSE);
+	gtk_widget_set_hexpand(priv->widgetWindowNumber, TRUE);
+	gtk_widget_set_vexpand(priv->widgetWindowNumber, TRUE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(priv->widgetControlLayer), priv->widgetWindowNumber);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->widgetWindowNumber), "window-number");
 
 	/* Bind to settings to react on changes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	priv->settingsAllowSubwindowsBinding=
 		g_object_bind_property(settings,
 								"allow-subwindows",
@@ -1193,8 +1121,10 @@ static void xfdashboard_live_window_init(XfdashboardLiveWindow *self)
 
 	/* Connect signals */
 	action=xfdashboard_click_action_new();
-	clutter_actor_add_action(CLUTTER_ACTOR(self), action);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), action);
 	g_signal_connect_swapped(action, "clicked", G_CALLBACK(_xfdashboard_live_window_on_clicked), self);
+
+	g_signal_connect_swapped(priv->widgetClose, "clicked", G_CALLBACK(_xfdashboard_live_window_on_close_clicked), self);
 
 	g_signal_connect(self, "notify::window", G_CALLBACK(_xfdashboard_live_window_on_window_changed), NULL);
 	g_signal_connect_swapped(priv->windowTracker, "window-actions-changed", G_CALLBACK(_xfdashboard_live_window_on_actions_changed), self);
@@ -1207,83 +1137,48 @@ static void xfdashboard_live_window_init(XfdashboardLiveWindow *self)
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance */
-ClutterActor* xfdashboard_live_window_new(void)
+/**
+ * xfdashboard_live_window_new:
+ *
+ * Creates a new widget to display windows with live updates, optionally with
+ * their child windows, the window's title and controls, e.g. to close window.
+ * But this functions creates this widget with no window set. Use function
+ * xfdashboard_live_window_simple_set_window() to set window to show.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLiveWindow widget
+ */
+GtkWidget* xfdashboard_live_window_new(void)
 {
-	return(CLUTTER_ACTOR(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW, NULL)));
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW, NULL)));
 }
 
-ClutterActor* xfdashboard_live_window_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
+/**
+ * xfdashboard_live_window_new:
+ * @inWindow: The window to show
+ *
+ * Creates a new widget and sets window @inWindow to display with live updates,
+ * optionally with their child windows, the window's title and controls, e.g. to
+ * close window.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLiveWindow widget
+ */
+GtkWidget* xfdashboard_live_window_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), NULL);
 
-	return(CLUTTER_ACTOR(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW,
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW,
 										"window", inWindow,
 										NULL)));
 }
 
-/* Get/set padding of title actor */
-gfloat xfdashboard_live_window_get_title_actor_padding(XfdashboardLiveWindow *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self), 0.0f);
-
-	return(self->priv->paddingTitle);
-}
-
-void xfdashboard_live_window_set_title_actor_padding(XfdashboardLiveWindow *self, gfloat inPadding)
-{
-	XfdashboardLiveWindowPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
-	g_return_if_fail(inPadding>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->paddingTitle!=inPadding)
-	{
-		/* Set value */
-		priv->paddingTitle=inPadding;
-		xfdashboard_background_set_corner_radius(XFDASHBOARD_BACKGROUND(priv->actorTitle), priv->paddingTitle);
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWindowProperties[PROP_TITLE_ACTOR_PADDING]);
-	}
-}
-
-/* Get/set padding of close button actor */
-gfloat xfdashboard_live_window_get_close_button_padding(XfdashboardLiveWindow *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self), 0.0f);
-
-	return(self->priv->paddingClose);
-}
-
-void xfdashboard_live_window_set_close_button_padding(XfdashboardLiveWindow *self, gfloat inPadding)
-{
-	XfdashboardLiveWindowPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self));
-	g_return_if_fail(inPadding>=0.0f);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->paddingClose!=inPadding)
-	{
-		/* Set value */
-		priv->paddingClose=inPadding;
-		xfdashboard_background_set_corner_radius(XFDASHBOARD_BACKGROUND(priv->actorClose), priv->paddingClose);
-		xfdashboard_background_set_corner_radius(XFDASHBOARD_BACKGROUND(priv->actorWindowNumber), priv->paddingClose);
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWindowProperties[PROP_CLOSE_BUTTON_PADDING]);
-	}
-}
-
-/* Get/set flag to show sub-windows */
+/**
+ * xfdashboard_live_window_get_show_subwindows:
+ * @self: A #XfdashboardLiveWindow
+ *
+ * Whether child windows of this window at @self should be shown.
+ *
+ * Returns: %TRUE if child windows should be shown, otherwise %FALSE
+ */
 gboolean xfdashboard_live_window_get_show_subwindows(XfdashboardLiveWindow *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self), FALSE);
@@ -1291,6 +1186,15 @@ gboolean xfdashboard_live_window_get_show_subwindows(XfdashboardLiveWindow *self
 	return(self->priv->showSubwindows);
 }
 
+/**
+ * xfdashboard_live_window_set_show_subwindows:
+ * @self: A #XfdashboardLiveWindow
+ * @inShowSubwindows: %TRUE if child windows should be shown or %FALSE if not
+ *
+ * If @inShowSubWindow is %TRUE all child windows of the window at @self will be
+ * shown but if %FALSE they will be hidden. See xfdashboard_live_window_set_allow_subwindows()
+ * if any child window will be tracked to get displayed also.
+ */
 void xfdashboard_live_window_set_show_subwindows(XfdashboardLiveWindow *self, gboolean inShowSubwindows)
 {
 	XfdashboardLiveWindowPrivate	*priv;
@@ -1313,7 +1217,15 @@ void xfdashboard_live_window_set_show_subwindows(XfdashboardLiveWindow *self, gb
 	}
 }
 
-/* Get/set flag to allow sub-windows at all */
+/**
+ * xfdashboard_live_window_get_allow_subwindows:
+ * @self: A #XfdashboardLiveWindow
+ *
+ * Whether displaying child windows are allowed at all and will be tracked to
+ * get displayed for window at @self.
+ *
+ * Returns: %TRUE if child windows are allowed, otherwise %FALSE
+ */
 gboolean xfdashboard_live_window_get_allow_subwindows(XfdashboardLiveWindow *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW(self), FALSE);
@@ -1321,6 +1233,18 @@ gboolean xfdashboard_live_window_get_allow_subwindows(XfdashboardLiveWindow *sel
 	return(self->priv->allowSubwindows);
 }
 
+/**
+ * xfdashboard_live_window_get_allow_subwindows:
+ * @self: A #XfdashboardLiveWindow
+ * @inAllowSubwindows: %TRUE if child windows are allowed or %FALSE if not
+ *
+ * Whether displaying child windows are allowed at all and will be tracked to
+ * get displayed for window at @self.
+ *
+ * If @inAllowSubwindows is %TRUE child windows are allowed at all and will be
+ * tracked to get displayed also at @self. See xfdashboard_live_window_set_show_subwindows()
+ * to get them displayed if allowed.
+ */
 void xfdashboard_live_window_set_allow_subwindows(XfdashboardLiveWindow *self, gboolean inAllowSubwindows)
 {
 	XfdashboardLiveWindowPrivate	*priv;

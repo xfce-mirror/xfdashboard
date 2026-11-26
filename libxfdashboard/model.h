@@ -1,7 +1,7 @@
 /*
  * model: A simple and generic data model holding one value per row
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -44,6 +44,12 @@ typedef struct _XfdashboardModelIter			XfdashboardModelIter;
 typedef struct _XfdashboardModelIterClass		XfdashboardModelIterClass;
 typedef struct _XfdashboardModelIterPrivate		XfdashboardModelIterPrivate;
 
+/**
+ * XfdashboardModelIter:
+ *
+ * The #XfdashboardModelIter structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardModelIter
 {
 	/*< private >*/
@@ -54,6 +60,11 @@ struct _XfdashboardModelIter
 	XfdashboardModelIterPrivate		*priv;
 };
 
+/**
+ * XfdashboardModelIterClass:
+ *
+ * The #XfdashboardModelIterClass structure contains only private data
+ */
 struct _XfdashboardModelIterClass
 {
 	/*< private >*/
@@ -77,6 +88,12 @@ typedef struct _XfdashboardModel			XfdashboardModel;
 typedef struct _XfdashboardModelClass		XfdashboardModelClass;
 typedef struct _XfdashboardModelPrivate		XfdashboardModelPrivate;
 
+/**
+ * XfdashboardModel:
+ *
+ * The #XfdashboardModel structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardModel
 {
 	/* Parent instance */
@@ -86,6 +103,16 @@ struct _XfdashboardModel
 	XfdashboardModelPrivate			*priv;
 };
 
+/**
+ * XfdashboardModelClass:
+ * @row_added: Class handler for the #XfdashboardModelClass::row-added signal
+ * @row_removed: Class handler for the #XfdashboardModelClass::row-removed signal
+ * @row_changed: Class handler for the #XfdashboardModelClass::row-changed signal
+ * @sort_changed: Class handler for the #XfdashboardModelClass::sort-changed signal
+ * @filter_changed: Class handler for the #XfdashboardModelClass::filter-changed signal
+ *
+ * The #XfdashboardModelClass structure contains only private data
+ */
 struct _XfdashboardModelClass
 {
 	/*< private >*/
@@ -117,8 +144,8 @@ typedef gint (*XfdashboardModelSortFunc)(XfdashboardModelIter *inLeftIter,
 typedef gboolean (*XfdashboardModelFilterFunc)(XfdashboardModelIter *inIter,
 												gpointer inUserData);
 
-GType xfdashboard_model_get_type(void);
-GType xfdashboard_model_iter_get_type(void);
+GType xfdashboard_model_get_type(void) G_GNUC_CONST;
+GType xfdashboard_model_iter_get_type(void) G_GNUC_CONST;
 
 /* Model creation functions */
 XfdashboardModel* xfdashboard_model_new(void);

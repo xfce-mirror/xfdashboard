@@ -4,9 +4,7 @@ libxfconf_settings_sources = [
 ]
 
 libxfconf_settings_deps = [
-  clutter,
   glib,
-  libxfce4ui,
   xfconf,
 ]
 

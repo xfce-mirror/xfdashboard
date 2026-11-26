@@ -1,9 +1,7 @@
 /*
- * box-layout: A ClutterBoxLayout derived layout manager disregarding
- *             text direction and enforcing left-to-right layout in
- *             horizontal orientation
+ * box-layout: A layout manager for arranging children in a single row or column
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,10 +28,13 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
+
+#include <libxfdashboard/layout-manager.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_BOX_LAYOUT				(xfdashboard_box_layout_get_type())
 #define XFDASHBOARD_BOX_LAYOUT(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_BOX_LAYOUT, XfdashboardBoxLayout))
 #define XFDASHBOARD_IS_BOX_LAYOUT(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_BOX_LAYOUT))
@@ -43,6 +44,7 @@ G_BEGIN_DECLS
 
 typedef struct _XfdashboardBoxLayout			XfdashboardBoxLayout;
 typedef struct _XfdashboardBoxLayoutClass		XfdashboardBoxLayoutClass;
+typedef struct _XfdashboardBoxLayoutPrivate		XfdashboardBoxLayoutPrivate;
 
 /**
  * XfdashboardBoxLayout:
@@ -54,7 +56,10 @@ struct _XfdashboardBoxLayout
 {
 	/*< private >*/
 	/* Parent instance */
-	ClutterBoxLayout 				parent_instance;
+	XfdashboardLayoutManager 			parent_instance;
+
+	/* Private structure */
+	XfdashboardBoxLayoutPrivate			*priv;
 };
 
 /**
@@ -66,13 +71,22 @@ struct _XfdashboardBoxLayoutClass
 {
 	/*< private >*/
 	/* Parent class */
-	ClutterBoxLayoutClass			parent_class;
+	XfdashboardLayoutManagerClass		parent_class;
 };
 
 /* Public API */
-GType xfdashboard_box_layout_get_type(void);
+GType xfdashboard_box_layout_get_type(void) G_GNUC_CONST;
 
-ClutterLayoutManager* xfdashboard_box_layout_new(void);
+XfdashboardLayoutManager* xfdashboard_box_layout_new(void);
+
+GtkOrientation xfdashboard_box_layout_get_orientation(XfdashboardBoxLayout *self);
+void xfdashboard_box_layout_set_orientation(XfdashboardBoxLayout *self, GtkOrientation inOrientation);
+
+gboolean xfdashboard_box_layout_get_homogeneous(XfdashboardBoxLayout *self);
+void xfdashboard_box_layout_set_homogeneous(XfdashboardBoxLayout *self, gboolean inHomogeneous);
+
+gint xfdashboard_box_layout_get_spacing(XfdashboardBoxLayout *self);
+void xfdashboard_box_layout_set_spacing(XfdashboardBoxLayout *self, gint inSpacing);
 
 G_END_DECLS
 

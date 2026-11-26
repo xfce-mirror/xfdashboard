@@ -2,7 +2,7 @@
  * window-tracker-backend: Window tracker backend providing special functions
  *                         for different windowing and clutter backends.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -67,9 +67,10 @@ struct _XfdashboardWindowTrackerBackendX11Class
 };
 
 /* Public API */
-GType xfdashboard_window_tracker_backend_x11_get_type(void);
+GType xfdashboard_window_tracker_backend_x11_get_type(void) G_GNUC_CONST;
 
 XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_x11_new(void);
+gboolean xfdashboard_window_tracker_backend_x11_test(void);
 
 G_END_DECLS
 

@@ -1,8 +1,8 @@
 /*
- * stylable: An interface which can be inherited by actor and objects
+ * stylable: An interface which can be inherited by widgets and objects
  *           to get styled by a theme
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,6 +35,7 @@
 
 G_BEGIN_DECLS
 
+/* Interface declaration */
 #define XFDASHBOARD_TYPE_STYLABLE				(xfdashboard_stylable_get_type())
 #define XFDASHBOARD_STYLABLE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_STYLABLE, XfdashboardStylable))
 #define XFDASHBOARD_IS_STYLABLE(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_STYLABLE))
@@ -43,6 +44,27 @@ G_BEGIN_DECLS
 typedef struct _XfdashboardStylable				XfdashboardStylable;
 typedef struct _XfdashboardStylableInterface	XfdashboardStylableInterface;
 
+/**
+ * XfdashboardStylableInterface:
+ * @get_stylable_properties: Virtual function to get list of stylable properties of object
+ * @get_name: Virtual function to get name of object
+ * @get_parent: Virtual function to get parent object of object
+ * @get_classes: Virtual function to get CSS classes set at object
+ * @set_classes: Virtual function to set CSS classes at object
+ * @get_pseudo_classes: Virtual function to get CSS pseudo-classes set at object
+ * @set_pseudo_classes: Virtual function to set CSS pseudo-classes at object
+ * @invalidate: Virtual function to invalidate and recompute style of object
+ * @class_added: Class handler for the #XfdashboardStylableInterface::class-added signal
+ * @class_removed: Class handler for the #XfdashboardStylableInterface::class-removed signal
+ * @pseudo_class_added: Class handler for the #XfdashboardStylableInterface::pseudo-class-added signal
+ * @pseudo_class_removed: Class handler for the #XfdashboardStylableInterface::pseudo-class-removed signal
+ * @add_classes: Class handler for the #XfdashboardStylableInterface::add-classes action signal
+ * @remove_classes: Class handler for the #XfdashboardStylableInterface::remove-classes action signal
+ * @toggle_classes: Class handler for the #XfdashboardStylableInterface::toggle-classes action signal
+ * @apply_classes: Class handler for the #XfdashboardStylableInterface::apply-classes action signal
+ *
+ * Provides an interface implemented by objects for styling purposes.
+ */
 struct _XfdashboardStylableInterface
 {
 	/*< private >*/
@@ -59,46 +81,52 @@ struct _XfdashboardStylableInterface
 
 	const gchar* (*get_classes)(XfdashboardStylable *self);
 	void (*set_classes)(XfdashboardStylable *self, const gchar *inClasses);
-	void (*class_added)(XfdashboardStylable *self, const gchar *inClass);
-	void (*class_removed)(XfdashboardStylable *self, const gchar *inClass);
 
 	const gchar* (*get_pseudo_classes)(XfdashboardStylable *self);
-	void (*set_pseudo_classes)(XfdashboardStylable *self, const gchar *inClasses);
-	void (*pseudo_class_added)(XfdashboardStylable *self, const gchar *inClass);
-	void (*pseudo_class_removed)(XfdashboardStylable *self, const gchar *inClass);
+	void (*set_pseudo_classes)(XfdashboardStylable *self, const gchar *inPseudoClasses);
 
 	void (*invalidate)(XfdashboardStylable *self);
+
+	/* Signals */
+	void (*class_added)(XfdashboardStylable *self, const gchar *inClass);
+	void (*class_removed)(XfdashboardStylable *self, const gchar *inClass);
+	void (*pseudo_class_added)(XfdashboardStylable *self, const gchar *inPseudoClass);
+	void (*pseudo_class_removed)(XfdashboardStylable *self, const gchar *inPseudoClass);
 
 	/* Binding actions */
 	gboolean (*add_classes)(XfdashboardStylable *self,
 							XfdashboardFocusable *inSource,
 							const gchar *inAction,
-							const gchar *inDetail,
-							ClutterEvent *inEvent);
+							const gchar *inDetail);
 	gboolean (*remove_classes)(XfdashboardStylable *self,
 								XfdashboardFocusable *inSource,
 								const gchar *inAction,
-								const gchar *inDetail,
-								ClutterEvent *inEvent);
+								const gchar *inDetail);
 	gboolean (*toggle_classes)(XfdashboardStylable *self,
 								XfdashboardFocusable *inSource,
 								const gchar *inAction,
-								const gchar *inDetail,
-								ClutterEvent *inEvent);
+								const gchar *inDetail);
 	gboolean (*apply_classes)(XfdashboardStylable *self,
 								XfdashboardFocusable *inSource,
 								const gchar *inAction,
-								const gchar *inDetail,
-								ClutterEvent *inEvent);
+								const gchar *inDetail);
 };
 
-/* Public API */
-GType xfdashboard_stylable_get_type(void);
 
-GHashTable* xfdashboard_stylable_get_stylable_properties(XfdashboardStylable *self);
-gboolean xfdashboard_stylable_add_stylable_property(XfdashboardStylable *self,
-													GHashTable *ioStylableProperties,
-													const gchar *inProperty);
+/* Public API */
+GType xfdashboard_stylable_get_type(void) G_GNUC_CONST;
+
+GHashTable* xfdashboard_stylable_get_properties(XfdashboardStylable *self);
+void xfdashboard_stylable_install_property(GObjectClass *klass,
+											GParamSpec *inParamSpec);
+void xfdashboard_stylable_install_property_redirected(GObjectClass *klass,
+														const gchar *inParamName,
+														GParamSpec *inTargetParamSpec);
+void xfdashboard_stylable_install_property_by_name(GObjectClass *klass,
+													const gchar *inParamName);
+void xfdashboard_stylable_install_property_redirected_by_name(GObjectClass *klass,
+																const gchar *inParamName,
+																const gchar *inTargetParamName);
 
 const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self);
 
@@ -111,12 +139,14 @@ void xfdashboard_stylable_add_class(XfdashboardStylable *self, const gchar *inCl
 void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *inClass);
 
 const gchar* xfdashboard_stylable_get_pseudo_classes(XfdashboardStylable *self);
-void xfdashboard_stylable_set_pseudo_classes(XfdashboardStylable *self, const gchar *inClasses);
-gboolean xfdashboard_stylable_has_pseudo_class(XfdashboardStylable *self, const gchar *inClass);
-void xfdashboard_stylable_add_pseudo_class(XfdashboardStylable *self, const gchar *inClass);
-void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const gchar *inClass);
+void xfdashboard_stylable_set_pseudo_classes(XfdashboardStylable *self, const gchar *inPseudoClasses);
+gboolean xfdashboard_stylable_has_pseudo_class(XfdashboardStylable *self, const gchar *inPseudoClass);
+void xfdashboard_stylable_add_pseudo_class(XfdashboardStylable *self, const gchar *inPseudoClass);
+void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const gchar *inPseudoClass);
 
 void xfdashboard_stylable_invalidate(XfdashboardStylable *self);
+
+gchar* xfdashboard_stylable_to_string(XfdashboardStylable *self);
 
 G_END_DECLS
 

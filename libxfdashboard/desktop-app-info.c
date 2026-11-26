@@ -1,26 +1,40 @@
 /*
  * desktop-app-info: A GDesktopAppInfo like object for garcon menu
  *                   items implementing and supporting GAppInfo
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:desktop-app-info
+ * @short_description: Information about application from desktop files or
+ *                     menu entries provided by garcon library
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardDesktopAppInfo is an implementation of #GAppInfo based on
+ * desktop files and menu entries provided by garcon library.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <glib/gi18n-lib.h>
 
@@ -28,7 +42,6 @@
 #include <libxfdashboard/application-database.h>
 #include <libxfdashboard/debug.h>
 
-#include <libxfce4ui/libxfce4ui.h>
 #include <libxfce4util/libxfce4util.h>
 
 
@@ -89,6 +102,7 @@ enum
 };
 
 static guint XfdashboardDesktopAppInfoSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 typedef struct
@@ -221,7 +235,6 @@ static void _xfdashboard_desktop_app_info_update_actions(XfdashboardDesktopAppIn
 	}
 
 	/* Get application actions for menu item (desktop entry) */
-#if 0 /*GARCON_CHECK_VERSION(0, 6, 3)*/
 	if(priv->item)
 	{
 		GList								*itemActions;
@@ -274,124 +287,6 @@ static void _xfdashboard_desktop_app_info_update_actions(XfdashboardDesktopAppIn
 		/* Release allocated resources */
 		g_list_free(itemActions);
 	}
-#else
-	/* Garcon prior to version 0.6.0 does not provide accessor function for
-	 * application actions of a desktop entry and the first version providing
-	 * these function return the action in an unpredictable order but not the
-	 * order as listed in "Action" keyword of desktop entry. So we need to
-	 * load the secondary source and grab them ourselve.
-	 */
-	if(_xfdashboard_desktop_app_info_load_secondary_source(self))
-	{
-		gchar								**itemActions;
-		gchar								**iter;
-		gchar								*itemActionGroup;
-		gchar								*itemActionName;
-		gchar								*itemActionIcon;
-		gchar								*itemActionExec;
-		XfdashboardDesktopAppInfoAction		*action;
-		GError								*error;
-
-		error=NULL;
-
-		/* Get list of actions and their order from "Action" keyword */
-		itemActions=g_key_file_get_string_list(priv->secondarySource,
-												G_KEY_FILE_DESKTOP_GROUP,
-												G_KEY_FILE_DESKTOP_KEY_ACTIONS,
-												NULL,
-												&error);
-		if(!itemActions)
-		{
-			XFDASHBOARD_DEBUG(self, APPLICATIONS,
-								"Could not fetch list of actions from secondary source for desktop ID '%s': %s",
-								priv->desktopID,
-								error ? error->message : "Unknown error");
-
-			/* Release allocated resources */
-			if(error) g_error_free(error);
-
-			/* Return from here as we cannot collect any list of actions */
-			return;
-		}
-
-		/* Get action currently iterated from string list of secondary source */
-		for(iter=itemActions; *iter; iter++)
-		{
-			/* Determine group name in desktop file to retrieve data about
-			 * application action currently iterated.
-			 */
-			itemActionGroup=g_strdup_printf("Desktop Action %s", *iter);
-
-			/* Get display name of application action. According to the specification,
-			 * it says only the "Name" keyword is required. So do not create a
-			 * desktop info action object if it is missing, but fail silenty and
-			 * continue with next action in list.
-			 */
-			itemActionName=g_key_file_get_locale_string(priv->secondarySource,
-														itemActionGroup,
-														G_KEY_FILE_DESKTOP_KEY_NAME,
-														NULL,
-														&error);
-			if(!itemActionName)
-			{
-				XFDASHBOARD_DEBUG(self, APPLICATIONS,
-									"Could not get name of action '%s' from secondary source for desktop ID '%s': %s",
-									*iter,
-									priv->desktopID,
-									error ? error->message : "Unknown error");
-
-				/* Release allocated resources */
-				if(itemActionGroup) g_free(itemActionGroup);
-				if(error)
-				{
-					g_error_free(error);
-					error=NULL;
-				}
-
-				/* Continue with next action */
-				continue;
-			}
-
-			/* Get optional icon name of application action */
-			itemActionIcon=g_key_file_get_string(priv->secondarySource,
-													itemActionGroup,
-													G_KEY_FILE_DESKTOP_KEY_ICON,
-													NULL);
-
-			/* Get optional command of application action */
-			itemActionExec=g_key_file_get_string(priv->secondarySource,
-													itemActionGroup,
-													G_KEY_FILE_DESKTOP_KEY_EXEC,
-													NULL);
-
-			/* Create desktop info action object and add to list */
-			action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION
-					(
-						g_object_new(XFDASHBOARD_TYPE_DESKTOP_APP_INFO_ACTION,
-										"name", itemActionName,
-										"icon-name", itemActionIcon,
-										"command", itemActionExec,
-										NULL)
-					);
-			priv->actions=g_list_prepend(priv->actions, action);
-
-			XFDASHBOARD_DEBUG(self, APPLICATIONS,
-								"Created application action '%s' for desktop ID '%s' from secondary source",
-								xfdashboard_desktop_app_info_action_get_name(action),
-								priv->desktopID);
-
-			/* Release allocated resources */
-			if(itemActionExec) g_free(itemActionExec);
-			if(itemActionIcon) g_free(itemActionIcon);
-			if(itemActionName) g_free(itemActionName);
-			if(itemActionGroup) g_free(itemActionGroup);
-		}
-		priv->actions=g_list_reverse(priv->actions);
-
-		/* Release allocated resources */
-		if(itemActions) g_strfreev(itemActions);
-	}
-#endif
 
 	/* Set flag that application actions are loaded and do not need futher updates */
 	priv->needActions=FALSE;
@@ -603,10 +498,9 @@ static void _xfdashboard_desktop_app_info_set_file(XfdashboardDesktopAppInfo *se
 		}
 }
 
-
 /* Child process for launching application was spawned but application
  * was not executed yet so we can set up environment etc. now.
- * 
+ *
  * Note: Do not use any kind of dynamically allocated memory like
  *       GObject instances or memory allocation functions like g_new,
  *       malloc etc., and also do not ref or unref any GObject instances
@@ -641,7 +535,7 @@ static void _xfdashboard_desktop_app_info_on_child_spawned(gpointer inUserData)
 	}
 }
 
-
+/* Expand macros in command and launch application*/
 static gboolean _xfdashboard_desktop_app_info_launch_appinfo_internal(XfdashboardDesktopAppInfo *self,
 																		const gchar *inCommand,
 																		GList *inURIs,
@@ -1273,6 +1167,7 @@ static void _xfdashboard_desktop_app_info_gappinfo_iface_init(GAppInfoIface *ifa
 	iface->get_display_name=_xfdashboard_desktop_app_info_gappinfo_get_display_name;
 }
 
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -1336,7 +1231,7 @@ static void _xfdashboard_desktop_app_info_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_desktop_app_info_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_desktop_app_info_set_property(GObject *inObject,
 														guint inPropID,
 														const GValue *inValue,
@@ -1360,6 +1255,7 @@ static void _xfdashboard_desktop_app_info_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_desktop_app_info_get_property(GObject *inObject,
 														guint inPropID,
 														GValue *outValue,
@@ -1402,6 +1298,12 @@ static void xfdashboard_desktop_app_info_class_init(XfdashboardDesktopAppInfoCla
 	gobjectClass->get_property=_xfdashboard_desktop_app_info_get_property;
 
 	/* Define properties */
+	/**
+	 * XfdashboardDesktopAppInfo:valid:
+	 *
+	 * A flag whether this desktop application information for this application
+	 * is valid or not.
+	 */
 	XfdashboardDesktopAppInfoProperties[PROP_VALID]=
 		g_param_spec_boolean("valid",
 								"Valid",
@@ -1409,6 +1311,11 @@ static void xfdashboard_desktop_app_info_class_init(XfdashboardDesktopAppInfoCla
 								FALSE,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardDesktopAppInfo:desktop-id:
+	 *
+	 * The desktop Id of this application.
+	 */
 	XfdashboardDesktopAppInfoProperties[PROP_DESKTOP_ID]=
 		g_param_spec_string("desktop-id",
 								"Desktop ID",
@@ -1416,6 +1323,11 @@ static void xfdashboard_desktop_app_info_class_init(XfdashboardDesktopAppInfoCla
 								NULL,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardDesktopAppInfo:file:
+	 *
+	 * The #GFile to desktop file of this application.
+	 */
 	XfdashboardDesktopAppInfoProperties[PROP_FILE]=
 		g_param_spec_object("file",
 							"File",
@@ -1426,6 +1338,13 @@ static void xfdashboard_desktop_app_info_class_init(XfdashboardDesktopAppInfoCla
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardDesktopAppInfoProperties);
 
 	/* Define signals */
+	/**
+	 * XfdashboardDesktopAppInfo::changed:
+	 * @self: A #XfdashboardDesktopAppInfo
+	 * 
+	 * The signal is emitted whenever the desktop application information for
+	 * this application at @self has changed.
+	 */
 	XfdashboardDesktopAppInfoSignals[SIGNAL_CHANGED]=
 		g_signal_new("changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -1461,15 +1380,17 @@ static void xfdashboard_desktop_app_info_init(XfdashboardDesktopAppInfo *self)
 	priv->needKeywords=TRUE;
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/** xfdashboard_desktop_app_info_new_from_desktop_id:
+/**
+ * xfdashboard_desktop_app_info_new_from_desktop_id:
  * @inDesktopID: The desktop ID
  *
  * Creates a #XfdashboardDesktopAppInfo object for the desktop ID at @inDesktopID.
  *
- * Return value: A new #XfdashboardDesktopAppInfo, or %NULL if desktop ID does
- *   not exists. 
+ * Returns: (transfer full): A new #XfdashboardDesktopAppInfo, or %NULL if
+ *   desktop ID does not exists. 
  */
 GAppInfo* xfdashboard_desktop_app_info_new_from_desktop_id(const gchar *inDesktopID)
 {
@@ -1509,12 +1430,13 @@ GAppInfo* xfdashboard_desktop_app_info_new_from_desktop_id(const gchar *inDeskto
 	return(G_APP_INFO(instance));
 }
 
-/** xfdashboard_desktop_app_info_new_from_path:
+/**
+ * xfdashboard_desktop_app_info_new_from_path:
  * @inPath: The file path for desktop file
  *
  * Creates a #XfdashboardDesktopAppInfo object for the file at @inPath.
  *
- * Return value: A new #XfdashboardDesktopAppInfo
+ * Returns: (transfer full): A new #XfdashboardDesktopAppInfo
  */
 GAppInfo* xfdashboard_desktop_app_info_new_from_path(const gchar *inPath)
 {
@@ -1534,13 +1456,14 @@ GAppInfo* xfdashboard_desktop_app_info_new_from_path(const gchar *inPath)
 	return(G_APP_INFO(instance));
 }
 
-/** xfdashboard_desktop_app_info_new_from_file:
+/**
+ * xfdashboard_desktop_app_info_new_from_file:
  * @inFile: The file of type #GFile for desktop file
  *
  * Creates a #XfdashboardDesktopAppInfo object for the file at @inFile
  * of type #GFile.
  *
- * Return value: A new #XfdashboardDesktopAppInfo
+ * Returns: (transfer full): A new #XfdashboardDesktopAppInfo
  */
 GAppInfo* xfdashboard_desktop_app_info_new_from_file(GFile *inFile)
 {
@@ -1552,13 +1475,14 @@ GAppInfo* xfdashboard_desktop_app_info_new_from_file(GFile *inFile)
 									NULL)));
 }
 
-/** xfdashboard_desktop_app_info_new_from_menu_item:
+/**
+ * xfdashboard_desktop_app_info_new_from_menu_item:
  * @inFile: The menu item of type #GarconMenuItem for desktop file
  *
  * Creates a #XfdashboardDesktopAppInfo object for the menu item at @inMenuItem
  * of type #GarconMenuItem.
  *
- * Return value: A new #XfdashboardDesktopAppInfo
+ * Returns: (transfer full): A new #XfdashboardDesktopAppInfo
  */
 GAppInfo* xfdashboard_desktop_app_info_new_from_menu_item(GarconMenuItem *inMenuItem)
 {
@@ -1594,13 +1518,14 @@ GAppInfo* xfdashboard_desktop_app_info_new_from_menu_item(GarconMenuItem *inMenu
 	return(G_APP_INFO(instance));
 }
 
-/** xfdashboard_desktop_app_info_is_valid:
+/**
+ * xfdashboard_desktop_app_info_is_valid:
  * @self: A #XfdashboardDesktopAppInfo
  *
  * Determine if desktop app info at @self is valid.
  *
- * Return value: %TRUE if instance of #XfdashboardDesktopAppInfo is valid and
- *   could be used. Otherwise %FALSE.
+ * Returns: %TRUE if instance of #XfdashboardDesktopAppInfo is valid and could
+ *   be used. Otherwise %FALSE.
  */
 gboolean xfdashboard_desktop_app_info_is_valid(XfdashboardDesktopAppInfo *self)
 {
@@ -1609,13 +1534,14 @@ gboolean xfdashboard_desktop_app_info_is_valid(XfdashboardDesktopAppInfo *self)
 	return(self->priv->isValid);
 }
 
-/** xfdashboard_desktop_app_info_get_file:
+/**
+ * xfdashboard_desktop_app_info_get_file:
  * @self: A #XfdashboardDesktopAppInfo
  *
  * Get file of desktop app info at @self.
  *
- * Return value: The #GFile object of #XfdashboardDesktopAppInfo or %NULL if
- *   desktop app info is invalid or no file exists.
+ * Returns: (transfer none): The #GFile object of #XfdashboardDesktopAppInfo or
+ *   %NULL if desktop app info is invalid or no file exists.
  */
 GFile* xfdashboard_desktop_app_info_get_file(XfdashboardDesktopAppInfo *self)
 {
@@ -1624,12 +1550,13 @@ GFile* xfdashboard_desktop_app_info_get_file(XfdashboardDesktopAppInfo *self)
 	return(self->priv->file);
 }
 
-/** xfdashboard_desktop_app_info_reload:
+/**
+ * xfdashboard_desktop_app_info_reload:
  * @self: A #XfdashboardDesktopAppInfo
  *
  * Reloads desktop app info at @self and emits signal ::changed.
  *
- * Return value: %TRUE if instance of #XfdashboardDesktopAppInfo could be reloaded.
+ * Returns: %TRUE if instance of #XfdashboardDesktopAppInfo could be reloaded.
  *   Otherwise %FALSE.
  */
 gboolean xfdashboard_desktop_app_info_reload(XfdashboardDesktopAppInfo *self)
@@ -1696,14 +1623,15 @@ gboolean xfdashboard_desktop_app_info_reload(XfdashboardDesktopAppInfo *self)
 	return(success);
 }
 
-/** xfdashboard_desktop_app_info_get_actions:
+/**
+ * xfdashboard_desktop_app_info_get_actions:
  * @self: A #XfdashboardDesktopAppInfo
  *
  * Returns a list of all application actions of desktop app info at @self. The
  * list is a #GList and each element contains a #XfdashboardDesktopAppInfoAction.
  * The returned list is owned by @self and should not be modified.
  *
- * Return value: (element-type XfdashboardDesktopAppInfoAction) (transfer none):
+ * Returns: (element-type XfdashboardDesktopAppInfoAction) (transfer none):
  *   The list of application actions of type #XfdashboardDesktopAppInfoAction
  *   provided by this desktop app info at @self.
  */
@@ -1718,7 +1646,42 @@ const GList* xfdashboard_desktop_app_info_get_actions(XfdashboardDesktopAppInfo 
 	return(self->priv->actions);
 }
 
-/** xfdashboard_desktop_app_info_launch_action:
+const XfdashboardDesktopAppInfoAction* xfdashboard_desktop_app_info_get_action_by_action_name(XfdashboardDesktopAppInfo *self,
+																								const gchar *inActionName)
+{
+	XfdashboardDesktopAppInfoPrivate	*priv;
+	GList								*iter;
+	XfdashboardDesktopAppInfoAction		*action;
+	const gchar							*name;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_DESKTOP_APP_INFO(self), NULL);
+	g_return_val_if_fail(inActionName && *inActionName, NULL);
+
+	priv=self->priv;
+
+	/* Update list of application actions */
+	_xfdashboard_desktop_app_info_update_actions(self);
+
+	/* Iterate through list of application actions and return the action
+	 * matching the requested name.
+	 */
+	for(iter=priv->actions; iter; iter=g_list_next(iter))
+	{
+		/* Skip invalid entries */
+		if(!XFDASHBOARD_IS_DESKTOP_APP_INFO_ACTION(iter->data)) continue;
+		action=XFDASHBOARD_DESKTOP_APP_INFO_ACTION(iter->data);
+
+		/* Get name of action */
+		name=xfdashboard_desktop_app_info_action_get_name(action);
+		if(g_strcmp0(name, inActionName)==0) return(action);
+	}
+
+	/* If we get here, we did not find a matching action, so return NULL */
+	return(NULL);
+}
+
+/**
+ * xfdashboard_desktop_app_info_launch_action:
  * @self: A #XfdashboardDesktopAppInfo
  * @inAction: A #XfdashboardDesktopAppInfoAction of action to launch
  * @inContext: A #GAppLaunchContext of context to launch action at
@@ -1730,11 +1693,11 @@ const GList* xfdashboard_desktop_app_info_get_actions(XfdashboardDesktopAppInfo 
  * If launching the action fails, the error message will be placed inside error
  * at @outError (if not %NULL).
  *
- * Return value: %TRUE if launching action succeeded or %FALSE if it failed and
+ * Returns: %TRUE if launching action succeeded or %FALSE if it failed and
  *   error is stored at @outError.
  */
 gboolean xfdashboard_desktop_app_info_launch_action(XfdashboardDesktopAppInfo *self,
-													XfdashboardDesktopAppInfoAction *inAction,
+													const XfdashboardDesktopAppInfoAction *inAction,
 													GAppLaunchContext *inContext,
 													GError **outError)
 {
@@ -1759,7 +1722,8 @@ gboolean xfdashboard_desktop_app_info_launch_action(XfdashboardDesktopAppInfo *s
 	return(success);
 }
 
-/** xfdashboard_desktop_app_info_launch_action_by_name:
+/**
+ * xfdashboard_desktop_app_info_launch_action_by_name:
  * @self: A #XfdashboardDesktopAppInfo
  * @inAction: The name of action to launch
  * @inContext: A #GAppLaunchContext of context to launch action at
@@ -1772,7 +1736,7 @@ gboolean xfdashboard_desktop_app_info_launch_action(XfdashboardDesktopAppInfo *s
  * If launching the action fails, the error message will be placed inside error
  * at @outError (if not %NULL).
  *
- * Return value: %TRUE if launching action succeeded or %FALSE if it failed and
+ * Returns: %TRUE if launching action succeeded or %FALSE if it failed and
  *   error is stored at @outError.
  */
 gboolean xfdashboard_desktop_app_info_launch_action_by_name(XfdashboardDesktopAppInfo *self,
@@ -1839,14 +1803,15 @@ gboolean xfdashboard_desktop_app_info_launch_action_by_name(XfdashboardDesktopAp
 	return(success);
 }
 
-/** xfdashboard_desktop_app_info_get_keywords:
+/**
+ * xfdashboard_desktop_app_info_get_keywords:
  * @self: A #XfdashboardDesktopAppInfo
  *
  * Returns a list of all keywords of desktop app info at @self. The list is a
  * #GList and each element contains a string with one keyword. The returned
  * list is owned by @self and should not be modified.
  *
- * Return value: (element-type utf8) (transfer none):
+ * Returns: (element-type utf8) (transfer none):
  *   The list of keywords of type string  provided by this desktop app info.
  */
 const GList* xfdashboard_desktop_app_info_get_keywords(XfdashboardDesktopAppInfo *self)
@@ -1860,7 +1825,8 @@ const GList* xfdashboard_desktop_app_info_get_keywords(XfdashboardDesktopAppInfo
 	return(self->priv->keywords);
 }
 
-/** xfdashboard_desktop_app_info_has_key:
+/**
+ * xfdashboard_desktop_app_info_has_key:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to lookup
  *
@@ -1871,7 +1837,7 @@ const GList* xfdashboard_desktop_app_info_get_keywords(XfdashboardDesktopAppInfo
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: %TRUE if key exists or %FALSE if it does not exists.
+ * Returns: %TRUE if key exists or %FALSE if it does not exists.
  */
 gboolean xfdashboard_desktop_app_info_has_key(XfdashboardDesktopAppInfo *self, const gchar *inKey)
 {
@@ -1912,7 +1878,8 @@ gboolean xfdashboard_desktop_app_info_has_key(XfdashboardDesktopAppInfo *self, c
 	return(exists);
 }
 
-/** xfdashboard_desktop_app_info_get_string:
+/**
+ * xfdashboard_desktop_app_info_get_string:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to retrieve string from
  *
@@ -1924,8 +1891,8 @@ gboolean xfdashboard_desktop_app_info_has_key(XfdashboardDesktopAppInfo *self, c
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: The value as string or %NULL if key does not exists. The
- *   returned value must be freed with g_free().
+ * Returns: The value as string or %NULL if key does not exists. The returned
+ *   value must be freed with g_free().
  */
 gchar* xfdashboard_desktop_app_info_get_string(XfdashboardDesktopAppInfo *self, const gchar *inKey)
 {
@@ -1971,7 +1938,8 @@ gchar* xfdashboard_desktop_app_info_get_string(XfdashboardDesktopAppInfo *self, 
 	return(value);
 }
 
-/** xfdashboard_desktop_app_info_get_locale_string:
+/**
+ * xfdashboard_desktop_app_info_get_locale_string:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to retrieve string from
  *
@@ -1984,8 +1952,8 @@ gchar* xfdashboard_desktop_app_info_get_string(XfdashboardDesktopAppInfo *self, 
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: The value as string or %NULL if key does not exists. The
- *   returned value must be freed with g_free().
+ * Returns: The value as string or %NULL if key does not exists. The returned
+ *   value must be freed with g_free().
  */
 gchar* xfdashboard_desktop_app_info_get_locale_string(XfdashboardDesktopAppInfo *self, const gchar *inKey)
 {
@@ -2032,7 +2000,8 @@ gchar* xfdashboard_desktop_app_info_get_locale_string(XfdashboardDesktopAppInfo 
 	return(value);
 }
 
-/** xfdashboard_desktop_app_info_get_string_list:
+/**
+ * xfdashboard_desktop_app_info_get_string_list:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to retrieve string list from
  *
@@ -2044,7 +2013,7 @@ gchar* xfdashboard_desktop_app_info_get_locale_string(XfdashboardDesktopAppInfo 
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: (array zero-terminated=1 length=length) (element-type utf8) (transfer full):
+ * Returns: (array zero-terminated=1 length=length) (element-type utf8) (transfer full):
  *   A %NULL-terminated string array or %NULL if key does not exists. The
  *   returned value must be freed with g_strfreev().
  */
@@ -2093,7 +2062,8 @@ gchar** xfdashboard_desktop_app_info_get_string_list(XfdashboardDesktopAppInfo *
 	return(value);
 }
 
-/** xfdashboard_desktop_app_info_get_locale_string_list:
+/**
+ * xfdashboard_desktop_app_info_get_locale_string_list:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to retrieve string list from
  *
@@ -2106,7 +2076,7 @@ gchar** xfdashboard_desktop_app_info_get_string_list(XfdashboardDesktopAppInfo *
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: (array zero-terminated=1 length=length) (element-type utf8) (transfer full):
+ * Returns: (array zero-terminated=1 length=length) (element-type utf8) (transfer full):
  *   A %NULL-terminated string array or %NULL if key does not exists. The
  *   returned value must be freed with g_strfreev().
  */
@@ -2156,7 +2126,8 @@ gchar** xfdashboard_desktop_app_info_get_locale_string_list(XfdashboardDesktopAp
 	return(value);
 }
 
-/** xfdashboard_desktop_app_info_get_bool:
+/**
+ * xfdashboard_desktop_app_info_get_bool:
  * @self: A #XfdashboardDesktopAppInfo
  * @inKey: The key to retrieve boolean value from
  *
@@ -2172,7 +2143,7 @@ gchar** xfdashboard_desktop_app_info_get_locale_string_list(XfdashboardDesktopAp
  * this time as #GKeyFile object to get access to entries not provided by garcon
  * or implemented in an inaccessible way for xfdashboard.
 
- * Return value: The value as boolean or %FALSE if key does not exists.
+ * Returns: The value as boolean or %FALSE if key does not exists.
  */
 gboolean xfdashboard_desktop_app_info_get_bool(XfdashboardDesktopAppInfo *self, const gchar *inKey)
 {

@@ -1,7 +1,7 @@
 /*
- * bindings: Customizable keyboard and pointer bindings for focusable actors
+ * bindings: Customizable keyboard bindings for focusable widgets
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,46 @@
  * 
  */
 
+/**
+ * SECTION:bindings-pool
+ * @short_description: A collection of keyboard bindings
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardBindingsPool is a single instance object provided by
+ * #XfdashboardCore and can be retrieved with xfdashboard_core_get_bindings_pool().
+ * It contains a collection of key bindings of type #XfdashboardBinding.
+ *
+ * A key binding describes which action to trigger when a specified key
+ * combination is pressed or release at a widget - optionally this action can be
+ * triggered at a different target widget.
+ *
+ * Key bindings are configured in a XML document.
+ *
+ * `xfdashboard` will look up for the key binding configuration at the paths in
+ * the order as returned by xfdashboard_settings_get_binding_files(). In case of
+ * the application `xfdashboard` this is the following order:
+ *
+ *   * (if environment variable is set) ${XFDASHBOARD_BINDINGS_POOL_FILE}
+ *   * ${XDG_CONFIG_HOME}/xfdashboard/bindings.xml
+ *   * ${SYSTEM-WIDE-DATA}/xfdashboard/bindings.xml
+ *
+ * The XML document must begin with the top-level element `&lt;bindings&gt;`
+ * which is a grouping element for all key bindings defined. The top-level
+ * element does not expect any attributes set.
+ *
+ * See section <link linkend="XfdashboardBinding.Binding">Binding</link> for
+ * further documentation about defining a key binding in this document.
+ *
+ * To load key bindings from a file use xfdashboard_bindings_pool_load().
+ *
+ * To find the bound action for an event at a widget use
+ * xfdashboard_bindings_pool_find_for_event().
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/bindings-pool.h>
 
 #include <glib-object.h>
@@ -29,7 +69,6 @@
 #include <gdk/gdkkeysyms.h>
 
 #include <libxfdashboard/core.h>
-#include <libxfdashboard/settings.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
@@ -44,6 +83,7 @@ struct _XfdashboardBindingsPoolPrivate
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardBindingsPool,
 							xfdashboard_bindings_pool,
 							G_TYPE_OBJECT)
+
 
 /* IMPLEMENTATION: Private variables and methods */
 enum
@@ -71,33 +111,28 @@ struct _XfdashboardBindingsPoolParserData
 typedef struct _XfdashboardBindingsPoolModifierMap	XfdashboardBindingsPoolModifierMap;
 struct _XfdashboardBindingsPoolModifierMap
 {
-	const gchar							*name;
-	ClutterModifierType					modifier;
+	const gchar					*name;
+	GdkModifierType				modifier;
 };
 
 /* Forward declarations */
 static void _xfdashboard_bindings_pool_parse_set_error(XfdashboardBindingsPoolParserData *inParserData,
 														GMarkupParseContext *inContext,
 														GError **outError,
-														XfdashboardBindingsPoolErrorEnum inCode,
+														XfdashboardBindingsPoolError inCode,
 														const gchar *inFormat,
 														...) G_GNUC_PRINTF (5, 6);
 
 /* Modifier map for conversion from string to integer used by parser */
 static XfdashboardBindingsPoolModifierMap	_xfdashboard_bindings_pool_modifier_map[]=
 											{
-												{ "<Shift>", CLUTTER_SHIFT_MASK },
-												{ "<Ctrl>", CLUTTER_CONTROL_MASK },
-												{ "<Control>", CLUTTER_CONTROL_MASK},
-												{ "<Alt>", CLUTTER_MOD1_MASK },
-												{ "<Mod1>", CLUTTER_MOD1_MASK },
-												{ "<Mod2>", CLUTTER_MOD2_MASK },
-												{ "<Mod3>", CLUTTER_MOD3_MASK },
-												{ "<Mod4>", CLUTTER_MOD4_MASK },
-												{ "<Mod5>", CLUTTER_MOD5_MASK },
-												{ "<Super>", CLUTTER_SUPER_MASK },
-												{ "<Hyper>", CLUTTER_HYPER_MASK },
-												{ "<Meta>", CLUTTER_META_MASK },
+												{ "<Shift>", GDK_SHIFT_MASK },
+												{ "<Ctrl>", GDK_CONTROL_MASK },
+												{ "<Control>", GDK_CONTROL_MASK},
+												{ "<Alt>", GDK_ALT_MASK },
+												{ "<Super>", GDK_SUPER_MASK },
+												{ "<Hyper>", GDK_HYPER_MASK },
+												{ "<Meta>", GDK_META_MASK },
 												{ NULL, 0 }
 											};
 
@@ -105,7 +140,7 @@ static XfdashboardBindingsPoolModifierMap	_xfdashboard_bindings_pool_modifier_ma
 static void _xfdashboard_bindings_pool_parse_set_error(XfdashboardBindingsPoolParserData *inParserData,
 														GMarkupParseContext *inContext,
 														GError **outError,
-														XfdashboardBindingsPoolErrorEnum inCode,
+														XfdashboardBindingsPoolError inCode,
 														const gchar *inFormat,
 														...)
 {
@@ -174,10 +209,10 @@ static const gchar* _xfdashboard_bindings_pool_get_tag_by_id(guint inTagType)
 static gboolean _xfdashboard_bindings_pool_parse_keycode(XfdashboardBindingsPool *self,
 															const gchar *inText,
 															guint *outKey,
-															ClutterModifierType *outModifiers)
+															GdkModifierType *outModifiers)
 {
 	guint					key;
-	ClutterModifierType		modifiers;
+	GdkModifierType			modifiers;
 	gchar					**parts;
 	gchar					**iter;
 
@@ -199,7 +234,7 @@ static gboolean _xfdashboard_bindings_pool_parse_keycode(XfdashboardBindingsPool
 		return(FALSE);
 	}
 
-	/* Iterate through text parts and convert to them keycodes and modifiers.
+	/* Iterate through text parts and convert them to keycodes and modifiers.
 	 * Modifiers must be enclosed by '<...>' and keys must be named like the
 	 * GDK_KEY_* macros but without the leading "GDK_KEY_" prefix.
 	 * See also the section 'Key Values' at GDK documentation under
@@ -475,9 +510,9 @@ static void _xfdashboard_bindings_pool_parse_bindings_start(GMarkupParseContext 
 		gchar									*when=NULL;
 		gchar									*target=NULL;
 		gchar									*allowUnfocusableTargets=NULL;
-		ClutterEventType						eventType=CLUTTER_NOTHING;
+		GdkEventType							eventType=GDK_KEY_PRESS;
 		guint									key=0;
-		ClutterModifierType						modifiers=0;
+		GdkModifierType							modifiers=0;
 		XfdashboardBindingFlags					flags=0;
 
 		/* Get tag's attributes */
@@ -559,18 +594,17 @@ static void _xfdashboard_bindings_pool_parse_bindings_start(GMarkupParseContext 
 		/* Resolve event type to key press or release event
 		 * which defaults to key press if missed.
 		 */
-		eventType=CLUTTER_KEY_PRESS;
 		if(when)
 		{
 			if(g_strcmp0(when, "pressed")==0)
 			{
 				/* Set event type */
-				eventType=CLUTTER_KEY_PRESS;
+				eventType=GDK_KEY_PRESS;
 			}
 				else if(g_strcmp0(when, "released")==0)
 				{
 					/* Set event type */
-					eventType=CLUTTER_KEY_RELEASE;
+					eventType=GDK_KEY_RELEASE;
 				}
 				else
 				{
@@ -998,16 +1032,28 @@ static void xfdashboard_bindings_pool_init(XfdashboardBindingsPool *self)
 	priv->bindings=NULL;
 }
 
+
 /* IMPLEMENTATION: Errors */
 
-GQuark xfdashboard_bindings_pool_error_quark(void)
-{
-	return(g_quark_from_static_string("xfdashboard-bindings-error-quark"));
-}
+G_DEFINE_QUARK(xfdashboard-bindings-error-quark, xfdashboard_bindings_pool_error);
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Load bindings from configuration file */
+/**
+ * xfdashboard_bindings_pool_load:
+ * @self: A #XfdashboardBindingsPool
+ * @outError: A return location for a #GError or %NULL
+ *
+ * Loads all bindings files into @self. The list of files to load is retrieved
+ * from #XfdashboardSettings:binding-files.
+ *
+ * If any of these files cannot be loaded and parsed successfully, an error
+ * message will be placed inside error at @outError (if not %NULL).
+ *
+ * Returns: %TRUE if all binding files could be loaded successfully or %FALSE
+ *   if not and error is stored at @outError.
+ */
 gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **outError)
 {
 	XfdashboardBindingsPoolPrivate		*priv;
@@ -1052,7 +1098,7 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 	}
 
 	/* Get search path for themes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	filePaths=xfdashboard_settings_get_binding_files(settings);
 
 	/* Iterate through file paths and try to load any existing binding file */
@@ -1099,39 +1145,48 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 	return(success);
 }
 
-/* Find action for event and actor */
-const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBindingsPool *self, ClutterActor *inActor, const ClutterEvent *inEvent)
+/**
+ * xfdashboard_bindings_pool_find:
+ * @self: A #XfdashboardBindingsPool
+ * @inWidget: The #GtkWidget where the event happened
+ * @inBinding: The #XfdashboardBinding to lookup
+ *
+ * Looks up the binding at @inBinding and widget @inWidget in the bindings pool
+ * at @self. If a matching binding of type #XfdashboardBinding for the requested
+ * binding at @inBinding is found, it is returned. If no matching binding was
+ * found, %NULL will be returned.
+ *
+ * Returns: (transfer none): The #XfdashboardBinding matching the requested
+ *   binding or %NULL if none was found.
+ */
+const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
+															GtkWidget *inWidget,
+															XfdashboardBinding *inBinding)
 {
 	XfdashboardBindingsPoolPrivate		*priv;
-	XfdashboardBinding					*lookupBinding;
 	const XfdashboardBinding			*foundBinding;
 	GType								classType;
 	GSList								*interfaces;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_BINDINGS_POOL(self), NULL);
-	g_return_val_if_fail(inEvent, NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_BINDING(inBinding), NULL);
 
 	priv=self->priv;
-	classType=G_TYPE_FROM_INSTANCE(inActor);
-	lookupBinding=NULL;
+	classType=G_TYPE_FROM_INSTANCE(inWidget);
 	foundBinding=NULL;
 	interfaces=NULL;
 
 	/* If no bindings was set then we do not need to check this event */
 	if(!priv->bindings) return(NULL);
 
-	/* Get a binding instance for given event used to lookup registered bindings */
-	lookupBinding=xfdashboard_binding_new_for_event(inEvent);
-	if(!lookupBinding) return(NULL);
-
 	/* Beginning at class of actor, check if we have a binding stored matching
-	 * the binding to lookup. If any matches return the binding found.
+	 * the binding to lookup. If any matches, return the binding found.
 	 * If it does not match and the class has interfaces collect them but
-	 * avoid duplicates. Then get parent class and repeat the checks as described
-	 * before.
+	 * avoid duplicates. Then get parent class and repeat the checks as
+	 * described before.
 	 * If we reach top class without a matching binding, check if we have
-	 * a binding for any interface we collected on our way through parent classes
-	 * and return the matching binding if found.
+	 * a binding for any interface we collected on our way through all parent
+	 * classes and return the matching binding, if found.
 	 */
 	while(classType)
 	{
@@ -1139,20 +1194,19 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 		GType							*iter;
 
 		/* Set class name in lookup binding */
-		xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classType));
+		xfdashboard_binding_set_class_name(inBinding, g_type_name(classType));
 
 		/* Check if we have a binding matching lookup binding */
-		if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
+		if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
 		{
 			XFDASHBOARD_DEBUG(self, MISC,
 								"Found binding for class=%s, key=%04x, mods=%04x",
-								xfdashboard_binding_get_class_name(lookupBinding),
-								xfdashboard_binding_get_key(lookupBinding),
-								xfdashboard_binding_get_modifiers(lookupBinding));
+								xfdashboard_binding_get_class_name(inBinding),
+								xfdashboard_binding_get_key(inBinding),
+								xfdashboard_binding_get_modifiers(inBinding));
 
 			/* Found a binding so stop iterating through classes of actor */
 			if(interfaces) g_slist_free(interfaces);
-			if(lookupBinding) g_object_unref(lookupBinding);
 			return(foundBinding);
 		}
 
@@ -1187,21 +1241,20 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 		do
 		{
 			/* Get type of interface and set it in lookup binding */
-			classInterface=GPOINTER_TO_GTYPE(iter->data);
-			xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classInterface));
+			classInterface=GPOINTER_TO_TYPE(iter->data);
+			xfdashboard_binding_set_class_name(inBinding, g_type_name(classInterface));
 
 			/* Check for matching binding */
-			if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
+			if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
 			{
 				XFDASHBOARD_DEBUG(self, MISC,
 									"Found binding for interface=%s for key=%04x, mods=%04x",
-									xfdashboard_binding_get_class_name(lookupBinding),
-									xfdashboard_binding_get_key(lookupBinding),
-									xfdashboard_binding_get_modifiers(lookupBinding));
+									xfdashboard_binding_get_class_name(inBinding),
+									xfdashboard_binding_get_key(inBinding),
+									xfdashboard_binding_get_modifiers(inBinding));
 
 				/* Found a binding so stop iterating through classes of actor */
 				if(interfaces) g_slist_free(interfaces);
-				if(lookupBinding) g_object_unref(lookupBinding);
 				return(foundBinding);
 			}
 		}
@@ -1210,7 +1263,6 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBi
 
 	/* Release allocated resources */
 	if(interfaces) g_slist_free(interfaces);
-	if(lookupBinding) g_object_unref(lookupBinding);
 
 	/* If we get here we did not find a matching binding so return NULL */
 	return(NULL);

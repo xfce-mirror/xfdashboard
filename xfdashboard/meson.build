@@ -18,7 +18,6 @@ executable(
   dependencies: [
     glib,
     gtk,
-    libxfce4ui,
     libxfce4util,
     libxfconf_settings_dep,
     libxfdashboard_dep,

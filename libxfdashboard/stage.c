@@ -1,7 +1,7 @@
 /*
  * stage: Global stage of application
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,36 +21,42 @@
  * 
  */
 
+/**
+ * SECTION:stage
+ * @short_description: Global stage of application
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardStage is the global stage of the application and is derived
+ * from #GtkWidget so that it can be embedded into the user interface of a
+ * program. Only one instance may exist. It is provided by the core via
+ * xfdashboard_core_get_stage().
+ *
+ * The stage widget will contain a #XfdashboardScene for each monitor if
+ * multi-monitor is supported, see
+ * xfdashboard_window_tracker_supports_multiple_monitors(). Otherwise, exactly
+ * one #XfdashboardScene exists for the whole display is created.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/stage.h>
 
 #include <glib/gi18n-lib.h>
-#include <clutter/clutter.h>
 #include <gtk/gtk.h>
-#include <gdk/gdk.h>
 #include <math.h>
 
+#include <libxfdashboard/actor.h>
 #include <libxfdashboard/core.h>
-#include <libxfdashboard/viewpad.h>
-#include <libxfdashboard/view-selector.h>
-#include <libxfdashboard/text-box.h>
-#include <libxfdashboard/quicklaunch.h>
-#include <libxfdashboard/applications-view.h>
-#include <libxfdashboard/windows-view.h>
-#include <libxfdashboard/search-view.h>
-#include <libxfdashboard/toggle-button.h>
-#include <libxfdashboard/workspace-selector.h>
-#include <libxfdashboard/collapse-box.h>
-#include <libxfdashboard/tooltip-action.h>
-#include <libxfdashboard/stylable.h>
-#include <libxfdashboard/utils.h>
-#include <libxfdashboard/focus-manager.h>
 #include <libxfdashboard/enums.h>
-#include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/window-content.h>
-#include <libxfdashboard/stage-interface.h>
+#include <libxfdashboard/live-window.h>
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/scene.h>
 #include <libxfdashboard/settings.h>
+#include <libxfdashboard/window-tracker.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
-
 
 /* Define this class in GObject system */
 struct _XfdashboardStagePrivate
@@ -58,41 +64,23 @@ struct _XfdashboardStagePrivate
 	/* Properties related */
 	XfdashboardStageBackgroundImageType		backgroundType;
 
-	ClutterColor							*backgroundColor;
-
-	/* Actors */
-	ClutterActor							*backgroundImageLayer;
-	ClutterActor							*backgroundColorLayer;
-
-	gpointer								primaryInterface;
-	gpointer								quicklaunch;
-	gpointer								searchbox;
-	gpointer								workspaces;
-	gpointer								viewpad;
-	gpointer								viewSelector;
-	gpointer								notification;
-	gpointer								tooltip;
-
 	/* Instance related */
+	GtkWidget								*backgroundImageLayer;
+
 	XfdashboardWindowTracker				*windowTracker;
-	XfdashboardWindowTrackerWindow			*stageWindow;
-
-	gboolean								searchActive;
-	gint									lastSearchTextLength;
-	XfdashboardView							*viewBeforeSearch;
-	gchar									*switchToView;
-	gpointer								focusActorOnShow;
-
-	guint									notificationTimeoutID;
+	guint									desktopWindowOpenedSignalID;
 
 	XfdashboardFocusManager					*focusManager;
+	gpointer								focusActorOnShow;
+
+	gpointer								primaryScene;
 
 	XfdashboardSettings						*settings;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardStage,
 							xfdashboard_stage,
-							CLUTTER_TYPE_STAGE)
+							XFDASHBOARD_TYPE_ACTOR)
 
 /* Properties */
 enum
@@ -102,8 +90,6 @@ enum
 	PROP_BACKGROUND_IMAGE_TYPE,
 	PROP_BACKGROUND_COLOR,
 
-	PROP_SWITCH_TO_VIEW,
-
 	PROP_LAST
 };
 
@@ -112,14 +98,9 @@ static GParamSpec* XfdashboardStageProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
-	SIGNAL_ACTOR_CREATED,
+	SIGNAL_WIDGET_CREATED,
 
-	SIGNAL_SEARCH_STARTED,
-	SIGNAL_SEARCH_CHANGED,
-	SIGNAL_SEARCH_ENDED,
-
-	SIGNAL_SHOW_TOOLTIP,
-	SIGNAL_HIDE_TOOLTIP,
+	SIGNAL_RAW_EVENT,
 
 	SIGNAL_LAST
 };
@@ -128,9 +109,9 @@ static guint XfdashboardStageSignals[SIGNAL_LAST]={ 0, };
 
 
 /* Forward declaration */
-static void _xfdashboard_stage_on_window_opened(XfdashboardStage *self,
-													XfdashboardWindowTrackerWindow *inWindow,
-													gpointer inUserData);
+// TODO: static void _xfdashboard_stage_on_window_opened(XfdashboardStage *self,
+													// TODO: XfdashboardWindowTrackerWindow *inWindow,
+													// TODO: gpointer inUserData);
 
 
 /* IMPLEMENTATION: Private variables and methods */
@@ -141,724 +122,19 @@ static void _xfdashboard_stage_on_window_opened(XfdashboardStage *self,
 typedef struct _XfdashboardStageThemeInterfaceData		XfdashboardStageThemeInterfaceData;
 struct _XfdashboardStageThemeInterfaceData
 {
-	ClutterActor		*actor;
+	GtkWidget			*widget;
 	GPtrArray			*focusables;
-	ClutterActor		*focus;
+	GtkWidget			*focus;
 };
-
-/* Handle an event */
-static gboolean _xfdashboard_stage_event(ClutterActor *inActor, ClutterEvent *inEvent)
-{
-	XfdashboardStage			*self;
-	XfdashboardStagePrivate		*priv;
-	gboolean					result;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(inActor), CLUTTER_EVENT_PROPAGATE);
-
-	self=XFDASHBOARD_STAGE(inActor);
-	priv=self->priv;
-
-	/* Do only intercept any event if a focus manager is available */
-	if(!priv->focusManager) return(CLUTTER_EVENT_PROPAGATE);
-
-	/* Do only intercept "key-press" and "key-release" events */
-	if(clutter_event_type(inEvent)!=CLUTTER_KEY_PRESS &&
-		clutter_event_type(inEvent)!=CLUTTER_KEY_RELEASE)
-	{
-		return(CLUTTER_EVENT_PROPAGATE);
-	}
-
-	/* Handle key release event */
-	if(clutter_event_type(inEvent)==CLUTTER_KEY_RELEASE)
-	{
-		/* Handle key */
-		switch(inEvent->key.keyval)
-		{
-			/* Handle ESC key to clear search box or quit/suspend application */
-			case CLUTTER_KEY_Escape:
-			{
-				/* If search is active then end search by clearing search box ... */
-				if(priv->searchbox &&
-					!xfdashboard_text_box_is_empty(XFDASHBOARD_TEXT_BOX(priv->searchbox)))
-				{
-					xfdashboard_text_box_set_text(XFDASHBOARD_TEXT_BOX(priv->searchbox), NULL);
-					return(CLUTTER_EVENT_STOP);
-				}
-					/* ... otherwise request core to quit */
-					else
-					{
-						xfdashboard_core_quit(NULL);
-						return(CLUTTER_EVENT_STOP);
-					}
-			}
-			break;
-
-			default:
-				/* Fallthrough */
-				break;
-		}
-	}
-
-	/* Ask focus manager to handle this event */
-	result=xfdashboard_focus_manager_handle_key_event(priv->focusManager, inEvent, NULL);
-	if(result==CLUTTER_EVENT_STOP) return(result);
-
-	/* If even focus manager did not handle this event send this event to searchbox */
-	if(priv->searchbox &&
-		XFDASHBOARD_IS_FOCUSABLE(priv->searchbox) &&
-		xfdashboard_focus_manager_is_registered(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->searchbox)))
-	{
-		/* Ask search to handle this event if it has not the focus currently
-		 * because in this case it has already handled the event and we do
-		 * not to do this twice.
-		 */
-		if(xfdashboard_focus_manager_get_focus(priv->focusManager)!=XFDASHBOARD_FOCUSABLE(priv->searchbox))
-		{
-			result=xfdashboard_focus_manager_handle_key_event(priv->focusManager, inEvent, XFDASHBOARD_FOCUSABLE(priv->searchbox));
-			if(result==CLUTTER_EVENT_STOP) return(result);
-		}
-	}
-
-	/* If we get here there was no searchbox or it could not handle the event
-	 * so stop further processing.
-	 */
-	return(CLUTTER_EVENT_STOP);
-}
-
-/* Get view to switch to by first looking upr temporary view ID set via command-line
- * and if not found or not set then looking up view ID configured via settings.
- */
-static XfdashboardView* _xfdashboard_stage_get_view_to_switch_to(XfdashboardStage *self)
-{
-	XfdashboardStagePrivate				*priv;
-	XfdashboardView						*view;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), NULL);
-
-	priv=self->priv;
-	view=NULL;
-
-	/* First lookup view at private variable 'switchToView' which has higher
-	 * priority as it is a temporary value and is usually set via command-line.
-	 */
-	if(priv->switchToView)
-	{
-		view=xfdashboard_viewpad_find_view_by_id(XFDASHBOARD_VIEWPAD(priv->viewpad), priv->switchToView);
-		if(!view) g_warning("Will not switch to unknown view '%s'", priv->switchToView);
-
-		/* Regardless if we could find view by its internal name or not
-		 * reset variable because the switch should happen once only.
-		 */
-		g_free(priv->switchToView);
-		priv->switchToView=NULL;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageProperties[PROP_SWITCH_TO_VIEW]);
-	}
-
-	/* If we have not to switch to a specific view or if this view cannot be found
-	 * then lookup the configured view in settings by its internal name
-	 */
-	if(!view)
-	{
-		const gchar						*resumeViewID;
-
-		/* Get view ID from settings and look up view */
-		resumeViewID=xfdashboard_settings_get_switch_to_view_on_resume(priv->settings);
-		if(resumeViewID)
-		{
-			/* Lookup view by its ID set configured settings */
-			view=xfdashboard_viewpad_find_view_by_id(XFDASHBOARD_VIEWPAD(priv->viewpad), resumeViewID);
-			if(!view) g_warning("Cannot switch to unknown view '%s'", resumeViewID);
-		}
-	}
-
-	/* Return view found */
-	return(view);
-}
-
-/* Set focus in stage */
-static void _xfdashboard_stage_set_focus(XfdashboardStage *self)
-{
-	XfdashboardStagePrivate		*priv;
-	XfdashboardFocusable		*actor;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	priv=self->priv;
-
-	/* Set focus if no focus is set */
-	actor=xfdashboard_focus_manager_get_focus(priv->focusManager);
-	if(!actor)
-	{
-		XfdashboardFocusable	*focusable;
-
-		/* First try to set focus to searchbox ... */
-		if(XFDASHBOARD_IS_FOCUSABLE(priv->searchbox) &&
-			xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(priv->searchbox)))
-		{
-			xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->searchbox));
-		}
-			/* ... then lookup first focusable actor */
-			else
-			{
-				focusable=xfdashboard_focus_manager_get_next_focusable(priv->focusManager, NULL);
-				if(focusable) xfdashboard_focus_manager_set_focus(priv->focusManager, focusable);
-			}
-	}
-}
-
-/* Stage got signal to show a tooltip */
-static void _xfdashboard_stage_show_tooltip(XfdashboardStage *self, ClutterAction *inAction)
-{
-	XfdashboardStagePrivate		*priv;
-	XfdashboardTooltipAction	*tooltipAction;
-	const gchar					*tooltipText;
-	gfloat						tooltipX, tooltipY;
-	gfloat						tooltipWidth, tooltipHeight;
-	guint						cursorSize;
-	gfloat						x, y;
-	gfloat						stageWidth, stageHeight;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_TOOLTIP_ACTION(inAction));
-	g_return_if_fail(self->priv->tooltip);
-
-	priv=self->priv;
-	tooltipAction=XFDASHBOARD_TOOLTIP_ACTION(inAction);
-
-	/* Hide tooltip while setup to avoid flicker */
-	clutter_actor_hide(priv->tooltip);
-
-	/* Get tooltip text and update text in tooltip actor */
-	tooltipText=xfdashboard_tooltip_action_get_text(tooltipAction);
-	xfdashboard_text_box_set_text(XFDASHBOARD_TEXT_BOX(priv->tooltip), tooltipText);
-
-	/* Determine coordinates where to show tooltip at */
-	xfdashboard_tooltip_action_get_position(tooltipAction, &tooltipX, &tooltipY);
-	clutter_actor_get_size(priv->tooltip, &tooltipWidth, &tooltipHeight);
-
-	cursorSize=gdk_display_get_default_cursor_size(gdk_display_get_default());
-
-	clutter_actor_get_size(CLUTTER_ACTOR(self), &stageWidth, &stageHeight);
-
-	x=tooltipX+cursorSize;
-	y=tooltipY+cursorSize;
-	if((x+tooltipWidth)>stageWidth) x=tooltipX-tooltipWidth;
-	if((y+tooltipHeight)>stageHeight) y=tooltipY-tooltipHeight;
-
-	clutter_actor_set_position(priv->tooltip, floor(x), floor(y));
-
-	/* Show tooltip */
-	clutter_actor_show(priv->tooltip);
-}
-
-/* Stage got signal to hide tooltip */
-static void _xfdashboard_stage_hide_tooltip(XfdashboardStage *self, ClutterAction *inAction)
-{
-	XfdashboardStagePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	priv=self->priv;
-
-	/* Hide tooltip */
-	clutter_actor_hide(priv->tooltip);
-}
-
-/* Notification timeout has been reached */
-static void _xfdashboard_stage_on_notification_timeout_destroyed(gpointer inUserData)
-{
-	XfdashboardStage			*self;
-	XfdashboardStagePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(inUserData));
-
-	self=XFDASHBOARD_STAGE(inUserData);
-	priv=self->priv;
-
-	/* Timeout source was destroy so just reset ID to 0 */
-	priv->notificationTimeoutID=0;
-}
-
-static gboolean _xfdashboard_stage_on_notification_timeout(gpointer inUserData)
-{
-	XfdashboardStage			*self;
-	XfdashboardStagePrivate		*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(inUserData), G_SOURCE_REMOVE);
-
-	self=XFDASHBOARD_STAGE(inUserData);
-	priv=self->priv;
-
-	/* Timeout reached so hide notification */
-	clutter_actor_hide(priv->notification);
-
-	/* Tell main context to remove this source */
-	return(G_SOURCE_REMOVE);
-}
-
-/* App-button was toggled */
-static void _xfdashboard_stage_on_quicklaunch_apps_button_toggled(XfdashboardStage *self, gpointer inUserData)
-{
-	XfdashboardStagePrivate		*priv;
-	XfdashboardToggleButton		*appsButton;
-	gboolean					state;
-	XfdashboardView				*view;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_TOGGLE_BUTTON(inUserData));
-
-	priv=self->priv;
-	appsButton=XFDASHBOARD_TOGGLE_BUTTON(inUserData);
-
-	/* Get state of apps button */
-	state=xfdashboard_toggle_button_get_toggle_state(appsButton);
-
-	/* Depending on state activate views */
-	if(state==FALSE)
-	{
-		/* Find "windows-view" view and activate */
-		view=xfdashboard_viewpad_find_view_by_type(XFDASHBOARD_VIEWPAD(priv->viewpad), XFDASHBOARD_TYPE_WINDOWS_VIEW);
-		if(view) xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), view);
-	}
-		else
-		{
-			/* Find "applications" or "search" view and activate */
-			if(!priv->searchActive) view=xfdashboard_viewpad_find_view_by_type(XFDASHBOARD_VIEWPAD(priv->viewpad), XFDASHBOARD_TYPE_APPLICATIONS_VIEW);
-				else view=xfdashboard_viewpad_find_view_by_type(XFDASHBOARD_VIEWPAD(priv->viewpad), XFDASHBOARD_TYPE_SEARCH_VIEW);
-			if(view) xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), view);
-		}
-}
-
-/* Text in search text-box has changed */
-static void _xfdashboard_stage_on_searchbox_text_changed(XfdashboardStage *self,
-															gchar *inText,
-															gpointer inUserData)
-{
-	XfdashboardStagePrivate		*priv;
-	XfdashboardTextBox			*textBox=XFDASHBOARD_TEXT_BOX(inUserData);
-	XfdashboardView				*searchView;
-	gint						textLength;
-	const gchar					*text;
-	XfdashboardToggleButton		*appsButton;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inUserData));
-
-	priv=self->priv;
-
-	/* Get search view */
-	searchView=xfdashboard_viewpad_find_view_by_type(XFDASHBOARD_VIEWPAD(priv->viewpad), XFDASHBOARD_TYPE_SEARCH_VIEW);
-	if(searchView==NULL)
-	{
-		g_critical("Cannot perform search because search view was not found in viewpad.");
-		return;
-	}
-
-	/* Get text and length of text in text-box */
-	text=xfdashboard_text_box_get_text(textBox);
-	textLength=xfdashboard_text_box_get_length(textBox);
-
-	/* Get apps button of quicklaunch */
-	appsButton=xfdashboard_quicklaunch_get_apps_button(XFDASHBOARD_QUICKLAUNCH(priv->quicklaunch));
-
-	/* Check if current text length if greater than zero and previous text length
-	 * was zero. If check is successful it marks the start of a search. Emit the
-	 * "search-started" signal. There is no need to start a search a search over
-	 * all search providers as it will be done later by updating search criteria.
-	 * There is also no need to activate search view because we will ensure that
-	 * search view is activate on any change in search text box but we enable that
-	 * view to be able to activate it ;)
-	 */
-	if(textLength>0 && priv->lastSearchTextLength==0)
-	{
-		/* Remember current active view to restore it when search ended */
-		priv->viewBeforeSearch=XFDASHBOARD_VIEW(g_object_ref(xfdashboard_viewpad_get_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad))));
-
-		/* Enable search view and set focus to viewpad which will show the
-		 * search view so this search view will get the focus finally
-		 */
-		xfdashboard_view_set_enabled(searchView, TRUE);
-		if(priv->viewpad && priv->focusManager)
-		{
-			xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->viewpad));
-		}
-
-		/* Activate "clear" button on text box */
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->searchbox), "search-active");
-
-		/* Change apps button appearance */
-		if(appsButton) xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(appsButton), "search-active");
-
-		/* Emit "search-started" signal */
-		g_signal_emit(self, XfdashboardStageSignals[SIGNAL_SEARCH_STARTED], 0);
-		priv->searchActive=TRUE;
-	}
-
-	/* Ensure that search view is active, emit signal for text changed,
-	 * update search criteria and set active toggle state at apps button
-	 */
-	xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), searchView);
-	xfdashboard_search_view_update_search(XFDASHBOARD_SEARCH_VIEW(searchView), text);
-	g_signal_emit(self, XfdashboardStageSignals[SIGNAL_SEARCH_CHANGED], 0, text);
-
-	if(appsButton) xfdashboard_toggle_button_set_toggle_state(appsButton, TRUE);
-
-	/* Check if current text length is zero and previous text length was greater
-	 * than zero. If check is successful it marks the end of current search. Emit
-	 * the "search-ended" signal, reactivate view before search was started and
-	 * disable search view.
-	 */
-	if(textLength==0 && priv->lastSearchTextLength>0)
-	{
-		/* Reactivate active view before search has started */
-		if(priv->viewBeforeSearch)
-		{
-			xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), priv->viewBeforeSearch);
-			g_object_unref(priv->viewBeforeSearch);
-			priv->viewBeforeSearch=NULL;
-		}
-
-		/* Deactivate "clear" button on text box */
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->searchbox), "search-active");
-
-		/* Disable search view */
-		xfdashboard_view_set_enabled(searchView, FALSE);
-
-		/* Change apps button appearance */
-		if(appsButton) xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(appsButton), "search-active");
-
-		/* Emit "search-ended" signal */
-		g_signal_emit(self, XfdashboardStageSignals[SIGNAL_SEARCH_ENDED], 0);
-		priv->searchActive=FALSE;
-	}
-
-	/* Trace text length changes */
-	priv->lastSearchTextLength=textLength;
-}
-
-/* Secondary icon ("clear") on text box was clicked */
-static void _xfdashboard_stage_on_searchbox_secondary_icon_clicked(XfdashboardStage *self, gpointer inUserData)
-{
-	XfdashboardTextBox			*textBox;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_TEXT_BOX(inUserData));
-
-	textBox=XFDASHBOARD_TEXT_BOX(inUserData);
-
-	/* Clear search text box */
-	xfdashboard_text_box_set_text(textBox, NULL);
-}
-
-/* Active view in viewpad has changed */
-static void _xfdashboard_stage_on_view_activated(XfdashboardStage *self, XfdashboardView *inView, gpointer inUserData)
-{
-	XfdashboardStagePrivate		*priv;
-	XfdashboardViewpad			*viewpad G_GNUC_UNUSED;
-	XfdashboardToggleButton		*appsButton;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_VIEWPAD(inUserData));
-
-	priv=self->priv;
-	viewpad=XFDASHBOARD_VIEWPAD(inUserData);
-
-	/* If we have remembered a view "before-search" then a search is going on.
-	 * If user switches between views while a search is going on remember the
-	 * last one activated to restore it when search ends but do not remember
-	 * the search view!
-	 */
-	if(priv->viewBeforeSearch &&
-		G_OBJECT_TYPE(inView)!=XFDASHBOARD_TYPE_SEARCH_VIEW)
-	{
-		/* Release old remembered view */
-		g_object_unref(priv->viewBeforeSearch);
-
-		/* Remember new active view */
-		priv->viewBeforeSearch=XFDASHBOARD_VIEW(g_object_ref(inView));
-	}
-
-	/* Toggle application button in quicklaunch */
-	appsButton=xfdashboard_quicklaunch_get_apps_button(XFDASHBOARD_QUICKLAUNCH(priv->quicklaunch));
-	if(appsButton)
-	{
-		/* Block our signal handler at stage which is called when apps button's
-		 * state changes because it will enforce a specific view depending on its 
-		 * state which may not be the view which is going to be activated.
-		 */
-		g_signal_handlers_block_by_func(appsButton, _xfdashboard_stage_on_quicklaunch_apps_button_toggled, self);
-
-		/* Update toggle state of apps button */
-		if(G_OBJECT_TYPE(inView)==XFDASHBOARD_TYPE_SEARCH_VIEW ||
-			G_OBJECT_TYPE(inView)==XFDASHBOARD_TYPE_APPLICATIONS_VIEW)
-		{
-			xfdashboard_toggle_button_set_toggle_state(appsButton, TRUE);
-		}
-			else
-			{
-				xfdashboard_toggle_button_set_toggle_state(appsButton, FALSE);
-			}
-
-		/* Unblock any handler we blocked before */
-		g_signal_handlers_unblock_by_func(appsButton, _xfdashboard_stage_on_quicklaunch_apps_button_toggled, self);
-	}
-}
-
-/* A window was closed
- * Check if stage window was closed then unset up window properties and reinstall
- * signal handler to find new stage window.
- */
-static void _xfdashboard_stage_on_window_closed(XfdashboardStage *self,
-												gpointer inUserData)
-{
-	XfdashboardStagePrivate				*priv;
-	XfdashboardWindowTrackerWindow		*window;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
-
-	priv=self->priv;
-	window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(inUserData);
-
-	/* Check if window closed is this stage window */
-	if(priv->stageWindow!=window) return;
-
-	/* Disconnect this signal handler as this stage window was closed*/
-	XFDASHBOARD_DEBUG(self, ACTOR, "Stage window was closed. Removing signal handler");
-	g_signal_handlers_disconnect_by_func(priv->stageWindow, G_CALLBACK(_xfdashboard_stage_on_window_closed), self);
-
-	/* Forget stage window as it was closed */
-	priv->stageWindow=NULL;
-
-	/* Instead reconnect signal handler to find new stage window */
-	XFDASHBOARD_DEBUG(self, ACTOR, "Reconnecting signal to find new stage window as this one as closed");
-	g_signal_connect_swapped(priv->windowTracker, "window-opened", G_CALLBACK(_xfdashboard_stage_on_window_opened), self);
-
-	/* Set focus */
-	_xfdashboard_stage_set_focus(self);
-}
-
-
-/* A window was created
- * Check for stage window and set up window properties
- */
-static void _xfdashboard_stage_on_window_opened(XfdashboardStage *self,
-													XfdashboardWindowTrackerWindow *inWindow,
-													gpointer inUserData)
-{
-	XfdashboardStagePrivate				*priv;
-	XfdashboardWindowTrackerWindow		*stageWindow;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
-
-	priv=self->priv;
-
-	/* Check if window opened is this stage window */
-	stageWindow=xfdashboard_window_tracker_get_stage_window(priv->windowTracker, CLUTTER_STAGE(self));
-	if(stageWindow!=inWindow) return;
-
-	/* Set up window for use as stage window */
-	priv->stageWindow=inWindow;
-	xfdashboard_window_tracker_window_show_stage(priv->stageWindow);
-
-	/* Disconnect this signal handler as this is a one-time setup of stage window */
-	XFDASHBOARD_DEBUG(self, ACTOR, "Stage window was opened and set up. Removing signal handler");
-	g_signal_handlers_disconnect_by_func(priv->windowTracker, G_CALLBACK(_xfdashboard_stage_on_window_opened), self);
-
-	/* Instead connect signal handler to get notified when this stage window was
-	 * destroyed as we need to forget this window and to reinstall this signal
-	 * handler again.
-	 */
-	XFDASHBOARD_DEBUG(self, ACTOR, "Connecting signal signal handler to get notified about destruction of stage window");
-	g_signal_connect_swapped(priv->stageWindow,
-								"closed",
-								G_CALLBACK(_xfdashboard_stage_on_window_closed),
-								self);
-
-	/* Set focus */
-	_xfdashboard_stage_set_focus(self);
-}
-
-/* A window was created
- * Check if window opened is desktop background window
- */
-static void _xfdashboard_stage_on_desktop_window_opened(XfdashboardStage *self,
-														XfdashboardWindowTrackerWindow *inWindow,
-														gpointer inUserData)
-{
-	XfdashboardStagePrivate				*priv;
-	XfdashboardWindowTrackerWindow		*desktopWindow;
-	ClutterContent						*windowContent;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
-
-	priv=self->priv;
-
-	/* Get desktop background window and check if it is the new window opened */
-	desktopWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
-	if(desktopWindow)
-	{
-		windowContent=xfdashboard_window_tracker_window_get_content(desktopWindow);
-		clutter_actor_set_content(priv->backgroundImageLayer, windowContent);
-		clutter_actor_show(priv->backgroundImageLayer);
-		g_object_unref(windowContent);
-
-		g_signal_handlers_disconnect_by_func(priv->windowTracker, G_CALLBACK(_xfdashboard_stage_on_desktop_window_opened), self);
-		XFDASHBOARD_DEBUG(self, ACTOR, "Found desktop window with signal 'window-opened', so disconnecting signal handler");
-	}
-}
-
-/* The application will be suspended */
-static void _xfdashboard_stage_on_application_suspend(XfdashboardStage *self, gpointer inUserData)
-{
-	XfdashboardStagePrivate				*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_CORE(inUserData));
-
-	priv=self->priv;
-
-	/* Instead of hiding stage actor just hide stage's window. It should be safe
-	 * to just hide the window as it should be listed on any task list and is not
-	 * selectable by user. The advantage should be that the window is already mapped
-	 * and its state is already set up like fullscreen, sticky and so on. This
-	 * prevents that window will not be shown in fullscreen again (just maximized
-	 * and flickers) if we use clutter_actor_show to show stage actor and its window
-	 * again. But we can only do this if the window is known and set up ;)
-	 */
-	if(priv->stageWindow)
-	{
-		xfdashboard_window_tracker_window_hide_stage(priv->stageWindow);
-	}
-
-	/* Hide tooltip */
-	if(priv->tooltip) clutter_actor_hide(priv->tooltip);
-}
-
-/* The application will be resumed */
-static void _xfdashboard_stage_on_application_resume(XfdashboardStage *self, gpointer inUserData)
-{
-	XfdashboardStagePrivate				*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_CORE(inUserData));
-
-	priv=self->priv;
-
-	/* If stage window is known just show it again ... */
-	if(priv->stageWindow)
-	{
-		gboolean						doResetSearch;
-		XfdashboardView					*searchView;
-		XfdashboardView					*resumeView;
-
-		/* Get configured options */
-		doResetSearch=xfdashboard_settings_get_reset_search_on_resume(priv->settings);
-
-		/* Find search view */
-		searchView=xfdashboard_viewpad_find_view_by_type(XFDASHBOARD_VIEWPAD(priv->viewpad), XFDASHBOARD_TYPE_SEARCH_VIEW);
-		if(!searchView) g_critical("Cannot find search view in viewpad to reset view.");
-
-		/* Find view to switch to if requested */
-		resumeView=_xfdashboard_stage_get_view_to_switch_to(self);
-
-		/* If view to switch to is the search view behave like we did not find the view
-		 * because it does not make sense to switch to a view which might be hidden,
-		 * e.g. when resetting search on resume which causes the search view to be hidden
-		 * and the previous view to be shown.
-		 */
-		if(resumeView &&
-			searchView &&
-			resumeView==searchView)
-		{
-			resumeView=NULL;
-		}
-
-		/* If search is active then end search by clearing search box if requested ... */
-		if(priv->searchbox &&
-			doResetSearch &&
-			!xfdashboard_text_box_is_empty(XFDASHBOARD_TEXT_BOX(priv->searchbox)))
-		{
-			/* If user wants to switch to a specific view set it as "previous" view now.
-			 * It will be restored automatically when search box is cleared.
-			 */
-			if(resumeView)
-			{
-				/* Release old remembered view */
-				if(priv->viewBeforeSearch) g_object_unref(priv->viewBeforeSearch);
-
-				/* Remember new active view */
-				priv->viewBeforeSearch=XFDASHBOARD_VIEW(g_object_ref(resumeView));
-			}
-
-			/* Reset search in search view */
-			if(searchView) xfdashboard_search_view_reset_search(XFDASHBOARD_SEARCH_VIEW(searchView));
-
-			/* Reset text in search box */
-			xfdashboard_text_box_set_text(XFDASHBOARD_TEXT_BOX(priv->searchbox), NULL);
-		}
-			/* ... otherwise just switch to view if requested */
-			else if(resumeView)
-			{
-				xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), resumeView);
-			}
-
-		/* Now move focus to actor if user requested to refocus preselected actor
-		 * as specified by theme.
-		 */
-		if(priv->focusActorOnShow)
-		{
-			gboolean				reselectFocusOnResume;
-
-			/* Determine if user (also) requests to reselect focus on resume */
-			reselectFocusOnResume=xfdashboard_settings_get_reselect_theme_focus_on_resume(priv->settings);
-			if(reselectFocusOnResume)
-			{
-				/* Move focus to actor */
-				xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->focusActorOnShow));
-
-				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Moved focus to actor %s because it should be reselected on resume",
-									G_OBJECT_TYPE_NAME(priv->focusActorOnShow));
-			}
-				else
-				{
-					/* Forget actor to focus now the user did not requested to reselect
-					 * this focus again and again when stage window is shown ;)
-					 */
-					g_object_remove_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
-					priv->focusActorOnShow=NULL;
-				}
-		}
-
-		/* Set up stage and show it */
-		xfdashboard_window_tracker_window_show_stage(priv->stageWindow);
-	}
-		/* ... otherwise set it up by calling clutter_actor_show() etc. */
-		else
-		{
-			/* Show stage and force window creation. It will also handle
-			 * the switch to a specific view.
-			 */
-			clutter_actor_show(CLUTTER_ACTOR(self));
-		}
-
-	/* In any case force a redraw */
-	clutter_actor_queue_redraw(CLUTTER_ACTOR(self));
-}
 
 /* Theme in application has changed */
 static void _xfdashboard_stage_theme_interface_data_free(XfdashboardStageThemeInterfaceData *inData)
 {
 	g_return_if_fail(inData);
 
-	/* Release each data in data structure but do not unref the interface actor
+	/* Release each data in data structure but do not unref the interface widget
 	 * as it might be used at stage. The stage is responsible to destroy the
-	 * interface actor in *any* case.
+	 * interface widget in *any* case.
 	 */
 	if(inData->focusables) g_ptr_array_unref(inData->focusables);
 	if(inData->focus) g_object_unref(inData->focus);
@@ -879,6 +155,157 @@ static XfdashboardStageThemeInterfaceData* _xfdashboard_stage_theme_interface_da
 	return(data);
 }
 
+/* Set focus in stage */
+static void _xfdashboard_stage_set_focus(XfdashboardStage *self)
+{
+	XfdashboardStagePrivate         *priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+
+	priv=self->priv;
+
+	/* Set focus if no focus is set */
+	if(!xfdashboard_focus_manager_get_focus(priv->focusManager))
+	{
+		XfdashboardFocusable    *focusable;
+
+		// TODO: /* First try to set focus to searchbox ... */
+		// TODO: if(XFDASHBOARD_IS_FOCUSABLE(priv->searchbox) &&
+				// TODO: xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(priv->searchbox)))
+		// TODO: {
+			// TODO: xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->searchbox));
+		// TODO: }
+			// TODO: /* ... then lookup first focusable actor */
+			// TODO: else
+			{
+				focusable=xfdashboard_focus_manager_get_next_focusable(priv->focusManager, NULL);
+				if(focusable) xfdashboard_focus_manager_set_focus(priv->focusManager, focusable);
+g_message("%s: Moved focus to widget %s", __FUNCTION__, focusable ? G_OBJECT_TYPE_NAME(focusable) : "<none>");
+			}
+	}
+}
+
+/* An event occured, so proxy it for other interested components to intercept
+ * this event.
+ */
+static gboolean _xfdashboard_stage_on_raw_event(XfdashboardStage *self,
+												GdkEvent *inEvent,
+												gpointer inUserData)
+{
+	gboolean					handled;
+	GdkEventType				eventType;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_LEGACY(inUserData), GDK_EVENT_PROPAGATE);
+
+	/* Give other components a chance to intercept any event on stage but do
+	 * not proxy key presses and releases as they are handled by the signal
+	 * handler connected to the key event controller.
+	 */
+	handled=GDK_EVENT_PROPAGATE;
+
+	eventType=gdk_event_get_event_type(inEvent);
+	if(eventType!=GDK_KEY_PRESS && eventType!=GDK_KEY_RELEASE)
+	{
+		g_signal_emit(self, XfdashboardStageSignals[SIGNAL_RAW_EVENT], 0, inEvent, &handled);
+	}
+
+	return(handled);
+}
+
+/* A key was pressed or released */
+static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
+												guint inKeyval,
+												guint inKeycode,
+												GdkModifierType inModifierState,
+												gpointer inUserData)
+{
+	XfdashboardStagePrivate		*priv;
+	GtkEventControllerKey		*controller;
+	GdkEvent					*event;
+	GdkEventType				eventType;
+	gboolean					handled;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inUserData), GDK_EVENT_PROPAGATE);
+
+	priv=self->priv;
+	controller=GTK_EVENT_CONTROLLER_KEY(inUserData);
+
+	/* Get current event handled by event controller and check for key press or
+	 * release event as only these should happen and can be handled.
+	 */
+	event=gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(controller));
+	if(!event)
+	{
+		g_critical("Key event handler called at %s without an event",
+					G_OBJECT_TYPE_NAME(self));
+
+		/* We cannot handle this event */
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	eventType=gdk_event_get_event_type(event);
+	if(eventType!=GDK_KEY_PRESS &&
+		eventType!=GDK_KEY_RELEASE)
+	{
+		g_critical("Key event handler called at %s but event is not a key press or release event",
+					G_OBJECT_TYPE_NAME(self));
+
+		/* We cannot handle this event */
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	/* Give other components a chance to intercept key events on stage */
+	handled=GDK_EVENT_PROPAGATE;
+	g_signal_emit(self, XfdashboardStageSignals[SIGNAL_RAW_EVENT], 0, event, &handled);
+	if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+
+	/* Check for releases escape key to reset search or suspend core */
+	if(eventType==GDK_KEY_RELEASE &&
+		inKeyval==GDK_KEY_Escape)
+	{
+		g_warning("%s: NOT IMPLEMENTED YET -> xfdashboard_search_manager_is_active() ==> xfdashboard_search_manager_reset() / xfdashboard_core_suspend()",
+					__FUNCTION__);
+
+		/* We have handled this event */
+		return(GDK_EVENT_STOP);
+	}
+
+	/* Ask focus manager to handle this event if available */
+	if(priv->focusManager)
+	{
+		handled=xfdashboard_focus_manager_handle_key_event(priv->focusManager, NULL, controller);
+		g_message("%s: [focus-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+					__FUNCTION__,
+					G_OBJECT_TYPE_NAME(self), self,
+					inKeyval,
+					inKeycode,
+					inModifierState,
+					handled==GDK_EVENT_STOP ? "stop" : "propagate");
+		if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+	}
+
+	/* If we get here, ask search manager to handle this event if available */
+	// TODO: if(priv->searchManager)
+	// TODO: {
+		// TODO: handled=xfdashboard_search_manager_handle_key_event(priv->searchManager, controller);
+		// TODO: g_message("%s: [search-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+					// TODO: __FUNCTION__,
+					// TODO: G_OBJECT_TYPE_NAME(self), self,
+					// TODO: inKeyval,
+					// TODO: inKeycode,
+					// TODO: inModifierState,
+					// TODO: handled==GDK_EVENT_STOP ? "stop" : "propagate");
+		// TODO: if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+	// TODO: }
+
+	/* If we get here, no one has handled this event so let GTK do it */
+	return(GDK_EVENT_PROPAGATE);
+}
+
+/* The application's theme was changed */
 static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *self,
 															XfdashboardTheme *inTheme,
 															gpointer inUserData)
@@ -890,8 +317,7 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 	GList								*iter;
 	GList								*monitors;
 	XfdashboardWindowTrackerMonitor		*monitor;
-	ClutterActorIter					childIter;
-	ClutterActor						*child;
+	GtkWidget							*child;
 	GObject								*focusObject;
 	guint								i;
 	gboolean							reselectFocusOnResume;
@@ -920,12 +346,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 			{
 				/* Get interface for primary monitor */
 				interface=_xfdashboard_stage_theme_interface_data_new();
-				interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+				interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																			XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 																			XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																			XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																			-1);
-				if(!interface->actor)
+				if(!interface->widget)
 				{
 					g_critical("Could not build interface '%s' from theme '%s'",
 								XFDASHBOARD_THEME_LAYOUT_PRIMARY,
@@ -938,12 +364,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					return;
 				}
 
-				if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+				if(!XFDASHBOARD_IS_SCENE(interface->widget))
 				{
-					g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+					g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 								XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 								xfdashboard_theme_get_theme_name(inTheme),
-								g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+								g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 					/* Release allocated resources */
 					_xfdashboard_stage_theme_interface_data_free(interface);
@@ -958,22 +384,22 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					 * is defined in theme then create an empty interface.
 					 */
 					interface=_xfdashboard_stage_theme_interface_data_new();
-					interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+					interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																				XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 																				XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																				XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																				-1);
-					if(!interface->actor)
+					if(!interface->widget)
 					{
-						interface->actor=xfdashboard_stage_interface_new();
+						interface->widget=xfdashboard_scene_new();
 					}
 
-					if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+					if(!XFDASHBOARD_IS_SCENE(interface->widget))
 					{
-						g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+						g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 									XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 									xfdashboard_theme_get_theme_name(inTheme),
-									g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+									g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 						/* Release allocated resources */
 						_xfdashboard_stage_theme_interface_data_free(interface);
@@ -984,25 +410,25 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				}
 
 			/* Set monitor at interface */
-			xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->actor), monitor);
+			xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(interface->widget), monitor);
 
 			/* Add interface to list of interfaces */
 			interfaces=g_list_prepend(interfaces, interface);
 		}
 	}
-		/* Otherwise create only a primary stage interface and set no monitor
-		 * because no one is available if multiple monitors are not supported.
+		/* Otherwise create only a primary scene and set no monitor because no
+		 * one is available if multiple monitors are not supported.
 		 */
 		else
 		{
 			/* Get interface for primary monitor */
 			interface=_xfdashboard_stage_theme_interface_data_new();
-			interface->actor=xfdashboard_theme_layout_build_interface(themeLayout,
+			interface->widget=xfdashboard_theme_layout_build_interface(themeLayout,
 																		XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 																		XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES, &interface->focusables,
 																		XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS, &interface->focus,
 																		-1);
-			if(!interface->actor)
+			if(!interface->widget)
 			{
 				g_critical("Could not build interface '%s' from theme '%s'",
 							XFDASHBOARD_THEME_LAYOUT_PRIMARY,
@@ -1015,12 +441,12 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 				return;
 			}
 
-			if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface->actor))
+			if(!XFDASHBOARD_IS_SCENE(interface->widget))
 			{
-				g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
+				g_critical("Interface '%s' from theme '%s' must be a widget of type %s",
 							XFDASHBOARD_THEME_LAYOUT_PRIMARY,
 							xfdashboard_theme_get_theme_name(inTheme),
-							g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+							g_type_name(XFDASHBOARD_TYPE_SCENE));
 
 				/* Release allocated resources */
 				_xfdashboard_stage_theme_interface_data_free(interface);
@@ -1038,15 +464,23 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 	/* Destroy all interfaces from stage.
 	 * There is no need to reset pointer variables to quicklaunch, searchbox etc.
 	 * because they should be set NULL to by calling _xfdashboard_stage_reset_reference_on_destroy
-	 * when stage actor was destroyed.
+	 * when stage widget was destroyed.
 	 */
-	clutter_actor_iter_init(&childIter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&childIter, &child))
+	child=gtk_widget_get_first_child(GTK_WIDGET(self));
+	while(child)
 	{
-		if(XFDASHBOARD_IS_STAGE_INTERFACE(child))
-		{
-			clutter_actor_iter_destroy(&childIter);
-		}
+		GtkWidget 						*nextChild;
+
+		/* Get next child now as the currently iterated child may be destroyed
+		 * and getting next child will not work anymore.
+		 */
+		nextChild=gtk_widget_get_next_sibling(child);
+
+		/* Destroy child if it is a scene */
+		if(XFDASHBOARD_IS_SCENE(child)) gtk_widget_unparent(child);
+
+		/* Move to next child */
+		child=nextChild;
 	}
 
 	/* Add all new interfaces to stage */
@@ -1056,189 +490,36 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 		interface=(XfdashboardStageThemeInterfaceData*)(iter->data);
 		if(!interface) continue;
 
-		/* Check for interface actor to add to stage */
-		if(!interface->actor) continue;
+		/* Check for interface widget to add to stage */
+		if(!interface->widget) continue;
 
 		/* Add interface to stage */
-		clutter_actor_add_child(CLUTTER_ACTOR(self), interface->actor);
+		xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self), interface->widget, NULL);
 
-		/* Only check children, set up pointer variables to quicklaunch, searchbox etc.
-		 * and connect signals for primary monitor.
-		 */
-		monitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(interface->actor));
+		/* Only check for single primary scene */
+		monitor=xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(interface->widget));
 		if(!monitor || xfdashboard_window_tracker_monitor_is_primary(monitor))
 		{
 			/* Remember primary interface */
-			if(!priv->primaryInterface)
+			if(!priv->primaryScene)
 			{
-				priv->primaryInterface=interface->actor;
-				g_object_add_weak_pointer(G_OBJECT(priv->primaryInterface), &priv->primaryInterface);
+				priv->primaryScene=interface->widget;
+				g_object_add_weak_pointer(G_OBJECT(priv->primaryScene), &priv->primaryScene);
 			}
-				else g_critical("Invalid multiple stages for primary monitor");
-
-			/* Get children from built stage and connect signals */
-			priv->viewSelector=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "view-selector");
-			if(child && XFDASHBOARD_IS_VIEW_SELECTOR(child))
-			{
-				priv->viewSelector=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->viewSelector), &priv->viewSelector);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->viewSelector))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->viewSelector));
-				}
-			}
-
-			priv->searchbox=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "searchbox");
-			if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			{
-				priv->searchbox=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->searchbox), &priv->searchbox);
-
-				/* If no hint-text was defined, set default one */
-				if(!xfdashboard_text_box_is_hint_text_set(XFDASHBOARD_TEXT_BOX(priv->searchbox)))
-				{
-					xfdashboard_text_box_set_hint_text(XFDASHBOARD_TEXT_BOX(priv->searchbox),
-														_("Just type to search..."));
-				}
-
-				/* Connect signals */
-				g_signal_connect_swapped(priv->searchbox,
-											"text-changed",
-											G_CALLBACK(_xfdashboard_stage_on_searchbox_text_changed),
-											self);
-				g_signal_connect_swapped(priv->searchbox,
-											"secondary-icon-clicked",
-											G_CALLBACK(_xfdashboard_stage_on_searchbox_secondary_icon_clicked),
-											self);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->searchbox))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->searchbox));
-				}
-			}
-
-			priv->viewpad=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "viewpad");
-			if(child && XFDASHBOARD_IS_VIEWPAD(child))
-			{
-				priv->viewpad=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->viewpad), &priv->viewpad);
-
-				/* Connect signals */
-				g_signal_connect_swapped(priv->viewpad, "view-activated", G_CALLBACK(_xfdashboard_stage_on_view_activated), self);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->viewpad))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->viewpad));
-
-					/* Check if viewpad can be focused to enforce all focusable views
-					 * will be registered too. We need to do it now to get all focusable
-					 * views registered before first use of any function of focus manager.
-					 */
-					xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(priv->viewpad));
-				}
-			}
-
-			priv->quicklaunch=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "quicklaunch");
-			if(child && XFDASHBOARD_IS_QUICKLAUNCH(child))
-			{
-				XfdashboardToggleButton		*appsButton;
-
-				priv->quicklaunch=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->quicklaunch), &priv->quicklaunch);
-
-				/* Connect signals */
-				appsButton=xfdashboard_quicklaunch_get_apps_button(XFDASHBOARD_QUICKLAUNCH(priv->quicklaunch));
-				if(appsButton)
-				{
-					g_signal_connect_swapped(appsButton,
-												"toggled",
-												G_CALLBACK(_xfdashboard_stage_on_quicklaunch_apps_button_toggled),
-												self);
-				}
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->quicklaunch))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->quicklaunch));
-				}
-			}
-
-			priv->workspaces=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "workspace-selector");
-			if(child && XFDASHBOARD_IS_WORKSPACE_SELECTOR(child))
-			{
-				priv->workspaces=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->workspaces), &priv->workspaces);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->workspaces))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->workspaces));
-				}
-			}
-
-			priv->notification=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "notification");
-			if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			{
-				priv->notification=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->notification), &priv->notification);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->notification))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->notification));
-				}
-
-				/* Hide notification by default */
-				clutter_actor_hide(priv->notification);
-				clutter_actor_set_reactive(priv->notification, FALSE);
-			}
-
-			priv->tooltip=NULL;
-			child=xfdashboard_find_actor_by_name(CLUTTER_ACTOR(self), "tooltip");
-			if(child && XFDASHBOARD_IS_TEXT_BOX(child))
-			{
-				priv->tooltip=child;
-				g_object_add_weak_pointer(G_OBJECT(priv->tooltip), &priv->tooltip);
-
-				/* Register this focusable actor if it is focusable */
-				if(!interface->focusables && XFDASHBOARD_IS_FOCUSABLE(priv->tooltip))
-				{
-					xfdashboard_focus_manager_register(priv->focusManager,
-														XFDASHBOARD_FOCUSABLE(priv->tooltip));
-				}
-
-				/* Hide tooltip by default */
-				clutter_actor_hide(priv->tooltip);
-				clutter_actor_set_reactive(priv->tooltip, FALSE);
-			}
+				else g_critical("Invalid multiple scenes for primary monitor");
 		}
 
-		/* Register focusable actors at focus manager */
+		/* Register focusable widgets at focus manager */
+g_message("%s: Got %u focusables to register", __FUNCTION__, interface->focusables ? interface->focusables->len : 0);
 		if(interface->focusables)
 		{
 			for(i=0; i<interface->focusables->len; i++)
 			{
-				/* Get actor to register at focus manager */
+				/* Get widget to register at focus manager */
 				focusObject=G_OBJECT(g_ptr_array_index(interface->focusables, i));
 				if(!focusObject) continue;
 
-				/* Check that actor is focusable */
+				/* Check that widget is focusable */
 				if(!XFDASHBOARD_IS_FOCUSABLE(focusObject))
 				{
 					g_warning("Object %s is not focusable and cannot be registered.",
@@ -1246,32 +527,34 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					continue;
 				}
 
-				/* Register actor at focus manager */
+				/* Register widget at focus manager */
 				xfdashboard_focus_manager_register(priv->focusManager,
 													XFDASHBOARD_FOCUSABLE(focusObject));
 				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Registering actor %s of interface with ID '%s' at focus manager",
+									"Registered widget %s of interface with ID '%s' at focus manager",
 									G_OBJECT_TYPE_NAME(focusObject),
-									clutter_actor_get_name(interface->actor));
+									gtk_widget_get_name(interface->widget));
+g_message("%s: Registered widget %s of interface with ID '%s' at focus manager", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 			}
 		}
 
-		/* Move focus to selected actor or remember actor focus to set it later
-		 * but only if selected actor is a focusable actor and is registered
-		 * to focus manager.
+		/* Move focus to selected widget or remember widget focus to set it 
+		 * later but only if selected widget is a focusable widget and is
+		 * registered to focus manager.
 		 */
 		if(interface->focus &&
 			XFDASHBOARD_IS_FOCUSABLE(interface->focus) &&
 			xfdashboard_focus_manager_is_registered(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus)))
 		{
-			/* If actor can be focused then move focus to actor ... */
+			/* If widget can be focused then move focus to widget ... */
 			if(xfdashboard_focusable_can_focus(XFDASHBOARD_FOCUSABLE(interface->focus)))
 			{
 				xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(interface->focus));
 				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Moved focus to actor %s of interface with ID '%s'",
+									"Moved focus to widget %s of interface with ID '%s'",
 									G_OBJECT_TYPE_NAME(interface->focus),
-									clutter_actor_get_name(interface->actor));
+									gtk_widget_get_name(interface->widget));
+g_message("%s: Moved focus to widget %s of interface with ID '%s'", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 
 				/* Determine if user (also) requests to reselect focus on resume
 				 * because then remember the actor to focus, to move the focus
@@ -1284,37 +567,41 @@ static void _xfdashboard_stage_on_application_theme_changed(XfdashboardStage *se
 					g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
 
 					XFDASHBOARD_DEBUG(self, ACTOR,
-										"Will move focus to actor %s of interface with ID '%s' any time the stage gets visible",
+										"Will move focus to widget %s of interface with ID '%s' any time the stage gets visible",
 										G_OBJECT_TYPE_NAME(interface->focus),
-										clutter_actor_get_name(interface->actor));
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Will move focus to widget %s of interface with ID '%s' any time the stage gets visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 				}
 			}
-				/* ... otherwise if stage is not visible, remember the actor
+				/* ... otherwise if stage is not visible, remember the widget
 				 * to focus to move the focus to it as soon as stage is
 				 * visible ...
 				 */
-				else if(!clutter_actor_is_visible(CLUTTER_ACTOR(self)))
+				else if(!gtk_widget_is_visible(GTK_WIDGET(self)))
 				{
 					priv->focusActorOnShow=XFDASHBOARD_FOCUSABLE(interface->focus);
 					g_object_add_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
 
 					XFDASHBOARD_DEBUG(self, ACTOR,
-										"Cannot move focus to actor %s of interface with ID '%s' but will try again when stage is visible",
+										"Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible",
 										G_OBJECT_TYPE_NAME(interface->focus),
-										clutter_actor_get_name(interface->actor));
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 				}
 				/* ... otherwise just show a debug message */
 				else
 				{
 					XFDASHBOARD_DEBUG(self, ACTOR,
-										"Cannot move focus to actor %s of interface with ID '%s' because actor cannot be focused",
+										"Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused",
 										G_OBJECT_TYPE_NAME(interface->focus),
-										clutter_actor_get_name(interface->actor));
+										gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
 				}
 		}
 			else
 			{
-				XFDASHBOARD_DEBUG(self, ACTOR, "Cannot move focus to any actor because no one was selected in theme");
+				XFDASHBOARD_DEBUG(self, ACTOR, "Cannot move focus to any widget because no one was selected in theme");
+g_message("%s: Cannot move focus to any widget because no one was selected in theme", __FUNCTION__);
 			}
 	}
 
@@ -1331,11 +618,10 @@ static void _xfdashboard_stage_on_primary_monitor_changed(XfdashboardStage *self
 															XfdashboardWindowTrackerMonitor *inNewMonitor,
 															gpointer inUserData)
 {
-	XfdashboardStagePrivate					*priv;
-	XfdashboardStageInterface				*oldStageInterface;
-	XfdashboardWindowTrackerMonitor			*oldPrimaryStageInterfaceMonitor;
-	ClutterActorIter						childIter;
-	ClutterActor							*child;
+	XfdashboardStagePrivate				*priv;
+	XfdashboardScene					*oldScene;
+	XfdashboardWindowTrackerMonitor		*oldMonitor;
+	GtkWidget							*child;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
 	g_return_if_fail(!inOldMonitor || XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inOldMonitor));
@@ -1344,47 +630,133 @@ static void _xfdashboard_stage_on_primary_monitor_changed(XfdashboardStage *self
 
 	priv=self->priv;
 
-	/* If we do not have a primary stage interface yet do nothing */
-	if(!priv->primaryInterface) return;
+	/* If we do not have a primary scene yet do nothing */
+	if(!priv->primaryScene) return;
 
-	/* If primary stage interface has already new monitor set do nothing */
-	oldPrimaryStageInterfaceMonitor=xfdashboard_stage_interface_get_monitor(XFDASHBOARD_STAGE_INTERFACE(priv->primaryInterface));
-	if(oldPrimaryStageInterfaceMonitor==inNewMonitor) return;
+	/* If primary scene has already new monitor set do nothing */
+	oldMonitor=xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(priv->primaryScene));
+	if(oldMonitor==inNewMonitor) return;
 
-	/* Find stage interface currently using the new primary monitor */
-	oldStageInterface=NULL;
+	/* Find scene currently using the new primary monitor */
+	oldScene=NULL;
 
-	clutter_actor_iter_init(&childIter, CLUTTER_ACTOR(self));
-	while(!oldStageInterface && clutter_actor_iter_next(&childIter, &child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); !oldScene && child; child=gtk_widget_get_next_sibling(child))
 	{
-		XfdashboardStageInterface			*interface;
+		XfdashboardScene				*scene;
 
-		/* Check for stage interface */
-		if(!XFDASHBOARD_IS_STAGE_INTERFACE(child)) continue;
+		/* Check for scene */
+		if(!XFDASHBOARD_IS_SCENE(child)) continue;
 
-		/* Get stage interface */
-		interface=XFDASHBOARD_STAGE_INTERFACE(child);
+		/* Get scene */
+		scene=XFDASHBOARD_SCENE(child);
 
-		/* Check if stage interface is using new primary monitor then remember it */
-		if(xfdashboard_stage_interface_get_monitor(interface)==inNewMonitor)
+		/* Check if scene is using new primary monitor then remember it */
+		if(xfdashboard_scene_get_monitor(scene)==inNewMonitor)
 		{
-			oldStageInterface=interface;
+			oldScene=scene;
 		}
 	}
 
-	/* Set old primary monitor at stage interface which is using new primary monitor */
-	if(oldStageInterface)
+	/* Set old primary monitor at scene which is using new primary monitor */
+	if(oldScene)
 	{
-		/* Set old monitor at found stage interface */
-		xfdashboard_stage_interface_set_monitor(oldStageInterface, oldPrimaryStageInterfaceMonitor);
+		/* Set old monitor at found scene */
+		xfdashboard_scene_set_monitor(oldScene, oldMonitor);
 	}
 
-	/* Set new primary monitor at primary stage interface */
-	xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(priv->primaryInterface), inNewMonitor);
+	/* Set new primary monitor at primary scene */
+	xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(priv->primaryScene), inNewMonitor);
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Primary monitor changed from %d to %d",
-						xfdashboard_window_tracker_monitor_get_number(oldPrimaryStageInterfaceMonitor),
+						xfdashboard_window_tracker_monitor_get_number(oldMonitor),
 						xfdashboard_window_tracker_monitor_get_number(inNewMonitor));
+}
+
+/* Check if window is a desktop window for the monitor of the scene where this
+ * actor is placed on and set up background image layer to show desktop window.
+ */
+static gboolean _xfdashboard_stage_set_desktop_window(XfdashboardStage *self,
+														XfdashboardWindowTrackerWindow *inWindow)
+{
+	XfdashboardStagePrivate				*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), FALSE);
+
+	priv=self->priv;
+
+	/* Check if window is a desktop window */
+	if(!(xfdashboard_window_tracker_window_get_state(inWindow) & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP))
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot set desktop window for stage as window '%s' is not a desktop window",
+							xfdashboard_window_tracker_window_get_name(inWindow));
+		return(FALSE);
+	}
+
+	/* If we get here, we found the desktop window so set up background image
+	 * layer and show it.
+	 */
+	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), inWindow);
+	gtk_widget_set_visible(priv->backgroundImageLayer, TRUE);
+
+	XFDASHBOARD_DEBUG(self, ACTOR,
+						"Set desktop window '%s' at background of stage",
+						xfdashboard_window_tracker_window_get_name(inWindow));
+
+	return(TRUE);
+}
+
+/* Clean up background image layer and clean up any allocated resources of it */
+static void _xfdashboard_stage_unset_desktop_window(XfdashboardStage *self)
+{
+	XfdashboardStagePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+
+	priv=self->priv;
+
+	/* Unset and hide background image layer */
+	xfdashboard_live_window_simple_set_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(priv->backgroundImageLayer), NULL);
+	gtk_widget_set_visible(priv->backgroundImageLayer, FALSE);
+
+	/* Disconnect signal handlers */
+	if(priv->desktopWindowOpenedSignalID)
+	{
+		g_signal_handler_disconnect(priv->windowTracker, priv->desktopWindowOpenedSignalID);
+		priv->desktopWindowOpenedSignalID=0;
+	}
+}
+
+/* A window was created
+ * Check if window opened is desktop background window
+ */
+static void _xfdashboard_stage_on_desktop_window_opened(XfdashboardStage *self,
+														XfdashboardWindowTrackerWindow *inWindow,
+														gpointer inUserData)
+{
+	XfdashboardStagePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
+	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow));
+
+	priv=self->priv;
+
+	/* Check if window is the desktop window we want by trying to set the window
+	 * as desktop window.
+	 */
+	if(_xfdashboard_stage_set_desktop_window(self, inWindow))
+	{
+		/* Disconnect signal handlers */
+		if(priv->desktopWindowOpenedSignalID)
+		{
+			g_signal_handler_disconnect(priv->windowTracker, priv->desktopWindowOpenedSignalID);
+			priv->desktopWindowOpenedSignalID=0;
+		}
+
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Found desktop window for stage with signal 'window-opened', disconnected signal handler");
+	}
 }
 
 /* A monitor was added */
@@ -1392,49 +764,49 @@ static void _xfdashboard_stage_on_monitor_added(XfdashboardStage *self,
 												XfdashboardWindowTrackerMonitor *inMonitor,
 												gpointer inUserData)
 {
-	ClutterActor							*interface;
-	XfdashboardTheme						*theme;
-	XfdashboardThemeLayout					*themeLayout;
+	GtkWidget					*interface;
+	XfdashboardTheme			*theme;
+	XfdashboardThemeLayout		*themeLayout;
+	XfdashboardWindowTracker	*windowTracker;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inMonitor));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(inUserData));
 
+	windowTracker=XFDASHBOARD_WINDOW_TRACKER(inUserData);
+
 	/* Get theme and theme layout */
-	theme=xfdashboard_core_get_theme(NULL);
+	theme=xfdashboard_core_get_theme();
 	themeLayout=xfdashboard_theme_get_layout(theme);
 
 	/* Create interface for non-primary monitors. If no interface is defined in theme
-	 * then create an empty interface.
-	 */
+	* then create an empty interface.
+	*/
 	interface=xfdashboard_theme_layout_build_interface(themeLayout, XFDASHBOARD_THEME_LAYOUT_SECONDARY);
-	if(!interface)
-	{
-		interface=xfdashboard_stage_interface_new();
-	}
+	if(!interface) interface=xfdashboard_scene_new();
 
-	if(!XFDASHBOARD_IS_STAGE_INTERFACE(interface))
+	if(!XFDASHBOARD_IS_SCENE(interface))
 	{
 		g_critical("Interface '%s' from theme '%s' must be an actor of type %s",
 					XFDASHBOARD_THEME_LAYOUT_SECONDARY,
 					xfdashboard_theme_get_theme_name(theme),
-					g_type_name(XFDASHBOARD_TYPE_STAGE_INTERFACE));
+					g_type_name(XFDASHBOARD_TYPE_SCENE));
 		return;
 	}
 
 	/* Set monitor at interface */
-	xfdashboard_stage_interface_set_monitor(XFDASHBOARD_STAGE_INTERFACE(interface), inMonitor);
+	xfdashboard_scene_set_monitor(XFDASHBOARD_SCENE(interface), inMonitor);
 
 	/* Add interface to stage */
-	clutter_actor_add_child(CLUTTER_ACTOR(self), interface);
+	xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(self), interface, NULL);
 	XFDASHBOARD_DEBUG(self, ACTOR,
-						"Added stage interface for new monitor %d",
+						"Added scene for new monitor %d",
 						xfdashboard_window_tracker_monitor_get_number(inMonitor));
 
-	/* If monitor added is the primary monitor then swap now the stage interfaces */
+	/* If monitor added is the primary monitor then swap now the scene */
 	if(xfdashboard_window_tracker_monitor_is_primary(inMonitor))
 	{
-		_xfdashboard_stage_on_primary_monitor_changed(self, NULL, inMonitor, inUserData);
+		_xfdashboard_stage_on_primary_monitor_changed(self, NULL, inMonitor, windowTracker);
 	}
 }
 
@@ -1443,151 +815,215 @@ static void _xfdashboard_stage_on_monitor_removed(XfdashboardStage *self,
 													XfdashboardWindowTrackerMonitor *inMonitor,
 													gpointer inUserData)
 {
-	XfdashboardStagePrivate					*priv;
-	ClutterActorIter						childIter;
-	ClutterActor							*child;
+	GtkWidget					*child;
+	GtkWidget					*nextChild;
+	XfdashboardWindowTracker	*windowTracker;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inMonitor));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(inUserData));
 
-	priv=self->priv;
+	windowTracker=XFDASHBOARD_WINDOW_TRACKER(inUserData);
 
-	/* If monitor removed is the primary monitor swap primary interface with first
-	 * stage interface to keep it alive. We should afterward receive a signal that
-	 * primary monitor has changed, then the primary interface will be set to its
-	 * right place.
+	/* If monitor removed is the primary monitor, swap primary interface to
+	 * first scene to keep it alive. We should afterward receive a signal that
+	 * primary monitor has changed, then the primary interface will be set to
+	 * its right place.
 	 */
 	if(xfdashboard_window_tracker_monitor_is_primary(inMonitor))
 	{
-		XfdashboardWindowTrackerMonitor*	firstMonitor;
+		XfdashboardWindowTrackerMonitor*        firstMonitor;
 
 		/* Get first monitor */
-		firstMonitor=xfdashboard_window_tracker_get_monitor_by_number(priv->windowTracker, 0);
+		firstMonitor=xfdashboard_window_tracker_get_monitor_by_number(windowTracker, 0);
 
-		/* Swp stage interfaces */
-		_xfdashboard_stage_on_primary_monitor_changed(self, inMonitor, firstMonitor, inUserData);
+		/* Swap primary monitor to scene */
+		_xfdashboard_stage_on_primary_monitor_changed(self, inMonitor, firstMonitor, windowTracker);
 	}
 
-	/* Look up stage interface for removed monitor and destroy it */
-	clutter_actor_iter_init(&childIter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&childIter, &child))
+
+
+	/* Iterate through scenes and look up the one for removed monitor to destroy
+	 * them.
+	 */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=nextChild)
 	{
-		XfdashboardStageInterface			*interface;
+		/* Get next widget now because if the currently iterated widget is not
+		 * a or we will destroy this widget, then there will be no next widget.
+		 */
+		nextChild=gtk_widget_get_next_sibling(child);
 
-		/* Only check stage interfaces */
-		if(!XFDASHBOARD_IS_STAGE_INTERFACE(child)) continue;
+		/* Check for scene */
+		if(!XFDASHBOARD_IS_SCENE(child)) continue;
 
-		/* If stage interface is the one for this monitor then destroy it */
-		interface=XFDASHBOARD_STAGE_INTERFACE(child);
-		if(xfdashboard_stage_interface_get_monitor(interface)==inMonitor)
+		/* If scene is the one for the monitor removed, destroy it */
+		if(xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(child))==inMonitor)
 		{
-			clutter_actor_iter_destroy(&childIter);
+			gtk_widget_unparent(child);
 			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Removed stage interface for removed monitor %d",
+								"Removed scene for removed monitor %d",
 								xfdashboard_window_tracker_monitor_get_number(inMonitor));
 		}
 	}
 }
 
-/* Screen size has changed */
-static void _xfdashboard_stage_on_screen_size_changed(XfdashboardStage *self,
-														gpointer inUserData)
+
+/* IMPLEMENTATION: XfdashboardActor */
+
+/* Allocate position and size of actor and its children */
+static void _xfdashboard_stage_allocate(XfdashboardActor *inActor,
+										const GtkAllocation *inAllocation,
+										gint inBaseline)
 {
-	XfdashboardWindowTracker	*windowTracker;
-	gint						screenWidth, screenHeight;
-	gfloat						stageWidth, stageHeight;
+	XfdashboardStage					*self;
+	XfdashboardStagePrivate				*priv;
+	gint								screenWidth, screenHeight;
+	gfloat								scaleWidth, scaleHeight;
+	GtkWidget							*child;
+	XfdashboardWindowTrackerMonitor		*monitor;
+	GtkAllocation						sceneAllocation;
 
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER(inUserData));
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(inActor));
+	g_return_if_fail(inAllocation!=NULL);
+	g_return_if_fail(inBaseline>=-1);
 
-	windowTracker=XFDASHBOARD_WINDOW_TRACKER(inUserData);
+	self=XFDASHBOARD_STAGE(inActor);
+	priv=self->priv;
 
-	/* Get screen size */
-	xfdashboard_window_tracker_get_screen_size(windowTracker, &screenWidth, &screenHeight);
+	/* Get desktop screen size */
+	xfdashboard_window_tracker_get_screen_size(priv->windowTracker, &screenWidth, &screenHeight);
 
-	/* Get current size of stage */
-	clutter_actor_get_size(CLUTTER_ACTOR(self), &stageWidth, &stageHeight);
-
-	/* If either stage's width or height does not match screen's width or height
-	 * resize the stage.
+	/* The desktop screen size is the preferred size of the stage. Calculate
+	 * scale factor to get scaled position and size for each scene.
 	 */
-	if((gint)stageWidth!=screenWidth ||
-		(gint)stageHeight!=screenHeight)
-	{
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Screen resized to %dx%d but stage has size of %dx%d - resizing stage",
-							screenWidth, screenHeight,
-							(gint)stageWidth, (gint)stageHeight);
+	scaleWidth=(gfloat)inAllocation->width/ (gfloat)screenWidth;
+	scaleHeight=(gfloat)inAllocation->height / (gfloat)screenHeight;
 
-		clutter_actor_set_size(CLUTTER_ACTOR(self), screenWidth, screenHeight);
+	/* Iterate through all scenes, get their preferred position and size, scale
+	 * them to get new scaled position and size and allocate them.
+	 */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(inActor)); child; child=gtk_widget_get_next_sibling(child))
+	{
+		/* Skip non-scene actors */
+		if(!XFDASHBOARD_IS_SCENE(child)) continue;
+
+		/* Get monitor of scene, get its position and size, scale them. But
+		 * if scene has no monitor, use allocation instead as it is scaled
+		 * already.
+		 */
+		monitor=xfdashboard_scene_get_monitor(XFDASHBOARD_SCENE(child));
+		if(monitor)
+		{
+			/* Get position and size of monitor */
+			xfdashboard_window_tracker_monitor_get_geometry(monitor,
+															&sceneAllocation.x,
+															&sceneAllocation.y,
+															&sceneAllocation.width,
+															&sceneAllocation.height);
+
+			/* Scale position and size for scene */
+			sceneAllocation.x*=scaleWidth;
+			sceneAllocation.y*=scaleHeight;
+			sceneAllocation.width*=scaleWidth;
+			sceneAllocation.height*=scaleHeight;
+		}
+			else
+			{
+				/* Use (already scaled) allocation for scene */
+				sceneAllocation.x=inAllocation->x;
+				sceneAllocation.y=inAllocation->y;
+				sceneAllocation.width=inAllocation->width;
+				sceneAllocation.height=inAllocation->height;
+			}
+
+		/* Set new allocation of scene */
+		gtk_widget_size_allocate(child, &sceneAllocation, inBaseline);
 	}
 }
 
-/* IMPLEMENTATION: ClutterActor */
-
-/* The stage actor should be shown */
-static void _xfdashboard_stage_show(ClutterActor *inActor)
+/* Get preferred height */
+static void _xfdashboard_stage_get_preferred_height(XfdashboardActor *inActor,
+													gint inForWidth,
+													gint *outMinHeight,
+													gint *outNaturalHeight)
 {
-	XfdashboardStage			*self;
-	XfdashboardStagePrivate		*priv;
-	XfdashboardView				*switchView;
+	XfdashboardStage				*self;
+	XfdashboardStagePrivate			*priv;
+	gint							minHeight;
+	gint							width, height;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(inActor));
 
 	self=XFDASHBOARD_STAGE(inActor);
 	priv=self->priv;
 
-	/* Find view to switch to if requested and switch to this view */
-	switchView=_xfdashboard_stage_get_view_to_switch_to(self);
-	if(switchView)
+	/* Set up default values */
+	width=height=0;
+	minHeight=1;
+
+	/* Get desktop screen size */
+	xfdashboard_window_tracker_get_screen_size(priv->windowTracker, &width, &height);
+
+	/* If a width is provided, scale desktop screen size */
+	if(inForWidth>0)
 	{
-		xfdashboard_viewpad_set_active_view(XFDASHBOARD_VIEWPAD(priv->viewpad), switchView);
+		height=((gfloat)inForWidth/(gfloat)width)*height;
 	}
 
-	/* Set stage to fullscreen as it may will be a newly created window */
-	clutter_stage_set_fullscreen(CLUTTER_STAGE(self), TRUE);
-
-	/* If we do not know the stage window connect signal to find it */
-	if(!priv->stageWindow)
-	{
-		/* Connect signals */
-		XFDASHBOARD_DEBUG(self, ACTOR, "Connecting signal to find stage window");
-		g_signal_connect_swapped(priv->windowTracker, "window-opened", G_CALLBACK(_xfdashboard_stage_on_window_opened), self);
-	}
-
-	/* Call parent's show method */
-	if(CLUTTER_ACTOR_CLASS(xfdashboard_stage_parent_class)->show)
-	{
-		CLUTTER_ACTOR_CLASS(xfdashboard_stage_parent_class)->show(inActor);
-	}
-
-	/* Now move focus to actor is one was remembered when theme was loaded */
-	if(priv->focusActorOnShow)
-	{
-		gboolean				reselectFocusOnResume;
-
-		/* Determine if user (also) requests to reselect focus on resume */
-		reselectFocusOnResume=xfdashboard_settings_get_reselect_theme_focus_on_resume(priv->settings);
-
-		/* Move focus to actor */
-		xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(priv->focusActorOnShow));
-
-		XFDASHBOARD_DEBUG(self, ACTOR,
-							"Moved focus to actor %s %s",
-							G_OBJECT_TYPE_NAME(priv->focusActorOnShow),
-							!reselectFocusOnResume ? "now as it was delayed to when stage is visible" : "because it should be reselected on resume");
-
-		/* Forget actor to focus now if user did not requested to reselect
-		 * this focus again and again when stage window is shown ;)
-		 */
-		if(!reselectFocusOnResume)
-		{
-			g_object_remove_weak_pointer(G_OBJECT(priv->focusActorOnShow), &priv->focusActorOnShow);
-			priv->focusActorOnShow=NULL;
-		}
-	}
+	/* Store sizes computed */
+	if(outMinHeight) *outMinHeight=1;
+	if(outNaturalHeight) *outNaturalHeight=MAX(minHeight, height);
 }
+
+/* Get preferred width */
+static void _xfdashboard_stage_get_preferred_width(XfdashboardActor *inActor,
+													gint inForHeight,
+													gint *outMinWidth,
+													gint *outNaturalWidth)
+{
+	XfdashboardStage				*self;
+	XfdashboardStagePrivate			*priv;
+	gint							minWidth;
+	gint							width, height;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(inActor));
+
+	self=XFDASHBOARD_STAGE(inActor);
+	priv=self->priv;
+
+	/* Set up default values */
+	width=height=0;
+	minWidth=1;
+
+	/* Get desktop screen size */
+	xfdashboard_window_tracker_get_screen_size(priv->windowTracker, &width, &height);
+
+	/* If a height is provided, scale desktop screen size */
+	if(inForHeight>0)
+	{
+		width=((gfloat)inForHeight/(gfloat)height)*width;
+	}
+
+	/* Store sizes computed */
+	if(outMinWidth) *outMinWidth=1;
+	if(outNaturalWidth) *outNaturalWidth=MAX(minWidth, width);
+}
+
+
+/* IMPLEMENTATION: GtkWidget */
+
+/* The widget will be mapped */
+static void _xfdashboard_stage_map(GtkWidget *inWidget)
+{
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(inWidget));
+
+	/* Chain up to call default map function first */
+	GTK_WIDGET_CLASS(xfdashboard_stage_parent_class)->map(inWidget);
+
+	/* Set focus */
+	_xfdashboard_stage_set_focus(XFDASHBOARD_STAGE(inWidget));
+}
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -1598,23 +1034,16 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 	XfdashboardStagePrivate		*priv=self->priv;
 
 	/* Release allocated resources */
-	if(priv->stageWindow)
+	if(priv->backgroundImageLayer)
 	{
-		g_signal_handlers_disconnect_by_func(priv->stageWindow, G_CALLBACK(_xfdashboard_stage_on_window_closed), self);
-		xfdashboard_window_tracker_window_hide_stage(priv->stageWindow);
-		priv->stageWindow=NULL;
+		gtk_widget_unparent(priv->backgroundImageLayer);
+		priv->backgroundImageLayer=NULL;
 	}
 
 	if(priv->focusManager)
 	{
 		g_object_unref(priv->focusManager);
 		priv->focusManager=NULL;
-	}
-
-	if(priv->notificationTimeoutID)
-	{
-		g_source_remove(priv->notificationTimeoutID);
-		priv->notificationTimeoutID=0;
 	}
 
 	if(priv->windowTracker)
@@ -1624,82 +1053,10 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		priv->windowTracker=NULL;
 	}
 
-	if(priv->backgroundColor)
+	if(priv->primaryScene)
 	{
-		clutter_color_free(priv->backgroundColor);
-		priv->backgroundColor=NULL;
-	}
-
-	if(priv->notification)
-	{
-		clutter_actor_destroy(CLUTTER_ACTOR(priv->notification));
-		priv->notification=NULL;
-	}
-
-	if(priv->tooltip)
-	{
-		clutter_actor_destroy(CLUTTER_ACTOR(priv->tooltip));
-		priv->tooltip=NULL;
-	}
-
-	if(priv->quicklaunch)
-	{
-		clutter_actor_destroy(priv->quicklaunch);
-		priv->quicklaunch=NULL;
-	}
-
-	if(priv->searchbox)
-	{
-		clutter_actor_destroy(priv->searchbox);
-		priv->searchbox=NULL;
-	}
-
-	if(priv->workspaces)
-	{
-		clutter_actor_destroy(priv->workspaces);
-		priv->workspaces=NULL;
-	}
-
-	if(priv->viewSelector)
-	{
-		clutter_actor_destroy(priv->viewSelector);
-		priv->viewSelector=NULL;
-	}
-
-	if(priv->viewpad)
-	{
-		clutter_actor_destroy(priv->viewpad);
-		priv->viewpad=NULL;
-	}
-
-	if(priv->primaryInterface)
-	{
-		clutter_actor_destroy(priv->primaryInterface);
-		priv->primaryInterface=NULL;
-	}
-
-	if(priv->viewBeforeSearch)
-	{
-		g_object_unref(priv->viewBeforeSearch);
-		priv->viewBeforeSearch=NULL;
-	}
-
-	if(priv->backgroundImageLayer)
-	{
-		clutter_actor_destroy(priv->backgroundImageLayer);
-		priv->backgroundImageLayer=NULL;
-	}
-
-	if(priv->backgroundColorLayer)
-	{
-		clutter_actor_destroy(priv->backgroundColorLayer);
-		priv->backgroundColorLayer=NULL;
-	}
-
-	if(priv->switchToView)
-	{
-		g_free(priv->switchToView);
-		priv->switchToView=NULL;
+		gtk_widget_unparent(priv->primaryScene);
+		priv->primaryScene=NULL;
 	}
 
 	if(priv->settings)
@@ -1712,7 +1069,7 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_stage_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_stage_set_property(GObject *inObject,
 											guint inPropID,
 											const GValue *inValue,
@@ -1726,20 +1083,13 @@ static void _xfdashboard_stage_set_property(GObject *inObject,
 			xfdashboard_stage_set_background_image_type(self, g_value_get_enum(inValue));
 			break;
 
-		case PROP_BACKGROUND_COLOR:
-			xfdashboard_stage_set_background_color(self, clutter_value_get_color(inValue));
-			break;
-
-		case PROP_SWITCH_TO_VIEW:
-			xfdashboard_stage_set_switch_to_view(self, g_value_get_string(inValue));
-			break;
-
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_stage_get_property(GObject *inObject,
 											guint inPropID,
 											GValue *outValue,
@@ -1754,14 +1104,6 @@ static void _xfdashboard_stage_get_property(GObject *inObject,
 			g_value_set_enum(outValue, priv->backgroundType);
 			break;
 
-		case PROP_BACKGROUND_COLOR:
-			clutter_value_set_color(outValue, priv->backgroundColor);
-			break;
-
-		case PROP_SWITCH_TO_VIEW:
-			g_value_set_string(outValue, priv->switchToView);
-			break;
-
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1774,15 +1116,17 @@ static void _xfdashboard_stage_get_property(GObject *inObject,
  */
 static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 {
-	ClutterActorClass				*actorClass=CLUTTER_ACTOR_CLASS(klass);
+	XfdashboardActorClass			*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
+	GtkWidgetClass					*widgetClass=GTK_WIDGET_CLASS(klass);
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	klass->show_tooltip=_xfdashboard_stage_show_tooltip;
-	klass->hide_tooltip=_xfdashboard_stage_hide_tooltip;
+	actorClass->allocate=_xfdashboard_stage_allocate;
+	actorClass->get_preferred_height=_xfdashboard_stage_get_preferred_height;
+	actorClass->get_preferred_width=_xfdashboard_stage_get_preferred_width;
+	// TODO: actorClass->show=_xfdashboard_stage_show;
 
-	actorClass->show=_xfdashboard_stage_show;
-	actorClass->event=_xfdashboard_stage_event;
+	widgetClass->map=_xfdashboard_stage_map;
 
 	gobjectClass->dispose=_xfdashboard_stage_dispose;
 	gobjectClass->set_property=_xfdashboard_stage_set_property;
@@ -1797,92 +1141,40 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 							XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardStageProperties[PROP_BACKGROUND_COLOR]=
-		clutter_param_spec_color("background-color",
-									"Background color",
-									"Color of stage's background",
-									NULL,
-									G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	XfdashboardStageProperties[PROP_SWITCH_TO_VIEW]=
-		g_param_spec_string("switch-to-view",
-							"Switch to view",
-							"Switch to this named view as soon as stage gets visible",
-							NULL,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardStageProperties);
-
 	/* Define signals */
-	XfdashboardStageSignals[SIGNAL_ACTOR_CREATED]=
-		g_signal_new("actor-created",
+	XfdashboardStageSignals[SIGNAL_RAW_EVENT]=
+		g_signal_new("raw-event",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardStageClass, actor_created),
+						0,
+						g_signal_accumulator_true_handled,
 						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
+						_xfdashboard_marshal_BOOLEAN__POINTER,
+						G_TYPE_BOOLEAN,
 						1,
-						CLUTTER_TYPE_ACTOR);
+						/* TODO: Correctly the parameter type GDK_TYPE_EVENT
+						 *       must be set instead of G_TYPE_POINTER, but the
+						 *       generic marshaler is not able to extract a
+						 *       pointer as the GValue will not hold a pointer
+						 *       and also not an object, a long etc. Either keep
+						 *       G_TYPE_POINTER or set a special VA marshaler
+						 *       with g_signal_set_va_marshaller(....) which
+						 *       could enforce a pointer. See signal "event"
+						 *       in gtk_event_controller_legacy_class_init().
+						 */
+						G_TYPE_POINTER);
 
-	XfdashboardStageSignals[SIGNAL_SEARCH_STARTED]=
-		g_signal_new("search-started",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardStageClass, search_started),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	XfdashboardStageSignals[SIGNAL_SEARCH_CHANGED]=
-		g_signal_new("search-changed",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardStageClass, search_changed),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__STRING,
-						G_TYPE_NONE,
-						1,
-						G_TYPE_STRING);
-
-	XfdashboardStageSignals[SIGNAL_SEARCH_ENDED]=
-		g_signal_new("search-ended",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardStageClass, search_ended),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	XfdashboardStageSignals[SIGNAL_SHOW_TOOLTIP]=
-		g_signal_new("show-tooltip",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardStageClass, show_tooltip),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						CLUTTER_TYPE_ACTION);
-
-	XfdashboardStageSignals[SIGNAL_HIDE_TOOLTIP]=
-		g_signal_new("hide-tooltip",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardStageClass, hide_tooltip),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						CLUTTER_TYPE_ACTION);
+	// TODO: XfdashboardStageSignals[SIGNAL_ACTOR_CREATED]=
+		// TODO: g_signal_new("actor-created",
+						// TODO: G_TYPE_FROM_CLASS(klass),
+						// TODO: G_SIGNAL_RUN_LAST,
+						// TODO: G_STRUCT_OFFSET(XfdashboardStageClass, actor_created),
+						// TODO: NULL,
+						// TODO: NULL,
+						// TODO: g_cclosure_marshal_VOID__OBJECT,
+						// TODO: G_TYPE_NONE,
+						// TODO: 1,
+						// TODO: CLUTTER_TYPE_ACTOR);
 }
 
 /* Object initialization
@@ -1890,64 +1182,54 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
  */
 static void xfdashboard_stage_init(XfdashboardStage *self)
 {
-	XfdashboardStagePrivate		*priv;
-	XfdashboardCore				*core;
-	ClutterConstraint			*widthConstraint;
-	ClutterConstraint			*heightConstraint;
-	ClutterColor				transparent;
+	XfdashboardStagePrivate				*priv;
+	XfdashboardCore						*core;
+	GtkEventController					*controller;
+	GList								*monitors;
+	GList								*iter;
+	XfdashboardWindowTrackerMonitor		*monitor;
 
 	priv=self->priv=xfdashboard_stage_get_instance_private(self);
 
 	/* Set default values */
-	priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
-	priv->stageWindow=NULL;
-	priv->primaryInterface=NULL;
-	priv->quicklaunch=NULL;
-	priv->searchbox=NULL;
-	priv->workspaces=NULL;
-	priv->viewpad=NULL;
-	priv->viewSelector=NULL;
-	priv->notification=NULL;
-	priv->tooltip=NULL;
-	priv->lastSearchTextLength=0;
-	priv->viewBeforeSearch=NULL;
-	priv->searchActive=FALSE;
-	priv->notificationTimeoutID=0;
 	priv->backgroundType=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE;
-	priv->backgroundColor=NULL;
-	priv->backgroundColorLayer=NULL;
-	priv->backgroundImageLayer=NULL;
-	priv->switchToView=NULL;
+	priv->primaryScene=NULL;
 	priv->focusActorOnShow=NULL;
-	priv->settings=g_object_ref(xfdashboard_core_get_settings(NULL));
 
 	/* Create background actors but order of adding background children is important */
-	widthConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_WIDTH, 0.0f);
-	heightConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_HEIGHT, 0.0f);
-	priv->backgroundImageLayer=clutter_actor_new();
-	clutter_actor_hide(priv->backgroundImageLayer);
-	clutter_actor_add_constraint(priv->backgroundImageLayer, widthConstraint);
-	clutter_actor_add_constraint(priv->backgroundImageLayer, heightConstraint);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->backgroundImageLayer);
+	priv->backgroundImageLayer=xfdashboard_live_window_simple_new();
+	gtk_widget_set_visible(priv->backgroundImageLayer, FALSE);
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->backgroundImageLayer);
 
-	widthConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_WIDTH, 0.0f);
-	heightConstraint=clutter_bind_constraint_new(CLUTTER_ACTOR(self), CLUTTER_BIND_HEIGHT, 0.0f);
-	priv->backgroundColorLayer=clutter_actor_new();
-	clutter_actor_hide(priv->backgroundColorLayer);
-	clutter_actor_add_constraint(priv->backgroundColorLayer, widthConstraint);
-	clutter_actor_add_constraint(priv->backgroundColorLayer, heightConstraint);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->backgroundColorLayer);
+	/* Connect signal to core */
+	core=xfdashboard_core_get_default();
+	// TODO: g_signal_connect_swapped(core,
+								// TODO: "suspend",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_suspend),
+								// TODO: self);
 
-	/* Set up stage and style it */
-	clutter_color_init(&transparent, 0, 0, 0, 0);
-	clutter_actor_set_background_color(CLUTTER_ACTOR(self), &transparent);
+	// TODO: g_signal_connect_swapped(core,
+								// TODO: "resume",
+								// TODO: G_CALLBACK(_xfdashboard_stage_on_application_resume),
+								// TODO: self);
 
-	clutter_stage_set_use_alpha(CLUTTER_STAGE(self), TRUE);
-	clutter_stage_set_user_resizable(CLUTTER_STAGE(self), FALSE);
-	clutter_stage_set_fullscreen(CLUTTER_STAGE(self), TRUE);
+	g_signal_connect_swapped(core,
+								"theme-changed",
+								G_CALLBACK(_xfdashboard_stage_on_application_theme_changed),
+								self);
 
-	/* Connect signals to window tracker */
+	/* Get focus manager but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+	g_object_ref(priv->focusManager);
+
+	/* Get window tracker but take an extra reference because it is saved as
+	 * instance variable and connect signals.
+	 */
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	g_object_ref(priv->windowTracker);
+
 	g_signal_connect_swapped(priv->windowTracker,
 								"monitor-added",
 								G_CALLBACK(_xfdashboard_stage_on_monitor_added),
@@ -1961,52 +1243,65 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 								G_CALLBACK(_xfdashboard_stage_on_primary_monitor_changed),
 								self);
 
-	/* Connect signal to core */
-	core=xfdashboard_core_get_default();
-	g_signal_connect_swapped(core,
-								"suspend",
-								G_CALLBACK(_xfdashboard_stage_on_application_suspend),
-								self);
-
-	g_signal_connect_swapped(core,
-								"resume",
-								G_CALLBACK(_xfdashboard_stage_on_application_resume),
-								self);
-
-	g_signal_connect_swapped(core,
-								"theme-changed",
-								G_CALLBACK(_xfdashboard_stage_on_application_theme_changed),
-								self);
-
-	/* Resize stage to match screen size and listen for futher screen size changes
-	 * to resize stage again.
-	 * This should only be needed when compiled against Clutter prior to 0.17.2
-	 * because this version or newer ones seem to handle window resizes correctly.
+	/* Get settings but take an extra reference because it is saved as instance
+	 * variable.
 	 */
-	if(clutter_major_version<1 ||
-		(clutter_major_version==1 && clutter_minor_version<17) ||
-		(clutter_major_version==1 && clutter_minor_version==17 && clutter_micro_version<2))
-	{
-		_xfdashboard_stage_on_screen_size_changed(self, priv->windowTracker);
+	priv->settings=xfdashboard_core_get_settings();
+	g_object_ref(priv->settings);
 
-		g_signal_connect_swapped(priv->windowTracker,
-									"screen-size-changed",
-									G_CALLBACK(_xfdashboard_stage_on_screen_size_changed),
-									self);
+	/* Capture key events */
+	controller=gtk_event_controller_legacy_new();
+	gtk_event_controller_set_propagation_limit(controller, GTK_LIMIT_NONE);
+	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+	g_signal_connect_swapped(controller,
+								"event",
+								G_CALLBACK(_xfdashboard_stage_on_raw_event),
+								self);
 
-		XFDASHBOARD_DEBUG(self, ACTOR, "Tracking screen resizes to resize stage");
-	}
+	controller=gtk_event_controller_key_new();
+	gtk_event_controller_set_propagation_phase(controller, GTK_PHASE_CAPTURE);
+	gtk_widget_add_controller(GTK_WIDGET(self), controller);
+	g_signal_connect_swapped(controller,
+								"key-pressed",
+								G_CALLBACK(_xfdashboard_stage_on_key_event),
+								self);
+	g_signal_connect_swapped(controller,
+								"key-released",
+								G_CALLBACK(_xfdashboard_stage_on_key_event),
+								self);
+
+	// TODO: /* Create scene for primary monitor */
+	// TODO: monitor=xfdashboard_window_tracker_get_primary_monitor(priv->windowTracker);
+	// TODO: if(monitor)
+	// TODO: {
+		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
+	// TODO: }
+
+	// TODO: /* Create scenes for each secondary monitor */
+	// TODO: monitors=xfdashboard_window_tracker_get_monitors(priv->windowTracker);
+	// TODO: for(iter=monitors; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Skip invalid monitor objects */
+		// TODO: if(!XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(iter->data)) continue;
+
+		// TODO: /* Get monitor but skip it if it is a primary monitr */
+		// TODO: monitor=XFDASHBOARD_WINDOW_TRACKER_MONITOR(iter->data);
+		// TODO: if(xfdashboard_window_tracker_monitor_is_primary(monitor)) continue;
+
+		// TODO: /* Create scene for monitor */
+		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
+	// TODO: }
 }
 
-/* IMPLEMENTATION: Public API */
-
-/* Create new instance */
-ClutterActor* xfdashboard_stage_new(void)
-{
-	return(CLUTTER_ACTOR(g_object_new(XFDASHBOARD_TYPE_STAGE, NULL)));
-}
-
-/* Get/set background type */
+/**
+ * xfdashboard_stage_get_background_image_type:
+ * @self: A #XfdashboardStage
+ *
+ * Returns the background type set at @self.
+ *
+ * Returns: The background type of type #XfdashboardStageBackgroundImageType
+ */
 XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE);
@@ -2014,15 +1309,21 @@ XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(
 	return(self->priv->backgroundType);
 }
 
+/**
+ * xfdashboard_stage_set_background_image_type:
+ * @self: A #XfdashboardStage
+ * @inType: A #XfdashboardStageBackgroundImageType
+ *
+ * Sets the background type to @inType at @self.
+ */
 void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType)
 {
-	XfdashboardStagePrivate		*priv;
+	XfdashboardStagePrivate				*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
 	g_return_if_fail(inType<=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP);
 
 	priv=self->priv;
-
 
 	/* Set value if changed */
 	if(priv->backgroundType!=inType)
@@ -2031,173 +1332,58 @@ void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, Xfdashb
 		priv->backgroundType=inType;
 
 		/* Set up background actor depending on type */
-		if(priv->backgroundImageLayer)
+		switch(priv->backgroundType)
 		{
-			switch(priv->backgroundType)
+			case XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP:
 			{
-				case XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP:
+				GList							*windows;
+				GList							*iter;
+				XfdashboardWindowTrackerWindow	*window;
+				gboolean						foundWindow;
+
+				/* Iterate through list of window and test for desktop window */
+				foundWindow=FALSE;
+				windows=xfdashboard_window_tracker_get_windows(priv->windowTracker);
+				for(iter=windows; !foundWindow && iter; iter=g_list_next(iter))
+				{
+					/* Get currently iterated window */
+					if(!XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(iter->data)) continue;
+					window=XFDASHBOARD_WINDOW_TRACKER_WINDOW(iter->data);
+
+					/* Check if window is the desktop window we want by trying
+					 * to set the currently iterated window as desktop window.
+					 */
+					if(_xfdashboard_stage_set_desktop_window(self, window))
 					{
-						XfdashboardWindowTrackerWindow	*backgroundWindow;
-
-						backgroundWindow=xfdashboard_window_tracker_get_root_window(priv->windowTracker);
-						if(backgroundWindow)
-						{
-							ClutterContent				*backgroundContent;
-
-							backgroundContent=xfdashboard_window_tracker_window_get_content(backgroundWindow);
-							clutter_actor_show(priv->backgroundImageLayer);
-							clutter_actor_set_content(priv->backgroundImageLayer, backgroundContent);
-							g_object_unref(backgroundContent);
-
-							XFDASHBOARD_DEBUG(self, ACTOR, "Desktop window was found and set up as background image for stage");
-						}
-							else
-							{
-								g_signal_connect_swapped(priv->windowTracker,
-															"window-opened",
-															G_CALLBACK(_xfdashboard_stage_on_desktop_window_opened),
-															self);
-								XFDASHBOARD_DEBUG(self, ACTOR, "Desktop window was not found. Setting up signal to get notified when desktop window might be opened.");
-							}
+						foundWindow=TRUE;
 					}
-					break;
+				}
 
-				default:
-					clutter_actor_hide(priv->backgroundImageLayer);
-					clutter_actor_set_content(priv->backgroundImageLayer, NULL);
-					break;
+				/* If we did not find a matching desktop window, unset and hide
+				 * background image layer first before connecting the signal
+				 * to check each following window opened for being the desktop
+				 * window we are looking for.
+				 */
+				if(!foundWindow)
+				{
+					_xfdashboard_stage_unset_desktop_window(self);
+
+					priv->desktopWindowOpenedSignalID=g_signal_connect_swapped(priv->windowTracker,
+																		"window-opened",
+																		G_CALLBACK(_xfdashboard_stage_on_desktop_window_opened),
+																		self);
+					XFDASHBOARD_DEBUG(self, ACTOR,
+										"Desktop window was not found. Setting up signal to get notified when desktop window might be opened for stage");
+				}
+				break;
 			}
+			
+			default:
+				_xfdashboard_stage_unset_desktop_window(self);
+				break;
 		}
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageProperties[PROP_BACKGROUND_IMAGE_TYPE]);
 	}
-}
-
-/* Get/set background color */
-ClutterColor* xfdashboard_stage_get_background_color(XfdashboardStage *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), NULL);
-
-	return(self->priv->backgroundColor);
-}
-
-void xfdashboard_stage_set_background_color(XfdashboardStage *self, const ClutterColor *inColor)
-{
-	XfdashboardStagePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if((priv->backgroundColor && !inColor) ||
-		(!priv->backgroundColor && inColor) ||
-		(inColor && clutter_color_equal(inColor, priv->backgroundColor)==FALSE))
-	{
-		/* Set value */
-		if(priv->backgroundColor)
-		{
-			clutter_color_free(priv->backgroundColor);
-			priv->backgroundColor=NULL;
-		}
-
-		if(inColor) priv->backgroundColor=clutter_color_copy(inColor);
-
-		/* If a color is provided set background color and show background actor
-		 * otherwise hide background actor
-		 */
-		if(priv->backgroundColorLayer)
-		{
-			if(priv->backgroundColor)
-			{
-				clutter_actor_set_background_color(priv->backgroundColorLayer,
-													priv->backgroundColor);
-				clutter_actor_show(priv->backgroundColorLayer);
-			}
-				else clutter_actor_hide(priv->backgroundColorLayer);
-		}
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageProperties[PROP_BACKGROUND_COLOR]);
-	}
-}
-
-/* Set name of view to switch to at next resume */
-const gchar* xfdashboard_stage_get_switch_to_view(XfdashboardStage *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(self), NULL);
-
-	return(self->priv->switchToView);
-}
-
-void xfdashboard_stage_set_switch_to_view(XfdashboardStage *self, const gchar *inViewInternalName)
-{
-	XfdashboardStagePrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(g_strcmp0(priv->switchToView, inViewInternalName)!=0)
-	{
-		if(priv->switchToView)
-		{
-			g_free(priv->switchToView);
-			priv->switchToView=NULL;
-		}
-
-		if(inViewInternalName) priv->switchToView=g_strdup(inViewInternalName);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardStageProperties[PROP_SWITCH_TO_VIEW]);
-	}
-}
-
-/* Show a notification on stage */
-void xfdashboard_stage_show_notification(XfdashboardStage *self, const gchar *inIconName, const gchar *inText)
-{
-	XfdashboardStagePrivate		*priv;
-	gint						interval;
-
-	g_return_if_fail(XFDASHBOARD_IS_STAGE(self));
-
-	priv=self->priv;
-
-	/* Stop current running timeout source because it would hide this
-	 * new notification to soon.
-	 */
-	if(priv->notificationTimeoutID)
-	{
-		g_source_remove(priv->notificationTimeoutID);
-		priv->notificationTimeoutID=0;
-	}
-
-	/* Only show notification if a notification box is known where the notification
-	 * could be shown at.
-	 */
-	if(!priv->notification)
-	{
-		XFDASHBOARD_DEBUG(self, ACTOR, "Cannot show notification because no notification box is available");
-		return;
-	}
-
-	/* Show notification on stage */
-	xfdashboard_text_box_set_text(XFDASHBOARD_TEXT_BOX(priv->notification), inText);
-	xfdashboard_text_box_set_primary_icon(XFDASHBOARD_TEXT_BOX(priv->notification), inIconName);
-	clutter_actor_show(CLUTTER_ACTOR(priv->notification));
-
-	/* Set up timeout source. The timeout interval differs and depends on the length
-	 * of the notification text to show but never drops below the minimum timeout configured.
-	 * The interval is calculated by one second for 30 characters.
-	 */
-	interval=xfdashboard_settings_get_notification_timeout(priv->settings);
-	interval=MAX((gint)((strlen(inText)/30.0f)*1000.0f), interval);
-
-	priv->notificationTimeoutID=clutter_threads_add_timeout_full(G_PRIORITY_DEFAULT,
-																	interval,
-																	_xfdashboard_stage_on_notification_timeout,
-																	self,
-																	_xfdashboard_stage_on_notification_timeout_destroyed);
 }

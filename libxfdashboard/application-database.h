@@ -1,25 +1,25 @@
 /*
  * application-database: A singelton managing desktop files and menus
  *                       for installed applications
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_APPLICATION_DATABASE__
@@ -33,6 +33,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_APPLICATION_DATABASE				(xfdashboard_application_database_get_type())
 #define XFDASHBOARD_APPLICATION_DATABASE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_APPLICATION_DATABASE, XfdashboardApplicationDatabase))
 #define XFDASHBOARD_IS_APPLICATION_DATABASE(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_APPLICATION_DATABASE))
@@ -44,6 +45,12 @@ typedef struct _XfdashboardApplicationDatabase				XfdashboardApplicationDatabase
 typedef struct _XfdashboardApplicationDatabaseClass			XfdashboardApplicationDatabaseClass;
 typedef struct _XfdashboardApplicationDatabasePrivate		XfdashboardApplicationDatabasePrivate;
 
+/**
+ * XfdashboardApplicationDatabase:
+ *
+ * The #XfdashboardApplicationDatabase structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardApplicationDatabase
 {
 	/*< private >*/
@@ -54,6 +61,14 @@ struct _XfdashboardApplicationDatabase
 	XfdashboardApplicationDatabasePrivate	*priv;
 };
 
+/**
+ * XfdashboardApplicationDatabaseClass:
+ * @menu_reload_required: Class handler for the #XfdashboardApplicationDatabaseClass::menu-reload-required signal
+ * @application_added: Class handler for the #XfdashboardApplicationDatabaseClass::application-added signal
+ * @application_removed: Class handler for the #XfdashboardApplicationDatabaseClass::application-removed signal
+ *
+ * The #XfdashboardApplicationTrackerClass structure contains only private data
+ */
 struct _XfdashboardApplicationDatabaseClass
 {
 	/*< private >*/
@@ -61,15 +76,16 @@ struct _XfdashboardApplicationDatabaseClass
 	GObjectClass							parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	void (*menu_reload_required)(XfdashboardApplicationDatabase *self);
 
 	void (*application_added)(XfdashboardApplicationDatabase *self, GAppInfo *inAppInfo);
 	void (*application_removed)(XfdashboardApplicationDatabase *self, GAppInfo *inAppInfo);
 };
 
+
 /* Public API */
-GType xfdashboard_application_database_get_type(void);
+GType xfdashboard_application_database_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_application_database_is_loaded(const XfdashboardApplicationDatabase *self);
 gboolean xfdashboard_application_database_load(XfdashboardApplicationDatabase *self, GError **outError);

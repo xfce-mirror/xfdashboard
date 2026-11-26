@@ -4,7 +4,7 @@
  *                         size of monitor within screen and also a flag
  *                         if this monitor is the primary one.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,11 +24,15 @@
  * 
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/x11/window-tracker-monitor-x11.h>
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <gdk/gdkx.h>
+#include <gdk/x11/gdkx.h>
 
 #include <libxfdashboard/window-tracker-monitor.h>
 #include <libxfdashboard/debug.h>
@@ -39,12 +43,9 @@ static void _xfdashboard_window_tracker_monitor_x11_x11_window_tracker_monitor_i
 
 struct _XfdashboardWindowTrackerMonitorX11Private
 {
-	/* Properties related */
-	gint				monitorIndex;
-	gboolean			isPrimary;
-
 	/* Instance related */
-	GdkScreen			*screen;
+	GdkMonitor			*gdkMonitor;
+	gboolean			isPrimary;
 	GdkRectangle		geometry;
 };
 
@@ -59,9 +60,7 @@ enum
 {
 	PROP_0,
 
-	/* Overriden properties of interface: XfdashboardWindowTrackerMonitor */
-	PROP_MONITOR_INDEX,
-	PROP_IS_PRIMARY,
+	PROP_MONITOR,
 
 	PROP_LAST
 };
@@ -71,66 +70,109 @@ static GParamSpec* XfdashboardWindowTrackerMonitorX11Properties[PROP_LAST]={ 0, 
 
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Set primary monitor flag */
-static void _xfdashboard_window_tracker_monitor_x11_update_primary(XfdashboardWindowTrackerMonitorX11 *self)
+/* Get monitor index */
+static guint _xfdashboard_window_tracker_monitor_x11_get_monitor_index(XfdashboardWindowTrackerMonitorX11 *self)
 {
 	XfdashboardWindowTrackerMonitorX11Private	*priv;
+	GdkDisplay									*display;
+	GListModel									*monitors;
+	guint										index;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(self), 0);
+	g_return_val_if_fail(self->priv->gdkMonitor, 0);
+
+	priv=self->priv;
+
+	/* Get list of monitors from display */
+	display=GDK_X11_DISPLAY(gdk_monitor_get_display(priv->gdkMonitor));
+	monitors=gdk_display_get_monitors(display);
+
+	/* Iterate through list of monitor and lookup the monitor this objects
+	 * references. If found, return the index of currently iterated item.
+	 */
+	for(index=0; index<g_list_model_get_n_items(monitors); index++)
+	{
+		GdkMonitor								*monitor;
+
+		/* Get monitor at currently iterated item */
+		monitor=g_list_model_get_item(monitors, index);
+		if(!monitor) continue;
+
+		/* Return index if currently iterated monitor matches this one */
+		if(monitor==priv->gdkMonitor)
+		{
+			/* Release allocated resources */
+			g_object_unref(monitor);
+
+			/* Return index of currently iterate monitor */
+			return(index);
+		}
+
+		/* Release allocated resources */
+		g_object_unref(monitor);
+	}
+
+	/* If we get here, we did not find the index and return 0 instead */
+	return(0);
+}
+
+/* Set primary monitor flag */
+static void _xfdashboard_window_tracker_monitor_x11_on_primary_changed(XfdashboardWindowTrackerMonitorX11 *self,
+																		GParamSpec *inParamSpec,
+																		gpointer inUserData)
+{
+	XfdashboardWindowTrackerMonitorX11Private	*priv;
+	GdkDisplay									*display;
 	gboolean									isPrimary;
 	GdkMonitor									*primaryMonitor;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(self));
-	g_return_if_fail(self->priv->monitorIndex>=0);
+	g_return_if_fail(self->priv->gdkMonitor);
 
 	priv=self->priv;
+	isPrimary=FALSE;
 
 	/* Get primary flag */
-	primaryMonitor=gdk_display_get_monitor(gdk_screen_get_display(priv->screen), priv->monitorIndex);
-	isPrimary=gdk_monitor_is_primary(primaryMonitor);
+	display=GDK_X11_DISPLAY(gdk_monitor_get_display(priv->gdkMonitor));
+	primaryMonitor=gdk_x11_display_get_primary_monitor(display);
+	if(primaryMonitor)
+	{
+		isPrimary=(primaryMonitor==priv->gdkMonitor ? TRUE : FALSE);
+		g_object_unref(primaryMonitor);
+	}
 
 	/* Set value if changed */
 	if(priv->isPrimary!=isPrimary)
 	{
 		XFDASHBOARD_DEBUG(self, WINDOWS,
 							"Monitor %d changes primary state from %s to %s",
-							priv->monitorIndex,
+							_xfdashboard_window_tracker_monitor_x11_get_monitor_index(self),
 							priv->isPrimary ? "yes" : "no",
 							isPrimary ? "yes" : "no");
 
 		/* Set value */
 		priv->isPrimary=isPrimary;
 
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowTrackerMonitorX11Properties[PROP_IS_PRIMARY]);
-
 		/* Emit signal */
 		g_signal_emit_by_name(self, "primary-changed");
 	}
 }
 
-/* Update monitor geometry */
-static void _xfdashboard_window_tracker_monitor_x11_update_geometry(XfdashboardWindowTrackerMonitorX11 *self)
+/* Signal handler for geometry of monitor has chaned */
+static void _xfdashboard_window_tracker_monitor_x11_on_geometry_changed(XfdashboardWindowTrackerMonitorX11 *self,
+																		GParamSpec *inParamSpec,
+																		gpointer inUserData)
 {
 	XfdashboardWindowTrackerMonitorX11Private	*priv;
 	GdkRectangle								geometry;
-	gint										numberMonitors;
-	GdkDisplay									*display;
-	GdkMonitor									*monitor;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR_X11(self));
-	g_return_if_fail(self->priv->monitorIndex>=0);
+	g_return_if_fail(self->priv->gdkMonitor);
 
 	priv=self->priv;
 
-	/* Get number of monitors */
-	display=gdk_screen_get_display(priv->screen);
-	numberMonitors=gdk_display_get_n_monitors(display);
-
-	/* Check if monitor is valid */
-	if(priv->monitorIndex>=numberMonitors) return;
-
-	/* Get monitor geometry */
-	monitor=gdk_display_get_monitor(display, priv->monitorIndex);
-	gdk_monitor_get_geometry(monitor, &geometry);
+	/* Get geometry of window and update screen size */
+	gdk_monitor_get_geometry(priv->gdkMonitor, &geometry);
 
 	/* Set value if changed */
 	if(geometry.x!=priv->geometry.x ||
@@ -148,62 +190,58 @@ static void _xfdashboard_window_tracker_monitor_x11_update_geometry(XfdashboardW
 		g_signal_emit_by_name(self, "geometry-changed");
 		XFDASHBOARD_DEBUG(self, WINDOWS,
 							"Monitor %d moved to %d,%d and resized to %dx%d",
-							priv->monitorIndex,
+							_xfdashboard_window_tracker_monitor_x11_get_monitor_index(self),
 							priv->geometry.x, priv->geometry.y,
 							priv->geometry.width, priv->geometry.height);
 	}
 }
 
-/* Number of monitors, primary monitor or size of any monitor changed */
-static void _xfdashboard_window_tracker_monitor_x11_on_monitors_changed(XfdashboardWindowTrackerMonitorX11 *self,
-																		gpointer inUserData)
-{
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR_X11(self));
-	g_return_if_fail(GDK_IS_SCREEN(inUserData));
-
-	/* Update primary monitor flag */
-	_xfdashboard_window_tracker_monitor_x11_update_primary(self);
-
-	/* Update geometry of monitor */
-	_xfdashboard_window_tracker_monitor_x11_update_geometry(self);
-}
-
-/* Set monitor index this object belongs to and to monitor */
-static void _xfdashboard_window_tracker_monitor_x11_set_index(XfdashboardWindowTrackerMonitorX11 *self,
-																gint inIndex)
+/* Set monitor this object belongs to which it should monitor */
+static void _xfdashboard_window_tracker_monitor_x11_set_monitor(XfdashboardWindowTrackerMonitorX11 *self,
+																GdkMonitor *inMonitor)
 {
 	XfdashboardWindowTrackerMonitorX11Private		*priv;
-	G_GNUC_UNUSED gint											numberMonitors;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR_X11(self));
-	g_return_if_fail(inIndex>=0);
+	g_return_if_fail(GDK_IS_MONITOR(inMonitor));
 
 	priv=self->priv;
-
-	/* Get number of monitors */
-	numberMonitors=gdk_display_get_n_monitors(gdk_screen_get_display(priv->screen));
-	g_return_if_fail(inIndex<numberMonitors);
 
 	/* Freeze notification */
 	g_object_freeze_notify(G_OBJECT(self));
 
 	/* Set value if changed */
-	if(priv->monitorIndex!=inIndex)
+	if(priv->gdkMonitor!=inMonitor)
 	{
+		/* Release old value if set */
+		if(priv->gdkMonitor)
+		{
+			/* Disconnect signal handlers */
+			g_signal_handlers_disconnect_by_data(priv->gdkMonitor, self);
+
+			/* Release allocated resources */
+			g_object_unref(priv->gdkMonitor);
+			priv->gdkMonitor=NULL;
+		}
+
 		/* Set value */
-		priv->monitorIndex=inIndex;
+		priv->gdkMonitor=g_object_ref(inMonitor);
 
 		/* Update primary monitor flag */
-		_xfdashboard_window_tracker_monitor_x11_update_primary(self);
+		_xfdashboard_window_tracker_monitor_x11_on_primary_changed(self, NULL, NULL);
 
 		/* Update geometry of monitor */
-		_xfdashboard_window_tracker_monitor_x11_update_geometry(self);
+		_xfdashboard_window_tracker_monitor_x11_on_geometry_changed(self, NULL, NULL);
 
-		/* Connect signals now we have a valid monitor index set */
-		g_signal_connect_swapped(priv->screen, "monitors-changed", G_CALLBACK(_xfdashboard_window_tracker_monitor_x11_on_monitors_changed), self);
+		/* Connect signals now we have a valid monitor set */
+		g_signal_connect_swapped(priv->gdkMonitor,
+									"notify::geometry",
+									G_CALLBACK(_xfdashboard_window_tracker_monitor_x11_on_geometry_changed),
+									self);
+		/* TODO: Find a way to get notified that primary monitor has changed */
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowTrackerMonitorX11Properties[PROP_MONITOR_INDEX]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWindowTrackerMonitorX11Properties[PROP_MONITOR]);
 	}
 
 	/* Thaw notification */
@@ -231,14 +269,12 @@ static gboolean _xfdashboard_window_tracker_monitor_x11_x11_window_tracker_monit
 static gint _xfdashboard_window_tracker_monitor_x11_x11_window_tracker_monitor_get_number(XfdashboardWindowTrackerMonitor *inMonitor)
 {
 	XfdashboardWindowTrackerMonitorX11			*self;
-	XfdashboardWindowTrackerMonitorX11Private	*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR_X11(inMonitor), 0);
 
 	self=XFDASHBOARD_WINDOW_TRACKER_MONITOR_X11(inMonitor);
-	priv=self->priv;
 
-	return(priv->monitorIndex);
+	return(_xfdashboard_window_tracker_monitor_x11_get_monitor_index(self));
 }
 
 /* Get geometry of monitor */
@@ -283,10 +319,14 @@ static void _xfdashboard_window_tracker_monitor_x11_dispose(GObject *inObject)
 	XfdashboardWindowTrackerMonitorX11Private	*priv=self->priv;
 
 	/* Release allocated resources */
-	if(priv->screen)
+	if(priv->gdkMonitor)
 	{
-		g_signal_handlers_disconnect_by_data(priv->screen, self);
-		priv->screen=NULL;
+		/* Disconnect signal handlers */
+		g_signal_handlers_disconnect_by_data(priv->gdkMonitor, self);
+
+		/* Release allocated resources */
+		g_object_unref(priv->gdkMonitor);
+		priv->gdkMonitor=NULL;
 	}
 
 	/* Call parent's class dispose method */
@@ -303,8 +343,8 @@ static void _xfdashboard_window_tracker_monitor_x11_set_property(GObject *inObje
 
 	switch(inPropID)
 	{
-		case PROP_MONITOR_INDEX:
-			_xfdashboard_window_tracker_monitor_x11_set_index(self, g_value_get_int(inValue));
+		case PROP_MONITOR:
+			_xfdashboard_window_tracker_monitor_x11_set_monitor(self, g_value_get_object(inValue));
 			break;
 
 		default:
@@ -323,12 +363,8 @@ static void _xfdashboard_window_tracker_monitor_x11_get_property(GObject *inObje
 
 	switch(inPropID)
 	{
-		case PROP_IS_PRIMARY:
-			g_value_set_boolean(outValue, priv->isPrimary);
-			break;
-
-		case PROP_MONITOR_INDEX:
-			g_value_set_uint(outValue, priv->monitorIndex);
+		case PROP_MONITOR:
+			g_value_set_object(outValue, priv->gdkMonitor);
 			break;
 
 		default:
@@ -345,7 +381,6 @@ static void xfdashboard_window_tracker_monitor_x11_class_init(XfdashboardWindowT
 {
 	GObjectClass						*gobjectClass=G_OBJECT_CLASS(klass);
 	XfdashboardWindowTrackerMonitor		*monitorIface;
-	GParamSpec							*paramSpec;
 
 	/* Reference interface type to lookup properties etc. */
 	monitorIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_WINDOW_TRACKER_MONITOR);
@@ -356,13 +391,12 @@ static void xfdashboard_window_tracker_monitor_x11_class_init(XfdashboardWindowT
 	gobjectClass->get_property=_xfdashboard_window_tracker_monitor_x11_get_property;
 
 	/* Define properties */
-	paramSpec=g_object_interface_find_property(monitorIface, "is-primary");
-	XfdashboardWindowTrackerMonitorX11Properties[PROP_IS_PRIMARY]=
-		g_param_spec_override("is-primary", paramSpec);
-
-	paramSpec=g_object_interface_find_property(monitorIface, "monitor-index");
-	XfdashboardWindowTrackerMonitorX11Properties[PROP_MONITOR_INDEX]=
-		g_param_spec_override("monitor-index", paramSpec);
+	XfdashboardWindowTrackerMonitorX11Properties[PROP_MONITOR]=
+		g_param_spec_object("monitor",
+							"Monitor",
+							"The wrapped GDK monitor",
+							GDK_TYPE_MONITOR,
+							G_PARAM_READWRITE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWindowTrackerMonitorX11Properties);
 
@@ -380,9 +414,7 @@ static void xfdashboard_window_tracker_monitor_x11_init(XfdashboardWindowTracker
 	priv=self->priv=xfdashboard_window_tracker_monitor_x11_get_instance_private(self);
 
 	/* Set default values */
-	priv->monitorIndex=-1;
-	priv->isPrimary=FALSE;
-	priv->screen=gdk_screen_get_default();
+	priv->gdkMonitor=NULL;
 	priv->geometry.x=0;
 	priv->geometry.y=0;
 	priv->geometry.width=0;

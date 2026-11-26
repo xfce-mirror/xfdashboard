@@ -1,7 +1,7 @@
 /*
  * theme-layout: A theme used for build and layout objects by XML files
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,7 +28,7 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
 G_BEGIN_DECLS
 
@@ -36,10 +36,10 @@ G_BEGIN_DECLS
 /**
  * XfdashboardThemeLayoutBuildGet:
  * @XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES: Get #GPtrArray of pointer to
- *   defined focusable actors. Caller must free returned #GPtrArray with
+ *   defined focusable widgets. Caller must free returned #GPtrArray with
  *   g_ptr_array_unref().
- * @XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS: Get #ClutterActor which
- *   should gain the focus. Caller must unref returned #ClutterActor with
+ * @XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS: Get #GtkWidget which
+ *   should gain the focus. Caller must unref returned #GtkWidget with
  *   g_object_unref().
  *
  * The extra data to fetch when building an object from theme layout.
@@ -49,6 +49,7 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_LAYOUT_BUILD_GET >*/
 	XFDASHBOARD_THEME_LAYOUT_BUILD_GET_FOCUSABLES=0,
 	XFDASHBOARD_THEME_LAYOUT_BUILD_GET_SELECTED_FOCUS
 } XfdashboardThemeLayoutBuildGet;
+
 
 /* Object declaration */
 #define XFDASHBOARD_TYPE_THEME_LAYOUT				(xfdashboard_theme_layout_get_type())
@@ -93,6 +94,7 @@ struct _XfdashboardThemeLayoutClass
 	/* Virtual functions */
 };
 
+
 /* Errors */
 /**
  * XFDASHBOARD_THEME_LAYOUT_ERROR:
@@ -117,8 +119,9 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_LAYOUT_ERROR >*/
 	XFDASHBOARD_THEME_LAYOUT_ERROR_MALFORMED,
 } XfdashboardThemeLayoutError;
 
+
 /* Public API */
-GType xfdashboard_theme_layout_get_type(void);
+GType xfdashboard_theme_layout_get_type(void) G_GNUC_CONST;
 
 XfdashboardThemeLayout* xfdashboard_theme_layout_new(void);
 
@@ -126,9 +129,9 @@ gboolean xfdashboard_theme_layout_add_file(XfdashboardThemeLayout *self,
 											const gchar *inPath,
 											GError **outError);
 
-ClutterActor* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *self,
-														const gchar *inID,
-														...);
+GtkWidget* xfdashboard_theme_layout_build_interface(XfdashboardThemeLayout *self,
+													const gchar *inID,
+													...);
 
 G_END_DECLS
 

@@ -1,7 +1,7 @@
 /*
  * settings: A generic class containing the settings
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -24,20 +24,27 @@
 /**
  * SECTION:settings
  * @short_description: The settings class
- * @include: xfdashboard/settings.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * This class #XfdashboardSettings contains all settings for this
- * library.
+ * library. It is extensible as well as connectable to different configuration
+ * backends by subclassing. If not subclassed, no configuration backend is used
+ * and all settings are volatile, i.e. in memory and will neither read from or
+ * written to any storage.
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/settings.h>
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/applications-search-provider.h>
-#include <libxfdashboard/utils.h>
+// TODO: #include <libxfdashboard/applications-search-provider.h>
+// TODO: #include <libxfdashboard/enums.h>
 #include <libxfdashboard/marshal.h>
-#include <libxfdashboard/enums.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -59,7 +66,7 @@ struct _XfdashboardSettingsPrivate
 	gboolean										reselectThemeFocusOnResume;
 
 	/* Application search provider settings */
-	XfdashboardApplicationsSearchProviderSortMode	applicationsSearchProviderSortMode;
+	// TODO: XfdashboardApplicationsSearchProviderSortMode	applicationsSearchProviderSortMode;
 
 	/* Applications view provider settings */
 	gboolean										applicationsViewShowAllApps;
@@ -105,7 +112,7 @@ enum
 	PROP_RESELECT_THEME_FOCUS_ON_RESUME,
 
 	/* Application search provider settings */
-	PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+	// TODO: PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
 
 	/* Applications view provider settings */
 	PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS,
@@ -140,6 +147,7 @@ static guint XfdashboardSettingsSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
+
 #define DEFAULT_THEME											"xfdashboard"
 #define DEFAULT_ALLOW_SUBWINDOWS								TRUE
 #define DEFAULT_ALWAYS_LAUNCH_NEW_INSTANCE						TRUE
@@ -155,74 +163,74 @@ static guint XfdashboardSettingsSignals[SIGNAL_LAST]={ 0, };
 #define DEFAULT_SEARCH_VIEW_DELAY_SEARCH_TIMEOUT				0
 #define DEFAULT_WINDOWS_VIEW_SCROLL_EVENT_CHANGES_WORKSPACE		FALSE
 
-typedef struct _XfdashboardSettingsPluginEntry					XfdashboardSettingsPluginEntry;
-struct _XfdashboardSettingsPluginEntry
-{
-	XfdashboardPlugin				*plugin;
-	XfdashboardPluginSettings		*pluginSettings;
-	guint							pluginSettingsChangedSignalID;
-};
+// TODO: typedef struct _XfdashboardSettingsPluginEntry					XfdashboardSettingsPluginEntry;
+// TODO: struct _XfdashboardSettingsPluginEntry
+// TODO: {
+	// TODO: XfdashboardPlugin				*plugin;
+	// TODO: XfdashboardPluginSettings		*pluginSettings;
+	// TODO: guint							pluginSettingsChangedSignalID;
+// TODO: };
 
 /* Free plugin settings entry */
-static void _xfdashboard_settings_plugin_entry_free(XfdashboardSettingsPluginEntry *inData)
-{
-	g_return_if_fail(inData);
+// TODO: static void _xfdashboard_settings_plugin_entry_free(XfdashboardSettingsPluginEntry *inData)
+// TODO: {
+	// TODO: g_return_if_fail(inData);
 
-	XFDASHBOARD_DEBUG(NULL, PLUGINS,
-						"Unregistered plugin '%s' for plugin settings at settings",
-						inData->plugin ? xfdashboard_plugin_get_id(inData->plugin) : "<unknown>");
+	// TODO: XFDASHBOARD_DEBUG(NULL, PLUGINS,
+						// TODO: "Unregistered plugin '%s' for plugin settings at settings",
+						// TODO: inData->plugin ? xfdashboard_plugin_get_id(inData->plugin) : "<unknown>");
 
-	/* Release allocated resources */
-	if(inData->pluginSettings)
-	{
-		if(inData->pluginSettingsChangedSignalID)
-		{
-			g_signal_handler_disconnect(inData->pluginSettings, inData->pluginSettingsChangedSignalID);
-		}
-		g_object_unref(inData->pluginSettings);
-	}
+	// TODO: /* Release allocated resources */
+	// TODO: if(inData->pluginSettings)
+	// TODO: {
+		// TODO: if(inData->pluginSettingsChangedSignalID)
+		// TODO: {
+			// TODO: g_signal_handler_disconnect(inData->pluginSettings, inData->pluginSettingsChangedSignalID);
+		// TODO: }
+		// TODO: g_object_unref(inData->pluginSettings);
+	// TODO: }
 
-	/* Release entry */
-	g_free(inData);
-}
+	// TODO: /* Release entry */
+	// TODO: g_free(inData);
+// TODO: }
 
 /* A plugin settings object has changed its settings */
 static void _xfdashboard_settings_on_plugin_settings_changed(XfdashboardSettings *self,
 																GParamSpec *inParamSpec,
 																gpointer inUserData)
 {
-	XfdashboardSettingsPrivate			*priv;
-	XfdashboardPluginSettings			*pluginSettings;
-	GList								*iter;
-	XfdashboardSettingsPluginEntry		*entry;
+	// TODO: XfdashboardSettingsPrivate			*priv;
+	// TODO: XfdashboardPluginSettings			*pluginSettings;
+	// TODO: GList								*iter;
+	// TODO: XfdashboardSettingsPluginEntry		*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN_SETTINGS(inUserData));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN_SETTINGS(inUserData));
 
-	priv=self->priv;
-	pluginSettings=XFDASHBOARD_PLUGIN_SETTINGS(inUserData);
+	// TODO: priv=self->priv;
+	// TODO: pluginSettings=XFDASHBOARD_PLUGIN_SETTINGS(inUserData);
 
-	/* Lookup plugin for plugin setting, retrieve its plugin ID and emit signal */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Lookup plugin for plugin setting, retrieve its plugin ID and emit signal */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin has the requested ID and return it
-		 * if it matches.
-		 */
-		if(entry->pluginSettings==pluginSettings)
-		{
-			/* Emit "changed" signal with plugin ID as a plugin settings was changed */
-			g_signal_emit(self,
-							XfdashboardSettingsSignals[SIGNAL_CHANGED], g_param_spec_get_name_quark(inParamSpec),
-							xfdashboard_plugin_get_id(entry->plugin),
-							inParamSpec);
-			return;
-		}
-	}
+		// TODO: /* Check if iterated plugin has the requested ID and return it
+		 // TODO: * if it matches.
+		 // TODO: */
+		// TODO: if(entry->pluginSettings==pluginSettings)
+		// TODO: {
+			// TODO: /* Emit "changed" signal with plugin ID as a plugin settings was changed */
+			// TODO: g_signal_emit(self,
+							// TODO: XfdashboardSettingsSignals[SIGNAL_CHANGED], g_param_spec_get_name_quark(inParamSpec),
+							// TODO: xfdashboard_plugin_get_id(entry->plugin),
+							// TODO: inParamSpec);
+			// TODO: return;
+		// TODO: }
+	// TODO: }
 }
 
 /* Set the list of file locations where to load and merge key and mouse bindings
@@ -458,7 +466,7 @@ static void _xfdashboard_settings_dispose(GObject *inObject)
 
 	if(priv->plugins)
 	{
-		g_list_free_full(priv->plugins, (GDestroyNotify)_xfdashboard_settings_plugin_entry_free);
+		// TODO: g_list_free_full(priv->plugins, (GDestroyNotify)_xfdashboard_settings_plugin_entry_free);
 		priv->plugins=NULL;
 	}
 
@@ -526,9 +534,9 @@ static void _xfdashboard_settings_set_property(GObject *inObject,
 			break;
 
 		/* Applications search provider settings */
-		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
-			xfdashboard_settings_set_applications_search_sort_mode(self, g_value_get_flags(inValue));
-			break;
+		// TODO: case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
+			// TODO: xfdashboard_settings_set_applications_search_sort_mode(self, g_value_get_flags(inValue));
+			// TODO: break;
 
 		/* Applications view provider settings */
 		case PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS:
@@ -632,9 +640,9 @@ static void _xfdashboard_settings_get_property(GObject *inObject,
 			break;
 
 		/* Application search provider settings */
-		case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
-			g_value_set_flags(outValue, self->priv->applicationsSearchProviderSortMode);
-			break;
+		// TODO: case PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE:
+			// TODO: g_value_set_flags(outValue, self->priv->applicationsSearchProviderSortMode);
+			// TODO: break;
 
 		/* Applications view provider settings */
 		case PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS:
@@ -709,9 +717,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:allow-subwindows:
 	 *
-	 * A flag indicating if live windows should also show sub-windows like dialogs etc.
-	 * within the main window. If set to %TRUE they will be shown and not shown if
-	 * set to %FALSE.
+	 * A flag indicating if live windows should also show sub-windows like
+	 * dialogs etc. within the main window. If set to %TRUE they will be shown
+	 * and not shown if set to %FALSE.
 	 */
 	XfdashboardSettingsProperties[PROP_ALLOW_SUBWINDOWS]=
 		g_param_spec_boolean("allow-subwindows",
@@ -723,8 +731,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enabled-plugins:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the name of the
-	 * plugin to load and enable.
+	 * A %NULL-terminated list of strings where each one contains the name of
+	 * the plugin to load and enable.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLED_PLUGINS]=
 		g_param_spec_boxed("enabled-plugins",
@@ -736,8 +744,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:favourites:
 	 *
-	 * A %NULL-terminated list of strings where each one contains either the desktop ID
-	 * or an absolute file path to the desktop file of a favourite.
+	 * A %NULL-terminated list of strings where each one contains either the
+	 * desktop ID or an absolute file path to the desktop file of a favourite.
 	 */
 	XfdashboardSettingsProperties[PROP_FAVOURITES]=
 		g_param_spec_boxed("favourites",
@@ -749,10 +757,11 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:always-launch-new-instance:
 	 *
-	 * A flag indicating if a new instance should an application choosen, e.g. at quicklaunch,
-	 * should be launched. If set to %TRUE, always a new instance will be launched. If set
-	 * to %FALSE an already running instance will be brought to front if existing, otherwise
-	 * it launches an instance of chosen application.
+	 * A flag indicating if a new instance should an application choosen, e.g.
+	 * at quicklaunch, should be launched. If set to %TRUE, always a new
+	 * instance will be launched. If set to %FALSE an already running instance
+	 * will be brought to front if existing, otherwise it launches an instance
+	 * of chosen application.
 	 */
 	XfdashboardSettingsProperties[PROP_ALWAYS_LAUNCH_NEW_INSTANCE]=
 		g_param_spec_boolean("always-launch-new-instance",
@@ -764,13 +773,15 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enable-unmapped-window-workaround:
 	 *
-	 * A flag indicating if a workaround for unmapped windows should be enabled. If set to %TRUE
-	 * this workaround is enabled and if set to %FALSE it is disabled.
+	 * A flag indicating if a workaround for unmapped windows should be enabled.
+	 * If set to %TRUE this workaround is enabled and if set to %FALSE it is
+	 * disabled.
 	 *
-	 * This option is usually only useful at desktop running on an X11 server. The workaround for
-	 * window being unmapped is to map them again to make a still image from the window content and
-	 * then to unmap the window again. As long as the window is unmapped the still image is shown
-	 * as window content.
+	 * This option is usually only useful at desktops running on a X11 server.
+	 * The workaround for windows being unmapped is to map them again to make a
+	 * still image from the window content and then to unmap the window again.
+	 * As long as the window is unmapped the still image is shown as its window
+	 * content.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLE_WORKAROUND_UNMAPPED_WINDOW]=
 		g_param_spec_boolean("enable-unmapped-window-workaround",
@@ -782,8 +793,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:window-content-creation-priority:
 	 *
-	 * A string defining the priority how fast the initial window content image should be created.
-	 * Possible values are: immediate, high, normal and low.
+	 * A string defining the priority how fast the initial window content image
+	 * should be created. Possible values are: immediate, high, normal and low.
 	 */
 	XfdashboardSettingsProperties[PROP_WINDOW_CONTENT_CREATION_PRIORITY]=
 		g_param_spec_string("window-content-creation-priority",
@@ -795,8 +806,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:enable-animations:
 	 *
-	 * A flag indicating if animations as specified at theme should be applied and run. If set to
-	 * %TRUE then animations are run and if set to %FALSE no animation is played at all.
+	 * A flag indicating if animations as specified at theme should be applied
+	 * and run. If set to %TRUE then animations are enabled and run and if set
+	 * to %FALSE then they are disabled and no animation is played at all.
 	 */
 	XfdashboardSettingsProperties[PROP_ENABLE_ANIMATIONS]=
 		g_param_spec_boolean("enable-animations",
@@ -806,12 +818,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardSettings:delay-search-timeout:
+	 * XfdashboardSettings:min-notification-timeout:
 	 *
-	 * The number of milliseconds to wait at least before a hiding a notification.
-	 * The duration how long a notification is shown will be calculated but might
-	 * be less than this value so this value defines how long a notification must
-	 * be displayed at least.
+	 * The number of milliseconds to wait at least before hiding a notification.
+	 * The duration how long a notification is shown might be calculated but
+	 * will never be less than this value so this value defines how long a
+	 * notification must  be displayed at least.
 	 */
 	XfdashboardSettingsProperties[PROP_NOTIFICATION_TIMEOUT]=
 		g_param_spec_uint("min-notification-timeout",
@@ -825,10 +837,10 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:reset-search-on-resume:
 	 *
-	 * A flag indicating if any started and running search should be stopped and resetted
-	 * when application resumes. If set to %TRUE the search box will be emptied resulting
-	 * in the active running search to be stopped. If set to %FALSE nothing happens when
-	 * application resumes.
+	 * A flag indicating if any started and running search should be stopped and
+	 * resetted when application resumes. If set to %TRUE the search box will be
+	 * emptied resulting in the active running search to be stopped. If set to
+	 * %FALSE nothing happens when application resumes.
 	 */
 	XfdashboardSettingsProperties[PROP_RESET_SEARCH_ON_RESUME]=
 		g_param_spec_boolean("reset-search-on-resume",
@@ -853,9 +865,10 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:reselect-theme-focus-on-resume:
 	 *
-	 * A flag indicating if to focus the actor as it was defined at theme when the application resumes.
-	 * If set to %TRUE then the actor which has set the focus at theme will get the focus. If set to
-	 * %FALSE the previous focus will be tried to be restored.
+	 * A flag indicating if to focus the actor as it was defined at theme when
+	 * the application resumes. If set to %TRUE then the actor which has set the
+	 * focus at the theme will get the focus. If set to %FALSE the previous
+	 * focus will be tried to be restored.
 	 */
 	XfdashboardSettingsProperties[PROP_RESELECT_THEME_FOCUS_ON_RESUME]=
 		g_param_spec_boolean("reselect-theme-focus-on-resume",
@@ -870,20 +883,20 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	 * The sort mode how applications should be sorted in search result returned
 	 * by applications search provider.
 	 */
-	XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]=
-		g_param_spec_flags("applications-search-sort-mode",
-							"Application search provider: Sort mode",
-							"The sort mode of applications in applications search provider",
-							XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
-							DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	// TODO: XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]=
+		// TODO: g_param_spec_flags("applications-search-sort-mode",
+							// TODO: "Application search provider: Sort mode",
+							// TODO: "The sort mode of applications in applications search provider",
+							// TODO: XFDASHBOARD_TYPE_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+							// TODO: DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE,
+							// TODO: G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
 	 * XfdashboardSettings:show-all-applications:
 	 *
-	 * A flag if set to %TRUE the applications in applications will all be shown at once without
-	 * any (sub-)menu. If set to %FALSE then category menus containing the corresponding
-	 * applications will be shown instead.
+	 * A flag if set to %TRUE the applications in applications will all be shown
+	 * at once without any (sub-)menu. If set to %FALSE then category menus
+	 * containing the corresponding applications will be shown instead.
 	 */
 	XfdashboardSettingsProperties[PROP_APPLICATIONS_VIEW_SHOW_ALL_APPS]=
 		g_param_spec_boolean("show-all-applications",
@@ -909,9 +922,9 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:scroll-event-changes-workspace:
 	 *
-	 * A flag indicating if the mouse wheel will generate events to scroll through the available
-	 * workspaces. If set to %TRUE this option will be enabled and if set to %FALSE then it will
-	 * be disabled.
+	 * A flag indicating if the mouse wheel will generate events to scroll
+	 * through the available workspaces. If set to %TRUE this option will be
+	 * enabled and if set to %FALSE then it will be disabled.
 	 */
 	XfdashboardSettingsProperties[PROP_WINDOWS_VIEW_SCROLL_EVENT_CHANGES_WORKSPACE]=
 		g_param_spec_boolean("scroll-event-changes-workspace",
@@ -923,10 +936,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:binding-files:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the file location of a binding
-	 * file. The binding files are loaded in the given order and merged wherby the latter bindings
-	 * override the former ones. If a file in this list does not exist, it will be skipped silently.
-	 * Set to %NULL or leave the default value untouched if not interested in any binding.
+	 * A %NULL-terminated list of strings where each one contains the file
+	 * location of a binding file. The binding files are loaded in the given
+	 * order and merged wherby the latter bindings override the former ones. If
+	 * a file in this list does not exist, it will be skipped silently. Set to
+	 * %NULL or leave the default value untouched if not interested in any
+	 * binding.
 	 */
 	XfdashboardSettingsProperties[PROP_BINDING_FILES]=
 		g_param_spec_boxed("binding-files",
@@ -938,11 +953,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:theme-search-paths:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the path the lookup a requested
-	 * theme at. The theme is looked up in the order given at this search path list and the first
-	 * path containing it will be used. Even if it is possible to set it to %NULL or to keep the
-	 * default empty value, it is not adviced not to set this property as no theme can be loaded
-	 * in this case.
+	 * A %NULL-terminated list of strings where each one contains the path where
+	 * to lookup a requested theme at. The theme is looked up in the order given
+	 * at this search path list and the first path containing it will be used.
+	 * Even if it is possible to set it to %NULL or to keep the default empty
+	 * value, it is not adviced not to set this property as no theme can be
+	 * loaded in this case resulting in this library not to run at all.
 	 */
 	XfdashboardSettingsProperties[PROP_THEME_SEARCH_PATHS]=
 		g_param_spec_boxed("theme-search-paths",
@@ -954,11 +970,12 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:plugin-search-paths:
 	 *
-	 * A %NULL-terminated list of strings where each one contains the path the lookup a requested
-	 * plug-in at. The plug-in is looked up in the order given at this search path list and the first
-	 * path containing it will be used. Even if it is possible to set it to %NULL or to keep the
-	 * default empty value, it is not adviced not to set this property as as no plugin can be loaded
-	 * in this case.
+	 * A %NULL-terminated list of strings where each one contains the path where
+	 * to lookup a requested plug-in at. The plug-in is looked up in the order
+	 * given at this search path list and the first path containing it will be
+	 * used. Even if it is possible to set it to %NULL or to keep the default
+	 * empty value, it is not adviced not to set this property as as no plugin
+	 * can be loaded in this case.
 	 */
 	XfdashboardSettingsProperties[PROP_PLUGIN_SEARCH_PATHS]=
 		g_param_spec_boxed("plugin-search-paths",
@@ -970,8 +987,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:config-path:
 	 *
-	 * The base path of configuration files of application or NULL to disable application specific
-	 * configuration files.
+	 * The base path of configuration files of application or NULL to disable
+	 * application specific configuration files.
 	 */
 	XfdashboardSettingsProperties[PROP_CONFIG_PATH]=
 		g_param_spec_string("config-path",
@@ -983,7 +1000,8 @@ static void xfdashboard_settings_class_init(XfdashboardSettingsClass *klass)
 	/**
 	 * XfdashboardSettings:data-path:
 	 *
-	 * The base path of data files of application or NULL to disable application specific data files.
+	 * The base path of data files of application or NULL to disable application
+	 * specific data files.
 	 */
 	XfdashboardSettingsProperties[PROP_DATA_PATH]=
 		g_param_spec_string("data-path",
@@ -1048,7 +1066,7 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
 	priv->dataPath=NULL;
 
 	/* Set default applications search provider settings */
-	priv->applicationsSearchProviderSortMode=DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE;
+	// TODO: priv->applicationsSearchProviderSortMode=DEFAULT_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE;
 
 	/* Set default applications view settings */
 	priv->applicationsViewShowAllApps=DEFAULT_APPLICATIONS_VIEW_SHOW_ALL_APPS;
@@ -1066,180 +1084,180 @@ static void xfdashboard_settings_init(XfdashboardSettings *self)
 
 /* IMPLEMENTATION: Public API */
 
-/**
- * xfdashboard_settings_add_plugin:
- * @self: A #XfdashboardSettings
- * @inPlugin: The plugin and its plugin settings to add to this settings
- *
- * Adds the plugin at @inPlugin with its plugin settings at settings at @self.
- */
-void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
-{
-	XfdashboardSettingsPrivate		*priv;
-	XfdashboardSettingsClass		*klass;
-	GList							*iter;
-	XfdashboardPluginSettings		*settings;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_add_plugin:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPlugin: The plugin and its plugin settings to add to this settings
+ // TODO: *
+ // TODO: * Adds the plugin at @inPlugin with its plugin settings at settings at @self.
+ // TODO: */
+// TODO: void xfdashboard_settings_add_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: XfdashboardSettingsClass		*klass;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardPluginSettings		*settings;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
 
-	priv=self->priv;
-	klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
+	// TODO: priv=self->priv;
+	// TODO: klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
 
-	/* Check if plugin is already added to list */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Check if plugin is already added to list */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin is the same as the one to add and return
-		 * immediately if they match.
-		 */
-		if(entry->plugin==inPlugin ||
-			g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
-		{
-			g_warning("Plugin settings for plugin '%s' is already registered",
-						xfdashboard_plugin_get_id(inPlugin));
-			return;
-		}
-	}
+		// TODO: /* Check if iterated plugin is the same as the one to add and return
+		 // TODO: * immediately if they match.
+		 // TODO: */
+		// TODO: if(entry->plugin==inPlugin ||
+			// TODO: g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
+		// TODO: {
+			// TODO: g_warning("Plugin settings for plugin '%s' is already registered",
+						// TODO: xfdashboard_plugin_get_id(inPlugin));
+			// TODO: return;
+		// TODO: }
+	// TODO: }
 
-	/* Get settings of plugin loaded */
-	settings=xfdashboard_plugin_get_settings(inPlugin);
+	// TODO: /* Get settings of plugin loaded */
+	// TODO: settings=xfdashboard_plugin_get_settings(inPlugin);
 
-	/* If we get here the plugin is not added yet, so set up plugin entry,
-	 * connect signals and add to list. Do not take a reference on plugin as
-	 * it will prevent the plugin to get unloaded.
-	 */
-	entry=g_new0(XfdashboardSettingsPluginEntry, 1);
-	entry->plugin=inPlugin;
-	if(settings)
-	{
-		entry->pluginSettings=g_object_ref(settings);
-		entry->pluginSettingsChangedSignalID=
-			g_signal_connect_swapped(settings,
-										"changed",
-										G_CALLBACK(_xfdashboard_settings_on_plugin_settings_changed),
-										self);
-	}
+	// TODO: /* If we get here the plugin is not added yet, so set up plugin entry,
+	 // TODO: * connect signals and add to list. Do not take a reference on plugin as
+	 // TODO: * it will prevent the plugin to get unloaded.
+	 // TODO: */
+	// TODO: entry=g_new0(XfdashboardSettingsPluginEntry, 1);
+	// TODO: entry->plugin=inPlugin;
+	// TODO: if(settings)
+	// TODO: {
+		// TODO: entry->pluginSettings=g_object_ref(settings);
+		// TODO: entry->pluginSettingsChangedSignalID=
+			// TODO: g_signal_connect_swapped(settings,
+										// TODO: "changed",
+										// TODO: G_CALLBACK(_xfdashboard_settings_on_plugin_settings_changed),
+										// TODO: self);
+	// TODO: }
 
-	/* Add new plugin and its plugin settings to list */ 
-	priv->plugins=g_list_prepend(priv->plugins, entry);
+	// TODO: /* Add new plugin and its plugin settings to list */ 
+	// TODO: priv->plugins=g_list_prepend(priv->plugins, entry);
 
-	/* Call virtual funtion for plugin added */
-	if(klass->plugin_added)
-	{
-		(klass->plugin_added)(self, inPlugin);
-	}
+	// TODO: /* Call virtual funtion for plugin added */
+	// TODO: if(klass->plugin_added)
+	// TODO: {
+		// TODO: (klass->plugin_added)(self, inPlugin);
+	// TODO: }
 
-	XFDASHBOARD_DEBUG(self, PLUGINS,
-						"Added plugin '%s' with plugin settings %s to settings",
-						xfdashboard_plugin_get_id(inPlugin),
-						settings ? G_OBJECT_TYPE_NAME(settings) : "<null>");
-}
+	// TODO: XFDASHBOARD_DEBUG(self, PLUGINS,
+						// TODO: "Added plugin '%s' with plugin settings %s to settings",
+						// TODO: xfdashboard_plugin_get_id(inPlugin),
+						// TODO: settings ? G_OBJECT_TYPE_NAME(settings) : "<null>");
+// TODO: }
 
-/**
- * xfdashboard_settings_remove_plugin:
- * @self: A #XfdashboardSettings
- * @inPlugin: The plugin with its plugin settings to remove from this settings
- *
- * Removes the plugin at @inPlugin with its plugin settings from settings at @self.
- */
-void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
-{
-	XfdashboardSettingsPrivate		*priv;
-	XfdashboardSettingsClass		*klass;
-	GList							*iter;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_remove_plugin:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPlugin: The plugin with its plugin settings to remove from this settings
+ // TODO: *
+ // TODO: * Removes the plugin at @inPlugin with its plugin settings from settings at @self.
+ // TODO: */
+// TODO: void xfdashboard_settings_remove_plugin(XfdashboardSettings *self, XfdashboardPlugin *inPlugin)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: XfdashboardSettingsClass		*klass;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
 
-	priv=self->priv;
-	klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
+	// TODO: priv=self->priv;
+	// TODO: klass=XFDASHBOARD_SETTINGS_GET_CLASS(self);
 
-	/* Lookup entries matching requested plugin to remove */
-	iter=priv->plugins;
-	while(iter)
-	{
-		GList						*currentIter;
+	// TODO: /* Lookup entries matching requested plugin to remove */
+	// TODO: iter=priv->plugins;
+	// TODO: while(iter)
+	// TODO: {
+		// TODO: GList						*currentIter;
 
-		/* Get next entry to iterate */
-		currentIter=iter;
-		iter=g_list_next(iter);
+		// TODO: /* Get next entry to iterate */
+		// TODO: currentIter=iter;
+		// TODO: iter=g_list_next(iter);
 
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)currentIter->data;
-		if(!entry) continue;
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)currentIter->data;
+		// TODO: if(!entry) continue;
 
-		/* If this entry matches the requested plugin, remove it */
-		if(entry->plugin==inPlugin ||
-			g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
-		{
-			/* Remove entry from list */
-			priv->plugins=g_list_remove_link(priv->plugins, currentIter);
+		// TODO: /* If this entry matches the requested plugin, remove it */
+		// TODO: if(entry->plugin==inPlugin ||
+			// TODO: g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), xfdashboard_plugin_get_id(inPlugin))==0)
+		// TODO: {
+			// TODO: /* Remove entry from list */
+			// TODO: priv->plugins=g_list_remove_link(priv->plugins, currentIter);
 
-			/* Call virtual funtion for plugin removed */
-			if(klass->plugin_removed)
-			{
-				(klass->plugin_removed)(self, entry->plugin);
-			}
+			// TODO: /* Call virtual funtion for plugin removed */
+			// TODO: if(klass->plugin_removed)
+			// TODO: {
+				// TODO: (klass->plugin_removed)(self, entry->plugin);
+			// TODO: }
 
-			/* Release entry itself */
-			XFDASHBOARD_DEBUG(self, PLUGINS,
-								"Removed plugin '%s' with plugin settings %s from settings",
-								xfdashboard_plugin_get_id(entry->plugin),
-								entry->pluginSettings ? G_OBJECT_TYPE_NAME(entry->pluginSettings) : "<null>");
-			_xfdashboard_settings_plugin_entry_free(entry);
-			g_list_free(currentIter);
-		}
-	}
-}
+			// TODO: /* Release entry itself */
+			// TODO: XFDASHBOARD_DEBUG(self, PLUGINS,
+								// TODO: "Removed plugin '%s' with plugin settings %s from settings",
+								// TODO: xfdashboard_plugin_get_id(entry->plugin),
+								// TODO: entry->pluginSettings ? G_OBJECT_TYPE_NAME(entry->pluginSettings) : "<null>");
+			// TODO: _xfdashboard_settings_plugin_entry_free(entry);
+			// TODO: g_list_free(currentIter);
+		// TODO: }
+	// TODO: }
+// TODO: }
 
-/**
- * xfdashboard_settings_lookup_plugin_by_id:
- * @self: A #XfdashboardSettings
- * @inPluginID: The plugin's ID to lookup
- *
- * Iterates through the list of plugins added at settings at @self and returns
- * the plugin of type #XfdashboardPlugin matching the requested plugin ID at
- * @inPluginID.
- *
- * Return value: The plugin of type #XfdashboardPlugin found or %NULL if plugin
- *   was not found.
- */
-XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID)
-{
-	XfdashboardSettingsPrivate		*priv;
-	GList							*iter;
-	XfdashboardSettingsPluginEntry	*entry;
+// TODO: /**
+ // TODO: * xfdashboard_settings_lookup_plugin_by_id:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inPluginID: The plugin's ID to lookup
+ // TODO: *
+ // TODO: * Iterates through the list of plugins added at settings at @self and returns
+ // TODO: * the plugin of type #XfdashboardPlugin matching the requested plugin ID at
+ // TODO: * @inPluginID.
+ // TODO: *
+ // TODO: * Returns: The plugin of type #XfdashboardPlugin found or %NULL if plugin
+ // TODO: *   was not found.
+ // TODO: */
+// TODO: XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings *self, const gchar *inPluginID)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
+	// TODO: GList							*iter;
+	// TODO: XfdashboardSettingsPluginEntry	*entry;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), NULL);
-	g_return_val_if_fail(inPluginID && *inPluginID, NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), NULL);
+	// TODO: g_return_val_if_fail(inPluginID && *inPluginID, NULL);
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Iterate through list of plugins and lookup requested ID */
-	for(iter=priv->plugins; iter; iter=g_list_next(iter))
-	{
-		/* Get iterated registered plugin */
-		entry=(XfdashboardSettingsPluginEntry*)iter->data;
-		if(!entry) continue;
+	// TODO: /* Iterate through list of plugins and lookup requested ID */
+	// TODO: for(iter=priv->plugins; iter; iter=g_list_next(iter))
+	// TODO: {
+		// TODO: /* Get iterated registered plugin */
+		// TODO: entry=(XfdashboardSettingsPluginEntry*)iter->data;
+		// TODO: if(!entry) continue;
 
-		/* Check if iterated plugin has the requested ID and return it
-		 * if it matches.
-		 */
-		if(g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), inPluginID)==0)
-		{
-			return(entry->plugin);
-		}
-	}
+		// TODO: /* Check if iterated plugin has the requested ID and return it
+		 // TODO: * if it matches.
+		 // TODO: */
+		// TODO: if(g_strcmp0(xfdashboard_plugin_get_id(entry->plugin), inPluginID)==0)
+		// TODO: {
+			// TODO: return(entry->plugin);
+		// TODO: }
+	// TODO: }
 
-	/* If we get here the plugin ID was not found, so return NULL */
-	return(NULL);
-}
+	// TODO: /* If we get here the plugin ID was not found, so return NULL */
+	// TODO: return(NULL);
+// TODO: }
 
 /**
  * xfdashboard_settings_get_theme:
@@ -1247,7 +1265,7 @@ XfdashboardPlugin* xfdashboard_settings_lookup_plugin_by_id(XfdashboardSettings 
  *
  * Retrieves the name of theme in settings at @self.
  *
- * Return value: The name of theme
+ * Returns: (transfer none): The name of theme
  */
 const gchar* xfdashboard_settings_get_theme(XfdashboardSettings *self)
 {
@@ -1296,10 +1314,10 @@ void xfdashboard_settings_set_theme(XfdashboardSettings *self, const gchar *inTh
  * xfdashboard_settings_get_allow_subwindows:
  * @self: A #XfdashboardSettings
  *
- * Retrieve if live windows (actors derived from type #XfdashboardLiveWindow) should
- * show their corresponding sub-windows from settings at @self.
+ * Retrieve if live windows (actors derived from type #XfdashboardLiveWindow)
+ * should show their corresponding sub-windows from settings at @self.
  *
- * Return value: %TRUE if sub-windows should be shown, otherwise %FALSE
+ * Returns: %TRUE if sub-windows should be shown, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_allow_subwindows(XfdashboardSettings *self)
 {
@@ -1313,10 +1331,10 @@ gboolean xfdashboard_settings_get_allow_subwindows(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inAllowSubwindows: Whether to show sub-windows of a live window
  *
- * Sets if live windows (actors derived from type #XfdashboardLiveWindow) should also show
- * their corresponding sub-windows, like dialogs etc., above the live window it shows in
- * settings at @self. If @inAllowSubwindows set to %TRUE then they will be shown and if set
- * to %FALSE they will not be shown.
+ * Sets if live windows (actors derived from type #XfdashboardLiveWindow) should
+ * also show their corresponding sub-windows, like dialogs etc., above the live
+ * window it shows in settings at @self. If @inAllowSubwindows set to %TRUE then
+ * they will be shown and if set to %FALSE they will not be shown.
  */
 void xfdashboard_settings_set_allow_subwindows(XfdashboardSettings *self, gboolean inAllowSubwindows)
 {
@@ -1343,8 +1361,8 @@ void xfdashboard_settings_set_allow_subwindows(XfdashboardSettings *self, gboole
  *
  * Retrieve the list of enabled plugins in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing
- *   the names of plugins enabled or %NULL if no plugin was enabled
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing the names of plugins enabled or %NULL if no plugin was enabled
  *   at all.
  */
 const gchar** xfdashboard_settings_get_enabled_plugins(XfdashboardSettings *self)
@@ -1400,9 +1418,10 @@ void xfdashboard_settings_set_enabled_plugins(XfdashboardSettings *self, const g
  *
  * Retrieve the list of favourite applications in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing either the
- *   desktop ID or an absolute file path to the desktop file of the favourite
- *   application or %NULL if no favourite application was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing either the desktop ID or an absolute file path to the desktop
+ *   file of the favourite application or %NULL if no favourite application was
+ *   set at all.
  */
 const gchar** xfdashboard_settings_get_favourites(XfdashboardSettings *self)
 {
@@ -1416,11 +1435,11 @@ const gchar** xfdashboard_settings_get_favourites(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inFavourites: The list of favourite applications
  *
- * Sets the list of favourite applications from @inFavourites in settings at @self.
- * The list of favourite applications at @inFavourites must be a %NULL-terminated
- * list of strings where each string contains either the desktop ID or an absolute
- * file path to the desktop file of that favourite application or set @inFavourites
- * to %NULL for an empty list.
+ * Sets the list of favourite applications from @inFavourites in settings at
+ * @self. The list of favourite applications at @inFavourites must be a
+ * %NULL-terminated list of strings where each string contains either the
+ * desktop ID or an absolute file path to the desktop file of that favourite
+ * application or set @inFavourites to %NULL for an empty list.
  */
 void xfdashboard_settings_set_favourites(XfdashboardSettings *self, const gchar **inFavourites)
 {
@@ -1458,7 +1477,7 @@ void xfdashboard_settings_set_favourites(XfdashboardSettings *self, const gchar 
  * Retrieve if always new instances of chosen applications should be launched
  * from settings at @self.
  *
- * Return value: %TRUE if always new instances should be launched, otherwise %FALSE
+ * Returns: %TRUE if always new instances should be launched, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_always_launch_new_instance(XfdashboardSettings *self)
 {
@@ -1470,12 +1489,14 @@ gboolean xfdashboard_settings_get_always_launch_new_instance(XfdashboardSettings
 /**
  * xfdashboard_settings_set_always_launch_new_instance:
  * @self: A #XfdashboardSettings
- * @inAlwaysLaunchNewInstance: Whether to always launch new instances of applications
+ * @inAlwaysLaunchNewInstance: Whether to always launch new instances of
+ *   application
  *
- * Sets if always a new instance of an application should be launched in settings
- * at @self. If @inAlwaysLaunchNewInstance is set to %TRUE, always a new instance
- * of chosen application will be launched. If it is set to %FALSE an already running
- * instance will be brought to front if existing, otherwise it launches an instance.
+ * Sets if always a new instance of an application should be launched in
+ * settings at @self. If @inAlwaysLaunchNewInstance is set to %TRUE, always a
+ * new instance of chosen application will be launched. If it is set to %FALSE
+ * an already running instance will be brought to front if existing, otherwise
+ * it launches an instance.
  */
 void xfdashboard_settings_set_always_launch_new_instance(XfdashboardSettings *self, gboolean inAlwaysLaunchNewInstance)
 {
@@ -1503,7 +1524,7 @@ void xfdashboard_settings_set_always_launch_new_instance(XfdashboardSettings *se
  * Retrieve if a workaround for unmapped windows should be enabled from settings
  * at @self.
  *
- * Return value: %TRUE if this workaround should enabled, otherwise %FALSE
+ * Returns: %TRUE if this workaround should enabled, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_enable_workaround_unmapped_window(XfdashboardSettings *self)
 {
@@ -1515,12 +1536,13 @@ gboolean xfdashboard_settings_get_enable_workaround_unmapped_window(XfdashboardS
 /**
  * xfdashboard_settings_set_enable_workaround_unmapped_window:
  * @self: A #XfdashboardSettings
- * @inEnableWorkaroundUnmappedWindow: Whether to enable a workaround for unmapped windows
+ * @inEnableWorkaroundUnmappedWindow: Whether to enable a workaround for
+ *   unmapped windows
  *
- * Sets if a workaround for unmapped windows should be enabled in settings at @self.
- * If @inEnableWorkaroundUnmappedWindow is set to %TRUE, the workaround for unmapped
- * windows is enabled and will be used. If it is set to %FALSE, it is disabled and
- * will not be used.
+ * Sets if a workaround for unmapped windows should be enabled in settings at
+ * @self. If @inEnableWorkaroundUnmappedWindow is set to %TRUE, the workaround
+ * for unmapped windows is enabled and will be used. If it is set to %FALSE, it
+ * is disabled and will not be used.
  */
 void xfdashboard_settings_set_enable_workaround_unmapped_window(XfdashboardSettings *self, gboolean inEnableWorkaroundUnmappedWindow)
 {
@@ -1547,7 +1569,7 @@ void xfdashboard_settings_set_enable_workaround_unmapped_window(XfdashboardSetti
  *
  * Retrieves the priority of window content creation from settings at @self.
  *
- * Return value: The priority
+ * Returns: (transfer none): The priority
  */
 const gchar* xfdashboard_settings_get_window_content_creation_priority(XfdashboardSettings *self)
 {
@@ -1599,7 +1621,7 @@ void xfdashboard_settings_set_window_content_creation_priority(XfdashboardSettin
  *
  * Retrieve if animations are enabled from settings at @self.
  *
- * Return value: %TRUE if animations are enabled, otherwise %FALSE
+ * Returns: %TRUE if animations are enabled, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_enable_animations(XfdashboardSettings *self)
 {
@@ -1613,9 +1635,9 @@ gboolean xfdashboard_settings_get_enable_animations(XfdashboardSettings *self)
  * @self: A #XfdashboardSettings
  * @inEnableAnimations: Whether to enable a workaround for unmapped windows
  *
- * Sets if animations as specified at theme should be applied and run in settings
- * at @self. If @inEnableAnimations is set to %TRUE, then animations are enabled
- * and run. If it is set to %FALSE no animation is played at all.
+ * Sets if animations as specified at theme should be applied and run in
+ * settings at @self. If @inEnableAnimations is set to %TRUE, then animations
+ * are enabled and run. If it is set to %FALSE no animation is played at all.
  */
 void xfdashboard_settings_set_enable_animations(XfdashboardSettings *self, gboolean inEnableAnimations)
 {
@@ -1643,7 +1665,7 @@ void xfdashboard_settings_set_enable_animations(XfdashboardSettings *self, gbool
  * Retrieve the minimum duration notifications are displayed from settings
  * at @self.
  *
- * Return value: The duration in milliseconds.
+ * Returns: The duration in milliseconds.
  */
 guint xfdashboard_settings_get_notification_timeout(XfdashboardSettings *self)
 {
@@ -1686,7 +1708,7 @@ void xfdashboard_settings_set_notification_timeout(XfdashboardSettings *self, gu
  * Retrieve if active searchs should be stopped and resetted when application
  * resumes from settings at @self.
  *
- * Return value: %TRUE if active searches should be stopped and resetted,
+ * Returns: %TRUE if active searches should be stopped and resetted,
  *   otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_reset_search_on_resume(XfdashboardSettings *self)
@@ -1699,12 +1721,13 @@ gboolean xfdashboard_settings_get_reset_search_on_resume(XfdashboardSettings *se
 /**
  * xfdashboard_settings_set_reset_search_on_resume:
  * @self: A #XfdashboardSettings
- * @inResetSearchOnResume: Whether to reset active searches when application resumes
+ * @inResetSearchOnResume: Whether to reset active searches when application
+ *   resumes
  *
- * Sets if any active and running search should be stopped and resetted in settings
- * at @self. If @inResetSearchOnResume is set to %TRUE, the search box will be emptied
- * resulting in any active running search to be stopped and resetted. If it is set
- * to %FALSE nothing happens when application resumes.
+ * Sets if any active and running search should be stopped and resetted in
+ * settings at @self. If @inResetSearchOnResume is set to %TRUE, the search box
+ * will be emptied resulting in any active running search to be stopped and
+ * resetted. If it is set to %FALSE nothing happens when application resumes.
  */
 void xfdashboard_settings_set_reset_search_on_resume(XfdashboardSettings *self, gboolean inResetSearchOnResume)
 {
@@ -1729,10 +1752,10 @@ void xfdashboard_settings_set_reset_search_on_resume(XfdashboardSettings *self, 
  * xfdashboard_settings_get_switch_to_view_on_resume:
  * @self: A #XfdashboardSettings
  *
- * Retrieves the ID of view to switch to when application resumes from
- * settings at @self.
+ * Retrieves the ID of view to switch to when application resumes from settings
+ * at @self.
  *
- * Return value: The view ID
+ * Returns: (transfer none): The view ID
  */
 const gchar* xfdashboard_settings_get_switch_to_view_on_resume(XfdashboardSettings *self)
 {
@@ -1787,7 +1810,7 @@ void xfdashboard_settings_set_switch_to_view_on_resume(XfdashboardSettings *self
  * Retrieve if to focus the actor as it was defined at theme when application
  * resumes from settings at @self.
  *
- * Return value: %TRUE if actor should be refocused, otherwise %FALSE
+ * Returns: %TRUE if actor should be refocused, otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_reselect_theme_focus_on_resume(XfdashboardSettings *self)
 {
@@ -1799,13 +1822,14 @@ gboolean xfdashboard_settings_get_reselect_theme_focus_on_resume(XfdashboardSett
 /**
  * xfdashboard_settings_set_reselect_theme_focus_on_resume:
  * @self: A #XfdashboardSettings
- * @inReselectThemeFocusOnResume: Whether to refocus the actor as defined at theme
- *   when application resumes
+ * @inReselectThemeFocusOnResume: Whether to refocus the actor as defined at
+ *   theme when application resumes
  *
  * Sets if the actor, as defined at theme, should be focused when applications
- * resumes in settings at @self. If @inReselectThemeFocusOnResume is set to %TRUE,
- * the actor which has set the focus set at theme will get the focus when application
- * resumes. If it is set to %FALSE, the previous focus will be tried to be restored.
+ * resumes in settings at @self. If @inReselectThemeFocusOnResume is set to
+ * %TRUE, the actor which has set the focus set at theme will get the focus when
+ * application resumes. If it is set to %FALSE, the previous focus will be tried
+ * to be restored.
  */
 void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings *self, gboolean inReselectThemeFocusOnResume)
 {
@@ -1826,59 +1850,59 @@ void xfdashboard_settings_set_reselect_theme_focus_on_resume(XfdashboardSettings
 	}
 }
 
-/**
- * xfdashboard_settings_get_applications_search_sort_mode:
- * @self: A #XfdashboardSettings
- *
- * Retrieve the sort mode of applications of applications search provider from
- * settings at @self.
- *
- * Return value: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
- */
-XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), FALSE);
+// TODO: /**
+ // TODO: * xfdashboard_settings_get_applications_search_sort_mode:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: *
+ // TODO: * Retrieve the sort mode of applications of applications search provider from
+ // TODO: * settings at @self.
+ // TODO: *
+ // TODO: * Returns: The sort mode of type #XfdashboardApplicationsSearchProviderSortMode
+ // TODO: */
+// TODO: XfdashboardApplicationsSearchProviderSortMode xfdashboard_settings_get_applications_search_sort_mode(XfdashboardSettings *self)
+// TODO: {
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SETTINGS(self), FALSE);
 
-	return(self->priv->applicationsSearchProviderSortMode);
-}
+	// TODO: return(self->priv->applicationsSearchProviderSortMode);
+// TODO: }
 
-/**
- * xfdashboard_settings_set_applications_search_sort_mode:
- * @self: A #XfdashboardSettings
- * @inApplicationsSearchProviderSortMode: The sort mode of applications at
- *   applications search provider
- *
- * Sets the sort mode of applications from applications search provider in settings
- * at @self. The sort mode at @inApplicationsSearchProviderSortMode can be a
- * combination of the flags of type #XfdashboardApplicationsSearchProviderSortMode.
- */
-void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode)
-{
-	XfdashboardSettingsPrivate		*priv;
+// TODO: /**
+ // TODO: * xfdashboard_settings_set_applications_search_sort_mode:
+ // TODO: * @self: A #XfdashboardSettings
+ // TODO: * @inApplicationsSearchProviderSortMode: The sort mode of applications at
+ // TODO: *   applications search provider
+ // TODO: *
+ // TODO: * Sets the sort mode of applications from applications search provider in settings
+ // TODO: * at @self. The sort mode at @inApplicationsSearchProviderSortMode can be a
+ // TODO: * combination of the flags of type #XfdashboardApplicationsSearchProviderSortMode.
+ // TODO: */
+// TODO: void xfdashboard_settings_set_applications_search_sort_mode(XfdashboardSettings *self, XfdashboardApplicationsSearchProviderSortMode inApplicationsSearchProviderSortMode)
+// TODO: {
+	// TODO: XfdashboardSettingsPrivate		*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_SETTINGS(self));
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Set value if changed */
-	if(priv->applicationsSearchProviderSortMode!=inApplicationsSearchProviderSortMode)
-	{
-		/* Set value */
-		priv->applicationsSearchProviderSortMode=inApplicationsSearchProviderSortMode;
+	// TODO: /* Set value if changed */
+	// TODO: if(priv->applicationsSearchProviderSortMode!=inApplicationsSearchProviderSortMode)
+	// TODO: {
+		// TODO: /* Set value */
+		// TODO: priv->applicationsSearchProviderSortMode=inApplicationsSearchProviderSortMode;
 
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]);
-	}
-}
+		// TODO: /* Notify about property change */
+		// TODO: g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSettingsProperties[PROP_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE]);
+	// TODO: }
+// TODO: }
 
 /**
  * xfdashboard_settings_get_show_all_applications:
  * @self: A #XfdashboardSettings
  *
- * Retrieve if applications in applications view are shown all at once or with menus
- * from settings at @self.
+ * Retrieve if applications in applications view are shown all at once or with
+ * menus from settings at @self.
  *
- * Return value: %TRUE if all applications should be shown at once without menus,
+ * Returns: %TRUE if all applications should be shown at once without menus,
  *   otherwise %FALSE to show applications structured in menus
  */
 gboolean xfdashboard_settings_get_show_all_applications(XfdashboardSettings *self)
@@ -1925,7 +1949,7 @@ void xfdashboard_settings_set_show_all_applications(XfdashboardSettings *self, g
  * Retrieve the duration to wait before the initial search is performed from
  * settings at @self.
  *
- * Return value: The duration in milliseconds.
+ * Returns: The duration in milliseconds.
  */
 guint xfdashboard_settings_get_delay_search_timeout(XfdashboardSettings *self)
 {
@@ -1940,7 +1964,8 @@ guint xfdashboard_settings_get_delay_search_timeout(XfdashboardSettings *self)
  * @inSearchViewDelaySearchTimeout: The minimum timeout for notifications
  *
  * Sets the duration to wait before the initial search is performed in settings
- * at @self. The duration is specified in milliseconds at @inSearchViewDelaySearchTimeout.
+ * at @self. The duration is specified in milliseconds at
+ * @inSearchViewDelaySearchTimeout.
  */
 void xfdashboard_settings_set_delay_search_timeout(XfdashboardSettings *self, guint inSearchViewDelaySearchTimeout)
 {
@@ -1968,7 +1993,7 @@ void xfdashboard_settings_set_delay_search_timeout(XfdashboardSettings *self, gu
  * Retrieve if scolling through workspaces with mouse wheel in windows view is
  * enabled from settings at @self.
  *
- * Return value: %TRUE if scrolling through workspaces with mouse wheel is enabled,
+ * Returns: %TRUE if scrolling through workspaces with mouse wheel is enabled,
  *   otherwise %FALSE
  */
 gboolean xfdashboard_settings_get_scroll_event_changes_workspace(XfdashboardSettings *self)
@@ -1981,13 +2006,13 @@ gboolean xfdashboard_settings_get_scroll_event_changes_workspace(XfdashboardSett
 /**
  * xfdashboard_settings_set_scroll_event_changes_workspace:
  * @self: A #XfdashboardSettings
- * @inWindowsViewScrollEventChangesWorkspace: Whether to enable scrolling though workspace
- *   with mouse wheel at windows view
+ * @inWindowsViewScrollEventChangesWorkspace: Whether to enable scrolling though
+ *   workspace with mouse wheel at windows view
  *
- * Sets if mouse wheel events will scroll through workspaces at windows view in settings
- * at @self. If @inWindowsViewScrollEventChangesWorkspace is set to %TRUE, it enables to scroll
- * through workspaces at windows view with the mouse whell and setting it to %FALSE will disable
- * it.
+ * Sets if mouse wheel events will scroll through workspaces at windows view in
+ * settings at @self. If @inWindowsViewScrollEventChangesWorkspace is set to
+ * %TRUE, it enables to scroll through workspaces at windows view with the mouse
+ * wheel and setting it to %FALSE will disable it.
  */
 void xfdashboard_settings_set_scroll_event_changes_workspace(XfdashboardSettings *self, gboolean inWindowsViewScrollEventChangesWorkspace)
 {
@@ -2012,11 +2037,11 @@ void xfdashboard_settings_set_scroll_event_changes_workspace(XfdashboardSettings
  * xfdashboard_settings_get_binding_files:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of file location to load and merge key and mouse
- * binding from in settings at @self.
+ * Retrieve the list of file location to load and merge key and mouse binding
+ * from in settings at @self.
  *
- * Return value: A %NULL-terminated list of strings containing file
- *   locations or %NULL if no file locations were set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing file locations or %NULL if no file locations were set at all.
  */
 const gchar** xfdashboard_settings_get_binding_files(XfdashboardSettings *self)
 {
@@ -2029,11 +2054,11 @@ const gchar** xfdashboard_settings_get_binding_files(XfdashboardSettings *self)
  * xfdashboard_settings_get_theme_search_paths:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of search paths where to lookup themes at from
- * settings at @self.
+ * Retrieve the list of search paths where to lookup themes at from settings at
+ * @self.
  *
- * Return value: A %NULL-terminated list of strings containing paths
- *   or %NULL if no search path was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing paths or %NULL if no search path was set at all.
  */
 const gchar** xfdashboard_settings_get_theme_search_paths(XfdashboardSettings *self)
 {
@@ -2046,11 +2071,11 @@ const gchar** xfdashboard_settings_get_theme_search_paths(XfdashboardSettings *s
  * xfdashboard_settings_get_plugin_search_paths:
  * @self: A #XfdashboardSettings
  *
- * Retrieve the list of search paths where to lookup plugins at from
- * settings at @self.
+ * Retrieve the list of search paths where to lookup plugins at from settings at
+ * @self.
  *
- * Return value: A %NULL-terminated list of strings containing paths
- *   or %NULL if no search path was set at all.
+ * Returns: (nullable) (transfer none): A %NULL-terminated list of strings
+ *   containing paths or %NULL if no search path was set at all.
  */
 const gchar** xfdashboard_settings_get_plugin_search_paths(XfdashboardSettings *self)
 {
@@ -2069,8 +2094,8 @@ const gchar** xfdashboard_settings_get_plugin_search_paths(XfdashboardSettings *
  * NOTE: To retrieve the base path of configuration files for a specific plugin,
  * use xfdashboard_plugin_get_config_path() instead.
  *
- * Return value: The base path of configuration files or %NULL if support for
- *   configuration files is disabled.
+ * Returns: (nullable) (transfer none): The base path of configuration files or
+ *   %NULL if support for configuration files is disabled.
  */
 const gchar* xfdashboard_settings_get_config_path(XfdashboardSettings *self)
 {
@@ -2083,14 +2108,13 @@ const gchar* xfdashboard_settings_get_config_path(XfdashboardSettings *self)
  * xfdashboard_settings_get_data_path:
  * @self: A #XfdashboardSettings
  *
- * Retrieves the base path of data files of application in settings
- * at @self.
+ * Retrieves the base path of data files of application in settings at @self.
  *
  * NOTE: To retrieve the base path of data files for a specific plugin, use
  * xfdashboard_plugin_get_data_path() instead.
  *
- * Return value: The base path of data files or %NULL if support for
- *   data files is disabled.
+ * Returns: (nullable) (transfer none): The base path of data files or %NULL if
+ *   support for data files is disabled.
  */
 const gchar* xfdashboard_settings_get_data_path(XfdashboardSettings *self)
 {

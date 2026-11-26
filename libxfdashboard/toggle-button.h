@@ -1,24 +1,24 @@
 /*
  * toggle-button: A button which can toggle its state between on and off
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_TOGGLE_BUTTON__
@@ -32,6 +32,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_TOGGLE_BUTTON				(xfdashboard_toggle_button_get_type())
 #define XFDASHBOARD_TOGGLE_BUTTON(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_TOGGLE_BUTTON, XfdashboardToggleButton))
 #define XFDASHBOARD_IS_TOGGLE_BUTTON(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_TOGGLE_BUTTON))
@@ -72,19 +73,17 @@ struct _XfdashboardToggleButtonClass
 	XfdashboardButtonClass			parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	void (*toggled)(XfdashboardToggleButton *self);
 };
 
 /* Public API */
-GType xfdashboard_toggle_button_get_type(void);
+GType xfdashboard_toggle_button_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_toggle_button_new(void);
-ClutterActor* xfdashboard_toggle_button_new_with_text(const gchar *inText);
-ClutterActor* xfdashboard_toggle_button_new_with_icon_name(const gchar *inIconName);
-ClutterActor* xfdashboard_toggle_button_new_with_gicon(GIcon *inIcon);
-ClutterActor* xfdashboard_toggle_button_new_full_with_icon_name(const gchar *inIconName, const gchar *inText);
-ClutterActor* xfdashboard_toggle_button_new_full_with_gicon(GIcon *inIcon, const gchar *inText);
+GtkWidget* xfdashboard_toggle_button_new(void);
+GtkWidget* xfdashboard_toggle_button_new_with_text(const gchar *inText);
+GtkWidget* xfdashboard_toggle_button_new_with_icon(XfdashboardImageInfo *inImageInfo);
+GtkWidget* xfdashboard_toggle_button_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo);
 
 gboolean xfdashboard_toggle_button_get_toggle_state(XfdashboardToggleButton *self);
 void xfdashboard_toggle_button_set_toggle_state(XfdashboardToggleButton *self, gboolean inToggleState);

@@ -1,7 +1,7 @@
 /*
  * xfconf-settings: A class storing settings in xfconf permanently
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,9 +30,12 @@
  * library and stores them at xfconf permanently.
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <common/xfconf-settings.h>
 
-#include <libxfce4ui/libxfce4ui.h>
 #include <xfconf/xfconf.h>
 
 #include <libxfdashboard/debug.h>
@@ -55,63 +58,6 @@ G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardXfconfSettings,
 /* IMPLEMENTATION: Private variables and methods */
 #define XFDASHBOARD_XFCONF_CHANNEL					"xfdashboard"
 #define XFDASHBOARD_XFCONF_SETTINGS_PLUGINS_PATH	"plugins"
-
-#if 0==1
-
-// OLD: #define THEME_NAME_XFCONF_PROP		"/theme"
-#define THEME_NAME_XFCONF_PROP				"theme" -> "xfdashboard" (G_TYPE_STRING)
-
-// OLD: #define SORT_MODE_XFCONF_PROP		"/components/applications-search-provider/sort-mode"
-#define SORT_MODE_XFCONF_PROP				"applications-search-sort-mode" -> XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_SORT_MODE_NONE (enum)
-
-// OLD: #define SHOW_ALL_APPS_XFCONF_PROP	"/components/applications-view/show-all-apps"
-#define SHOW_ALL_APPS_XFCONF_PROP			"show-all-applications" -> FALSE (G_TYPE_BOOLEAN)
-
-#define ALLOW_SUBWINDOWS_XFCONF_PROP		"allow-subwindows" -> TRUE (G_TYPE_BOOLEAN)
-
-#define ENABLED_PLUGINS_XFCONF_PROP			"enabled-plugins" -> [] (Type: G_TYPE_STRV - G_TYPE_BOXED)
-
-#if LIBXFCE4UI_CHECK_VERSION(4, 21, 0)
-#define FAVOURITES_XFCONF_PROP				"favourites" -> [ "xfce-web-browser.desktop", "xfce-mail-reader.desktop", "xfce-file-manager.desktop", "xfce-terminal-emulator.desktop" ]  (Type: G_TYPE_STRV - G_TYPE_BOXED)
-static const gchar*	_xfdashboard_xfconf_settings_default_favourites[]=	{
-																	"xfce-web-browser.desktop",
-																	"xfce-mail-reader.desktop",
-																	"xfce-file-manager.desktop",
-																	"xfce-terminal-emulator.desktop",
-																	NULL
-																};
-#else
-#define FAVOURITES_XFCONF_PROP				"favourites" -> [ "exo-web-browser.desktop", "exo-mail-reader.desktop", "exo-file-manager.desktop", "exo-terminal-emulator.desktop" ]  (Type: G_TYPE_STRV - G_TYPE_BOXED)
-static const gchar*	_xfdashboard_xfconf_settings_default_favourites[]=	{
-																	"exo-web-browser.desktop",
-																	"exo-mail-reader.desktop",
-																	"exo-file-manager.desktop",
-																	"exo-terminal-emulator.desktop",
-																	NULL
-																};
-#endif
-
-#define LAUNCH_NEW_INSTANCE_XFCONF_PROP		"always-launch-new-instance" -> TRUE (G_TYPE_BOOLEAN)
-
-// OLD: #define DELAY_SEARCH_TIMEOUT_XFCONF_PROP	"/components/search-view/delay-search-timeout"
-#define DELAY_SEARCH_TIMEOUT_XFCONF_PROP			"delay-search-timeout" -> 0 (G_TYPE_UINT)
-#define DEFAULT_DELAY_SEARCH_TIMEOUT				0
-
-// OLD: #define SCROLL_EVENT_CHANGES_WORKSPACE_XFCONF_PROP		"/components/windows-view/scroll-event-changes-workspace"
-#define SCROLL_EVENT_CHANGES_WORKSPACE_XFCONF_PROP				"scroll-event-changes-workspace" -> FALSE (G_TYPE_BOOLEAN)
-
-#define WORKAROUND_UNMAPPED_WINDOW_XFCONF_PROP				"enable-unmapped-window-workaround" -> FALSE (G_TYPE_BOOLEAN)
-
-#define WINDOW_CONTENT_CREATION_PRIORITY_XFCONF_PROP		"window-content-creation-priority" -> "immediate" (XFDASHBOARD_TYPE_WINDOW_CONTENT_X11_WORKAROUND_MODE ? string?)
-
-#define ENABLE_ANIMATIONS_XFCONF_PROP		"enable-animations"
-
-#define NOTIFICATION_TIMEOUT_XFCONF_PROP				"min-notification-timeout"
-#define RESET_SEARCH_ON_RESUME_XFCONF_PROP				"reset-search-on-resume"
-#define SWITCH_VIEW_ON_RESUME_XFCONF_PROP				"switch-to-view-on-resume"
-#define RESELECT_THEME_FOCUS_ON_RESUME_XFCONF_PROP		"reselect-theme-focus-on-resume"
-
-#endif
 
 typedef struct _XfdashboardXfconfSettingsBlockedProperty	XfdashboardXfconfSettingsBlockedProperty;
 struct _XfdashboardXfconfSettingsBlockedProperty
@@ -354,33 +300,35 @@ static void _xfdashboard_xfconf_settings_on_settings_changed(XfdashboardSettings
 	 */
 	if(inPluginID)
 	{
-		XfdashboardPlugin					*plugin;
-		XfdashboardPluginSettings			*settings;
+		// TODO: XfdashboardPlugin					*plugin;
+		// TODO: XfdashboardPluginSettings			*settings;
 
-		/* Get plugin for plugin ID provided */
-		plugin=xfdashboard_settings_lookup_plugin_by_id(XFDASHBOARD_SETTINGS(self), inPluginID);
-		if(!plugin)
-		{
-			XFDASHBOARD_DEBUG(self, MISC,
-								"Could not get settings object for unknown plug-in ID '%s'",
-								inPluginID);
-			return;
-		}
+		// TODO: /* Get plugin for plugin ID provided */
+		// TODO: plugin=xfdashboard_settings_lookup_plugin_by_id(XFDASHBOARD_SETTINGS(self), inPluginID);
+		// TODO: if(!plugin)
+		// TODO: {
+			// TODO: XFDASHBOARD_DEBUG(self, MISC,
+								// TODO: "Could not get settings object for unknown plug-in ID '%s'",
+								// TODO: inPluginID);
+			// TODO: return;
+		// TODO: }
 
-		/* Get plugin settings from plugin. If we did not find a settings object
-		 * instance, we cannot modify any settings at it, so return immediately
-		 * and do nothing.
-		 */
-		settings=xfdashboard_plugin_get_settings(plugin);
-		if(!settings)
-		{
-			XFDASHBOARD_DEBUG(self, MISC,
-								"No settings object instance for plug-in ID '%s'",
-								inPluginID);
-			return;
-		}
+		// TODO: /* Get plugin settings from plugin. If we did not find a settings object
+		 // TODO: * instance, we cannot modify any settings at it, so return immediately
+		 // TODO: * and do nothing.
+		 // TODO: */
+		// TODO: settings=xfdashboard_plugin_get_settings(plugin);
+		// TODO: if(!settings)
+		// TODO: {
+			// TODO: XFDASHBOARD_DEBUG(self, MISC,
+								// TODO: "No settings object instance for plug-in ID '%s'",
+								// TODO: inPluginID);
+			// TODO: return;
+		// TODO: }
 
-		pluginSettings=G_OBJECT(settings);
+		// TODO: pluginSettings=G_OBJECT(settings);
+		g_critical("Not implemented yet at %s", __FUNCTION__);
+		return;
 	}
 		else pluginSettings=G_OBJECT(self);
 
@@ -393,7 +341,7 @@ static void _xfdashboard_xfconf_settings_on_settings_changed(XfdashboardSettings
 	transformType=G_TYPE_INVALID;
 	if(G_VALUE_HOLDS_ENUM(&value)) transformType=G_TYPE_INT;
 		else if(G_VALUE_HOLDS_FLAGS(&value)) transformType=G_TYPE_UINT;
-		else if(CLUTTER_VALUE_HOLDS_COLOR(&value)) transformType=G_TYPE_STRING;
+		// TODO: else if(CLUTTER_VALUE_HOLDS_COLOR(&value)) transformType=G_TYPE_STRING;
 
 	if(transformType!=G_TYPE_INVALID)
 	{
@@ -668,32 +616,34 @@ static gboolean _xfdashboard_xfconf_settings_set_settings_value(XfdashboardXfcon
 	 */
 	if(inPluginID)
 	{
-		XfdashboardPlugin					*plugin;
-		XfdashboardPluginSettings			*settings;
+		// TODO: XfdashboardPlugin					*plugin;
+		// TODO: XfdashboardPluginSettings			*settings;
 
-		/* Get plugin for plugin ID provided */
-		plugin=xfdashboard_settings_lookup_plugin_by_id(XFDASHBOARD_SETTINGS(self), inPluginID);
-		if(!plugin)
-		{
-			XFDASHBOARD_DEBUG(self, MISC,
-								"Could not get settings object for unknown plug-in ID '%s'",
-								inPluginID);
-			return(FALSE);
-		}
+		// TODO: /* Get plugin for plugin ID provided */
+		// TODO: plugin=xfdashboard_settings_lookup_plugin_by_id(XFDASHBOARD_SETTINGS(self), inPluginID);
+		// TODO: if(!plugin)
+		// TODO: {
+			// TODO: XFDASHBOARD_DEBUG(self, MISC,
+								// TODO: "Could not get settings object for unknown plug-in ID '%s'",
+								// TODO: inPluginID);
+			// TODO: return(FALSE);
+		// TODO: }
 
-		/* If we did not find a settings object instance, we cannot
-		 * modify any settings at it, so return FALSE.
-		 */
-		settings=xfdashboard_plugin_get_settings(plugin);
-		if(!settings)
-		{
-			XFDASHBOARD_DEBUG(self, MISC,
-								"No settings object instance for plug-in ID '%s'",
-								inPluginID);
-			return(FALSE);
-		}
+		// TODO: /* If we did not find a settings object instance, we cannot
+		 // TODO: * modify any settings at it, so return FALSE.
+		 // TODO: */
+		// TODO: settings=xfdashboard_plugin_get_settings(plugin);
+		// TODO: if(!settings)
+		// TODO: {
+			// TODO: XFDASHBOARD_DEBUG(self, MISC,
+								// TODO: "No settings object instance for plug-in ID '%s'",
+								// TODO: inPluginID);
+			// TODO: return(FALSE);
+		// TODO: }
 
-		pluginSettings=G_OBJECT(settings);
+		// TODO: pluginSettings=G_OBJECT(settings);
+		g_critical("Not implemented yet at %s", __FUNCTION__);
+		return(FALSE);
 	}
 		else pluginSettings=G_OBJECT(self);
 
@@ -908,11 +858,8 @@ static void _xfdashboard_xfconf_settings_initialize_settings(XfdashboardXfconfSe
 
 	priv=self->priv;
 
-	/* Get list of properties from xfconf but return from here and do not
-	 * iterate through properties if we got no property at all.
-	 */
+	/* Get list of properties from xfconf */
 	xfconfProperties=xfconf_channel_get_properties(priv->channel, NULL);
-	if(!xfconfProperties) return;
 
 	/* Iterate through retrieved properties and set settings but skip plugin settings */
 	g_hash_table_iter_init(&iter, xfconfProperties);
@@ -948,13 +895,13 @@ static void _xfdashboard_xfconf_settings_initialize_settings(XfdashboardXfconfSe
 }
 
 /* A plugin was added to settings */
-static void _xfdashboard_xfconf_settings_plugin_added(XfdashboardSettings *inSettings, XfdashboardPlugin *inPlugin)
-{
-	g_return_if_fail(XFDASHBOARD_IS_XFCONF_SETTINGS(inSettings));
-	g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
+// TODO: static void _xfdashboard_xfconf_settings_plugin_added(XfdashboardSettings *inSettings, XfdashboardPlugin *inPlugin)
+// TODO: {
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_XFCONF_SETTINGS(inSettings));
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_PLUGIN(inPlugin));
 
-	_xfdashboard_xfconf_settings_initialize_settings(XFDASHBOARD_XFCONF_SETTINGS(inSettings), xfdashboard_plugin_get_id(inPlugin));
-}
+	// TODO: _xfdashboard_xfconf_settings_initialize_settings(XFDASHBOARD_XFCONF_SETTINGS(inSettings), xfdashboard_plugin_get_id(inPlugin));
+// TODO: }
 
 
 /* IMPLEMENTATION: GObject */
@@ -1000,7 +947,7 @@ static void xfdashboard_xfconf_settings_class_init(XfdashboardXfconfSettingsClas
 	gobjectClass->dispose=_xfdashboard_xfconf_settings_dispose;
 
 	settingsClass->changed=_xfdashboard_xfconf_settings_on_settings_changed;
-	settingsClass->plugin_added=_xfdashboard_xfconf_settings_plugin_added;
+	// TODO: settingsClass->plugin_added=_xfdashboard_xfconf_settings_plugin_added;
 }
 
 /* Object initialization

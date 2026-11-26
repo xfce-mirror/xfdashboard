@@ -1,6 +1,5 @@
 /*
- * popup-menu: A pop-up menu with menu items performing an action when an menu
- *             item was clicked
+ * popup-menu: A pop-up menu with menu items
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -24,21 +23,18 @@
 
 /**
  * SECTION:popup-menu
- * @short_description: A pop-up menu showing items and perfoming an action
-                       when an item was clicked
- * @include: xfdashboard/popup-menu.h
+ * @short_description: A pop-up menu showing with menu items
+ * @include: libxfdashboard/libxfdashboard.h
  *
- * A #XfdashboardPopupMenu implements a drop down menu consisting of a list of
- * #ClutterActor objects as menu items which can be navigated and activated by
- * the user to perform the associated action of the selected menu item.
- *
- * The following example shows how create and activate a #XfdashboardPopupMenu
- * when an actor was clicked.
- * application when clicked:
- *
- * |[<!-- language="C" -->
- * ]|
+ * A #XfdashboardPopupMenu implements a menu consisting of a list of
+ * #GtkWidget objects implementing the #XfdashboardPopupMenuItem interface as
+ * menu items which can be navigated and activated by the user to perform the
+ * associated action of the selected menu item.
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/popup-menu.h>
 
@@ -48,73 +44,66 @@
 #include <math.h>
 
 #include <libxfdashboard/box-layout.h>
+#include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/focus-manager.h>
-#include <libxfdashboard/stylable.h>
-#include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/core.h>
-#include <libxfdashboard/click-action.h>
-#include <libxfdashboard/bindings-pool.h>
-#include <libxfdashboard/button.h>
-#include <libxfdashboard/enums.h>
+#include <libxfdashboard/label.h>
+#include <libxfdashboard/selection-controller.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
 static void _xfdashboard_popup_menu_focusable_iface_init(XfdashboardFocusableInterface *iface);
+static void _xfdashboard_popup_menu_stylable_iface_init(XfdashboardStylableInterface *iface);
 
 struct _XfdashboardPopupMenuPrivate
 {
 	/* Properties related */
-	gboolean						destroyOnCancel;
+	GtkWidget							*source;
 
-	ClutterActor					*source;
-
-	gboolean						showTitle;
-	gboolean						showTitleIcon;
+	gboolean							titleVisible;
+	gchar								*titleText;
+	XfdashboardImageInfo				*titleIcon;
 
 	/* Instance related */
-	gboolean						isActive;
+	gboolean							isActive;
 
-	ClutterActor					*title;
-	ClutterActor					*itemsContainer;
+	GtkWidget							*title;
+	GtkWidget							*itemsContainer;
 
-	XfdashboardWindowTracker		*windowTracker;
+	XfdashboardWindowTracker			*windowTracker;
 
-	XfdashboardFocusManager			*focusManager;
-	gpointer						oldFocusable;
-	gpointer						selectedItem;
+	XfdashboardFocusManager				*focusManager;
+	gpointer							oldFocusable;
+	XfdashboardSelectionController		*selectionController;
 
-	XfdashboardStage				*stage;
-	guint							capturedEventSignalID;
+	XfdashboardStage					*stage;
+	guint								capturedEventSignalID;
 
-	guint							sourceDestroySignalID;
+	guint								sourceDestroySignalID;
 
-	guint							suspendSignalID;
+	guint								suspendSignalID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardPopupMenu,
 						xfdashboard_popup_menu,
-						XFDASHBOARD_TYPE_BACKGROUND,
+						XFDASHBOARD_TYPE_ACTOR,
 						G_ADD_PRIVATE(XfdashboardPopupMenu)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_popup_menu_focusable_iface_init));
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_popup_menu_focusable_iface_init)
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_STYLABLE, _xfdashboard_popup_menu_stylable_iface_init));
 
 /* Properties */
 enum
 {
 	PROP_0,
 
-	PROP_DESTROY_ON_CANCEL,
-
 	PROP_SOURCE,
 
 	PROP_SHOW_TITLE,
 	PROP_TITLE,
-
-	PROP_SHOW_TITLE_ICON,
-	PROP_TITLE_ICON_NAME,
-	PROP_TITLE_GICON,
+	PROP_TITLE_ICON,
 
 	PROP_LAST
 };
@@ -125,12 +114,7 @@ static GParamSpec* XfdashboardPopupMenuProperties[PROP_LAST]={ 0, };
 enum
 {
 	SIGNAL_ACTIVATED,
-	SIGNAL_CANCELLED,
-
-	SIGNAL_ITEM_ACTIVATED,
-
-	SIGNAL_ITEM_ADDED,
-	SIGNAL_ITEM_REMOVED,
+	SIGNAL_DONE,
 
 	SIGNAL_LAST
 };
@@ -165,97 +149,83 @@ static void _xfdashboard_popup_menu_on_application_suspended_changed(Xfdashboard
 							self->priv->source ? G_OBJECT_TYPE_NAME(self->priv->source) : "<nil>",
 							self->priv->source);
 
-		xfdashboard_popup_menu_cancel(self);
+		xfdashboard_popup_menu_done(self);
 	}
 }
 
-/* An event occured after a popup menu was activated so check if popup menu should
- * be cancelled because a button was pressed and release outside the popup menu.
+/* An event occured after a popup menu was activated so check if popup menu
+ * should be cancelled because a button was pressed and release outside the
+ * popup menu. We do not check key events here because they were already handled
+ * by intercepting "key-event" signals of stage.
  */
-static gboolean _xfdashboard_popup_menu_on_captured_event(XfdashboardPopupMenu *self,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
+static gboolean _xfdashboard_popup_menu_on_captured_raw_event(XfdashboardPopupMenu *self,
+																GdkEvent* inEvent,
+																gpointer inUserData)
 {
-	XfdashboardPopupMenuPrivate		*priv;
+	gboolean						cancelPopupMenu;
+	gboolean						eventResult;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(inUserData), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STAGE(inUserData), GDK_EVENT_PROPAGATE);
 
-	priv=self->priv;
+	cancelPopupMenu=FALSE;
+	eventResult=GDK_EVENT_PROPAGATE;
 
 	/* Check if popup menu should be cancelled depending on event */
-	switch(clutter_event_type(inEvent))
+	switch(gdk_event_get_event_type(inEvent))
 	{
-		case CLUTTER_BUTTON_RELEASE:
-			/* If button was released outside popup menu cancel this popup menu */
+		case GDK_KEY_PRESS:
+		case GDK_KEY_RELEASE:
+			/* Only handle the special key "ESC" to prevent the current default
+			 * action for this key to happen, e.g. clearing the search box, as
+			 * we want to use it to cancel this popup menu. All other key
+			 * events, especially those handled by focus manager, should be
+			 * processed as usual.
+			 */
 			{
-				gfloat							x, y, w, h;
-
-				clutter_actor_get_transformed_position(CLUTTER_ACTOR(self), &x, &y);
-				clutter_actor_get_size(CLUTTER_ACTOR(self), &w, &h);
-				if(inEvent->button.x<x ||
-					inEvent->button.x>=(x+w) ||
-					inEvent->button.y<y ||
-					inEvent->button.y>=(y+h))
+				if(!cancelPopupMenu &&
+					gdk_key_event_get_keyval(inEvent)==GDK_KEY_Escape)
 				{
-					/* Cancel popup menu */
-					xfdashboard_popup_menu_cancel(self);
-
-					/* Do not let this event be handled */
-					return(CLUTTER_EVENT_STOP);
+					/* If 'ESC' is pressed but not released yet, then only stop
+					 * the event signal emission but do not cancel pop-up menu.
+					 */
+					eventResult=GDK_EVENT_STOP;
+					if(gdk_event_get_event_type(inEvent)==GDK_KEY_RELEASE)
+					{
+						/* Cancel pop-up menu as the key was released */
+						cancelPopupMenu=TRUE;
+					}
 				}
 			}
 			break;
 
-		case CLUTTER_KEY_PRESS:
-		case CLUTTER_KEY_RELEASE:
-			/* If key press or key release is not a selection action for a focusable
-			 * actor then cancel this popup menu.
+		case GDK_TOUCH_BEGIN:
+		case GDK_BUTTON_RELEASE:
+			/* If button was released or a touch begins outside popup menu,
+			 * cancel this popup menu.
 			 */
 			{
-				GSList							*targetFocusables;
-				const gchar						*action;
-				gboolean						cancelPopupMenu;
+				gdouble							eventX, eventY;
+				gint							translatedX, translatedY;
+				gint							w, h;
 
-				/* Lookup action for event and emit action if a binding was found
-				 * for this event.
+				/* Translate event coordinates from stage coordinate system into
+				 * coordinate system of pop-up menu and check if translated
+				 * coordinates are within the pop-up menu widget, i.e.
+				 * within (0,0)-[width x height].
 				 */
-				targetFocusables=NULL;
-				action=NULL;
-				cancelPopupMenu=FALSE;
-
-				if(xfdashboard_focus_manager_get_event_targets_and_action(priv->focusManager, inEvent, XFDASHBOARD_FOCUSABLE(self), &targetFocusables, &action))
-				{
-					if(!targetFocusables ||
-						!targetFocusables->data ||
-						!XFDASHBOARD_IS_POPUP_MENU(targetFocusables->data))
-					{
-						cancelPopupMenu=TRUE;
-					}
-
-					/* Release allocated resources */
-					g_slist_free_full(targetFocusables, g_object_unref);
-				}
-
-				/* 'ESC' is a special key as it cannot be determined by focus
-				 * manager but it has to be intercepted as this key release
-				 * should only cancel popup-menu but not quit application.
-				 */
-				if(!cancelPopupMenu &&
-					clutter_event_type(inEvent)==CLUTTER_KEY_RELEASE &&
-					inEvent->key.keyval==CLUTTER_KEY_Escape)
-				{
-					cancelPopupMenu=TRUE;
-				}
-
-				/* Cancel popup-menu if requested */
-				if(cancelPopupMenu)
+				w=gtk_widget_get_width(GTK_WIDGET(self));
+				h=gtk_widget_get_height(GTK_WIDGET(self));
+				if(gdk_event_get_position(inEvent, &eventX, &eventY) &&
+					xfdashboard_transform_coords_from_stage_to_widget(GTK_WIDGET(self), eventX, eventY, &translatedX, &translatedY) &&
+					(translatedX<0 || translatedX>=w || translatedY<0 || translatedY>=h))
 				{
 					/* Cancel popup menu */
-					xfdashboard_popup_menu_cancel(self);
+					cancelPopupMenu=TRUE;
 
 					/* Do not let this event be handled */
-					return(CLUTTER_EVENT_STOP);
+					eventResult=GDK_EVENT_STOP;
 				}
 			}
 			break;
@@ -265,104 +235,67 @@ static gboolean _xfdashboard_popup_menu_on_captured_event(XfdashboardPopupMenu *
 			break;
 	}
 
-	/* If we get here then this event passed our filter and can be handled normally */
-	return(CLUTTER_EVENT_PROPAGATE);
-}
-
-/*  Check if menu item is really part of this pop-up menu */
-static gboolean _xfdashboard_popup_menu_contains_menu_item(XfdashboardPopupMenu *self,
-															XfdashboardPopupMenuItem *inMenuItem)
-{
-	ClutterActor			*parent;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem), FALSE);
-
-	/* Iterate through parents and for each XfdashboardPopupMenu found, check
-	 * if it is this pop-up menu and return TRUE if it is.
-	 */
-	parent=clutter_actor_get_parent(CLUTTER_ACTOR(inMenuItem));
-	while(parent)
+	/* Cancel popup-menu if requested */
+	if(cancelPopupMenu)
 	{
-		/* Check if current iterated parent is a XfdashboardPopupMenu and if it
-		 * is this pop-up menu.
-		 */
-		if(XFDASHBOARD_IS_POPUP_MENU(parent) &&
-			XFDASHBOARD_POPUP_MENU(parent)==self)
-		{
-			/* This one is this pop-up menu, so return TRUE here */
-			return(TRUE);
-		}
-
-		/* Continue with next parent */
-		parent=clutter_actor_get_parent(parent);
+		/* Cancel popup menu */
+		xfdashboard_popup_menu_done(self);
 	}
 
-	/* If we get here the "menu item" actor is a menu item of this pop-up menu */
-	return(FALSE);
+	/* Return event result if to further process it or to stop the handling of
+	 * this event.
+	 */
+	return(eventResult);
 }
 
 /* Menu item was activated */
 static void _xfdashboard_popup_menu_on_menu_item_activated(XfdashboardPopupMenu *self,
 															gpointer inUserData)
 {
-	XfdashboardPopupMenuItem		*menuItem;
-
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inUserData));
-
-	menuItem=XFDASHBOARD_POPUP_MENU_ITEM(inUserData);
-
-	/* Emit "item-activated" signal */
-	g_signal_emit(self, XfdashboardPopupMenuSignals[SIGNAL_ITEM_ACTIVATED], 0, menuItem);
 
 	/* Cancel pop-up menu as menu item was activated and its callback function
 	 * was called by its meta object.
 	 */
-	xfdashboard_popup_menu_cancel(self);
+	xfdashboard_popup_menu_done(self);
 }
 
-/* Update visiblity of title actor depending on if title and/or icon of title
- * should be shown or not.
- */
-static void _xfdashboard_popup_menu_update_title_actors_visibility(XfdashboardPopupMenu *self)
+/* Update title actors and their visibility */
+static void _xfdashboard_popup_menu_update_title_actors(XfdashboardPopupMenu *self)
 {
 	XfdashboardPopupMenuPrivate		*priv;
 	XfdashboardLabelStyle			oldStyle;
 	XfdashboardLabelStyle			newStyle;
 	gboolean						oldVisible;
-	gboolean						newVisible;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
 
 	priv=self->priv;
 
 	/* Get current visibility state */
-	oldVisible=clutter_actor_is_visible(priv->title);
+	oldVisible=gtk_widget_get_visible(priv->title);
 	oldStyle=xfdashboard_label_get_style(XFDASHBOARD_LABEL(priv->title));
 
 	/* Determine new visibility state depending on if title and/or icon of title
 	 * should be shown or not.
 	 */
-	newStyle=0;
-	newVisible=TRUE;
-	if(priv->showTitle && priv->showTitleIcon) newStyle=XFDASHBOARD_LABEL_STYLE_BOTH;
-		else if(priv->showTitle) newStyle=XFDASHBOARD_LABEL_STYLE_TEXT;
-		else if(priv->showTitleIcon) newStyle=XFDASHBOARD_LABEL_STYLE_ICON;
-		else newVisible=FALSE;
+	newStyle=XFDASHBOARD_LABEL_STYLE_TEXT;
+	if(priv->titleIcon) newStyle=XFDASHBOARD_LABEL_STYLE_BOTH;
 
 	/* Set new visibility style if changed and re-layout title actor */
-	if(newStyle!=oldStyle)
+	if(oldStyle!=newStyle)
 	{
 		xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->title), newStyle);
-		clutter_actor_queue_relayout(priv->title);
 	}
 
+	/* Set text and icon */
+	xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->title), priv->titleText);
+	xfdashboard_label_set_icon(XFDASHBOARD_LABEL(priv->title), priv->titleIcon);
+
 	/* Show or hide actor */
-	if(newVisible!=oldVisible)
+	if(oldVisible!=priv->titleVisible)
 	{
-		if(newVisible) clutter_actor_show(priv->title);
-			else clutter_actor_hide(priv->title);
+		gtk_widget_set_visible(priv->title, priv->titleVisible);
 	}
 }
 
@@ -375,15 +308,13 @@ static void _xfdashboard_popup_menu_on_source_destroy(XfdashboardPopupMenu *self
 	XfdashboardPopupMenuPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inUserData));
+	g_return_if_fail(GTK_IS_WIDGET(inUserData));
 
 	priv=self->priv;
 
 	/* Unset and clean-up source */
 	if(priv->source)
 	{
-		gchar						*cssClass;
-
 		/* Disconnect signal handler */
 		if(priv->sourceDestroySignalID)
 		{
@@ -391,50 +322,140 @@ static void _xfdashboard_popup_menu_on_source_destroy(XfdashboardPopupMenu *self
 			priv->sourceDestroySignalID=0;
 		}
 
-		/* Remove style */
-		cssClass=g_strdup_printf("popup-menu-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), cssClass);
-		g_free(cssClass);
-
 		/* Release source */
 		g_object_remove_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
 		priv->source=NULL;
 	}
 
-	/* Enforce that pop-up menu is cancelled either by calling the cancel function
-	 * if it is active or by checking and destructing it if automatic destruction
-	 * flag is set.
-	 */
-	if(priv->isActive)
+	/* Cancel pop-up menu */
+	xfdashboard_popup_menu_done(self);
+}
+
+/* Set source widget */
+static void _xfdashboard_popup_menu_set_source(XfdashboardPopupMenu *self, GtkWidget *inSource)
+{
+	XfdashboardPopupMenuPrivate			*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(!inSource || XFDASHBOARD_IS_STYLABLE(inSource));
+	g_return_if_fail(!inSource || GTK_IS_WIDGET(inSource));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->source!=inSource)
 	{
-		/* Pop-up menu is active so cancel it. The cancel function will also destroy
-		 * it if destroy-on-cancel was enabled.
-		 */
-		xfdashboard_popup_menu_cancel(self);
-	}
-		else
+		/* Release old source if set */
+		if(priv->source)
 		{
-			/* Destroy this pop-up menu actor when destroy-on-cancel was enabled */
-			if(priv->destroyOnCancel)
-			{
-				xfdashboard_actor_destroy(CLUTTER_ACTOR(self));
-			}
+			/* Disconnect signal handler */
+			g_signal_handler_disconnect(priv->source, priv->sourceDestroySignalID);
+			priv->sourceDestroySignalID=0;
+
+			/* Release source */
+			g_object_remove_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
+			priv->source=NULL;
 		}
+
+		/* Set value */
+		if(inSource)
+		{
+			/* Set up source */
+			priv->source=inSource;
+			g_object_add_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
+
+			/* Connect signal handler */
+			priv->sourceDestroySignalID=g_signal_connect_swapped(priv->source,
+																	"destroy",
+																	G_CALLBACK(_xfdashboard_popup_menu_on_source_destroy),
+																	self);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_SOURCE]);
+	}
 }
 
 
-/* IMPLEMENTATION: ClutterActor */
+/* IMPLEMENTATION: XfdashboardActor */
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_popup_menu_allocate(ClutterActor *inActor,
-												const ClutterActorBox *inBox,
-												ClutterAllocationFlags inFlags)
+/* A widget was added to actor */
+static void _xfdashboard_popup_menu_child_added(XfdashboardActor *inActor,
+													GtkWidget *inChild)
 {
-	ClutterAllocationFlags		flags;
+	XfdashboardPopupMenu			*self;
+	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*parent;
 
-	/* Chain up to store the allocation of the actor */
-	flags=inFlags | CLUTTER_DELEGATE_LAYOUT;
-	CLUTTER_ACTOR_CLASS(xfdashboard_popup_menu_parent_class)->allocate(inActor, inBox, flags);
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(inActor));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	self=XFDASHBOARD_POPUP_MENU(inActor);
+	priv=self->priv;
+
+	/* If added child is not added to menu items container, do nothing */
+	parent=gtk_widget_get_parent(inChild);
+	if(parent!=priv->itemsContainer)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Skip widget %s not added to items container of pop-up menu %s",
+							G_OBJECT_TYPE_NAME(inChild),
+							G_OBJECT_TYPE_NAME(self));
+		return;
+	}
+
+	/* If added child is not a pop-up menu item, print a warning and return */
+	if(!XFDASHBOARD_IS_POPUP_MENU_ITEM(inChild))
+	{
+		g_warning("Cannot set up widget %s as menu item at %s as it does not implement %s",
+					G_OBJECT_TYPE_NAME(inChild),
+					G_OBJECT_TYPE_NAME(self),
+					g_type_name(XFDASHBOARD_TYPE_POPUP_MENU_ITEM));
+		return;
+	}
+
+	/* Add CSS class 'popup-menu-item' to newly added menu item if is
+	 * stylable.
+	 */
+	if(XFDASHBOARD_IS_STYLABLE(inChild))
+	{
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(inChild), "popup-menu-item");
+	}
+
+	/* Connect to "activate" signal of pop-up menu item to get notified that
+	 * a selection was made and this pop-up menu is done.
+	 */
+	g_signal_connect_data(inChild,
+							"activate",
+							G_CALLBACK(_xfdashboard_popup_menu_on_menu_item_activated),
+							self,
+							NULL,
+							G_CONNECT_SWAPPED | G_CONNECT_AFTER);
+}
+
+/* A widget was removed from actor */
+static void _xfdashboard_popup_menu_child_removed(XfdashboardActor *inActor,
+													GtkWidget *inChild)
+{
+	XfdashboardPopupMenu			*self;
+
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(inActor));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	self=XFDASHBOARD_POPUP_MENU(inActor);
+
+	/* Remove CSS class 'popup-menu-item' from removed menu item if is
+	 * stylable.
+	 */
+	if(XFDASHBOARD_IS_STYLABLE(inChild))
+	{
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(inChild), "popup-menu-item");
+	}
+
+	/* Remove the "activate" signal handler */
+	g_signal_handlers_disconnect_by_func(inChild,
+											G_CALLBACK(_xfdashboard_popup_menu_on_menu_item_activated),
+											self);
 }
 
 
@@ -496,9 +517,10 @@ static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *
 		parentIface->unset_focus(inFocusable);
 	}
 
-	/* If this pop-up menu is active (has flag set) then it was not cancelled and
-	 * this actor lost its focus in any other way than expected. So do not refocus
-	 * old remembered focusable as it may not be the one which has the focus before.
+	/* If this pop-up menu is active (has flag set) then it was not cancelled
+	 * and this actor lost its focus in any other way than expected. So do not
+	 * refocus old remembered focusable as it may not be the one which has the
+	 * focus before.
 	 */
 	if(priv->isActive &&
 		priv->oldFocusable)
@@ -508,7 +530,7 @@ static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *
 	}
 
 	/* This actor lost focus so ensure that this popup menu is cancelled */
-	xfdashboard_popup_menu_cancel(self);
+	xfdashboard_popup_menu_done(self);
 }
 
 /* Determine if this actor supports selection */
@@ -522,10 +544,11 @@ static gboolean _xfdashboard_popup_menu_focusable_supports_selection(Xfdashboard
 }
 
 /* Get current selection */
-static ClutterActor* _xfdashboard_popup_menu_focusable_get_selection(XfdashboardFocusable *inFocusable)
+static GtkWidget* _xfdashboard_popup_menu_focusable_get_selection(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardPopupMenu			*self;
 	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*selection;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), NULL);
@@ -533,27 +556,31 @@ static ClutterActor* _xfdashboard_popup_menu_focusable_get_selection(Xfdashboard
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
 	priv=self->priv;
 
+	/* Get current selection */
+	selection=xfdashboard_selection_controller_get_selection(priv->selectionController);
+
 	/* Return current selection */
-	return(priv->selectedItem);
+	return(selection);
 }
 
 /* Set new selection */
 static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocusable *inFocusable,
-																ClutterActor *inSelection)
+																GtkWidget *inSelection)
 {
 	XfdashboardPopupMenu			*self;
 	XfdashboardPopupMenuPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), FALSE);
-	g_return_val_if_fail(!inSelection || CLUTTER_IS_ACTOR(inSelection), FALSE);
+	g_return_val_if_fail(!inSelection || XFDASHBOARD_IS_POPUP_MENU_ITEM(inSelection), FALSE);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
 	priv=self->priv;
 
 	/* Check that selection is a child of this actor */
 	if(inSelection &&
-		!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+		!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
 		g_warning("%s is not a child of %s and cannot be selected",
 					G_OBJECT_TYPE_NAME(inSelection),
@@ -562,39 +589,27 @@ static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocus
 		return(FALSE);
 	}
 
-	/* Remove weak reference at current selection */
-	if(priv->selectedItem)
-	{
-		g_object_remove_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-	}
-
 	/* Set new selection */
-	priv->selectedItem=inSelection;
-
-	/* Add weak reference at new selection */
-	if(priv->selectedItem)
-	{
-		g_object_add_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-	}
+	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);
 }
 
 /* Find requested selection target depending of current selection */
-static ClutterActor* _xfdashboard_popup_menu_focusable_find_selection(XfdashboardFocusable *inFocusable,
-																		ClutterActor *inSelection,
+static GtkWidget* _xfdashboard_popup_menu_focusable_find_selection(XfdashboardFocusable *inFocusable,
+																		GtkWidget *inSelection,
 																		XfdashboardSelectionTarget inDirection)
 {
 	XfdashboardPopupMenu				*self;
 	XfdashboardPopupMenuPrivate			*priv;
-	ClutterActor						*selection;
-	ClutterActor						*newSelection;
+	GtkWidget							*selection;
+	GtkWidget							*newSelection;
 	gchar								*valueName;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), NULL);
-	g_return_val_if_fail(!inSelection || CLUTTER_IS_ACTOR(inSelection), NULL);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), NULL);
 	g_return_val_if_fail(inDirection>=0 && inDirection<=XFDASHBOARD_SELECTION_TARGET_NEXT, NULL);
 
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
@@ -605,7 +620,7 @@ static ClutterActor* _xfdashboard_popup_menu_focusable_find_selection(Xfdashboar
 	/* If there is nothing selected, select first actor and return */
 	if(!inSelection)
 	{
-		selection=clutter_actor_get_first_child(CLUTTER_ACTOR(priv->itemsContainer));
+		selection=gtk_widget_get_first_child(GTK_WIDGET(priv->itemsContainer));
 
 		valueName=xfdashboard_get_enum_value_name(XFDASHBOARD_TYPE_SELECTION_TARGET, inDirection);
 		XFDASHBOARD_DEBUG(self, ACTOR,
@@ -619,11 +634,11 @@ static ClutterActor* _xfdashboard_popup_menu_focusable_find_selection(Xfdashboar
 	}
 
 	/* Check that selection is a child of this actor otherwise return NULL */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget						*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("Cannot lookup selection target at %s because %s is a child of %s",
 					G_OBJECT_TYPE_NAME(self),
 					G_OBJECT_TYPE_NAME(inSelection),
@@ -635,27 +650,32 @@ static ClutterActor* _xfdashboard_popup_menu_focusable_find_selection(Xfdashboar
 	/* Find target selection */
 	switch(inDirection)
 	{
+		case XFDASHBOARD_SELECTION_TARGET_LEFT:
+		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
+			/* Do nothing as there is nothing to select left or right */
+			break;
+
 		case XFDASHBOARD_SELECTION_TARGET_UP:
-			newSelection=clutter_actor_get_previous_sibling(inSelection);
+			newSelection=gtk_widget_get_prev_sibling(inSelection);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
-			newSelection=clutter_actor_get_next_sibling(inSelection);
+			newSelection=gtk_widget_get_next_sibling(inSelection);
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_FIRST:
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
-			newSelection=clutter_actor_get_first_child(CLUTTER_ACTOR(priv->itemsContainer));
+			newSelection=gtk_widget_get_first_child(GTK_WIDGET(priv->itemsContainer));
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_LAST:
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN:
-			newSelection=clutter_actor_get_last_child(CLUTTER_ACTOR(priv->itemsContainer));
+			newSelection=gtk_widget_get_last_child(GTK_WIDGET(priv->itemsContainer));
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_NEXT:
-			newSelection=clutter_actor_get_next_sibling(inSelection);
-			if(!newSelection) newSelection=clutter_actor_get_previous_sibling(inSelection);
+			newSelection=gtk_widget_get_next_sibling(inSelection);
+			if(!newSelection) newSelection=gtk_widget_get_prev_sibling(inSelection);
 			break;
 
 		default:
@@ -685,7 +705,7 @@ static ClutterActor* _xfdashboard_popup_menu_focusable_find_selection(Xfdashboar
 
 /* Activate selection */
 static gboolean _xfdashboard_popup_menu_focusable_activate_selection(XfdashboardFocusable *inFocusable,
-																		ClutterActor *inSelection)
+																		GtkWidget *inSelection)
 {
 	XfdashboardPopupMenu				*self;
 	XfdashboardPopupMenuItem			*menuItem;
@@ -693,16 +713,17 @@ static gboolean _xfdashboard_popup_menu_focusable_activate_selection(Xfdashboard
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inSelection), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
 	menuItem=XFDASHBOARD_POPUP_MENU_ITEM(inSelection);
 
 	/* Check that selection is a child of this actor */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(inSelection)))
 	{
-		ClutterActor						*parent;
+		GtkWidget						*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(GTK_WIDGET(inSelection));
 		g_warning("%s is a child of %s and cannot be activated at %s",
 					G_OBJECT_TYPE_NAME(inSelection),
 					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
@@ -734,6 +755,137 @@ void _xfdashboard_popup_menu_focusable_iface_init(XfdashboardFocusableInterface 
 }
 
 
+/* IMPLEMENTATION: Interface XfdashboardStylable */
+
+static void _xfdashboard_popup_menu_stylable_get_stylable_properties(XfdashboardStylable *inStylable, GHashTable *ioStylableProperties)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	parentIface->get_stylable_properties(inStylable, ioStylableProperties);
+}
+
+static const gchar* _xfdashboard_popup_menu_stylable_get_name(XfdashboardStylable *inStylable)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	return(parentIface->get_name(inStylable));
+}
+
+static XfdashboardStylable* _xfdashboard_popup_menu_stylable_get_parent(XfdashboardStylable *inStylable)
+{
+	XfdashboardPopupMenu				*self;
+	XfdashboardPopupMenuPrivate			*priv;
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+	XfdashboardStylable					*source;
+
+	self=XFDASHBOARD_POPUP_MENU(inStylable);
+	priv=self->priv;
+
+	/* Get parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(self);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	/* If a source is set, return the source as parent. If no source is set,
+	 * chain up to parent class interface method.
+	 */
+	if(priv->source) source=XFDASHBOARD_STYLABLE(priv->source);
+		else source=parentIface->get_parent(inStylable);
+
+	return(source);
+}
+
+static const gchar* _xfdashboard_popup_menu_stylable_get_classes(XfdashboardStylable *inStylable)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	return(parentIface->get_classes(inStylable));
+}
+
+static void _xfdashboard_popup_menu_stylable_set_classes(XfdashboardStylable *inStylable, const gchar *inClasses)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	parentIface->set_classes(inStylable, inClasses);
+}
+
+static const gchar* _xfdashboard_popup_menu_stylable_get_pseudo_classes(XfdashboardStylable *inStylable)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	return(parentIface->get_pseudo_classes(inStylable));
+}
+
+static void _xfdashboard_popup_menu_stylable_set_pseudo_classes(XfdashboardStylable *inStylable, const gchar *inPseudoClasses)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	parentIface->set_pseudo_classes(inStylable, inPseudoClasses);
+}
+
+static void _xfdashboard_popup_menu_stylable_invalidate(XfdashboardStylable *inStylable)
+{
+	XfdashboardStylableInterface		*instanceIface;
+	XfdashboardStylableInterface		*parentIface;
+
+	/* Chain up to parent class interface method */
+	instanceIface=XFDASHBOARD_STYLABLE_GET_IFACE(inStylable);
+	parentIface=g_type_interface_peek_parent(instanceIface);
+
+	parentIface->invalidate(inStylable);
+}
+
+/* Interface initialization
+ * Set up default functions
+ */
+void _xfdashboard_popup_menu_stylable_iface_init(XfdashboardStylableInterface *iface)
+{
+	iface->get_stylable_properties=_xfdashboard_popup_menu_stylable_get_stylable_properties;
+
+	iface->get_name=_xfdashboard_popup_menu_stylable_get_name;
+
+	iface->get_parent=_xfdashboard_popup_menu_stylable_get_parent;
+
+	iface->get_classes=_xfdashboard_popup_menu_stylable_get_classes;
+	iface->set_classes=_xfdashboard_popup_menu_stylable_set_classes;
+
+	iface->get_pseudo_classes=_xfdashboard_popup_menu_stylable_get_pseudo_classes;
+	iface->set_pseudo_classes=_xfdashboard_popup_menu_stylable_set_pseudo_classes;
+
+	iface->invalidate=_xfdashboard_popup_menu_stylable_invalidate;
+}
+
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -743,7 +895,7 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 	XfdashboardPopupMenuPrivate		*priv=self->priv;
 
 	/* Cancel this pop-up menu if it is still active */
-	xfdashboard_popup_menu_cancel(self);
+	xfdashboard_popup_menu_done(self);
 
 	/* Release our allocated variables */
 	if(priv->suspendSignalID)
@@ -752,16 +904,8 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 		priv->suspendSignalID=0;
 	}
 
-	if(priv->capturedEventSignalID)
-	{
-		g_signal_handler_disconnect(priv->stage, priv->capturedEventSignalID);
-		priv->capturedEventSignalID=0;
-	}
-
 	if(priv->source)
 	{
-		gchar						*cssClass;
-
 		/* Disconnect signal handler */
 		if(priv->sourceDestroySignalID)
 		{
@@ -769,20 +913,15 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 			priv->sourceDestroySignalID=0;
 		}
 
-		/* Remove style */
-		cssClass=g_strdup_printf("popup-menu-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), cssClass);
-		g_free(cssClass);
-
 		/* Release source */
 		g_object_remove_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
 		priv->source=NULL;
 	}
 
-	if(priv->selectedItem)
+	if(priv->selectionController)
 	{
-		g_object_remove_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-		priv->selectedItem=NULL;
+		g_object_unref(priv->selectionController);
+		priv->selectionController=NULL;
 	}
 
 	if(priv->oldFocusable)
@@ -793,14 +932,16 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 
 	if(priv->itemsContainer)
 	{
-		clutter_actor_destroy(priv->itemsContainer);
+		g_signal_handlers_disconnect_by_func(priv->itemsContainer, G_CALLBACK(_xfdashboard_popup_menu_child_added), self);
+		g_signal_handlers_disconnect_by_func(priv->itemsContainer, G_CALLBACK(_xfdashboard_popup_menu_child_removed), self);
+
+		gtk_widget_unparent(priv->itemsContainer);
 		priv->itemsContainer=NULL;
 	}
 
 	if(priv->focusManager)
 	{
 		xfdashboard_focus_manager_unregister(priv->focusManager, XFDASHBOARD_FOCUSABLE(self));
-		g_object_unref(priv->focusManager);
 		priv->focusManager=NULL;
 	}
 
@@ -812,6 +953,12 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 
 	if(priv->stage)
 	{
+		if(priv->capturedEventSignalID)
+		{
+			g_signal_handler_disconnect(priv->stage, priv->capturedEventSignalID);
+			priv->capturedEventSignalID=0;
+		}
+
 		priv->stage=NULL;
 	}
 
@@ -819,7 +966,7 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_popup_menu_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_popup_menu_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -829,12 +976,8 @@ static void _xfdashboard_popup_menu_set_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_DESTROY_ON_CANCEL:
-			xfdashboard_popup_menu_set_destroy_on_cancel(self, g_value_get_boolean(inValue));
-			break;
-
 		case PROP_SOURCE:
-			xfdashboard_popup_menu_set_source(self, CLUTTER_ACTOR(g_value_get_object(inValue)));
+			_xfdashboard_popup_menu_set_source(self, GTK_WIDGET(g_value_get_object(inValue)));
 			break;
 
 		case PROP_SHOW_TITLE:
@@ -845,16 +988,8 @@ static void _xfdashboard_popup_menu_set_property(GObject *inObject,
 			xfdashboard_popup_menu_set_title(self, g_value_get_string(inValue));
 			break;
 
-		case PROP_SHOW_TITLE_ICON:
-			xfdashboard_popup_menu_set_show_title_icon(self, g_value_get_boolean(inValue));
-			break;
-
-		case PROP_TITLE_ICON_NAME:
-			xfdashboard_popup_menu_set_title_icon_name(self, g_value_get_string(inValue));
-			break;
-
-		case PROP_TITLE_GICON:
-			xfdashboard_popup_menu_set_title_gicon(self, G_ICON(g_value_get_object(inValue)));
+		case PROP_TITLE_ICON:
+			xfdashboard_popup_menu_set_title_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		default:
@@ -863,6 +998,7 @@ static void _xfdashboard_popup_menu_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_popup_menu_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -873,32 +1009,20 @@ static void _xfdashboard_popup_menu_get_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_DESTROY_ON_CANCEL:
-			g_value_set_boolean(outValue, priv->destroyOnCancel);
-			break;
-
 		case PROP_SOURCE:
 			g_value_set_object(outValue, priv->source);
 			break;
 
 		case PROP_SHOW_TITLE:
-			g_value_set_boolean(outValue, priv->showTitle);
+			g_value_set_boolean(outValue, priv->titleVisible);
 			break;
 
 		case PROP_TITLE:
-			g_value_set_string(outValue, xfdashboard_popup_menu_get_title(self));
+			g_value_set_string(outValue, self->priv->titleText);
 			break;
 
-		case PROP_SHOW_TITLE_ICON:
-			g_value_set_boolean(outValue, priv->showTitleIcon);
-			break;
-
-		case PROP_TITLE_ICON_NAME:
-			g_value_set_string(outValue, xfdashboard_popup_menu_get_title_icon_name(self));
-			break;
-
-		case PROP_TITLE_GICON:
-			g_value_set_object(outValue, xfdashboard_popup_menu_get_title_gicon(self));
+		case PROP_TITLE_ICON:
+			xfdashboard_value_set_image_info(outValue, self->priv->titleIcon);
 			break;
 
 		default:
@@ -913,42 +1037,25 @@ static void _xfdashboard_popup_menu_get_property(GObject *inObject,
  */
 static void xfdashboard_popup_menu_class_init(XfdashboardPopupMenuClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_popup_menu_dispose;
 	gobjectClass->set_property=_xfdashboard_popup_menu_set_property;
 	gobjectClass->get_property=_xfdashboard_popup_menu_get_property;
 
-	clutterActorClass->allocate=_xfdashboard_popup_menu_allocate;
-
 	/* Define properties */
-	/**
-	 * XfdashboardPopupMenu:destroy-on-cancel:
-	 *
-	 * A flag indicating if this pop-up menu should be destroyed automatically
-	 * when it is cancelled.
-	 */
-	XfdashboardPopupMenuProperties[PROP_DESTROY_ON_CANCEL]=
-		g_param_spec_boolean("destroy-on-cancel",
-								"Destroy on cancel",
-								"Flag indicating this pop-up menu should be destroyed automatically when it is cancelled",
-								FALSE,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
 	/**
 	 * XfdashboardPopupMenu:source:
 	 *
-	 * The #ClutterActor on which this pop-up menu depends on. If this actor is
+	 * The #GtkWidget on which this pop-up menu depends on. If this actor is
 	 * destroyed then this pop-up menu is cancelled when active. 
 	 */
 	XfdashboardPopupMenuProperties[PROP_SOURCE]=
 		g_param_spec_object("source",
 							"Source",
 							"The object on which this pop-up menu depends on",
-							CLUTTER_TYPE_ACTOR,
+							GTK_TYPE_WIDGET,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
@@ -972,51 +1079,27 @@ static void xfdashboard_popup_menu_class_init(XfdashboardPopupMenuClass *klass)
 		g_param_spec_string("title",
 							"Title",
 							"Title of pop-up menu",
-							"",
+							N_(""),
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardPopupMenu:show-title-icon:
+	 * XfdashboardPopupMenu:title-icon:
 	 *
-	 * A flag indicating if the icon of the title of this pop-up menu should be shown.
+	 * The image info used to load and to display as icon in title of pop-up
+	 * menu.
 	 */
-	XfdashboardPopupMenuProperties[PROP_SHOW_TITLE_ICON]=
-		g_param_spec_boolean("show-title-icon",
-								"Show title icon",
-								"Flag indicating if the icon of title of this pop-up menu should be shown",
-								FALSE,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	 * XfdashboardPopupMenu:title-icon-name:
-	 *
-	 * A string containing the stock icon name or file name for the icon to use
-	 * at title of this pop-up menu.
-	 */
-	XfdashboardPopupMenuProperties[PROP_TITLE_ICON_NAME]=
-		g_param_spec_string("title-icon-name",
-							"Title icon name",
-							"Themed icon name or file name of icon used in title",
-							"",
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	 * XfdashboardPopupMenu:title-gicon:
-	 *
-	 * A #GIcon containing the icon image to use at title of this pop-up menu.
-	 */
-	XfdashboardPopupMenuProperties[PROP_TITLE_GICON]=
-		g_param_spec_object("title-gicon",
-							"Title GIcon",
-							"The GIcon of icon used in title",
-							G_TYPE_ICON,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+	XfdashboardPopupMenuProperties[PROP_TITLE_ICON]=
+		xfdashboard_param_spec_image_info("title-icon",
+											"Title icon",
+											"The icon used in title",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardPopupMenuProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardPopupMenuProperties[PROP_SHOW_TITLE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardPopupMenuProperties[PROP_SHOW_TITLE_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuProperties[PROP_SHOW_TITLE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuProperties[PROP_TITLE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardPopupMenuProperties[PROP_TITLE_ICON]);
 
 	/* Define signals */
 	/**
@@ -1038,83 +1121,25 @@ static void xfdashboard_popup_menu_class_init(XfdashboardPopupMenuClass *klass)
 						0);
 
 	/**
-	 * XfdashboardPopupMenu::cancelled:
-	 * @self: The pop-up menu which was cancelled
+	 * XfdashboardPopupMenu::done:
+	 * @self: The pop-up menu which was ended
 	 *
-	 * The ::cancelled signal is emitted when the pop-up menu is hidden. This
-	 * signal is emitted regardless the user has chosen an item and perform the
+	 * The ::done signal is emitted when the pop-up menu is hidden. This signal
+	 * is emitted regardless if the user has chosen an item and performed the
 	 * associated action or not.
 	 *
 	 * Note: This signal does not indicate if a selection was made or not.
 	 */
-	XfdashboardPopupMenuSignals[SIGNAL_CANCELLED]=
-		g_signal_new("cancelled",
+	XfdashboardPopupMenuSignals[SIGNAL_DONE]=
+		g_signal_new("done",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardPopupMenuClass, cancelled),
+						G_STRUCT_OFFSET(XfdashboardPopupMenuClass, done),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
 						0);
-
-	/**
-	 * XfdashboardPopupMenu::item-activated:
-	 * @self: The pop-up menu containing the activated menu item
-	 * @inMenuItem: The menu item which was activated
-	 *
-	 * The ::item-activated signal is emitted when a menu item at pop-up menu
-	 * was activated either by key-press or by clicking on it.
-	 */
-	XfdashboardPopupMenuSignals[SIGNAL_ITEM_ACTIVATED]=
-		g_signal_new("item-activated",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardPopupMenuClass, item_activated),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						XFDASHBOARD_TYPE_POPUP_MENU_ITEM);
-
-	/**
-	 * XfdashboardPopupMenu::item-added:
-	 * @self: The pop-up menu containing the activated menu item
-	 * @inMenuItem: The menu item which was added
-	 *
-	 * The ::item-added signal is emitted when a menu item was added to pop-up menu.
-	 */
-	XfdashboardPopupMenuSignals[SIGNAL_ITEM_ADDED]=
-		g_signal_new("item-added",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardPopupMenuClass, item_added),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						XFDASHBOARD_TYPE_POPUP_MENU_ITEM);
-
-	/**
-	 * XfdashboardPopupMenu::item-removed:
-	 * @self: The pop-up menu containing the activated menu item
-	 * @inMenuItem: The menu item which was added
-	 *
-	 * The ::item-added signal is emitted when a menu item was added to pop-up menu.
-	 */
-	XfdashboardPopupMenuSignals[SIGNAL_ITEM_REMOVED]=
-		g_signal_new("item-removed",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardPopupMenuClass, item_removed),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						XFDASHBOARD_TYPE_POPUP_MENU_ITEM);
 }
 
 /* Object initialization
@@ -1123,65 +1148,66 @@ static void xfdashboard_popup_menu_class_init(XfdashboardPopupMenuClass *klass)
 static void xfdashboard_popup_menu_init(XfdashboardPopupMenu *self)
 {
 	XfdashboardPopupMenuPrivate		*priv;
-	ClutterLayoutManager			*layout;
+	XfdashboardLayoutManager		*layout;
 
 	priv=self->priv=xfdashboard_popup_menu_get_instance_private(self);
 
 	/* Set up default values */
-	priv->destroyOnCancel=FALSE;
-	priv->source=NULL;
-	priv->showTitle=FALSE;
-	priv->showTitleIcon=FALSE;
 	priv->isActive=FALSE;
+	priv->source=NULL;
+	priv->titleVisible=FALSE;
+	priv->titleText=NULL;
+	priv->titleIcon=NULL;
 	priv->title=NULL;
 	priv->itemsContainer=NULL;
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
-	priv->focusManager=xfdashboard_core_get_focus_manager(NULL);
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+	priv->selectionController=xfdashboard_selection_controller_new(XFDASHBOARD_FOCUSABLE(self));
 	priv->oldFocusable=NULL;
-	priv->selectedItem=NULL;
 	priv->stage=NULL;
 	priv->capturedEventSignalID=0;
 	priv->sourceDestroySignalID=0;
 	priv->suspendSignalID=0;
 
-	/* This actor is react on events */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
+	/* Set up this actor */
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "popup-menu");
+
+	layout=xfdashboard_box_layout_new();
+	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(layout), GTK_ORIENTATION_VERTICAL);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(self), layout);
 
 	/* Set up title actor */
-	priv->title=xfdashboard_button_new();
+	priv->title=xfdashboard_label_new();
 	xfdashboard_label_set_style(XFDASHBOARD_LABEL(priv->title), XFDASHBOARD_LABEL_STYLE_TEXT);
 	xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->title), NULL);
-	clutter_actor_set_x_expand(priv->title, TRUE);
-	clutter_actor_set_y_expand(priv->title, TRUE);
-	clutter_actor_hide(priv->title);
+	gtk_widget_set_visible(priv->title, FALSE);
 	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->title), "popup-menu-title");
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->title);
 
 	/* Set up items container which will hold all menu items */
 	layout=xfdashboard_box_layout_new();
-	clutter_box_layout_set_orientation(CLUTTER_BOX_LAYOUT(layout), CLUTTER_ORIENTATION_VERTICAL);
+	xfdashboard_box_layout_set_orientation(XFDASHBOARD_BOX_LAYOUT(layout), GTK_ORIENTATION_VERTICAL);
 
 	priv->itemsContainer=xfdashboard_actor_new();
-	clutter_actor_set_x_expand(priv->itemsContainer, TRUE);
-	clutter_actor_set_y_expand(priv->itemsContainer, TRUE);
-	clutter_actor_set_layout_manager(priv->itemsContainer, layout);
+	gtk_widget_set_hexpand(priv->itemsContainer, TRUE);
+	gtk_widget_set_vexpand(priv->itemsContainer, TRUE);
+	xfdashboard_actor_set_layout_manager(XFDASHBOARD_ACTOR(priv->itemsContainer), layout);
+	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->itemsContainer), "popup-menu-items");
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->itemsContainer);
 
-	/* Set up this actor */
-	layout=xfdashboard_box_layout_new();
-	clutter_box_layout_set_orientation(CLUTTER_BOX_LAYOUT(layout), CLUTTER_ORIENTATION_VERTICAL);
-	clutter_actor_set_layout_manager(CLUTTER_ACTOR(self), layout);
-
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->title);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->itemsContainer);
-	xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "popup-menu");
+	g_signal_connect_swapped(priv->itemsContainer,
+								"child-added",
+								G_CALLBACK(_xfdashboard_popup_menu_child_added),
+								self);
+	g_signal_connect_swapped(priv->itemsContainer,
+								"child-removed",
+								G_CALLBACK(_xfdashboard_popup_menu_child_removed),
+								self);
 
 	/* Register this actor at focus manager but ensure that this actor is
 	 * not focusable initially */
-	xfdashboard_actor_set_can_focus(XFDASHBOARD_ACTOR(self), FALSE);
 	xfdashboard_focus_manager_register(priv->focusManager, XFDASHBOARD_FOCUSABLE(self));
-
-	/* Add popup menu to stage */
-	priv->stage=xfdashboard_core_get_stage(xfdashboard_core_get_default());
-	clutter_actor_insert_child_above(CLUTTER_ACTOR(priv->stage), CLUTTER_ACTOR(self), NULL);
 
 	/* Connect signal to get notified when application suspends to cancel pop-up menu */
 	priv->suspendSignalID=g_signal_connect_swapped(xfdashboard_core_get_default(),
@@ -1194,19 +1220,7 @@ static void xfdashboard_popup_menu_init(XfdashboardPopupMenu *self)
 
 /**
  * xfdashboard_popup_menu_new:
- *
- * Creates a new #XfdashboardPopupMenu actor
- *
- * Return value: The newly created #XfdashboardPopupMenu
- */
-ClutterActor* xfdashboard_popup_menu_new(void)
-{
-	return(g_object_new(XFDASHBOARD_TYPE_POPUP_MENU, NULL));
-}
-
-/**
- * xfdashboard_popup_menu_new_for_source:
- * @inSource: A #ClutterActor which this pop-up menu should depend on
+ * @inSource: A #GtkWidget which this pop-up menu should depend on
  *
  * Creates a new #XfdashboardPopupMenu actor which depends on actor @inSource.
  * When the actor @inSource is destroyed and the pop-up menu is active then it
@@ -1214,9 +1228,9 @@ ClutterActor* xfdashboard_popup_menu_new(void)
  *
  * Return value: The newly created #XfdashboardPopupMenu
  */
-ClutterActor* xfdashboard_popup_menu_new_for_source(ClutterActor *inSource)
+GtkWidget* xfdashboard_popup_menu_new(GtkWidget *inSource)
 {
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inSource), NULL);
+	g_return_val_if_fail(!inSource || GTK_IS_WIDGET(inSource), NULL);
 
 	return(g_object_new(XFDASHBOARD_TYPE_POPUP_MENU,
 						"source", inSource,
@@ -1224,61 +1238,15 @@ ClutterActor* xfdashboard_popup_menu_new_for_source(ClutterActor *inSource)
 }
 
 /**
- * xfdashboard_popup_menu_get_destroy_on_cancel:
- * @self: A #XfdashboardPopupMenu
- *
- * Retrieves the automatic destruction mode of @self. If automatic destruction mode
- * is %TRUE then the pop-up menu will be destroy by calling xfdashboard_actor_destroy()
- * when it is cancelled, e.g. by calling xfdashboard_popup_menu_cancel().
- *
- * Return value: Returns %TRUE if automatic destruction mode is enabled, otherwise
- *   %FALSE.
- */
-gboolean xfdashboard_popup_menu_get_destroy_on_cancel(XfdashboardPopupMenu *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
-
-	return(self->priv->destroyOnCancel);
-}
-
-/**
- * xfdashboard_popup_menu_set_destroy_on_cancel:
- * @self: A #XfdashboardPopupMenu
- * @inDestroyOnCancel: The automatic destruction mode to set at @self
- *
- * Sets the automatic destruction mode of @self. If @inDestroyOnCancel is set to
- * %TRUE then the pop-up menu will automatically destroyed by calling xfdashboard_actor_destroy()
- * when it is cancelled, e.g. by calling xfdashboard_popup_menu_cancel().
- */
-void xfdashboard_popup_menu_set_destroy_on_cancel(XfdashboardPopupMenu *self, gboolean inDestroyOnCancel)
-{
-	XfdashboardPopupMenuPrivate			*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->destroyOnCancel!=inDestroyOnCancel)
-	{
-		/* Set value */
-		priv->destroyOnCancel=inDestroyOnCancel;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_DESTROY_ON_CANCEL]);
-	}
-}
-
-/**
  * xfdashboard_popup_menu_get_source:
  * @self: A #XfdashboardPopupMenu
  *
- * Retrieves the source actor to @inSource which the pop-up menu at @self depends on.
+ * Retrieves the source actor which the pop-up menu at @self depends on.
  *
- * Return value: (transfer none): Returns #ClutterActor which the pop-up menu or
- *   %NULL if no source actor is set.
+ * Return value: (transfer none): Returns #GtkWidget which the pop-up menu
+ *   depends on or %NULL if no source actor is set.
  */
-ClutterActor* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self)
+GtkWidget* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), NULL);
 
@@ -1288,76 +1256,25 @@ ClutterActor* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self)
 /**
  * xfdashboard_popup_menu_set_source:
  * @self: A #XfdashboardPopupMenu
- * @inSource: A #ClutterActor which this pop-up menu should depend on or %NULL
- *   if it should not depend on any actor
+ * @inSource: A #GtkWidget
  *
- * Sets the source actor to @inSource which the pop-up menu at @self depends on.
- * When the actor @inSource is destroyed and the pop-up menu at @self is active
- * then it will be cancelled automatically.
- *
- * In addition the CSS class "popup-menu-source-SOURCE_CLASS_NAME" will be set
- * on pop-up menu at @self, e.g. if source is of type ClutterActor the CSS class
- * "popup-menu-source-ClutterActor" will be set.
+ * Set the source actor which the pop-up menu at @self depends on to the widget
+ * at @inSource. The source must implement the #XfdashboardStylable interface.
  */
-void xfdashboard_popup_menu_set_source(XfdashboardPopupMenu *self, ClutterActor *inSource)
+void xfdashboard_popup_menu_set_source(XfdashboardPopupMenu *self, GtkWidget *inSource)
 {
-	XfdashboardPopupMenuPrivate			*priv;
-	gchar								*cssClass;
-
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(!inSource || CLUTTER_IS_ACTOR(inSource));
+	g_return_if_fail(!inSource || XFDASHBOARD_IS_STYLABLE(inSource));
+	g_return_if_fail(!inSource || GTK_IS_WIDGET(inSource));
 
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->source!=inSource)
-	{
-		/* Release old source if set */
-		if(priv->source)
-		{
-			/* Disconnect signal handler */
-			g_signal_handler_disconnect(priv->source, priv->sourceDestroySignalID);
-			priv->sourceDestroySignalID=0;
-
-			/* Remove style */
-			cssClass=g_strdup_printf("popup-menu-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), cssClass);
-			g_free(cssClass);
-
-			/* Release source */
-			g_object_remove_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
-			priv->source=NULL;
-		}
-
-		/* Set value */
-		if(inSource)
-		{
-			/* Set up source */
-			priv->source=inSource;
-			g_object_add_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
-
-			/* Add style */
-			cssClass=g_strdup_printf("popup-menu-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), cssClass);
-			g_free(cssClass);
-
-			/* Connect signal handler */
-			priv->sourceDestroySignalID=g_signal_connect_swapped(priv->source,
-																	"destroy",
-																	G_CALLBACK(_xfdashboard_popup_menu_on_source_destroy),
-																	self);
-		}
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_SOURCE]);
-	}
+	_xfdashboard_popup_menu_set_source(self, inSource);
 }
 
 /**
  * xfdashboard_popup_menu_get_show_title:
  * @self: A #XfdashboardPopupMenu
  *
- * Retrieves the state if the title of pop-up menu at @self should be shown or not.
+ * Retrieves the state if the title of pop-up menu at @self should be shown.
  *
  * Return value: Returns %TRUE if title of pop-up menu should be shown and
  *   %FALSE if not.
@@ -1366,7 +1283,7 @@ gboolean xfdashboard_popup_menu_get_show_title(XfdashboardPopupMenu *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
 
-	return(self->priv->showTitle);
+	return(self->priv->titleVisible);
 }
 
 /**
@@ -1375,7 +1292,7 @@ gboolean xfdashboard_popup_menu_get_show_title(XfdashboardPopupMenu *self)
  * @inShowTitle: Flag indicating if the title of pop-up menu should be shown.
  *
  * If @inShowTitle is %TRUE then the title of the pop-up menu at @self will be
- * shown. If @inShowTitle is %FALSE it will be hidden.
+ * shown. If @inShowTitle is %FALSE, it will be hidden.
  */
 void xfdashboard_popup_menu_set_show_title(XfdashboardPopupMenu *self, gboolean inShowTitle)
 {
@@ -1386,13 +1303,13 @@ void xfdashboard_popup_menu_set_show_title(XfdashboardPopupMenu *self, gboolean 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(priv->showTitle!=inShowTitle)
+	if(priv->titleVisible!=inShowTitle)
 	{
 		/* Set value */
-		priv->showTitle=inShowTitle;
+		priv->titleVisible=inShowTitle;
 
-		/* Update visibility state of title actor */
-		_xfdashboard_popup_menu_update_title_actors_visibility(self);
+		/* Update title actors */
+		_xfdashboard_popup_menu_update_title_actors(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_SHOW_TITLE]);
@@ -1411,31 +1328,43 @@ const gchar* xfdashboard_popup_menu_get_title(XfdashboardPopupMenu *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), NULL);
 
-	return(xfdashboard_label_get_text(XFDASHBOARD_LABEL(self->priv->title)));
+	return(self->priv->titleText);
 }
 
 /**
  * xfdashboard_popup_menu_set_title:
  * @self: A #XfdashboardPopupMenu
- * @inMarkupTitle: The title to set
+ * @inTitle: The title to set
  *
- * Sets @inMarkupTitle as title of pop-up menu at @self. The title string can
- * contain markup.
+ * Sets @inTitle as title of pop-up menu at @self. The title can contain markup
+ * text.
  */
-void xfdashboard_popup_menu_set_title(XfdashboardPopupMenu *self, const gchar *inMarkupTitle)
+void xfdashboard_popup_menu_set_title(XfdashboardPopupMenu *self, const gchar *inTitle)
 {
 	XfdashboardPopupMenuPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(inMarkupTitle);
+	g_return_if_fail(inTitle);
 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(xfdashboard_label_get_text(XFDASHBOARD_LABEL(priv->title)), inMarkupTitle)!=0)
+	if(g_strcmp0(priv->titleText, inTitle)!=0)
 	{
 		/* Set value */
-		xfdashboard_label_set_text(XFDASHBOARD_LABEL(priv->title), inMarkupTitle);
+		if(priv->titleText)
+		{
+			g_free(priv->titleText);
+			priv->titleText=NULL;
+		}
+
+		if(inTitle)
+		{
+			priv->titleText=g_strdup(inTitle);
+		}
+
+		/* Update title actors */
+		_xfdashboard_popup_menu_update_title_actors(self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_TITLE]);
@@ -1443,139 +1372,58 @@ void xfdashboard_popup_menu_set_title(XfdashboardPopupMenu *self, const gchar *i
 }
 
 /**
- * xfdashboard_popup_menu_get_show_title_icon:
+ * xfdashboard_popup_menu_get_title_icon:
  * @self: A #XfdashboardPopupMenu
  *
- * Retrieves the state if the icon of title of pop-up menu at @self should be
- * shown or not.
+ * Gets image info for icon at title of @self.
  *
- * Return value: Returns %TRUE if icon of title of pop-up menu should be shown
- *   and %FALSE if not.
+ * Returns: The image info of type #XfdashboardImageInfo
  */
-gboolean xfdashboard_popup_menu_get_show_title_icon(XfdashboardPopupMenu *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
-
-	return(self->priv->showTitleIcon);
-}
-
-/**
- * xfdashboard_popup_menu_set_show_title_icon:
- * @self: A #XfdashboardPopupMenu
- * @inShowTitle: Flag indicating if the icon of title of pop-up menu should be shown.
- *
- * If @inShowTitle is %TRUE then the icon of title of the pop-up menu at @self will be
- * shown. If @inShowTitle is %FALSE it will be hidden.
- */
-void xfdashboard_popup_menu_set_show_title_icon(XfdashboardPopupMenu *self, gboolean inShowTitleIcon)
-{
-	XfdashboardPopupMenuPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(priv->showTitleIcon!=inShowTitleIcon)
-	{
-		/* Set value */
-		priv->showTitleIcon=inShowTitleIcon;
-
-		/* Update visibility state of title actor */
-		_xfdashboard_popup_menu_update_title_actors_visibility(self);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_SHOW_TITLE_ICON]);
-	}
-}
-
-/**
- * xfdashboard_popup_menu_get_title_icon_name:
- * @self: A #XfdashboardPopupMenu
- *
- * Retrieves the stock icon name or file name of title icon of pop-up menu at @self.
- *
- * Return value: Returns string with icon name or file name of pop-up menu's title.
- */
-const gchar* xfdashboard_popup_menu_get_title_icon_name(XfdashboardPopupMenu *self)
+XfdashboardImageInfo* xfdashboard_popup_menu_get_title_icon(XfdashboardPopupMenu *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), NULL);
 
-	return(xfdashboard_label_get_icon_name(XFDASHBOARD_LABEL(self->priv->title)));
+	return(self->priv->titleIcon);
 }
 
 /**
- * xfdashboard_popup_menu_set_title_icon_name:
+ * xfdashboard_popup_menu_set_title_icon:
  * @self: A #XfdashboardPopupMenu
- * @inIconName: A string containing the stock icon name or file name for the icon
- *   to be place in the toogle button
+ * @inImageInfo: A #XfdashboardImageInfo for icon
  *
- * Sets the icon in title to icon at @inIconName of pop-up menu at @self. If set to
- * %NULL the title icon is hidden.
+ * Sets the icon in title of @self to image info at @inImageInfo.
+ *
+ * If @inImageInfo is %NULL, the icon will be cleared and no icon will be
+ * displayed.
  */
-void xfdashboard_popup_menu_set_title_icon_name(XfdashboardPopupMenu *self, const gchar *inIconName)
+void xfdashboard_popup_menu_set_title_icon(XfdashboardPopupMenu *self, XfdashboardImageInfo *inImageInfo)
 {
 	XfdashboardPopupMenuPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(inIconName);
 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(xfdashboard_label_get_icon_name(XFDASHBOARD_LABEL(priv->title)), inIconName)!=0)
+	if(!xfdashboard_image_info_equal(priv->titleIcon, inImageInfo))
 	{
 		/* Set value */
-		xfdashboard_label_set_icon_name(XFDASHBOARD_LABEL(priv->title), inIconName);
+		if(priv->titleIcon)
+		{
+			xfdashboard_image_info_unref(priv->titleIcon);
+			priv->titleIcon=NULL;
+		}
+
+		if(inImageInfo)
+		{
+			priv->titleIcon=xfdashboard_image_info_ref(inImageInfo);
+		}
+
+		/* Update title actors */
+		_xfdashboard_popup_menu_update_title_actors(self);
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_TITLE_ICON_NAME]);
-	}
-}
-
-/**
- * xfdashboard_popup_menu_get_title_gicon:
- * @self: A #XfdashboardPopupMenu
- *
- * Retrieves the title's icon of type #GIcon of pop-up menu at @self.
- *
- * Return value: Returns #GIcon of pop-up menu's title.
- */
-GIcon* xfdashboard_popup_menu_get_title_gicon(XfdashboardPopupMenu *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), NULL);
-
-	return(xfdashboard_label_get_gicon(XFDASHBOARD_LABEL(self->priv->title)));
-}
-
-/**
- * xfdashboard_popup_menu_set_title_gicon:
- * @self: A #XfdashboardPopupMenu
- * @inIcon: A #GIcon containing the icon image
- *
- * Sets the icon in title to icon at @inIcon of pop-up menu at @self. If set to
- * %NULL the title icon is hidden.
- */
-void xfdashboard_popup_menu_set_title_gicon(XfdashboardPopupMenu *self, GIcon *inIcon)
-{
-	XfdashboardPopupMenuPrivate		*priv;
-	GIcon							*icon;
-
-	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
-	g_return_if_fail(G_IS_ICON(inIcon));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	icon=xfdashboard_label_get_gicon(XFDASHBOARD_LABEL(priv->title));
-	if(icon!=inIcon ||
-		(icon && inIcon && !g_icon_equal(icon, inIcon)))
-	{
-		/* Set value */
-		xfdashboard_label_set_gicon(XFDASHBOARD_LABEL(priv->title), inIcon);
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_TITLE_GICON]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardPopupMenuProperties[PROP_TITLE_ICON]);
 	}
 }
 
@@ -1584,240 +1432,229 @@ void xfdashboard_popup_menu_set_title_gicon(XfdashboardPopupMenu *self, GIcon *i
  * @self: A #XfdashboardPopupMenu
  * @inMenuItem: A #XfdashboardPopupMenuItem to add to pop-up menu
  *
- * Adds the actor @inMenuItem to end of pop-up menu.
- * 
- * If menu item actor implements the #XfdashboardStylable interface the CSS class
- * popup-menu-item will be added.
- * 
- * Return value: Returns index where item was inserted at or -1 if it failed.
+ * Adds the menu item @inMenuItem to end of pop-up menu.
  */
-gint xfdashboard_popup_menu_add_item(XfdashboardPopupMenu *self,
-										XfdashboardPopupMenuItem *inMenuItem)
+void xfdashboard_popup_menu_add_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem)
 {
-	return(xfdashboard_popup_menu_insert_item(self, inMenuItem, -1));
+	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*parent;
+
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(GTK_IS_WIDGET(inMenuItem));
+
+	priv=self->priv;
+
+	/* If menu item has a parent, we cannot add it */
+	parent=gtk_widget_get_parent(GTK_WIDGET(inMenuItem));
+	if(parent)
+	{
+		g_warning("Cannot add menu item %s to pop-up menu %s as it is a child of %s already",
+					G_OBJECT_TYPE_NAME(inMenuItem),
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(parent));
+		return;
+	}
+
+	/* Add child to end of list of children */
+	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(priv->itemsContainer), GTK_WIDGET(inMenuItem));
 }
 
 /**
- * xfdashboard_popup_menu_insert_item:
+ * xfdashboard_popup_menu_insert_item_after:
  * @self: A #XfdashboardPopupMenu
  * @inMenuItem: A #XfdashboardPopupMenuItem to add to pop-up menu
- * @inIndex: The position where to insert this item at
+ * @inPreviousItem: (nullable): The menu item to insert the new menu item after
  *
- * Inserts the actor @inMenuItem at position @inIndex into pop-up menu.
+ * Inserts the menu item @inMenuItem into the list of menu items at @self.
  *
- * If position @inIndex is greater than the number of menu items in @self or is
- * less than 0, then the menu item actor @inMenuItem is added to end to
- * pop-up menu.
- *
- * If menu item actor implements the #XfdashboardStylable interface the CSS class
- * popup-menu-item will be added.
- *
- * Return value: Returns index where item was inserted at or -1 if it failed.
+ * It will be placed after @inPreviousItem or at the beginning if
+ * @inPreviousItem is %NULL.
  */
-gint xfdashboard_popup_menu_insert_item(XfdashboardPopupMenu *self,
-										XfdashboardPopupMenuItem *inMenuItem,
-										gint inIndex)
+void xfdashboard_popup_menu_insert_item_after(XfdashboardPopupMenu *self,
+												XfdashboardPopupMenuItem *inMenuItem,
+												XfdashboardPopupMenuItem *inPreviousItem)
 {
 	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*parent;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), -1);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem), -1);
-	g_return_val_if_fail(clutter_actor_get_parent(CLUTTER_ACTOR(inMenuItem))==NULL, -1);
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(GTK_IS_WIDGET(inMenuItem));
+	g_return_if_fail(inPreviousItem==NULL || XFDASHBOARD_IS_POPUP_MENU_ITEM(inPreviousItem));
+	g_return_if_fail(inPreviousItem==NULL || GTK_IS_WIDGET(inPreviousItem));
 
 	priv=self->priv;
 
-	/* Insert menu item actor to container at requested position */
-	clutter_actor_insert_child_at_index(priv->itemsContainer, CLUTTER_ACTOR(inMenuItem), inIndex);
-
-	/* Add CSS class 'popup-menu-item' to newly added menu item */
-	if(XFDASHBOARD_IS_STYLABLE(inMenuItem))
+	/* If menu item has a parent, we cannot add it */
+	parent=gtk_widget_get_parent(GTK_WIDGET(inMenuItem));
+	if(parent)
 	{
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(inMenuItem), "popup-menu-item");
-	}
-
-	/* Connect signal to get notified when user made a selection to cancel pop-up
-	 * menu but ensure that it is called nearly at last because the pop-up menu
-	 * could be configured to get destroyed automatically when user selected an
-	 * item (or cancelled the menu). In this case other signal handler may not be
-	 * called if pop-up menu's signal handler is called before. By calling it at
-	 * last all other normally connected signal handlers will get be called.
-	 */
-	g_signal_connect_data(inMenuItem,
-							"activated",
-							G_CALLBACK(_xfdashboard_popup_menu_on_menu_item_activated),
-							self,
-							NULL,
-							G_CONNECT_AFTER | G_CONNECT_SWAPPED);
-
-	/* Emit signal */
-	g_signal_emit(self, XfdashboardPopupMenuSignals[SIGNAL_ITEM_ADDED], 0, inMenuItem);
-
-	/* Get index where menu item actor was inserted at */
-	return(xfdashboard_popup_menu_get_item_index(self, inMenuItem));
-}
-
-/**
- * xfdashboard_popup_menu_move_item:
- * @self: A #XfdashboardPopupMenu
- * @inMenuItem: A #XfdashboardPopupMenuItem menu item to move
- * @inIndex: The position where to insert this item at
- *
- * Moves the actor @inMenuItem to position @inIndex at pop-up menu @self. If position
- * @inIndex is greater than the number of menu items in @self or is less than 0,
- * then the menu item actor @inMenuItem is added to end to pop-up menu.
- *
- * Return value: Returns %TRUE if moving menu item was successful, otherwise %FALSE.
- */
-gboolean xfdashboard_popup_menu_move_item(XfdashboardPopupMenu *self,
-											XfdashboardPopupMenuItem *inMenuItem,
-											gint inIndex)
-{
-	XfdashboardPopupMenuPrivate		*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem), FALSE);
-
-	priv=self->priv;
-
-	/* Check if menu item is really part of this pop-up menu */
-	if(!_xfdashboard_popup_menu_contains_menu_item(self, inMenuItem))
-	{
-		g_warning("%s is not a child of %s and cannot be moved",
+		g_warning("Cannot add menu item %s to pop-up menu %s as it is a child of %s already",
 					G_OBJECT_TYPE_NAME(inMenuItem),
-					G_OBJECT_TYPE_NAME(self));
-		return(FALSE);
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(parent));
+		return;
 	}
 
-	/* Move menu item actor to new position */
-	g_object_ref(inMenuItem);
-	clutter_actor_remove_child(priv->itemsContainer, CLUTTER_ACTOR(inMenuItem));
-	clutter_actor_insert_child_at_index(priv->itemsContainer, CLUTTER_ACTOR(inMenuItem), inIndex);
-	g_object_unref(inMenuItem);
-
-	/* If we get here moving menu item actor was successful */
-	return(TRUE);
+	/* Insert child after sibling */
+	xfdashboard_actor_insert_child_after(XFDASHBOARD_ACTOR(priv->itemsContainer), GTK_WIDGET(inMenuItem), GTK_WIDGET(inPreviousItem));
 }
 
 /**
- * xfdashboard_popup_menu_get_item:
+ * xfdashboard_popup_menu_insert_item_before:
  * @self: A #XfdashboardPopupMenu
- * @inIndex: The position whose menu item to get
+ * @inMenuItem: A #XfdashboardPopupMenuItem to add to pop-up menu
+ * @inNextItem: (nullable): The menu item to insert the new menu item before
  *
- * Returns the menu item actor at position @inIndex at pop-up menu @self.
+ * Inserts the menu item @inMenuItem into the list of menu items at @self.
  *
- * Return value: Returns #XfdashboardPopupMenuItem of the menu item at position @inIndex or
- *   %NULL in case of errors or if index is out of range that means it is greater
- *   than the number of menu items in @self or is less than 0.
+ * It will be placed before @inNextItem or at the end if @inNextItem is %NULL.
  */
-XfdashboardPopupMenuItem* xfdashboard_popup_menu_get_item(XfdashboardPopupMenu *self, gint inIndex)
+void xfdashboard_popup_menu_insert_item_before(XfdashboardPopupMenu *self,
+												 XfdashboardPopupMenuItem *inMenuItem,
+												 XfdashboardPopupMenuItem *inNextItem)
 {
 	XfdashboardPopupMenuPrivate		*priv;
-	ClutterActor					*menuItem;
+	GtkWidget						*parent;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), NULL);
-	g_return_val_if_fail(inIndex>=0 && inIndex<clutter_actor_get_n_children(self->priv->itemsContainer), NULL);
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(GTK_IS_WIDGET(inMenuItem));
+	g_return_if_fail(inNextItem==NULL || XFDASHBOARD_IS_POPUP_MENU_ITEM(inNextItem));
+	g_return_if_fail(inNextItem==NULL || GTK_IS_WIDGET(inNextItem));
 
 	priv=self->priv;
 
-	/* Get and return child at requested position at items container */
-	menuItem=clutter_actor_get_child_at_index(priv->itemsContainer, inIndex);
-	return(XFDASHBOARD_POPUP_MENU_ITEM(menuItem));
-}
-
-/**
- * xfdashboard_popup_menu_get_item_index:
- * @self: A #XfdashboardPopupMenu
- * @inMenuItem: The #XfdashboardPopupMenuItem menu item whose index to lookup
- *
- * Returns the position for menu item actor @inMenuItem of pop-up menu @self.
- *
- * Return value: Returns the position of the menu item or -1 in case of errors
- *   or if pop-up menu does not have the menu item
- */
-gint xfdashboard_popup_menu_get_item_index(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem)
-{
-	XfdashboardPopupMenuPrivate		*priv;
-	gint							index;
-	ClutterActorIter				iter;
-	ClutterActor					*child;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), -1);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem), -1);
-
-	priv=self->priv;
-
-	/* Iterate through menu item and return the index if the requested one was found */
-	index=0;
-
-	clutter_actor_iter_init(&iter, priv->itemsContainer);
-	while(clutter_actor_iter_next(&iter, &child))
+	/* If menu item has a parent, we cannot add it */
+	parent=gtk_widget_get_parent(GTK_WIDGET(inMenuItem));
+	if(parent)
 	{
-		/* If this child is the one we are looking for return index now */
-		if(child==CLUTTER_ACTOR(inMenuItem)) return(index);
-
-		/* Increase index */
-		index++;
+		g_warning("Cannot add menu item %s to pop-up menu %s as it is a child of %s already",
+					G_OBJECT_TYPE_NAME(inMenuItem),
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(parent));
+		return;
 	}
 
-	/* If we get here we did not find the requested menu item */
-	return(-1);
+	/* Insert child before sibling */
+	xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(priv->itemsContainer), GTK_WIDGET(inMenuItem), GTK_WIDGET(inNextItem));
+}
+
+/**
+ * xfdashboard_popup_menu_insert_item_at_index:
+ * @self: A #XfdashboardPopupMenu
+ * @inMenuItem: A #XfdashboardPopupMenuItem to add to pop-up menu
+ * @inIndex: The position to insert menu item at
+ *
+ * Inserts the menu item @inMenuItem into the list of menu items at @self, using
+ * the given postition at @inIndex. If @inIndex is greater than the number of
+ * menu items in @self, or is less than 0, then the menu item at @inMenuItem is
+ * added at the end.
+ */
+void xfdashboard_popup_menu_insert_item_at_index(XfdashboardPopupMenu *self,
+												 XfdashboardPopupMenuItem *inMenuItem,
+												 gint inIndex)
+{
+	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*sibling;
+	GtkWidget						*parent;
+
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(GTK_IS_WIDGET(inMenuItem));
+
+	priv=self->priv;
+	sibling=NULL;
+
+	/* If menu item has a parent, we cannot add it */
+	parent=gtk_widget_get_parent(GTK_WIDGET(inMenuItem));
+	if(parent)
+	{
+		g_warning("Cannot add menu item %s to pop-up menu %s as it is a child of %s already",
+					G_OBJECT_TYPE_NAME(inMenuItem),
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(parent));
+		return;
+	}
+
+
+	/* Find the child widget to insert the provided child before */
+	if(inIndex>=0)
+	{
+		sibling=gtk_widget_get_first_child(GTK_WIDGET(priv->itemsContainer));
+		while(sibling && inIndex>0)
+		{
+			/* While index is still more than zero, get next child */
+			sibling=gtk_widget_get_next_sibling(sibling);
+
+			/* Decreate index */
+			inIndex--;
+		}
+	}
+
+	/* Add provided child before the child widget found. If index was to high,
+	 * then it will be NULL and the provided child will be added to end of list
+	 * of children.
+	 */
+	xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(priv->itemsContainer), GTK_WIDGET(inMenuItem), sibling);
 }
 
 /**
  * xfdashboard_popup_menu_remove_item:
  * @self: A #XfdashboardPopupMenu
- * @inMenuItem: A #XfdashboardPopupMenuItem menu item to remove
+ * @inMenuItem: A #XfdashboardPopupMenuItem to remove from pop-up menu
  *
- * Removes the actor @inMenuItem from pop-up menu @self. When the pop-up menu holds
- * the last reference on that menu item actor then it will be destroyed otherwise
- * it will only be removed from pop-up menu.
- *
- * If the removed menu item actor implements the #XfdashboardStylable interface
- * the CSS class popup-menu-item will be removed also.
- *
- * Return value: Returns %TRUE if moving menu item was successful, otherwise %FALSE.
+ * Removes the menu item @inMenuItem from pop-up menu at @self.
  */
-gboolean xfdashboard_popup_menu_remove_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem)
+void xfdashboard_popup_menu_remove_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem)
 {
 	XfdashboardPopupMenuPrivate		*priv;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(self), FALSE);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem), FALSE);
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU_ITEM(inMenuItem));
+	g_return_if_fail(GTK_IS_WIDGET(inMenuItem));
 
 	priv=self->priv;
 
-	/* Check if menu item is really part of this pop-up menu */
-	if(!_xfdashboard_popup_menu_contains_menu_item(self, inMenuItem))
+	/* Remove menu item */
+	xfdashboard_actor_remove_child(XFDASHBOARD_ACTOR(priv->itemsContainer), GTK_WIDGET(inMenuItem));
+}
+
+/**
+ * xfdashboard_popup_menu_remove_all_items:
+ * @self: A #XfdashboardActor
+ *
+ * Removes all menu items from pop-up menu at @self.
+ */
+void xfdashboard_popup_menu_remove_all_items(XfdashboardPopupMenu *self)
+{
+	XfdashboardPopupMenuPrivate		*priv;
+	GtkWidget						*child;
+	GtkWidget						*next;
+
+	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+
+	priv=self->priv;
+
+	/* Iterate through list of widgets backwards and remove each menu item
+	 * found.
+	 */
+	child=gtk_widget_get_last_child(GTK_WIDGET(priv->itemsContainer));
+	while(child)
 	{
-		g_warning("%s is not a child of %s and cannot be removed",
-					G_OBJECT_TYPE_NAME(inMenuItem),
-					G_OBJECT_TYPE_NAME(self));
-		return(FALSE);
+		/* Get next widget to check before removing any possible menu item */
+		next=gtk_widget_get_prev_sibling(child);
+
+		/* If widget is a menu item, remove it */
+		if(XFDASHBOARD_IS_POPUP_MENU_ITEM(child))
+		{
+			xfdashboard_actor_remove_child(XFDASHBOARD_ACTOR(self), child);
+		}
+
+		/* Continue iterator with remembered next widget */
+		child=next;
 	}
-
-	/* Take extra reference on actor to remove to keep it alive while working with it */
-	g_object_ref(inMenuItem);
-
-	/* Remove CSS class 'popup-menu-item' from menu item going to be removed */
-	if(XFDASHBOARD_IS_STYLABLE(inMenuItem))
-	{
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(inMenuItem), "popup-menu-item");
-	}
-
-	/* Remove menu item actor from pop-up menu */
-	clutter_actor_remove_child(priv->itemsContainer, CLUTTER_ACTOR(inMenuItem));
-
-	/* Disconnect signal handlers from removed menu item */
-	g_signal_handlers_disconnect_by_func(inMenuItem, G_CALLBACK(_xfdashboard_popup_menu_on_menu_item_activated), self);
-
-	/* Emit signal */
-	g_signal_emit(self, XfdashboardPopupMenuSignals[SIGNAL_ITEM_REMOVED], 0, inMenuItem);
-
-	/* Release extra reference on actor to took to keep it alive */
-	g_object_unref(inMenuItem);
-
-	/* If we get here we removed the menu item actor successfully */
-	return(TRUE);
 }
 
 /**
@@ -1826,91 +1663,102 @@ gboolean xfdashboard_popup_menu_remove_item(XfdashboardPopupMenu *self, Xfdashbo
  *
  * Displays the pop-up menu at @self and makes it available for selection.
  *
- * This actor will gain the focus automatically and will select the first menu item.
+ * The position of pop-up menu within the stage can be set at @inX and @inY.
+ * Both coordinates must be greater than or equal to zero.
+ *
+ * This actor will gain the focus automatically and will select the first menu
+ * item.
  */
-void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self)
+void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self,
+										gint inX,
+										gint inY)
 {
 	XfdashboardPopupMenuPrivate			*priv;
-	GdkDisplay							*display;
-	GdkSeat								*seat;
-	GdkDevice							*pointerDevice;
-	gint								pointerX, pointerY;
 	XfdashboardWindowTrackerMonitor		*monitor;
 	gint								monitorX, monitorY, monitorWidth, monitorHeight;
-	gfloat								x, y, w, h;
+	gint								popupX, popupY, popupWidth, popupHeight;
+	GtkRequisition						popupSize;
 
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(self));
+	g_return_if_fail(inX>=0 && inY>=0);
 
 	priv=self->priv;
 
 	/* If this actor is already active, then do nothing */
 	if(priv->isActive) return;
 
-	/* Move popup menu next to pointer similar to tooltips but keep it on current monitor */
-	display=gdk_display_get_default();
-	seat=gdk_display_get_default_seat(display);
-	pointerDevice=gdk_seat_get_pointer(seat);
-	gdk_device_get_position(pointerDevice, NULL, &pointerX, &pointerY);
-	XFDASHBOARD_DEBUG(self, ACTOR,
-						"Pointer is at position %d,%d",
-						pointerX, pointerY);
-
-	monitor=xfdashboard_window_tracker_get_monitor_by_position(priv->windowTracker, pointerX, pointerY);
+	/* Move popup menu next to pointer similar to tooltips but keep it on
+	 * current monitor.
+	 */
+	monitor=xfdashboard_window_tracker_get_monitor_by_position(priv->windowTracker, inX, inY);
 	if(!monitor)
 	{
 		/* Show error message */
-		g_critical("Could not find monitor at pointer position %d,%d",
-					pointerX,
-					pointerY);
+		g_critical("Could not find monitor at pop-up position %d,%d",
+					inX,
+					inY);
 
 		return;
 	}
 
 	xfdashboard_window_tracker_monitor_get_geometry(monitor, &monitorX, &monitorY, &monitorWidth, &monitorHeight);
 	XFDASHBOARD_DEBUG(self, ACTOR,
-						"Pointer is on monitor %d with position at %d,%d and size of %dx%d",
+						"Pop-up menu is on monitor %d with position at %d,%d and size of %dx%d",
 						xfdashboard_window_tracker_monitor_get_number(monitor),
 						monitorX, monitorY,
 						monitorWidth, monitorHeight);
 
-	x=pointerX;
-	y=pointerY;
-	clutter_actor_get_size(CLUTTER_ACTOR(self), &w, &h);
-	if(x<monitorX) x=monitorX;
-	if((x+w)>=(monitorX+monitorWidth)) x=(monitorX+monitorWidth)-w;
-	if(y<monitorY) y=monitorY;
-	if((y+h)>=(monitorY+monitorHeight)) y=(monitorY+monitorHeight)-h;
-	clutter_actor_set_position(CLUTTER_ACTOR(self), floor(x), floor(y));
+	gtk_widget_get_preferred_size(GTK_WIDGET(self), NULL, &popupSize);
+	popupWidth=popupSize.width;
+	popupHeight=popupSize.height;
+
+	popupX=MAX(inX, monitorX);
+	if((popupX+popupWidth)>=(monitorX+monitorWidth)) popupX=(monitorX+monitorWidth)-popupWidth;
+
+	popupY=MAX(inY, monitorY);
+	if((popupY+popupHeight)>=(monitorY+monitorHeight)) popupY=(monitorY+monitorHeight)-popupHeight;
+
+	xfdashboard_actor_set_fixed_x(XFDASHBOARD_ACTOR(self), popupX);
+	xfdashboard_actor_set_fixed_y(XFDASHBOARD_ACTOR(self), popupY);
+	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
+
+	/* Add pop-up menu to stage */
+	priv->stage=xfdashboard_core_get_stage();
+	xfdashboard_actor_insert_child_before(XFDASHBOARD_ACTOR(priv->stage), GTK_WIDGET(self), NULL);
 
 	/* Now start capturing event in "capture" phase to stop propagating event to
 	 * other actors except this one while popup menu is active.
 	 */
 	priv->capturedEventSignalID=
 		g_signal_connect_swapped(priv->stage,
-									"captured-event",
-									G_CALLBACK(_xfdashboard_popup_menu_on_captured_event),
+									"raw-event",
+									G_CALLBACK(_xfdashboard_popup_menu_on_captured_raw_event),
 									self);
 
 	/* Show popup menu */
-	clutter_actor_show(CLUTTER_ACTOR(self));
+	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Set flag that this pop-up menu is now active otherwise we cannot focus
 	 * this actor.
 	 */
 	priv->isActive=TRUE;
 
-	/* Make popup menu focusable as this also marks this actor to be active */
-	xfdashboard_actor_set_can_focus(XFDASHBOARD_ACTOR(self), TRUE);
-
 	/* Move focus to popup menu but remember the actor which has current focus */
 	priv->oldFocusable=xfdashboard_focus_manager_get_focus(priv->focusManager);
 	if(priv->oldFocusable) g_object_add_weak_pointer(G_OBJECT(priv->oldFocusable), &priv->oldFocusable);
 
 	xfdashboard_focus_manager_set_focus(priv->focusManager, XFDASHBOARD_FOCUSABLE(self));
+
+	/* Take an extra reference to keep this object alive */
+	g_object_ref(self);
+
+	/* Emit signal that this pop-up menu was activated */
+	g_signal_emit(self, XfdashboardPopupMenuSignals[SIGNAL_ACTIVATED], 0);
 }
 
 /**
- * xfdashboard_popup_menu_cancel:
+ * xfdashboard_popup_menu_done:
  * @self: A #XfdashboardPopupMenu
  *
  * Hides the pop-up menu if displayed and stops making it available for selection.
@@ -1919,7 +1767,7 @@ void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self)
  * menu was displayed. If that actor cannot be focused it move the focus to the
  * next focusable actor.
  */
-void xfdashboard_popup_menu_cancel(XfdashboardPopupMenu *self)
+void xfdashboard_popup_menu_done(XfdashboardPopupMenu *self)
 {
 	XfdashboardPopupMenuPrivate			*priv;
 
@@ -1936,15 +1784,6 @@ void xfdashboard_popup_menu_cancel(XfdashboardPopupMenu *self)
 	 */
 	priv->isActive=FALSE;
 
-	/* Stop capturing events in "capture" phase as this popup menu actor will not
-	 * be active anymore.
-	 */
-	if(priv->capturedEventSignalID)
-	{
-		g_signal_handler_disconnect(priv->stage, priv->capturedEventSignalID);
-		priv->capturedEventSignalID=0;
-	}
-
 	/* Move focus to actor which had the focus previously */
 	if(priv->oldFocusable)
 	{
@@ -1958,17 +1797,27 @@ void xfdashboard_popup_menu_cancel(XfdashboardPopupMenu *self)
 		priv->oldFocusable=NULL;
 	}
 
-	/* Hide popup menu */
-	clutter_actor_hide(CLUTTER_ACTOR(self));
-
-	/* Reset popup menu to be not focusable as this also marks this actor is
-	 * not active anymore.
+	/* Stop capturing events in "capture" phase as this popup menu actor will not
+	 * be active anymore.
 	 */
-	xfdashboard_actor_set_can_focus(XFDASHBOARD_ACTOR(self), FALSE);
-
-	/* Destroy this pop-up menu actor when destroy-on-cancel was enabled */
-	if(priv->destroyOnCancel)
+	if(priv->capturedEventSignalID)
 	{
-		xfdashboard_actor_destroy(CLUTTER_ACTOR(self));
+		g_signal_handler_disconnect(priv->stage, priv->capturedEventSignalID);
+		priv->capturedEventSignalID=0;
 	}
+	priv->stage=NULL;
+
+	/* Hide popup menu */
+	gtk_widget_set_visible(GTK_WIDGET(self), FALSE);
+
+	/* Remove popup menu from stage */
+	gtk_widget_unparent(GTK_WIDGET(self));
+
+	/* Emit signal that this pop-up menu was deactivated */
+	g_signal_emit(self, XfdashboardPopupMenuSignals[SIGNAL_DONE], 0);
+
+	/* Release the extra reference we took to keep this object alive. This may
+	 * result in destruction of this actor.
+	 */
+	g_object_unref(self);
 }

@@ -2,7 +2,7 @@
  * live-workspace: An actor showing the content of a workspace which will
  *                 be updated if changed.
  *
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,14 +29,16 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
-#include <libxfdashboard/background.h>
+#include <libxfdashboard/actor.h>
+#include <libxfdashboard/stage.h>
 #include <libxfdashboard/window-tracker-workspace.h>
 #include <libxfdashboard/window-tracker-monitor.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_LIVE_WORKSPACE				(xfdashboard_live_workspace_get_type())
 #define XFDASHBOARD_LIVE_WORKSPACE(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_LIVE_WORKSPACE, XfdashboardLiveWorkspace))
 #define XFDASHBOARD_IS_LIVE_WORKSPACE(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_LIVE_WORKSPACE))
@@ -48,21 +50,33 @@ typedef struct _XfdashboardLiveWorkspace			XfdashboardLiveWorkspace;
 typedef struct _XfdashboardLiveWorkspaceClass		XfdashboardLiveWorkspaceClass;
 typedef struct _XfdashboardLiveWorkspacePrivate		XfdashboardLiveWorkspacePrivate;
 
+/**
+ * XfdashboardLiveWorkspace:
+ *
+ * The #XfdashboardLiveWorkspace structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardLiveWorkspace
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground			parent_instance;
+	XfdashboardActor				parent_instance;
 
 	/* Private structure */
 	XfdashboardLiveWorkspacePrivate	*priv;
 };
 
+/**
+ * XfdashboardLiveWorkspaceClass:
+ * @clicked: Class handler for the #XfdashboardLiveWorkspaceClass::clicked signal
+ *
+ * The #XfdashboardLiveWorkspaceClass structure contains only private data
+ */
 struct _XfdashboardLiveWorkspaceClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass		parent_class;
+	XfdashboardActorClass			parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
@@ -70,10 +84,10 @@ struct _XfdashboardLiveWorkspaceClass
 };
 
 /* Public API */
-GType xfdashboard_live_workspace_get_type(void);
+GType xfdashboard_live_workspace_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_live_workspace_new(void);
-ClutterActor* xfdashboard_live_workspace_new_for_workspace(XfdashboardWindowTrackerWorkspace *inWorkspace);
+GtkWidget* xfdashboard_live_workspace_new(void);
+GtkWidget* xfdashboard_live_workspace_new_for_workspace(XfdashboardWindowTrackerWorkspace *inWorkspace);
 
 XfdashboardWindowTrackerWorkspace* xfdashboard_live_workspace_get_workspace(XfdashboardLiveWorkspace *self);
 void xfdashboard_live_workspace_set_workspace(XfdashboardLiveWorkspace *self, XfdashboardWindowTrackerWorkspace *inWorkspace);
@@ -86,9 +100,6 @@ void xfdashboard_live_workspace_set_background_image_type(XfdashboardLiveWorkspa
 
 gboolean xfdashboard_live_workspace_get_show_workspace_name(XfdashboardLiveWorkspace *self);
 void xfdashboard_live_workspace_set_show_workspace_name(XfdashboardLiveWorkspace *self, gboolean inIsVisible);
-
-gfloat xfdashboard_live_workspace_get_workspace_name_padding(XfdashboardLiveWorkspace *self);
-void xfdashboard_live_workspace_set_workspace_name_padding(XfdashboardLiveWorkspace *self, gfloat inPadding);
 
 G_END_DECLS
 

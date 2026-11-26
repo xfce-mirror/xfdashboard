@@ -61,6 +61,13 @@
 	</keywords>
 
 	<releases>
+		<release version="1.1.0" timestamp="1755727200">
+			<description>
+				<p>This stable release replaces the build system autotools with
+				meson.
+				</p>
+			</description>
+		</release>
 		<release version="1.0.0" timestamp="1660301987">
 			<description>
 				<p>This stable release is the first major one :)

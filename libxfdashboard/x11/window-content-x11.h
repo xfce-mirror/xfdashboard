@@ -1,7 +1,7 @@
 /*
- * window-content: A content to share texture of a window
+ * window-content: A content to share image of a window
  *
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,14 +28,13 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
-
 #include <libxfdashboard/x11/window-tracker-window-x11.h>
+#include <libxfdashboard/window-content.h>
 #include <libxfdashboard/window-tracker-window.h>
-#include <libxfdashboard/types.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_WINDOW_CONTENT_X11				(xfdashboard_window_content_x11_get_type())
 #define XFDASHBOARD_WINDOW_CONTENT_X11(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_CONTENT_X11, XfdashboardWindowContentX11))
 #define XFDASHBOARD_IS_WINDOW_CONTENT_X11(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_CONTENT_X11))
@@ -47,64 +46,48 @@ typedef struct _XfdashboardWindowContentX11				XfdashboardWindowContentX11;
 typedef struct _XfdashboardWindowContentX11Class		XfdashboardWindowContentX11Class;
 typedef struct _XfdashboardWindowContentX11Private		XfdashboardWindowContentX11Private;
 
+/**
+ * XfdashboardWindowContentX11:
+ *
+ * The #XfdashboardWindowContentX11 structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardWindowContentX11
 {
 	/*< private >*/
 	/* Parent instance */
-	GObject										parent_instance;
+	XfdashboardWindowContent					parent_instance;
 
 	/* Private structure */
 	XfdashboardWindowContentX11Private			*priv;
 };
 
+/**
+ * XfdashboardWindowContentX11Class:
+ *
+ * The #XfdashboardWindowContentX11Class structure contains only private data
+ */
 struct _XfdashboardWindowContentX11Class
 {
 	/*< private >*/
 	/* Parent class */
-	GObjectClass								parent_class;
+	XfdashboardWindowContentClass				parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
 };
 
 /* Public API */
-GType xfdashboard_window_content_x11_get_type(void);
+GType xfdashboard_window_content_x11_get_type(void) G_GNUC_CONST;
 
-ClutterContent* xfdashboard_window_content_x11_new_for_window(XfdashboardWindowTrackerWindowX11 *inWindow);
+XfdashboardContent* xfdashboard_window_content_x11_new_for_window(XfdashboardWindowTrackerWindowX11 *inWindow);
 
 XfdashboardWindowTrackerWindow* xfdashboard_window_content_x11_get_window(XfdashboardWindowContentX11 *self);
 
-gboolean xfdashboard_window_content_x11_is_suspended(XfdashboardWindowContentX11 *self);
-
-const ClutterColor* xfdashboard_window_content_x11_get_outline_color(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_outline_color(XfdashboardWindowContentX11 *self, const ClutterColor *inColor);
-
-gfloat xfdashboard_window_content_x11_get_outline_width(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_outline_width(XfdashboardWindowContentX11 *self, const gfloat inWidth);
+gboolean xfdashboard_window_content_x11_is_mapped(XfdashboardWindowContentX11 *self);
 
 gboolean xfdashboard_window_content_x11_get_include_window_frame(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, const gboolean inIncludeFrame);
-
-gboolean xfdashboard_window_content_x11_get_unmapped_window_icon_x_fill(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_fill(XfdashboardWindowContentX11 *self, const gboolean inFill);
-
-gboolean xfdashboard_window_content_x11_get_unmapped_window_icon_y_fill(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_fill(XfdashboardWindowContentX11 *self, const gboolean inFill);
-
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_x_align(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_align(XfdashboardWindowContentX11 *self, const gfloat inAlign);
-
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_y_align(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_align(XfdashboardWindowContentX11 *self, const gfloat inAlign);
-
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_x_scale(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_x_scale(XfdashboardWindowContentX11 *self, const gfloat inScale);
-
-gfloat xfdashboard_window_content_x11_get_unmapped_window_icon_y_scale(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_y_scale(XfdashboardWindowContentX11 *self, const gfloat inScale);
-
-XfdashboardAnchorPoint xfdashboard_window_content_x11_get_unmapped_window_icon_anchor_point(XfdashboardWindowContentX11 *self);
-void xfdashboard_window_content_x11_set_unmapped_window_icon_anchor_point(XfdashboardWindowContentX11 *self, const XfdashboardAnchorPoint inAnchorPoint);
+void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, gboolean inIncludeFrame);
 
 G_END_DECLS
 

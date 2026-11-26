@@ -1,7 +1,7 @@
 /*
  * css-selector: A CSS simple selector class
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,6 +21,33 @@
  * 
  */
 
+/**
+ * SECTION:css-selector
+ * @short_description: CSS selector
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * XfdashboardCssSelector is an object type implementing a simple CSS selector.
+ * Selectors are patterns that match against elements in a tree and can be used
+ * to select nodes in a #XfdashboardStage. The syntax follow the CSS 2.1
+ * specification with the following exceptions: It does not support the
+ * "!important" keyword and defines its own set of pseudo-classes.
+ * Elements in CSS are xfdashboard class names, e.g. XfdashboardButton. IDs in
+ * CSS are widget names, e.g. "#quicklaunch" for the quicklaunch widget. Classes
+ * and pseudo-classes are used as expected.
+ *
+ * A simple CSS selector can either be create from a string with
+ * xfdashboard_css_selector_new_from_string() or from a stream provided as
+ * initialized #GScanner object with xfdashboard_css_selector_new_from_scanner().
+ *
+ * The CSS selectors are mostly used by xfdashboard's theme engine but can
+ * also be used to check if a stylable widget matches the CSS selector with
+ * xfdashboard_css_selector_score().
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/css-selector.h>
 
 #include <glib/gi18n-lib.h>
@@ -39,8 +66,8 @@ struct _XfdashboardCssSelectorPrivate
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardCssSelector,
-				xfdashboard_css_selector,
-				G_TYPE_OBJECT)
+							xfdashboard_css_selector,
+							G_TYPE_OBJECT)
 
 /* Properties */
 enum
@@ -54,7 +81,9 @@ enum
 
 static GParamSpec* XfdashboardCssSelectorProperties[PROP_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
+
 typedef enum /*< skip,prefix=XFDASHBOARD_CSS_SELECTOR_RULE_MODE >*/
 {
 	XFDASHBOARD_CSS_SELECTOR_RULE_MODE_NONE=0,
@@ -75,6 +104,7 @@ struct _XfdashboardCssSelectorRule
 	gint							priority;
 	guint							line;
 	guint							position;
+	gchar							*sourceLocation;
 
 	guint							origLine;
 	guint							origPosition;
@@ -93,6 +123,9 @@ static XfdashboardCssSelectorRule* _xfdashboard_css_selector_rule_new(const gcha
 	rule->priority=inPriority;
 	rule->origLine=rule->line=inLine;
 	rule->origPosition=rule->position=inPosition;
+	rule->sourceLocation=g_strdup_printf("%s:%u",
+											rule->source ? rule->source : "(unknown)",
+											rule->line);
 
 	return(rule);
 }
@@ -108,6 +141,7 @@ static void _xfdashboard_css_selector_rule_free(XfdashboardCssSelectorRule *inRu
 	if(inRule->classes) g_free(inRule->classes);
 	if(inRule->pseudoClasses) g_free(inRule->pseudoClasses);
 	if(inRule->source) g_free(inRule->source);
+	if(inRule->sourceLocation) g_free(inRule->sourceLocation);
 
 	/* Destroy parent selector */
 	if(inRule->parentRule) _xfdashboard_css_selector_rule_free(inRule->parentRule);
@@ -226,13 +260,13 @@ static gboolean _xfdashboard_css_selector_list_contains(const gchar *inNeedle,
  * A score below 0 means that they did not match.
  */
 static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inRule,
-															XfdashboardStylable *inStylable)
+													XfdashboardStylable *inStylable)
 {
-	gint					score;
-	gint					a, b, c;
 	const gchar				*classes;
 	const gchar				*pseudoClasses;
 	const gchar				*id;
+	gint					scoreA, scoreB, scoreC;
+	gint					score;
 
 	g_return_val_if_fail(inRule, -1);
 	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(inStylable), -1);
@@ -266,7 +300,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	 *
 	 * NOTE: Keyword '!important' is not supported.
 	 */
-	a=b=c=0;
+	scoreA=scoreB=scoreC=0;
 
 	/* Get properties for given stylable */
 	id=xfdashboard_stylable_get_name(XFDASHBOARD_STYLABLE(inStylable));
@@ -278,33 +312,34 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	{
 		GType						ruleTypeID;
 		GType						nodeTypeID;
+		gint						typeDiffDepth;
 
 		/* Get type of this rule */
 		ruleTypeID=g_type_from_name(inRule->type);
 		if(!ruleTypeID) return(-1);
 
-		/* Get type of other rule to check against and score it */
+		/* Get type of stylable to check against and score it */
 		nodeTypeID=G_OBJECT_TYPE(inStylable);
 		if(!nodeTypeID) return(-1);
 
 		/* Check if type of this rule matches type of other rule */
 		if(!g_type_is_a(nodeTypeID, ruleTypeID)) return(-1);
 
-		/* Determine depth difference between both types
-		 * which is the score of this test with a maximum of 99
+		/* Determine depth difference between both types which is the score of
+		 * this test with a maximum of 99
 		 */
-		c=g_type_depth(ruleTypeID)-g_type_depth(nodeTypeID);
-		c=MAX(ABS(c), 99);
+		typeDiffDepth=g_type_depth(nodeTypeID)-(g_type_depth(nodeTypeID)-g_type_depth(ruleTypeID));
+		scoreC=typeDiffDepth;
 	}
 
 	/* Check and score ID */
 	if(inRule->id)
 	{
 		/* If node has no ID return immediately */
-		if(!id || strcmp(inRule->id, id)) return(-1);
+		if(!id || g_strcmp0(inRule->id, id)!=0) return(-1);
 
 		/* Score ID */
-		a+=10;
+		scoreA++;
 	}
 
 	/* Check and score classes */
@@ -313,12 +348,12 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gchar				*needle;
 		gint				numberMatches;
 
-		/* If node has no pseudo class return immediately */
+		/* If node has no class, return with failed score immediately */
 		if(!classes) return(-1);
 
-		/* Check that each class from the selector's rule appears in the
-		 * list of classes from the node, i.e. the selector's rule class list
-		 * is a subset of the node's class list
+		/* Check that each class from the selector's rule appears in the list of
+		 * classes from the node, i.e. the selector's rule class list is a
+		 * subset of the node's class list
 		 */
 		numberMatches=0;
 		for(needle=inRule->classes; needle; needle=strchr(needle, '.'))
@@ -343,7 +378,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching class */
-		b=b+(10*numberMatches);
+		scoreB+=numberMatches;
 	}
 
 	/* Check and score pseudo classes */
@@ -352,7 +387,7 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gchar				*needle;
 		gint				numberMatches;
 
-		/* If node has no pseudo class return immediately */
+		/* If node has no pseudo class, return with failed score immediately */
 		if(!pseudoClasses) return(-1);
 
 		/* Check that each pseudo-class from the selector appears in the
@@ -382,8 +417,11 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		}
 
 		/* Score matching pseudo-class */
-		b=b+(10*numberMatches);
+		scoreB+=numberMatches;
 	}
+
+	/* Calculate the score before adding the scores of parents and ancestors */
+	score=((scoreA & 0xff) << 24) | ((scoreB & 0xff) << 16) | (scoreC & 0xffff);
 
 	/* Check and score parent */
 	if(inRule->parentRule &&
@@ -392,16 +430,20 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 		gint					parentScore;
 		XfdashboardStylable		*parent;
 
-		/* If node has no parent, no parent can match ;) so return immediately */
+		/* If node has no parent, no parent can match ;) so return with failed
+		 * score immediately.
+		 */
 		parent=xfdashboard_stylable_get_parent(inStylable);
 		if(!parent || !XFDASHBOARD_IS_STYLABLE(parent)) return(-1);
 
-		/* Check if there are matching parents. If not return immediately. */
+		/* Check if there are matching parents. If not return with failed score
+		 * immediately.
+		 */
 		parentScore=_xfdashboard_css_selector_score_node(inRule->parentRule, parent);
 		if(parentScore<0) return(-1);
 
 		/* Score matching parents */
-		c+=parentScore;
+		score+=parentScore;
 	}
 
 	/* Check and score ancestor */
@@ -413,7 +455,9 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 
 		ancestor=inStylable;
 
-		/* If node has no parents, no ancestor can match so return immediately */
+		/* If node has no parents, no ancestor can match, so return with failed
+		 * score immediately.
+		 */
 		do
 		{
 			ancestor=xfdashboard_stylable_get_parent(ancestor);
@@ -431,12 +475,13 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 			ancestorScore=_xfdashboard_css_selector_score_node(inRule->parentRule, ancestor);
 			if(ancestorScore>=0)
 			{
-				c+=ancestorScore;
+				score+=ancestorScore;
 				break;
 			}
 
 			/* Get next ancestor to check but skip actors not implementing
-			 * the XfdashboardStylable interface
+			 * the XfdashboardStylable interface. If no ancestor cannot be
+			 * found, return with failed score immediately.
 			 */
 			do
 			{
@@ -449,7 +494,6 @@ static gint _xfdashboard_css_selector_score_node(XfdashboardCssSelectorRule *inR
 	}
 
 	/* Calculate final score */
-	score=(a*10000)+(b*100)+c;
 	return(score);
 }
 
@@ -459,6 +503,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 																		XfdashboardCssSelectorRule *ioRule)
 {
 	GTokenType		token;
+	gchar			*oldSkip;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_CSS_SELECTOR(self), G_TOKEN_ERROR);
 	g_return_val_if_fail(inScanner, G_TOKEN_ERROR);
@@ -506,8 +551,18 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 			break;
 	}
 
-	/* Here we look for '#', '.' or ':' and return if we find anything else */
+	/* Here we look for '#', '.' or ':' and return if we find anything else.
+	 * But also disallow to skip whitespace characters to find end of selector.
+	 * Otherwise two consecutive ".class" selectors, separated by whitespace,
+	 * will be treated as one ".class.class" selector.
+	 */
+	oldSkip=inScanner->config->cset_skip_characters;
+	inScanner->config->cset_skip_characters="";
+
 	token=g_scanner_peek_next_token(inScanner);
+
+	inScanner->config->cset_skip_characters=oldSkip;
+
 	while(token!=G_TOKEN_NONE)
 	{
 		switch((guint)token)
@@ -518,6 +573,8 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -528,9 +585,12 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 					return(G_TOKEN_ERROR);
 				}
 
-				/* Return immediately if ID was already set because it should be a new child but print a debug message */
+				/* Return immediately if ID was already set because it should be
+				 * a new child and also print a debug message.
+				 */
 				if(ioRule->id)
 				{
+					/* Print debug message */
 					XFDASHBOARD_DEBUG(self, STYLE,
 										"Unexpected new ID '%s' at rule %p for previous ID '%s' at line %d and position %d",
 										inScanner->value.v_identifier,
@@ -550,6 +610,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -586,6 +647,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				token=g_scanner_get_next_token(inScanner);
 				if(token!=G_TOKEN_IDENTIFIER)
 				{
+					/* Print parser error */
 					g_scanner_unexp_token(inScanner,
 											G_TOKEN_IDENTIFIER,
 											NULL,
@@ -617,11 +679,28 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				break;
 
 			default:
+				/* If current token matches any whitespace to skip, move to next
+				 * token.
+				 */
+				if(strchr(inScanner->config->cset_skip_characters, token))
+				{
+					token=g_scanner_get_next_token(inScanner);
+				}
+
 				return(G_TOKEN_NONE);
 		}
 
-		/* Get next token */
+		/* Get next token but again also disallow to skip whitespace characters
+		 * to find end of selector. Otherwise two consecutive ".class"
+		 * selectors, separated by whitespace, will be treated as one
+		 * ".class.class" selector.
+		 */
+		oldSkip=inScanner->config->cset_skip_characters;
+		inScanner->config->cset_skip_characters="";
+
 		token=g_scanner_peek_next_token(inScanner);
+
+		inScanner->config->cset_skip_characters=oldSkip;
 	}
 
 	/* Successfully parsed */
@@ -676,7 +755,13 @@ static GTokenType _xfdashboard_css_selector_parse_css_rule(XfdashboardCssSelecto
 
 				/* Parse selector */
 				token=_xfdashboard_css_selector_parse_css_simple_selector(self, inScanner, rule);
-				if(token!=G_TOKEN_NONE) return(token);
+				if(token!=G_TOKEN_NONE)
+				{
+					g_critical("%s [in *#,: ident]: Got token %c (%d) but expected NONE",
+								__FUNCTION__,
+								token, token);
+					return(token);
+				}
 				break;
 
 			case '>':
@@ -707,10 +792,15 @@ static GTokenType _xfdashboard_css_selector_parse_css_rule(XfdashboardCssSelecto
 				rule->parentRule=parentRule;
 				rule->parentRuleMode=XFDASHBOARD_CSS_SELECTOR_RULE_MODE_PARENT;
 
-
 				/* Parse selector */
 				token=_xfdashboard_css_selector_parse_css_simple_selector(self, inScanner, rule);
-				if(token!=G_TOKEN_NONE) return(token);
+				if(token!=G_TOKEN_NONE)
+				{
+					g_critical("%s [in >]: Got token %c (%d) but expected NONE",
+								__FUNCTION__,
+								token, token);
+					return(token);
+				}
 				break;
 
 			default:
@@ -751,13 +841,7 @@ static gboolean _xfdashboard_css_selector_parse(XfdashboardCssSelector *self, GS
 	 * - Identifiers cannot be single quoted
 	 * - Identifiers cannot be double quoted
 	 */
-#if GLIB_CHECK_VERSION(2, 67, 4)
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 	scannerConfig=(GScannerConfig*)g_memdup2(ioScanner->config, sizeof(GScannerConfig));
-G_GNUC_END_IGNORE_DEPRECATIONS
-#else
-	scannerConfig=(GScannerConfig*)g_memdup(ioScanner->config, sizeof(GScannerConfig));
-#endif
 	scannerConfig->cset_skip_characters=" \n\r\t";
 	scannerConfig->cset_identifier_nth=G_CSET_a_2_z "-_0123456789" G_CSET_A_2_Z G_CSET_LATINS G_CSET_LATINC;
 	scannerConfig->scan_float=FALSE;
@@ -797,6 +881,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 	return(success);
 }
 
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -816,7 +901,7 @@ static void _xfdashboard_css_selector_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_css_selector_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_css_selector_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -836,6 +921,7 @@ static void _xfdashboard_css_selector_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_css_selector_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -869,6 +955,11 @@ static void xfdashboard_css_selector_class_init(XfdashboardCssSelectorClass *kla
 	gobjectClass->dispose=_xfdashboard_css_selector_dispose;
 
 	/* Define properties */
+	/**
+	 * XfdashboardCssSelector:priority:
+	 *
+	 * The priority of this CSS selector.
+	 */
 	XfdashboardCssSelectorProperties[PROP_PRIORITY]=
 		g_param_spec_int("priority",
 							"Priority",
@@ -894,14 +985,38 @@ static void xfdashboard_css_selector_init(XfdashboardCssSelector *self)
 	priv->rule=NULL;
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance of CSS selector by string */
+/**
+ * xfdashboard_css_selector_new_from_string:
+ * @inSelector: The textual representation of the CSS selector to parse
+ *
+ * Creates a new CSS selector instance and parses the textual representation of
+ * the CSS selector from the string at @inSelector. The parsing stops at the
+ * first invalid token for a selector and returns %NULL.
+ *
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
+ */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string(const gchar *inSelector)
 {
 	return(xfdashboard_css_selector_new_from_string_with_priority(inSelector, G_MININT));
 }
 
+/**
+ * xfdashboard_css_selector_new_from_string_with_priority:
+ * @inSelector: The textual representation of the CSS selector to parse
+ * @inPriority: The priority of selector
+ *
+ * Creates a new CSS selector instance with provided priority at @inPriority and
+ * parses the textual representation of the CSS selector from the string at
+ * @inSelector. The parsing stops at the first invalid token for a selector and
+ * returns %NULL.
+ *
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
+ */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(const gchar *inSelector, gint inPriority)
 {
 	GObject				*selector;
@@ -956,11 +1071,28 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(c
 	return(XFDASHBOARD_CSS_SELECTOR(selector));
 }
 
-/* Create new instance of CSS selector with initialized scanner.
- * Parsing stops at first invalid token for a selector. The callee is responsible
- * to check if scanner points to a valid token in his context (e.g. CSS ruleset,
- * a comma-separated list of CSS selectos) and to unref the returned selector
- * if scanner points to an invalid token.
+/**
+ * xfdashboard_css_selector_new_from_scanner:
+ * @ioScanner: A #GScanner initialized for source to parse from
+ * @inFinishCallback: The function to call when parsing finished
+ * @inUserData: The user-data to pass to function at @inFinishCallback
+ *
+ * Creates a new CSS selector instance and parses the textual representation of
+ * the CSS selector from the provided scanner at @ioScanner. The scanner must be
+ * initialized for the source to parse. The parsing stops at the first invalid
+ * token for a selector.
+ *
+ * The callee is responsible to check if scanner points to a valid token in its
+ * context (e.g. CSS ruleset, a comma-separated list of CSS selectors).
+ * Therefore the callback function provided at @inFinishCallback will be called
+ * and the provided user-data at @inUserData will be passed to the callback
+ * function. If the callback function returns %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK
+ * the created CSS selector (so far) will be returned and if it returns
+ * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE it will release the created
+ * CSS selector instance and return %NULL.
+ *
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
  */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner(GScanner *ioScanner,
 																	XfdashboardCssSelectorParseFinishCallback inFinishCallback,
@@ -969,6 +1101,30 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner(GScanner *ioSc
 	return(xfdashboard_css_selector_new_from_scanner_with_priority(ioScanner, G_MININT, inFinishCallback, inUserData));
 }
 
+/**
+ * xfdashboard_css_selector_new_from_scanner_with_priority:
+ * @ioScanner: A #GScanner initialized for source to parse from
+ * @inPriority: The priority of source
+ * @inFinishCallback: The function to call when parsing finished
+ * @inUserData: The user-data to pass to function at @inFinishCallback
+ *
+ * Creates a new CSS selector instance with provided priority at @inPriority and
+ * parses the textual representation of the CSS selector from the provided
+ * scanner at @ioScanner. The scanner must be initialized for the source to
+ * parse. The parsing stops at the first invalid token for a selector.
+ *
+ * The callee is responsible to check if scanner points to a valid token in its
+ * context (e.g. CSS ruleset, a comma-separated list of CSS selectors).
+ * Therefore the callback function provided at @inFinishCallback will be called
+ * and the provided user-data at @inUserData will be passed to the callback
+ * function. If the callback function returns %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK
+ * the created CSS selector (so far) will be returned and if it returns
+ * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE it will release the created
+ * CSS selector instance and return %NULL.
+ *
+ * Returns: (nullable) (transfer full): A newly created #XfdashboardCssSelector
+ *   or %NULL if parsing failed
+ */
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner_with_priority(GScanner *ioScanner,
 																				gint inPriority,
 																				XfdashboardCssSelectorParseFinishCallback inFinishCallback,
@@ -1023,8 +1179,15 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_scanner_with_priority(
 	return(XFDASHBOARD_CSS_SELECTOR(selector));
 }
 
-/* Get string for selector.
- * Free string returned with g_free().
+/**
+ * xfdashboard_css_selector_to_string:
+ * @self: A #XfdashboardCssSelector
+ *
+ * Creates a string representation of CSS selector at @self.
+ *
+ * Returns: (nullable) (transfer full): An allocated string for CSS selector or
+ *   %NULL in case of errors. The caller is responsible to free returned string
+ *   with g_free().
  */
 gchar* xfdashboard_css_selector_to_string(XfdashboardCssSelector *self)
 {
@@ -1046,8 +1209,17 @@ gchar* xfdashboard_css_selector_to_string(XfdashboardCssSelector *self)
 	return(selector);
 }
 
-/* Check and score this selector against a stylable node.
- * A score below 0 means that they did not match.
+/**
+ * xfdashboard_css_selector_score:
+ * @self: A #XfdashboardCssSelector
+ * @inStylable: The #XfdashboardStylable to check and score against
+ *
+ * Checks and scores the CSS selector at @self against the stylable node at
+ * @inStylable. The higher the returned score the better this selector matches
+ * the given stylable node. A score below 0 means that the selector did not
+ * match the stylable node at all.
+ *
+ * Returns: The matching score of CSS selector against stylable node
  */
 gint xfdashboard_css_selector_score(XfdashboardCssSelector *self, XfdashboardStylable *inStylable)
 {
@@ -1058,7 +1230,16 @@ gint xfdashboard_css_selector_score(XfdashboardCssSelector *self, XfdashboardSty
 	return(_xfdashboard_css_selector_score_node(self->priv->rule, inStylable));
 }
 
-/* Adjust source line and position of this selector to an offset */
+/**
+ * xfdashboard_css_selector_get_rule:
+ * @self: A #XfdashboardCssSelector
+ * @inLine: The number of lines to move current cursor
+ * @inPosition: The number of character within line to move current cursor
+ *
+ * Adjusts the current cursor by given number of lines at @inLine and characters
+ * within the line at @inPosition in source of @self. Positive numbers at line
+ * or position will move the cursor forward and negative numbers backwards.
+ */
 void xfdashboard_css_selector_adjust_to_offset(XfdashboardCssSelector *self, gint inLine, gint inPosition)
 {
 	XfdashboardCssSelectorPrivate	*priv;
@@ -1080,7 +1261,16 @@ void xfdashboard_css_selector_adjust_to_offset(XfdashboardCssSelector *self, gin
 	}
 }
 
-/* Get rule parsed */
+/**
+ * xfdashboard_css_selector_get_rule:
+ * @self: A #XfdashboardCssSelector
+ *
+ * Returns the CSS selector rule of type #XfdashboardCssSelectorRule which was
+ * created when the CSS selector at @self was parsed.
+ *
+ * Returns: (nullable) (transfer none): The CSS selector rule of type
+ *   #XfdashboardCssSelectorRule or %NULL if it failed
+ */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_get_rule(XfdashboardCssSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_CSS_SELECTOR(self), NULL);
@@ -1088,7 +1278,14 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_get_rule(XfdashboardCssSele
 	return(self->priv->rule);
 }
 
-/* Get values from rule */
+/**
+ * xfdashboard_css_selector_rule_get_type:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the type set at CSS selector rule at @inRule or %NULL if none was set.
+ *
+ * Returns: (nullable) (transfer none): The type or %NULL
+ */
 const gchar* xfdashboard_css_selector_rule_get_type(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1096,6 +1293,14 @@ const gchar* xfdashboard_css_selector_rule_get_type(XfdashboardCssSelectorRule *
 	return(inRule->type);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_id:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the ID set at CSS selector rule at @inRule or %NULL if none was set.
+ *
+ * Returns: (nullable) (transfer none): The ID or %NULL
+ */
 const gchar* xfdashboard_css_selector_rule_get_id(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1103,6 +1308,15 @@ const gchar* xfdashboard_css_selector_rule_get_id(XfdashboardCssSelectorRule *in
 	return(inRule->id);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_classes:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns a dot-seperated list of classes set at CSS selector rule at @inRule
+ * or %NULL if none are set.
+ *
+ * Returns: (nullable) (transfer none): A dot-seperated list of classes or %NULL
+ */
 const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1110,6 +1324,16 @@ const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRul
 	return(inRule->classes);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_pseudo_classes:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns a colon-seperated list of pseudo-classes set at CSS selector rule at
+ * @inRule or %NULL if none are set.
+ *
+ * Returns: (nullable) (transfer none): A colon-seperated list of pseudo-classes
+ *   or %NULL
+ */
 const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1117,6 +1341,15 @@ const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSele
 	return(inRule->pseudoClasses);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_parent:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the parent of CSS selector rule at @inRule if it has a parent.
+ *
+ * Returns: (nullable) (transfer none): The parent of type
+ *   #XfdashboardCssSelectorRule if available, otherwise %NULL
+ */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1125,6 +1358,15 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(Xfdashboard
 	return(inRule->parentRule);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_ancestor:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the ancestor of CSS selector rule at @inRule if it has an ancestor.
+ *
+ * Returns: (nullable) (transfer none): The ancestor of type
+ *   #XfdashboardCssSelectorRule if available, otherwise %NULL
+ */
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1133,6 +1375,17 @@ XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(Xfdashboa
 	return(inRule->parentRule);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_source:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the source of CSS selector rule at @inRule. If the source was a file
+ * the file name will be returned. If the source was a string, %NULL will be
+ * returned.
+ *
+ * Returns: (nullable) (transfer none): The source file name of rule or %NULL
+ *   if source was not a file
+ */
 const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule *inRule)
 {
 	g_return_val_if_fail(inRule, NULL);
@@ -1140,23 +1393,70 @@ const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule
 	return(inRule->source);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_full_source:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the source and line of CSS selector rule at @inRule for printing
+ * purposes, i.e. the source and the line seperated by a colon. If the source
+ * was a file, the file name will be as source in returned string. If the source
+ * was a string, "(unknown)" will be set as source in returned string
+ *
+ * Returns: (nullable) (transfer none): The source file name of rule or %NULL
+ *   if source was not a file
+ */
+const gchar* xfdashboard_css_selector_rule_get_full_source(XfdashboardCssSelectorRule *inRule)
+{
+	g_return_val_if_fail(inRule, 0);
+
+	return(inRule->sourceLocation);
+}
+
+/**
+ * xfdashboard_css_selector_rule_get_priority:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the priority of CSS selector rule at @inRule. Higher priorities will
+ * be used first.
+ *
+ * Returns: The priority of rule
+ */
 gint xfdashboard_css_selector_rule_get_priority(XfdashboardCssSelectorRule *inRule)
 {
-	g_return_val_if_fail(inRule, -1);
+	g_return_val_if_fail(inRule, 0);
 
 	return(inRule->priority);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_line:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the line of CSS selector rule at @inRule in source.
+ * The position in this line can be obtained with
+ * xfdashboard_css_selector_rule_get_position().
+ *
+ * Returns: The line where rule was declared
+ */
 guint xfdashboard_css_selector_rule_get_line(XfdashboardCssSelectorRule *inRule)
 {
-	g_return_val_if_fail(inRule, -1);
+	g_return_val_if_fail(inRule, 0);
 
 	return(inRule->line);
 }
 
+/**
+ * xfdashboard_css_selector_rule_get_position:
+ * @inRule: A #XfdashboardCssSelectorRule
+ *
+ * Returns the position of CSS selector rule at @inRule in the line of source.
+ * The line can be obtained with xfdashboard_css_selector_rule_get_line().
+ *
+ * Returns: The position in line where rule was declared
+ */
 guint xfdashboard_css_selector_rule_get_position(XfdashboardCssSelectorRule *inRule)
 {
-	g_return_val_if_fail(inRule, -1);
+	g_return_val_if_fail(inRule, 0);
 
 	return(inRule->position);
 }

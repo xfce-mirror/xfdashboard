@@ -1,211 +1,110 @@
 /*
- * click-action: Bad workaround for click action which prevent drag actions
- *               to work properly since clutter version 1.12 at least.
- *               This object/file is a complete copy of the original
- *               clutter-click-action.{c,h} files of clutter 1.12 except
- *               for one line, the renamed function names and the applied
- *               coding style. The clutter-click-action.{c,h} files of
- *               later clutter versions do not differ much from this one
- *               so this object should work also for this versions.
+ * click-action: An action handling single and multiple button presses
+ *               as well as touchpad presses
  *
- *               See bug: https://bugzilla.gnome.org/show_bug.cgi?id=714993
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- *         original by Emmanuele Bassi <ebassi@linux.intel.com>
- * 
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 /**
  * SECTION:click-action
- * @short_Description: Action for clickable actors
- * @include: xfdashboard/click-action.h
+ * @short_description: An action handling single and multiple button
+ *   and touch pressed
+ * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardClickAction is a sub-class of #ClutterAction that implements
- * the logic for clickable actors, by using the low level events of
- * #ClutterActor, such as #ClutterActor::button-press-event and
- * #ClutterActor::button-release-event, to synthesize the high level
- * #ClutterClickAction::clicked signal.
+ * #XfdashboardClickAction is an action that recognized a sequence of a single
+ * button or touch press as well as a sequence of multiple button or touch
+ * presses. It is limited to the primary button for the so-called left click.
  *
- * This action is a bad workaround for ClutterClickAction which prevents
- * drag actions to work properly (at least since clutter version 1.12).
- * #XfdashboardClickAction is a complete copy of the original ClutterClickAction
- * except for one line to get the click actions work with other added actions
- * like drag'n'drop actions.
+ * To handle this action at a widget, just create an object instance of
+ * #XfdashboardClickAction and assign it to the widget.
  *
- * To use #XfdashboardClickAction you just need to apply it to a #ClutterActor
- * using clutter_actor_add_action() and connect to the
- * #XfdashboardClickAction::clicked signal:
+ * |[<!-- language="C" -->
+ *   XfdashboardAction *action;
  *
- * |[
- *   ClutterAction *action = xfdashboard_click_action_new ();
- *
- *   clutter_actor_add_action (actor, action);
- *
- *   g_signal_connect (action, "clicked", G_CALLBACK (on_clicked), NULL);
+ *   action=xfdashboard_click_action_new();
+ *   xfdashboard_actor_add_action(action, widget);
+ *   g_signal_connect(action, "clicked", my_clicked_callback, data);
  * ]|
  *
- * #XfdashboardClickAction also supports long press gestures: a long press
- * is activated if the pointer remains pressed within a certain threshold
- * (as defined by the #XfdashboardClickAction:long-press-threshold property)
- * for a minimum amount of time (as the defined by the
- * #XfdashboardClickAction:long-press-duration property).
- * The #XfdashboardClickAction::long-press signal is emitted multiple times,
- * using different #ClutterLongPressState values; to handle long presses
- * you should connect to the #XfdashboardClickAction::long-press signal and
- * handle the different states:
+ * To check how often it was pressed and released the signal handler can call
+ * xfdashboard_click_action_get_press_count().
  *
- * |[
- *   static gboolean
- *   on_long_press (XfdashboardClickAction *self,
- *                  ClutterActor           *inActor,
- *                  ClutterLongPressState   inState)
+ * |[<!-- language="C" -->
+ *   static void my_clicked_callback(XfdashboardClickAction *action, gpointer user_data)
  *   {
- *     switch (inState)
- *     {
- *       case CLUTTER_LONG_PRESS_QUERY:
- *         /&ast; return TRUE if the actor should support long press
- *          &ast; gestures, and FALSE otherwise; this state will be
- *          &ast; emitted on button presses
- *          &ast;/
- *         return(TRUE);
+ *     guint count=xfdashboard_click_action_get_press_count(action);
  *
- *       case CLUTTER_LONG_PRESS_ACTIVATE:
- *         /&ast; this state is emitted if the minimum duration has
- *          &ast; been reached without the gesture being cancelled.
- *          &ast; the return value is not used
- *          &ast;/
- *         return(TRUE);
- *
- *       case CLUTTER_LONG_PRESS_CANCEL:
- *         /&ast; this state is emitted if the long press was cancelled;
- *          &ast; for instance, the pointer went outside the actor or the
- *          &ast; allowed threshold, or the button was released before
- *          &ast; the minimum duration was reached. the return value is
- *          &ast; not used
- *          &ast;/
- *         return(FALSE);
- *     }
+ *     ...
  *   }
  * ]|
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/click-action.h>
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/marshal.h>
-#include <libxfdashboard/actor.h>
-#include <libxfdashboard/stylable.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
 struct _XfdashboardClickActionPrivate
 {
-	/* Properties related */
-	guint					isHeld : 1;
-	guint					isPressed : 1;
-
-	gint					longPressThreshold;
-	gint					longPressDuration;
-
 	/* Instance related */
-	ClutterActor			*stage;
-
-	guint					eventID;
-	guint					captureID;
-	guint					longPressID;
-
-	gint					dragThreshold;
-
-	guint					pressButton;
-	gint					pressDeviceID;
-	ClutterEventSequence	*pressSequence;
-	ClutterModifierType		modifierState;
-	gfloat					pressX;
-	gfloat					pressY;
+	GtkGesture				*clickAction;
+	gboolean				clickActive;
+	gboolean				clickCanEmitSignal;
+	guint					clickPressCount;
+	guint					clickReleaseCount;
+	gdouble					clickInitialX;
+	gdouble					clickInitialY;
+	gdouble					clickLastX;
+	gdouble					clickLastY;
+	gint					clickLastSignalEmissionX;
+	gint					clickLastSignalEmissionY;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardClickAction,
 							xfdashboard_click_action,
-							CLUTTER_TYPE_ACTION);
-
-/* Properties */
-enum
-{
-	PROP_0,
-
-	PROP_HELD,
-	PROP_PRESSED,
-	PROP_LONG_PRESS_THRESHOLD,
-	PROP_LONG_PRESS_DURATION,
-
-	PROP_LAST
-};
-
-GParamSpec* XfdashboardClickActionProperties[PROP_LAST]={ 0, };
+							XFDASHBOARD_TYPE_ACTION)
 
 /* Signals */
 enum
 {
 	SIGNAL_CLICKED,
-	SIGNAL_LONG_PRESS,
+	SIGNAL_FINAL_CLICKED,
 
 	SIGNAL_LAST
 };
 
-guint XfdashboardClickActionSignals[SIGNAL_LAST]={ 0, };
+static guint XfdashboardClickActionSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Set press state */
-static void _xfdashboard_click_action_set_pressed(XfdashboardClickAction *self, gboolean isPressed)
-{
-	XfdashboardClickActionPrivate	*priv;
-	ClutterActor					*actor;
-
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	isPressed=!!isPressed;
-
-	if(priv->isPressed!=isPressed)
-	{
-		/* Set value */
-		priv->isPressed=isPressed;
-
-		/* Style state */
-		actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-		if(XFDASHBOARD_IS_ACTOR(actor))
-		{
-			if(priv->isPressed) xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(actor), "pressed");
-				else xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(actor), "pressed");
-		}
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardClickActionProperties[PROP_PRESSED]);
-	}
-}
-
-/* Set held state */
-static void _xfdashboard_click_action_set_held(XfdashboardClickAction *self, gboolean isHeld)
+/* Emit "clicked" signal if possible and reset click data */
+static void _xfdashboard_click_action_click_emit_signal(XfdashboardClickAction *self)
 {
 	XfdashboardClickActionPrivate	*priv;
 
@@ -213,419 +112,351 @@ static void _xfdashboard_click_action_set_held(XfdashboardClickAction *self, gbo
 
 	priv=self->priv;
 
-	/* Set value if changed */
-	isHeld=!!isHeld;
+	/* Emit signal if we can emit it */
 
-	if(priv->isHeld!=isHeld)
+	if(priv->clickCanEmitSignal)
 	{
-		/* Set value */
-		priv->isHeld=isHeld;
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardClickActionProperties[PROP_HELD]);
+		g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_FINAL_CLICKED], 0);
 	}
+
+	/* Reset click data */
+	priv->clickCanEmitSignal=FALSE;
+	priv->clickReleaseCount=0;
 }
 
-/* Emit "long-press" signal */
-static gboolean _xfdashboard_click_action_emit_long_press(gpointer inUserData)
-{
-	XfdashboardClickAction			*self;
-	XfdashboardClickActionPrivate	*priv;
-	ClutterActor					*actor;
-	gboolean						result;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData), FALSE);
-
-	self=XFDASHBOARD_CLICK_ACTION(inUserData);
-	priv=self->priv;
-
-	/* Reset variables */
-	priv->longPressID=0;
-
-	/* Emit signal */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(inUserData));
-	g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_LONG_PRESS], 0, actor, CLUTTER_LONG_PRESS_ACTIVATE, &result);
-
-	/* Disconnect signal handlers */
-	if(priv->captureID!=0)
-	{
-		g_signal_handler_disconnect(priv->stage, priv->captureID);
-		priv->captureID=0;
-	}
-
-	/* Reset state of this action */
-	_xfdashboard_click_action_set_pressed(self, FALSE);
-	_xfdashboard_click_action_set_held(self, FALSE);
-
-	/* Event handled */
-	return(FALSE);
-}
-
-/* Query if long-press events should be handled and signals emitted */
-static void _xfdashboard_click_action_query_long_press(XfdashboardClickAction *self)
+/* Check if we can emit "clicked" signal and update internal emission-possible
+ * state if requested.
+ */
+static gboolean _xfdashboard_click_action_click_could_emit_signal(XfdashboardClickAction *self,
+																	gboolean inUpdateInternalEmitState)
 {
 	XfdashboardClickActionPrivate	*priv;
-	ClutterActor					*actor;
-	gboolean						result;
-	gint							timeout;
+	gboolean						canEmit;
+	GtkWidget						*widget;
+	graphene_rect_t					allocation={ 0, };
 
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
-
-	priv=self->priv;
-	result=FALSE;
-
-	/* If no duration was set get default one from settings */
-	if(priv->longPressDuration<0)
-	{
-		ClutterSettings				*settings=clutter_settings_get_default();
-
-		g_object_get(settings, "long-press-duration", &timeout, NULL);
-	}
-		else timeout=priv->longPressDuration;
-
-	/* Emit signal to determine if long-press should be supported */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-	g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_LONG_PRESS], 0, actor, CLUTTER_LONG_PRESS_QUERY, &result);
-
-	if(result)
-	{
-		priv->longPressID=clutter_threads_add_timeout(timeout,
-														_xfdashboard_click_action_emit_long_press,
-														self);
-	}
-}
-
-/* Cancel long-press handling */
-static void _xfdashboard_click_action_cancel_long_press(XfdashboardClickAction *self)
-{
-	XfdashboardClickActionPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
+	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), FALSE);
 
 	priv=self->priv;
+	canEmit=priv->clickCanEmitSignal;
 
-	/* Remove signals/sources and emit cancel signal */
-	if(priv->longPressID!=0)
-	{
-		ClutterActor				*actor;
-		gboolean					result;
-
-		/* Remove source */
-		g_source_remove(priv->longPressID);
-		priv->longPressID=0;
-
-		/* Emit signal */
-		actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-		g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_LONG_PRESS], 0, actor, CLUTTER_LONG_PRESS_CANCEL, &result);
-	}
-}
-
-/* An event was captured */
-static gboolean _xfdashboard_click_action_on_captured_event(XfdashboardClickAction *self,
-															ClutterEvent *inEvent,
-															gpointer inUserData)
-{
-	XfdashboardClickActionPrivate	*priv;
-	ClutterActor					*stage G_GNUC_UNUSED;
-	ClutterActor					*actor;
-	ClutterModifierType				modifierState;
-	gboolean						hasButton;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inUserData), CLUTTER_EVENT_PROPAGATE);
-
-	priv=self->priv;
-	stage=CLUTTER_ACTOR(inUserData);
-	hasButton=TRUE;
-
-	/* Handle captured event */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(self));
-	switch(clutter_event_type(inEvent))
-	{
-		case CLUTTER_TOUCH_END:
-		case CLUTTER_BUTTON_RELEASE:
-			if(!priv->isHeld) return(CLUTTER_EVENT_STOP);
-
-			hasButton=(clutter_event_type(inEvent)==CLUTTER_TOUCH_END ? FALSE : TRUE);
-
-			if((hasButton && clutter_event_get_button(inEvent)!=priv->pressButton) ||
-				(hasButton && clutter_event_get_click_count(inEvent)!=1) ||
-				clutter_event_get_device_id(inEvent)!=priv->pressDeviceID ||
-				clutter_event_get_event_sequence(inEvent)!=priv->pressSequence)
-			{
-				return(CLUTTER_EVENT_PROPAGATE);
-			}
-
-			_xfdashboard_click_action_set_held(self, FALSE);
-			_xfdashboard_click_action_cancel_long_press(self);
-
-			/* Disconnect the capture */
-			if(priv->captureID!=0)
-			{
-				g_signal_handler_disconnect(priv->stage, priv->captureID);
-				priv->captureID = 0;
-			}
-
-			if(priv->longPressID!=0)
-			{
-				g_source_remove(priv->longPressID);
-				priv->longPressID=0;
-			}
-
-			if(!clutter_actor_contains(actor, clutter_event_get_source(inEvent)))
-			{
-				return(CLUTTER_EVENT_PROPAGATE);
-			}
-
-			/* Exclude any button-mask so that we can compare
-			 * the press and release states properly
-			 */
-			modifierState=clutter_event_get_state(inEvent) &
-							~(CLUTTER_BUTTON1_MASK |
-								CLUTTER_BUTTON2_MASK |
-								CLUTTER_BUTTON3_MASK |
-								CLUTTER_BUTTON4_MASK |
-								CLUTTER_BUTTON5_MASK);
-
-			/* If press and release states don't match we simply ignore
-			 * modifier keys. i.e. modifier keys are expected to be pressed
-			 * throughout the whole click
-			 */
-			if(modifierState!=priv->modifierState) priv->modifierState=0;
-
-			_xfdashboard_click_action_set_pressed(self, FALSE);
-			g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_CLICKED], 0, actor);
-			break;
-
-		case CLUTTER_MOTION:
-		case CLUTTER_TOUCH_UPDATE:
-			{
-				gfloat				motionX, motionY;
-				gfloat				deltaX, deltaY;
-
-				if(!priv->isHeld) return(CLUTTER_EVENT_PROPAGATE);
-
-				clutter_event_get_coords (inEvent, &motionX, &motionY);
-
-				deltaX=ABS(motionX-priv->pressX);
-				deltaY=ABS(motionY-priv->pressY);
-
-				if(deltaX>priv->dragThreshold || deltaY>priv->dragThreshold)
-				{
-					_xfdashboard_click_action_cancel_long_press(self);
-				}
-			}
-			break;
-
-		default:
-			break;
-	}
-
-	/* This is line changed in returning CLUTTER_EVENT_PROPAGATE
-	 * instead of CLUTTER_EVENT_STOP
+	/* If number of pressed and released buttons do not match, then we cannot
+	 * emit eignal when gesture stops.
 	 */
-	return(CLUTTER_EVENT_PROPAGATE);
-}
-
-/* An event was received */
-static gboolean _xfdashboard_click_action_on_event(XfdashboardClickAction *self, ClutterEvent *inEvent, gpointer inUserData)
-{
-	XfdashboardClickActionPrivate	*priv;
-	gboolean						hasButton;
-	ClutterActor					*actor;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inUserData), CLUTTER_EVENT_PROPAGATE);
-
-	priv=self->priv;
-	hasButton=TRUE;
-	actor=CLUTTER_ACTOR(inUserData);
-
-	/* Check if actor is enabled to handle events */
-	if(!clutter_actor_meta_get_enabled(CLUTTER_ACTOR_META(self))) return(CLUTTER_EVENT_PROPAGATE);
-
-	/* Handle event */
-	switch(clutter_event_type(inEvent))
+	if(priv->clickPressCount!=0 &&
+		priv->clickPressCount!=priv->clickReleaseCount)
 	{
-		case CLUTTER_TOUCH_BEGIN:
-		case CLUTTER_BUTTON_PRESS:
-			hasButton=(clutter_event_type(inEvent)==CLUTTER_TOUCH_BEGIN ? FALSE : TRUE);
-
-			/* We only handle single clicks if it is pointer device */
-			if(hasButton && clutter_event_get_click_count(inEvent)!=1)
-			{
-				return(CLUTTER_EVENT_PROPAGATE);
-			}
-
-			/* Do we already held the press? */
-			if(priv->isHeld) return(CLUTTER_EVENT_STOP);
-
-			/* Is the source of event a child of this actor. If not do
-			 * not handle this event but any other.
-			 */
-			if(!clutter_actor_contains(actor, clutter_event_get_source(inEvent)))
-			{
-				return(CLUTTER_EVENT_PROPAGATE);
-			}
-
-			/* Remember event data */
-			priv->pressButton=hasButton ? clutter_event_get_button(inEvent) : 0;
-			priv->pressDeviceID=clutter_event_get_device_id(inEvent);
-			priv->pressSequence=clutter_event_get_event_sequence(inEvent);
-			priv->modifierState=clutter_event_get_state(inEvent);
-			clutter_event_get_coords(inEvent, &priv->pressX, &priv->pressY);
-
-			if(priv->longPressThreshold<0)
-			{
-				ClutterSettings		*settings=clutter_settings_get_default();
-
-				g_object_get(settings, "dnd-drag-threshold", &priv->dragThreshold, NULL);
-			}
-				else priv->dragThreshold=priv->longPressThreshold;
-
-			if(priv->stage==NULL) priv->stage=clutter_actor_get_stage(actor);
-
-			/* Connect signals */
-			priv->captureID=g_signal_connect_object(priv->stage,
-													"captured-event",
-													G_CALLBACK(_xfdashboard_click_action_on_captured_event),
-													self,
-													G_CONNECT_AFTER | G_CONNECT_SWAPPED);
-
-			/* Set state of this action */
-			_xfdashboard_click_action_set_pressed(self, TRUE);
-			_xfdashboard_click_action_set_held(self, TRUE);
-			_xfdashboard_click_action_query_long_press(self);
-			break;
-
-		case CLUTTER_ENTER:
-			_xfdashboard_click_action_set_pressed(self, priv->isHeld);
-			break;
-
-		case CLUTTER_LEAVE:
-			_xfdashboard_click_action_set_pressed(self, priv->isHeld);
-			_xfdashboard_click_action_cancel_long_press(self);
-			break;
-
-		default:
-			break;
+		canEmit=FALSE;
 	}
 
-	return(CLUTTER_EVENT_PROPAGATE);
+	/* If x and y coordinate of last event is not within widget, then we cannot
+	 * emit eignal when gesture stops.
+	 */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+	if(!widget ||
+		!gtk_widget_compute_bounds(widget, widget, &allocation) ||
+		priv->clickLastX<0 || priv->clickLastX>=allocation.size.width ||
+		priv->clickLastY<0 || priv->clickLastY>=allocation.size.height)
+	{
+		canEmit=FALSE;
+	}
+
+	/* Store result if we can emit signal when gesture stops if requested */
+	if(inUpdateInternalEmitState) priv->clickCanEmitSignal=canEmit;
+
+	/* Return result */
+	return(canEmit);
 }
 
-/* IMPLEMENTATION: ClutterActorMeta */
+/* A button was pressed */
+static void _xfdashboard_click_action_on_click_pressed(XfdashboardClickAction *self,
+														guint inPressCount,
+														gdouble inX,
+														gdouble inY,
+														gpointer inUserData)
+{
+	XfdashboardClickActionPrivate	*priv;
 
-/* Called when attaching and detaching a ClutterActorMeta instance to a ClutterActor */
-static void _xfdashboard_click_action_set_actor(ClutterActorMeta *inActorMeta, ClutterActor *inActor)
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
+
+	priv=self->priv;
+
+	/* If no click is active then set flag that an click action started
+	 * and set up.
+	 */
+	if(!priv->clickActive)
+	{
+		priv->clickActive=TRUE;
+		priv->clickCanEmitSignal=TRUE;
+		priv->clickPressCount=0;
+		priv->clickReleaseCount=0;
+		priv->clickInitialX=priv->clickLastX=inX;
+		priv->clickInitialY=priv->clickLastY=inY;
+		_xfdashboard_click_action_click_could_emit_signal(self, TRUE);
+	}
+
+	/* Remember press-count */
+	priv->clickPressCount=inPressCount;
+}
+
+/* A button was released */
+static void _xfdashboard_click_action_on_click_released(XfdashboardClickAction *self,
+														guint inPressCount,
+														gdouble inX,
+														gdouble inY,
+														gpointer inUserData)
+{
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
+	g_return_if_fail(GTK_IS_GESTURE_CLICK(inUserData));
+
+	priv=self->priv;
+
+	/* Only handle button releases if a click is active */
+	if(priv->clickActive)
+	{
+		/* Remember release-count */
+		priv->clickReleaseCount=inPressCount;
+
+		/* Emit "clicked" signal for each button release */
+		priv->clickLastSignalEmissionX=inX;
+		priv->clickLastSignalEmissionY=inY;
+		g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_CLICKED], 0);
+
+		/* Once the first "clicked" signal was emitted, we claim the event sequence
+		 * to stop other gestures to react to this event sequences anymore.
+		 */
+		if(inPressCount==1)
+		{
+			gtk_gesture_set_state(GTK_GESTURE(priv->clickAction), GTK_EVENT_SEQUENCE_CLAIMED);
+		}
+	}
+
+	/* If no click is active then check if can emit signal and emit it
+	 * if possible.
+	 */
+	if(!priv->clickActive)
+	{
+		priv->clickLastX=inX;
+		priv->clickLastY=inY;
+
+		/* Check for last click and emit signal if we should */
+		if(_xfdashboard_click_action_click_could_emit_signal(self, TRUE))
+		{
+			_xfdashboard_click_action_click_emit_signal(self);
+		}
+	}
+}
+
+/* A recognition of button presses and releases was stopped at gesture */
+static void _xfdashboard_click_action_on_click_stopped(XfdashboardClickAction *self,
+														gpointer inUserData)
+{
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
+	g_return_if_fail(GTK_IS_GESTURE_CLICK(inUserData));
+
+	priv=self->priv;
+
+	/* If click is active then check if can emit signal and emit it
+	 * if possible.
+	 */
+	if(priv->clickActive)
+	{
+		if(_xfdashboard_click_action_click_could_emit_signal(self, FALSE))
+		{
+			_xfdashboard_click_action_click_emit_signal(self);
+		}
+	}
+
+	/* With "stop" event no click is active anymore */
+	priv->clickActive=FALSE;
+}
+
+
+/* IMPLEMENTATION: XfdashboardAction */
+
+/* This action was detached from a widget */
+static void _xfdashboard_click_action_detached(XfdashboardAction *inAction)
+{
+	XfdashboardClickAction			*self;
+	XfdashboardClickActionPrivate	*priv;
+	GtkWidget						*widget;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inAction));
+
+	self=XFDASHBOARD_CLICK_ACTION(inAction);
+	priv=self->priv;
+
+	/* Get current widget this action is detached from */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+
+	/* If we have any click gesture created and connected, destroy it */
+	if(priv->clickAction)
+	{
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Destroying gesture %s of click action %s as widget %s was detached",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+
+		/* Remove gesture from widget */
+		gtk_widget_remove_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
+
+		/* Remove gesture */
+		g_signal_handlers_disconnect_by_data(priv->clickAction, self);
+		g_object_unref(priv->clickAction);
+		priv->clickAction=NULL;
+	}
+}
+
+/* This action was attached to a widget */
+static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
+{
+	XfdashboardClickAction			*self;
+	XfdashboardClickActionPrivate	*priv;
+	GtkWidget						*widget;
+	GtkPropagationPhase				phase;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inAction));
+
+	self=XFDASHBOARD_CLICK_ACTION(inAction);
+	priv=self->priv;
+
+	/* Get current widget this action will be attached to */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+
+	/* If we have any click gesture created and connected, destroy it */
+	if(priv->clickAction)
+	{
+		GtkEventController			*eventController;
+		GtkWidget					*eventControllerWidget;
+
+		/* Get event controller of gesture and the widget it relates to for
+		 * removal.
+		 */
+		eventController=GTK_EVENT_CONTROLLER(priv->clickAction);
+		eventControllerWidget=gtk_event_controller_get_widget(eventController);
+
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Destroying gesture %s for click action %s as widget will change from %s to %s",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							eventControllerWidget ? G_OBJECT_TYPE_NAME(eventControllerWidget) : "<nil>",
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+
+		/* Remove gesture from widget */
+		if(eventControllerWidget) gtk_widget_remove_controller(eventControllerWidget, eventController);
+
+		/* Remove gesture */
+		g_signal_handlers_disconnect_by_data(priv->clickAction, self);
+		g_object_unref(priv->clickAction);
+		priv->clickAction=NULL;
+	}
+
+	/* Set up click gesture and connect signals if a widget was provided */
+	if(widget)
+	{
+		/* Set up click gesture */
+		priv->clickAction=gtk_gesture_click_new();
+		gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(priv->clickAction), FALSE);
+		gtk_gesture_single_set_exclusive(GTK_GESTURE_SINGLE(priv->clickAction), TRUE);
+		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(priv->clickAction), GDK_BUTTON_PRIMARY);
+		g_signal_connect_swapped(priv->clickAction, "pressed", G_CALLBACK(_xfdashboard_click_action_on_click_pressed), self);
+		g_signal_connect_swapped(priv->clickAction, "released", G_CALLBACK(_xfdashboard_click_action_on_click_released), self);
+		g_signal_connect_swapped(priv->clickAction, "stopped", G_CALLBACK(_xfdashboard_click_action_on_click_stopped), self);
+
+		/* Depending on if action is enabled or disabled set phase when to
+		 * deliver events from gesture whereby GTK_PHASE_NONE means at no time.
+		 */
+		if(xfdashboard_action_get_enabled(inAction)) phase=GTK_PHASE_BUBBLE;
+			else phase=GTK_PHASE_NONE;
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction), phase);
+
+		/* Add gesture to widget and take an extra reference because
+		 * gtk_widget_add_controller() does not take a reference but
+		 * gtk_widget_remove_controller() will release a reference. It makes
+		 * handling the gesture harder if we would not take an extra reference.
+		 */
+		g_object_ref(priv->clickAction);
+		gtk_widget_add_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
+
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Assigned gesture %s to click action %s as widget %s was attached",
+							G_OBJECT_TYPE_NAME(priv->clickAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+	}
+}
+
+/* Enable action */
+static void _xfdashboard_click_action_enable(XfdashboardAction *inAction)
 {
 	XfdashboardClickAction			*self;
 	XfdashboardClickActionPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inActorMeta));
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inAction));
 
-	self=XFDASHBOARD_CLICK_ACTION(inActorMeta);
+	self=XFDASHBOARD_CLICK_ACTION(inAction);
 	priv=self->priv;
 
-	/* Disconnect signals and remove sources */
-	if(priv->eventID!=0)
+	/* If click gesture was set up then depending on if action is enabled or
+	 * disabled set phase when to deliver events from gesture.
+	 */
+	if(priv->clickAction)
 	{
-		ClutterActor				*oldActor=clutter_actor_meta_get_actor(inActorMeta);
-
-		if(oldActor!=NULL) g_signal_handler_disconnect(oldActor, priv->eventID);
-		priv->eventID=0;
-	}
-
-	if(priv->captureID!=0)
-	{
-		if(priv->stage!=NULL) g_signal_handler_disconnect(priv->stage, priv->captureID);
-		priv->captureID=0;
-		priv->stage=NULL;
-	}
-
-	if(priv->longPressID!=0)
-	{
-		g_source_remove(priv->longPressID);
-		priv->longPressID=0;
-	}
-
-	/* Reset state of this action */
-	_xfdashboard_click_action_set_pressed(self, FALSE);
-	_xfdashboard_click_action_set_held(self, FALSE);
-
-	/* Connect signals */
-	if(inActor!=NULL)
-	{
-		priv->eventID=g_signal_connect_swapped(inActor,
-													"event",
-													G_CALLBACK(_xfdashboard_click_action_on_event),
-													self);
-	}
-
-	/* Call parent's class method */
-	if(CLUTTER_ACTOR_META_CLASS(xfdashboard_click_action_parent_class)->set_actor)
-	{
-		CLUTTER_ACTOR_META_CLASS(xfdashboard_click_action_parent_class)->set_actor(inActorMeta, inActor);
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction), GTK_PHASE_BUBBLE);
 	}
 }
+
+/* Disable action */
+static void _xfdashboard_click_action_disable(XfdashboardAction *inAction)
+{
+	XfdashboardClickAction			*self;
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inAction));
+
+	self=XFDASHBOARD_CLICK_ACTION(inAction);
+	priv=self->priv;
+
+	/* If click gesture was set up then set phase when to deliver events from
+	 * gesture to GTK_PHASE_NONE which means at no time.
+	 */
+	if(priv->clickAction)
+	{
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction), GTK_PHASE_NONE);
+	}
+}
+
 
 /* IMPLEMENTATION: GObject */
 
-/* Set/get properties */
-static void _xfdashboard_click_action_set_property(GObject *inObject,
-													guint inPropID,
-													const GValue *inValue,
-													GParamSpec *inSpec)
+/* Dispose this object */
+static void _xfdashboard_click_action_dispose(GObject *inObject)
 {
 	XfdashboardClickAction			*self=XFDASHBOARD_CLICK_ACTION(inObject);
 	XfdashboardClickActionPrivate	*priv=self->priv;
 
-	switch(inPropID)
+	/* Release allocated resources */
+	if(priv->clickAction)
 	{
-		case PROP_LONG_PRESS_DURATION:
-			priv->longPressDuration=g_value_get_int(inValue);
-			break;
+		GtkWidget					*widget;
 
-		case PROP_LONG_PRESS_THRESHOLD:
-			priv->longPressThreshold=g_value_get_int(inValue);
-			break;
+		/* Remove gesture from widget */
+		widget=gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(priv->clickAction));
+		gtk_widget_remove_controller(widget, GTK_EVENT_CONTROLLER(priv->clickAction));
 
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
+		/* Remove gesture */
+		g_signal_handlers_disconnect_by_data(priv->clickAction, self);
+		g_object_unref(priv->clickAction);
+		priv->clickAction=NULL;
 	}
-}
 
-static void _xfdashboard_click_action_get_property(GObject *inObject,
-													guint inPropID,
-													GValue *outValue,
-													GParamSpec *inSpec)
-{
-	XfdashboardClickAction			*self=XFDASHBOARD_CLICK_ACTION(inObject);
-	XfdashboardClickActionPrivate	*priv=self->priv;
-
-	switch(inPropID)
-	{
-		case PROP_HELD:
-			g_value_set_boolean(outValue, priv->isHeld);
-			break;
-
-		case PROP_PRESSED:
-			g_value_set_boolean(outValue, priv->isPressed);
-			break;
-
-		case PROP_LONG_PRESS_DURATION:
-			g_value_set_int(outValue, priv->longPressDuration);
-			break;
-
-		case PROP_LONG_PRESS_THRESHOLD:
-			g_value_set_int(outValue, priv->longPressThreshold);
-			break;
-
-		default:
-			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
-			break;
-	}
+	/* Call parent's class dispose method */
+	G_OBJECT_CLASS(xfdashboard_click_action_parent_class)->dispose(inObject);
 }
 
 /* Class initialization
@@ -635,134 +466,57 @@ static void _xfdashboard_click_action_get_property(GObject *inObject,
 static void xfdashboard_click_action_class_init(XfdashboardClickActionClass *klass)
 {
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
-	ClutterActorMetaClass	*actorMetaClass=CLUTTER_ACTOR_META_CLASS(klass);
+	XfdashboardActionClass	*actionClass=XFDASHBOARD_ACTION_CLASS(klass);
 
 	/* Override functions */
-	actorMetaClass->set_actor=_xfdashboard_click_action_set_actor;
+	actionClass->attached=_xfdashboard_click_action_attached;
+	actionClass->detached=_xfdashboard_click_action_detached;
+	actionClass->enable=_xfdashboard_click_action_enable;
+	actionClass->disable=_xfdashboard_click_action_disable;
 
-	gobjectClass->set_property=_xfdashboard_click_action_set_property;
-	gobjectClass->get_property=_xfdashboard_click_action_get_property;
-
-	/* Define properties */
-	/**
-	 * XfdashboardClickAction:pressed:
-	 *
-	 * Whether the clickable actor should be in "pressed" state
-	 */
-	XfdashboardClickActionProperties[PROP_PRESSED]=
-		g_param_spec_boolean("pressed",
-								"Pressed",
-								"Whether the clickable should be in pressed state",
-								FALSE,
-								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	 * XfdashboardClickAction:held:
-	 *
-	 * Whether the clickable actor has the pointer grabbed
-	 */
-	XfdashboardClickActionProperties[PROP_HELD]=
-		g_param_spec_boolean("held",
-								"Held",
-								"Whether the clickable has a grab",
-								FALSE,
-								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	 * XfdashboardClickAction:long-press-duration:
-	 *
-	 * The minimum duration of a press for it to be recognized as a long press
-	 * gesture, in milliseconds.
-	 *
-	 * A value of -1 will make the #XfdashboardClickAction use the value of the
-	 * #ClutterSettings:long-press-duration property.
-	 */
-	XfdashboardClickActionProperties[PROP_LONG_PRESS_DURATION]=
-		g_param_spec_int("long-press-duration",
-							"Long Press Duration",
-							"The minimum duration of a long press to recognize the gesture",
-							-1,
-							G_MAXINT,
-							-1,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	/**
-	 * XfdashboardClickAction:long-press-threshold:
-	 *
-	 * The maximum allowed distance that can be covered (on both axes) before
-	 * a long press gesture is cancelled, in pixels.
-	 *
-	 * A value of -1 will make the #XfdashboardClickAction use the value of the
-	 * #ClutterSettings:dnd-drag-threshold property.
-	 */
-	XfdashboardClickActionProperties[PROP_LONG_PRESS_THRESHOLD]=
-		g_param_spec_int("long-press-threshold",
-							"Long Press Threshold",
-							"The maximum threshold before a long press is cancelled",
-							-1,
-							G_MAXINT,
-							-1,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
-
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardClickActionProperties);
+	gobjectClass->dispose=_xfdashboard_click_action_dispose;
 
 	/* Define signals */
 	/**
 	 * XfdashboardClickAction::clicked:
-	 * @self: The #XfdashboardClickAction that emitted the signal
-	 * @inActor: The #ClutterActor attached to @self
+	 * @self: The click action sending this signal
 	 *
-	 * The ::clicked signal is emitted when the #ClutterActor to which
-	 * a #XfdashboardClickAction has been applied should respond to a
-	 * pointer button press and release events
+	 * Emitted when a single or multiple click has been recognized (pressed
+	 * and released once or multiple times within a duration).
 	 */
 	XfdashboardClickActionSignals[SIGNAL_CLICKED]=
 		g_signal_new("clicked",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
 						G_STRUCT_OFFSET(XfdashboardClickActionClass, clicked),
-						NULL, NULL,
-						g_cclosure_marshal_VOID__OBJECT,
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
 						G_TYPE_NONE,
-						1,
-						CLUTTER_TYPE_ACTOR);
+						0);
 
 	/**
-	 * XfdashboardClickAction::long-press:
-	 * @self: The #XfdashboardClickAction that emitted the signal
-	 * @inActor: The #ClutterActor attached to @self
-	 * @inState: The long press state
+	 * XfdashboardClickAction::final-clicked:
+	 * @self: The click action sending this signal
 	 *
-	 * The ::long-press signal is emitted during the long press gesture
-	 * handling.
+	 * Emitted when the last click has been recognized (pressed and released
+	 * once or multiple times within a duration) and no further recognition
+	 * will happen for this sequence.
 	 *
-	 * This signal can be emitted multiple times with different states.
-	 *
-	 * The %CLUTTER_LONG_PRESS_QUERY state will be emitted on button presses,
-	 * and its return value will determine whether the long press handling
-	 * should be initiated. If the signal handlers will return %TRUE, the
-	 * %CLUTTER_LONG_PRESS_QUERY state will be followed either by a signal
-	 * emission with the %CLUTTER_LONG_PRESS_ACTIVATE state if the long press
-	 * constraints were respected, or by a signal emission with the
-	 * %CLUTTER_LONG_PRESS_CANCEL state if the long press was cancelled.
-	 *
-	 * It is possible to forcibly cancel a long press detection using
-	 * xfdashboard_click_action_release().
-	 *
-	 * Return value: Only the %CLUTTER_LONG_PRESS_QUERY state uses the
-	 *   returned value of the handler; other states will ignore it
+	 * This signal will be emitted once and a short time time after the last
+	 * click occured while for each button "release" a ::clicked signal will
+	 * be emitted always and immediately.
 	 */
-	XfdashboardClickActionSignals[SIGNAL_LONG_PRESS]=
-		g_signal_new("long-press",
+	XfdashboardClickActionSignals[SIGNAL_FINAL_CLICKED]=
+		g_signal_new("final-clicked",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardClickActionClass, long_press),
-						NULL, NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_ENUM,
-						G_TYPE_BOOLEAN,
-						2,
-						CLUTTER_TYPE_ACTOR,
-						CLUTTER_TYPE_LONG_PRESS_STATE);
+						G_STRUCT_OFFSET(XfdashboardClickActionClass, final_clicked),
+						NULL,
+						NULL,
+						g_cclosure_marshal_VOID__VOID,
+						G_TYPE_NONE,
+						0);
 }
 
 /* Object initialization
@@ -775,8 +529,14 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
 	priv=self->priv=xfdashboard_click_action_get_instance_private(self);
 
 	/* Set up default values */
-	priv->longPressThreshold=-1;
-	priv->longPressDuration=-1;
+	priv->clickAction=NULL;
+	priv->clickActive=FALSE;
+	priv->clickCanEmitSignal=FALSE;
+	priv->clickPressCount=0;
+	priv->clickReleaseCount=0;
+	priv->clickInitialX=priv->clickLastX=0.0;
+	priv->clickInitialY=priv->clickLastX=0.0;
+	priv->clickLastSignalEmissionX=priv->clickLastSignalEmissionY=0;
 }
 
 /* IMPLEMENTATION: Public API */
@@ -784,75 +544,51 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
 /**
  * xfdashboard_click_action_new:
  *
- * Creates a new #XfdashboardClickAction instance
+ * Returns a newly created #XfdashboardClickAction that recognizes single and
+ * multiple button or touch presses for widget at @inWidget.
  *
- * Return value: The newly created #XfdashboardClickAction
+ * Returns: (transfer full): A newly #XfdashboardAction
  */
-ClutterAction* xfdashboard_click_action_new(void)
+XfdashboardAction* xfdashboard_click_action_new(void)
 {
-	return(CLUTTER_ACTION(g_object_new(XFDASHBOARD_TYPE_CLICK_ACTION, NULL)));
+	return(g_object_new(XFDASHBOARD_TYPE_CLICK_ACTION, NULL));
 }
 
 /**
- * xfdashboard_click_action_get_button:
+ * xfdashboard_click_action_get_press_count:
  * @self: A #XfdashboardClickAction
  *
- * Retrieves the button that was pressed.
+ * Returns the number of press and releases of button at click action at @self.
+ * The value returned is only valid while the ::clicked signal is handled by
+ * a signal handler.
  *
- * Return value: The button value
+ * Returns: The number of press and releases of the button
  */
-guint xfdashboard_click_action_get_button(XfdashboardClickAction *self)
+guint xfdashboard_click_action_get_press_count(XfdashboardClickAction *self)
 {
+	XfdashboardClickActionPrivate	*priv;
+
 	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), 0);
 
-	return(self->priv->pressButton);
-}
+	priv=self->priv;
 
-/**
- * xfdashboard_click_action_get_state:
- * @self: A #XfdashboardClickAction
- *
- * Retrieves the modifier state of the click action.
- *
- * Return value: The modifier state parameter or 0
- */
-ClutterModifierType xfdashboard_click_action_get_state(XfdashboardClickAction *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), 0);
-
-	return(self->priv->modifierState);
+	/* Return number of button presses */
+	return(priv->clickReleaseCount);
 }
 
 /**
  * xfdashboard_click_action_get_coords:
  * @self: A #XfdashboardClickAction
- * @outPressX: (out): Return location for the X coordinate or %NULL
- * @outPressY: (out): Return location for the Y coordinate or %NULL
+ * @outX: (out): Return location for the latest click event's X coordinate in
+ *   widget coordinate space
+ * @outY: (out): Return location for the latest click event's Y coordinate in
+ *   widget coordinate space
  *
- * Retrieves the screen coordinates of the button press.
+ * Retrieves the coordinates in widget coordinate space of the latest ::click
+ * signal. The value returned is only valid while the ::clicked signal is
+ * handled by a signal handler.
  */
-void xfdashboard_click_action_get_coords(XfdashboardClickAction *self, gfloat *outPressX, gfloat *outPressY)
-{
-	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
-
-	if(outPressX!=NULL) *outPressX=self->priv->pressX;
-	if(outPressY!=NULL) *outPressY=self->priv->pressY;
-}
-
-/**
- * xfdashboard_click_action_release:
- * @self: A #XfdashboardClickAction
- *
- * Emulates a release of the pointer button, which ungrabs the pointer
- * and unsets the #XfdashboardClickAction:pressed state.
- *
- * This function will also cancel the long press gesture if one was
- * initiated.
- *
- * This function is useful to break a grab, for instance after a certain
- * amount of time has passed.
- */
-void xfdashboard_click_action_release(XfdashboardClickAction *self)
+void xfdashboard_click_action_get_coords(XfdashboardClickAction *self, gint *outX, gint *outY)
 {
 	XfdashboardClickActionPrivate	*priv;
 
@@ -860,42 +596,7 @@ void xfdashboard_click_action_release(XfdashboardClickAction *self)
 
 	priv=self->priv;
 
-	/* Only release pointer button if it is held by this action */
-	if(!priv->isHeld) return;
-
-	/* Disconnect signal handlers */
-	if(priv->captureID!=0)
-	{
-		g_signal_handler_disconnect(priv->stage, priv->captureID);
-		priv->captureID=0;
-	}
-
-	/* Reset state of this action */
-	_xfdashboard_click_action_cancel_long_press(self);
-	_xfdashboard_click_action_set_held(self, FALSE);
-	_xfdashboard_click_action_set_pressed(self, FALSE);
-}
-
-/**
- * xfdashboard_click_action_is_left_button_or_touch
- * @self: A #XfdashboardClickAction
- *
- * Checks if the specified click action is either a left button press or a single touch 'tap'
- *
- * Return value: Returns %TRUE if the click action event is a left button press or a single 
- * touch tap, otherwise %FALSE
- */
-gboolean xfdashboard_click_action_is_left_button_or_tap(XfdashboardClickAction *self)
-{
-	XfdashboardClickActionPrivate *priv;
-	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), FALSE);
-
-	priv=self->priv;
-
-	if(priv->pressButton==0 || priv->pressButton==XFDASHBOARD_CLICK_ACTION_LEFT_BUTTON)
-	{
-		return(TRUE);
-	}
-
-	return(FALSE);
+	/* Set result values */
+	if(outX) *outX=priv->clickLastSignalEmissionX;
+	if(outY) *outY=priv->clickLastSignalEmissionY;
 }

@@ -3,7 +3,7 @@
  *              be updated if changed and visible on active workspace.
  *              It also provides controls to manipulate it.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,13 +30,14 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
 #include <libxfdashboard/live-window-simple.h>
 #include <libxfdashboard/window-tracker.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_LIVE_WINDOW				(xfdashboard_live_window_get_type())
 #define XFDASHBOARD_LIVE_WINDOW(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_LIVE_WINDOW, XfdashboardLiveWindow))
 #define XFDASHBOARD_IS_LIVE_WINDOW(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_LIVE_WINDOW))
@@ -48,6 +49,12 @@ typedef struct _XfdashboardLiveWindow				XfdashboardLiveWindow;
 typedef struct _XfdashboardLiveWindowClass			XfdashboardLiveWindowClass;
 typedef struct _XfdashboardLiveWindowPrivate		XfdashboardLiveWindowPrivate;
 
+/**
+ * XfdashboardLiveWindow:
+ *
+ * The #XfdashboardLiveWindow structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardLiveWindow
 {
 	/*< private >*/
@@ -58,6 +65,13 @@ struct _XfdashboardLiveWindow
 	XfdashboardLiveWindowPrivate		*priv;
 };
 
+/**
+ * XfdashboardLiveWindowClass:
+ * @clicked: Class handler for the #XfdashboardLiveWindowClass::clicked signal
+ * @close: Class handler for the #XfdashboardLiveWindowClass::close signal
+ *
+ * The #XfdashboardLiveWindowClass structure contains only private data
+ */
 struct _XfdashboardLiveWindowClass
 {
 	/*< private >*/
@@ -70,17 +84,12 @@ struct _XfdashboardLiveWindowClass
 	void (*close)(XfdashboardLiveWindow *self);
 };
 
+
 /* Public API */
-GType xfdashboard_live_window_get_type(void);
+GType xfdashboard_live_window_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_live_window_new(void);
-ClutterActor* xfdashboard_live_window_new_for_window(XfdashboardWindowTrackerWindow *inWindow);
-
-gfloat xfdashboard_live_window_get_title_actor_padding(XfdashboardLiveWindow *self);
-void xfdashboard_live_window_set_title_actor_padding(XfdashboardLiveWindow *self, gfloat inPadding);
-
-gfloat xfdashboard_live_window_get_close_button_padding(XfdashboardLiveWindow *self);
-void xfdashboard_live_window_set_close_button_padding(XfdashboardLiveWindow *self, gfloat inPadding);
+GtkWidget* xfdashboard_live_window_new(void);
+GtkWidget* xfdashboard_live_window_new_for_window(XfdashboardWindowTrackerWindow *inWindow);
 
 gboolean xfdashboard_live_window_get_show_subwindows(XfdashboardLiveWindow *self);
 void xfdashboard_live_window_set_show_subwindows(XfdashboardLiveWindow *self, gboolean inShowSubwindows);

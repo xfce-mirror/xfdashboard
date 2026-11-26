@@ -2,7 +2,7 @@
  * live-window-simple: An actor showing the content of a window which will
  *                     be updated if changed and visible on active workspace.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,15 +22,29 @@
  * 
  */
 
+/**
+ * SECTION:live-window-simple
+ * @short_description: A widget to display live window previews
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardLiveWindowSimple is actor to display live window previews using
+ * #XfdashboardWindowContent.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/live-window-simple.h>
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/click-action.h>
-#include <libxfdashboard/window-content.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/image-content.h>
 #include <libxfdashboard/stylable.h>
-#include <libxfdashboard/enums.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/window-content.h>
+#include <libxfdashboard/window-tracker-window.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -40,16 +54,15 @@ struct _XfdashboardLiveWindowSimplePrivate
 	/* Properties related */
 	XfdashboardWindowTrackerWindow			*window;
 	XfdashboardLiveWindowSimpleDisplayType	displayType;
+	gboolean								destroyOnClose;
 
 	/* Instance related */
 	gboolean								isVisible;
-	ClutterActor							*actorWindow;
-	gboolean								destroyOnClose;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardLiveWindowSimple,
 							xfdashboard_live_window_simple,
-							XFDASHBOARD_TYPE_BACKGROUND)
+							XFDASHBOARD_TYPE_ACTOR)
 
 /* Properties */
 enum
@@ -77,6 +90,7 @@ enum
 
 static guint XfdashboardLiveWindowSimpleSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Check if window should be shown */
@@ -88,8 +102,7 @@ static gboolean _xfdashboard_live_window_simple_is_visible_window(XfdashboardLiv
 
 	/* Determine if windows should be shown depending on its state */
 	state=xfdashboard_window_tracker_window_get_state(inWindow);
-	if((state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER) ||
-		(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST))
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		return(FALSE);
 	}
@@ -115,7 +128,7 @@ static void _xfdashboard_live_window_simple_on_geometry_changed(XfdashboardLiveW
 	if(window!=priv->window) return;
 
 	/* Actor's allocation may change because of new geometry so relayout */
-	clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+	xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Emit "geometry-changed" signal */
 	g_signal_emit(self, XfdashboardLiveWindowSimpleSignals[SIGNAL_GEOMETRY_CHANGED], 0);
@@ -126,10 +139,19 @@ static void _xfdashboard_live_window_simple_on_state_changed(XfdashboardLiveWind
 																XfdashboardWindowTrackerWindowState inOldState,
 																gpointer inUserData)
 {
-	XfdashboardLiveWindowSimplePrivate		*priv;
-	XfdashboardWindowTrackerWindow			*window;
-	gboolean								isVisible;
-	XfdashboardWindowTrackerWindowState		state;
+	XfdashboardLiveWindowSimplePrivate				*priv;
+	XfdashboardWindowTrackerWindow					*window;
+	gboolean										isVisible;
+	XfdashboardWindowTrackerWindowState				state;
+	gint											i;
+	static struct { gint mask; gchar *class; }		stateClassMap[]=
+													{
+														{ XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED, "window-state-pinned" },
+														{ XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED, "window-state-minimized" },
+														{ XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MAXIMIZED, "window-state-maximized" },
+														{ XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT, "window-state-urgent" },
+														{ 0, NULL },
+													};
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inUserData));
@@ -148,46 +170,19 @@ static void _xfdashboard_live_window_simple_on_state_changed(XfdashboardLiveWind
 		g_signal_emit(self, XfdashboardLiveWindowSimpleSignals[SIGNAL_VISIBILITY_CHANGED], 0);
 	}
 
-	/* Add or remove class depending on 'pinned' window state */
+	/* Add or remove classes depending on window states */
 	state=xfdashboard_window_tracker_window_get_state(window);
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED)
+	for(i=0; stateClassMap[i].mask && stateClassMap[i].class; i++)
 	{
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "window-state-pinned");
-	}
-		else
+		if(state & stateClassMap[i].mask)
 		{
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "window-state-pinned");
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), stateClassMap[i].class);
 		}
-
-	/* Add or remove class depending on 'minimized' window state */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MINIMIZED)
-	{
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "window-state-minimized");
+			else
+			{
+				xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), stateClassMap[i].class);
+			}
 	}
-		else
-		{
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "window-state-minimized");
-		}
-
-	/* Add or remove class depending on 'maximized' window state */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MAXIMIZED)
-	{
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "window-state-maximized");
-	}
-		else
-		{
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "window-state-maximized");
-		}
-
-	/* Add or remove class depending on 'urgent' window state */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT)
-	{
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(self), "window-state-urgent");
-	}
-		else
-		{
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(self), "window-state-urgent");
-		}
 }
 
 /* Window's workspace has changed */
@@ -235,53 +230,46 @@ static void _xfdashboard_live_window_simple_on_closed(XfdashboardLiveWindowSimpl
 							"Window '%s' was closed and auto-destruction of actor was requested",
 							xfdashboard_window_tracker_window_get_name(priv->window));
 
-		if(xfdashboard_actor_destroy(CLUTTER_ACTOR(self)))
-		{
-			/* Release allocated resources early, before the dispose function
-			 * is called, if an animation was started as the window is now gone!
-			 */
-			if(priv->window)
-			{
-				g_signal_handlers_disconnect_by_data(priv->window, self);
-				priv->window=NULL;
-			}
-		}
+		gtk_widget_unparent(GTK_WIDGET(self));
 	}
 }
 
-/* Set up actor's content depending on display. If no window is set the current
- * content of this actor is destroyed and a new one is not set up. The actor will
+/* Set up widget's content depending on display. If no window is set the current
+ * content of this widget is destroyed and a new one is not set up. The widget will
  * be displayed empty.
  */
 static void _xfdashboard_live_window_simple_setup_content(XfdashboardLiveWindowSimple *self)
 {
 	XfdashboardLiveWindowSimplePrivate	*priv;
-	ClutterContent						*content;
+	XfdashboardContent					*content;
+	XfdashboardImageInfo				*imageInfo;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self));
 
 	priv=self->priv;
+	content=NULL;
 
-	/* Destroy old actor's content */
-	clutter_actor_set_content(priv->actorWindow, NULL);
+	/* Destroy old content */
+	xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(self), NULL);
 
-	/* If no window is set we cannot set up actor's content but only destroy the
-	 * old. So return here if no window is set.
+	/* If no window is set we cannot set up the content widget. So just destroy
+	 * the old one and return here.
 	 */
 	if(!priv->window) return;
 
-	/* Setup actor's content depending on display type */
+	/* Setup content widget depending on display type */
 	switch(priv->displayType)
 	{
 		case XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_LIVE_PREVIEW:
 			content=xfdashboard_window_tracker_window_get_content(priv->window);
-			clutter_actor_set_content(priv->actorWindow, content);
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(self), content);
 			g_object_unref(content);
 			break;
 
 		case XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_ICON:
-			content=xfdashboard_image_content_new_for_pixbuf(xfdashboard_window_tracker_window_get_icon(priv->window));
-			clutter_actor_set_content(priv->actorWindow, content);
+			imageInfo=xfdashboard_window_tracker_window_get_icon(priv->window);
+			content=xfdashboard_image_content_new(imageInfo);
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(self), content);
 			g_object_unref(content);
 			break;
 
@@ -291,120 +279,161 @@ static void _xfdashboard_live_window_simple_setup_content(XfdashboardLiveWindowS
 	}
 }
 
-/* IMPLEMENTATION: ClutterActor */
-
-/* Get preferred width/height */
-static void _xfdashboard_live_window_simple_get_preferred_height(ClutterActor *self,
-																	gfloat inForWidth,
-																	gfloat *outMinHeight,
-																	gfloat *outNaturalHeight)
+/* Get size of window */
+static gboolean _xfdashboard_live_window_simple_get_window_size(XfdashboardLiveWindowSimple *self,
+																gint *outWidth,
+																gint *outHeight)
 {
-	XfdashboardLiveWindowSimplePrivate	*priv=XFDASHBOARD_LIVE_WINDOW_SIMPLE(self)->priv;
-	gfloat								minHeight, naturalHeight;
+	XfdashboardLiveWindowSimplePrivate	*priv;
+	gint								w, h;
+	gint								windowWidth, windowHeight;
+	XfdashboardContent					*content;
 
-	minHeight=naturalHeight=0.0f;
+	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self), FALSE);
 
-	/* Determine size of window if available and visible (should usually be the largest actor) */
-	if(priv->actorWindow &&
-		clutter_actor_is_visible(priv->actorWindow) &&
-		priv->window)
+	priv=self->priv;
+	w=0;
+	h=0;
+
+	/* If no window was set yet, we cannot determine the size of a window */
+	if(!priv->window) return(FALSE);
+
+	/* Try to get geometry of window and if it fails, try to get the size of
+	 * window from window content.
+	 */
+	if(xfdashboard_window_tracker_window_get_geometry(priv->window, NULL, NULL, &windowWidth, &windowHeight))
 	{
-		gint							windowHeight;
-
-		xfdashboard_window_tracker_window_get_geometry(priv->window, NULL, NULL, NULL, &windowHeight);
-		if(windowHeight<=0.0)
+		/* We could get geometry of window, so use its width and height */
+		w=windowWidth;
+		h=windowHeight;
+	}
+		else
 		{
-			ClutterContent				*content;
-			gfloat						childNaturalHeight;
-
-			/* If we get here getting window size failed so fallback to old
-			 * behaviour by getting size of window content associated to actor.
+			/* We could not get geometry of window, so try to retrieve it from
+			 * the window content if avilable.
 			 */
-			content=clutter_actor_get_content(priv->actorWindow);
-			if(content &&
-				XFDASHBOARD_IS_WINDOW_CONTENT(content))
+			content=xfdashboard_actor_get_content(XFDASHBOARD_ACTOR(self));
+			if(!content ||
+				!XFDASHBOARD_IS_WINDOW_CONTENT(content) ||
+				!xfdashboard_content_get_preferred_size(content, -1, -1, &windowWidth, &windowHeight))
 			{
-				if(clutter_content_get_preferred_size(content, NULL, &childNaturalHeight)) windowHeight=childNaturalHeight;
-				XFDASHBOARD_DEBUG(self, WINDOWS,
-									"Using fallback method to determine preferred height for window '%s'",
-									xfdashboard_window_tracker_window_get_name(priv->window));
+				/* Either no content was set or it was not a window content or
+				 * the preferred size of the window content could not be
+				 * retrieved.
+				 */
+				return(FALSE);
 			}
+
+			/* A content is set and it is a window content, so use its width and
+			 * height.
+			 */
+			w=windowWidth;
+			h=windowHeight;
 		}
 
-		if(windowHeight>minHeight) minHeight=windowHeight;
-		if(windowHeight>naturalHeight) naturalHeight=windowHeight;
+	/* Store width and height */
+	if(outWidth) *outWidth=w;
+	if(outHeight) *outHeight=h;
+
+	/* If we get here, we could get the size of window and have stored it */
+	return(TRUE);
+}
+
+
+/* IMPLEMENTATION: XfdashboardContainer */
+
+/* Get preferred width of widget */
+static void _xfdashboard_live_window_simple_get_preferred_width(XfdashboardActor *inActor,
+																gint inForHeight,
+																gint *outMinimumWidth,
+																gint *outNaturalWidth)
+{
+	XfdashboardLiveWindowSimple				*self;
+	gint									minimumSize, naturalSize;
+	gint									windowWidth, windowHeight;
+	gfloat									scale;
+
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inActor));
+	g_return_if_fail(inForHeight>=-1);
+
+	self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inActor);
+
+	/* All window widget must be at least one pixel in size and is static */
+	minimumSize=1;
+
+	/* Determine natural size of window if available and visible. It should be
+	 * the largest actor usually, so use its size as natural size of this widget
+	 * but keep the minimum size of 1 pixel untouched (as it is static).
+	 */
+	naturalSize=1;
+	if(gtk_widget_get_visible(GTK_WIDGET(self)) &&
+		_xfdashboard_live_window_simple_get_window_size(self, &windowWidth, &windowHeight))
+	{
+		/* Initialize scale factor to normal size */
+		scale=1.0f;
+
+		/* If the width for a height is requested, scale the window size */
+		if(inForHeight>0)
+		{
+			/* Get scale factor from window width and requested width */
+			scale=(gfloat)inForHeight/(gfloat)windowHeight;
+		}
+
+		/* Set natural size */
+		naturalSize=MAX(naturalSize, (gint)(windowWidth*scale));
 	}
 
 	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
-	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
+	if(outMinimumWidth) *outMinimumWidth=minimumSize;
+	if(outNaturalWidth) *outNaturalWidth=naturalSize;
 }
 
-static void _xfdashboard_live_window_simple_get_preferred_width(ClutterActor *self,
-																gfloat inForHeight,
-																gfloat *outMinWidth,
-																gfloat *outNaturalWidth)
+/* Get preferred height of widget */
+static void _xfdashboard_live_window_simple_get_preferred_height(XfdashboardActor *inActor,
+																	gint inForWidth,
+																	gint *outMinimumHeight,
+																	gint *outNaturalHeight)
 {
-	XfdashboardLiveWindowSimplePrivate	*priv=XFDASHBOARD_LIVE_WINDOW_SIMPLE(self)->priv;
-	gfloat								minWidth, naturalWidth;
+	XfdashboardLiveWindowSimple				*self;
+	gint									minimumSize, naturalSize;
+	gint									windowWidth, windowHeight;
+	gfloat									scale;
 
-	minWidth=naturalWidth=0.0f;
+	g_return_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(inActor));
+	g_return_if_fail(inForWidth>=-1);
 
-	/* Determine size of window if available and visible (should usually be the largest actor) */
-	if(priv->actorWindow &&
-		clutter_actor_is_visible(priv->actorWindow) &&
-		priv->window)
+	self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inActor);
+
+	/* All window widget must be at least one pixel in size and is static */
+	minimumSize=1;
+
+	/* Determine natural size of window if available and visible. It should be
+	 * the largest actor usually, so use its size as natural size of this widget
+	 * but keep the minimum size of 1 pixel untouched (as it is static).
+	 */
+	naturalSize=1;
+	if(gtk_widget_get_visible(GTK_WIDGET(self)) &&
+		_xfdashboard_live_window_simple_get_window_size(self, &windowWidth, &windowHeight))
 	{
-		gint							windowWidth;
+		/* Initialize scale factor to normal size */
+		scale=1.0f;
 
-		xfdashboard_window_tracker_window_get_geometry(priv->window, NULL, NULL, &windowWidth, NULL);
-		if(windowWidth<=0.0)
+		/* If the height for a width is requested, scale the window size */
+		if(inForWidth>0)
 		{
-			ClutterContent				*content;
-			gfloat						childNaturalWidth;
-
-			/* If we get here getting window size failed so fallback to old
-			 * behaviour by getting size of window content associated to actor.
-			 */
-			content=clutter_actor_get_content(priv->actorWindow);
-			if(content &&
-				XFDASHBOARD_IS_WINDOW_CONTENT(content))
-			{
-				if(clutter_content_get_preferred_size(content, &childNaturalWidth, NULL)) windowWidth=childNaturalWidth;
-				XFDASHBOARD_DEBUG(self, WINDOWS,
-									"Using fallback method to determine preferred width for window '%s'",
-									xfdashboard_window_tracker_window_get_name(priv->window));
-			}
+			/* Get scale factor from window width and requested width */
+			scale=(gfloat)inForWidth/(gfloat)windowWidth;
 		}
 
-		if(windowWidth>minWidth) minWidth=windowWidth;
-		if(windowWidth>naturalWidth) naturalWidth=windowWidth;
+		/* Set natural size */
+		naturalSize=MAX(naturalSize, (gint)(windowHeight*scale));
 	}
 
 	/* Store sizes computed */
-	if(outMinWidth) *outMinWidth=minWidth;
-	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
+	if(outMinimumHeight) *outMinimumHeight=minimumSize;
+	if(outNaturalHeight) *outNaturalHeight=naturalSize;
 }
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_live_window_simple_allocate(ClutterActor *self,
-														const ClutterActorBox *inBox,
-														ClutterAllocationFlags inFlags)
-{
-	XfdashboardLiveWindowSimplePrivate	*priv=XFDASHBOARD_LIVE_WINDOW_SIMPLE(self)->priv;
-	ClutterActorBox						*boxActorWindow=NULL;
-
-	/* Chain up to store the allocation of the actor */
-	CLUTTER_ACTOR_CLASS(xfdashboard_live_window_simple_parent_class)->allocate(self, inBox, inFlags);
-
-	/* Set allocation on window texture */
-	boxActorWindow=clutter_actor_box_copy(inBox);
-	clutter_actor_box_set_origin(boxActorWindow, 0.0f, 0.0f);
-	clutter_actor_allocate(priv->actorWindow, boxActorWindow, inFlags);
-
-	/* Release allocated resources */
-	if(boxActorWindow) clutter_actor_box_free(boxActorWindow);
-}
 
 /* IMPLEMENTATION: GObject */
 
@@ -421,24 +450,20 @@ static void _xfdashboard_live_window_simple_dispose(GObject *inObject)
 		priv->window=NULL;
 	}
 
-	if(priv->actorWindow)
-	{
-		clutter_actor_destroy(priv->actorWindow);
-		priv->actorWindow=NULL;
-	}
-
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_live_window_simple_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_live_window_simple_set_property(GObject *inObject,
-													guint inPropID,
-													const GValue *inValue,
-													GParamSpec *inSpec)
+															guint inPropID,
+															const GValue *inValue,
+															GParamSpec *inSpec)
 {
-	XfdashboardLiveWindowSimple			*self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inObject);
-	
+	XfdashboardLiveWindowSimple			*self;
+
+	self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inObject);
+
 	switch(inPropID)
 	{
 		case PROP_WINDOW:
@@ -459,25 +484,30 @@ static void _xfdashboard_live_window_simple_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_live_window_simple_get_property(GObject *inObject,
-													guint inPropID,
-													GValue *outValue,
-													GParamSpec *inSpec)
+															guint inPropID,
+															GValue *outValue,
+															GParamSpec *inSpec)
 {
-	XfdashboardLiveWindowSimple	*self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inObject);
+	XfdashboardLiveWindowSimple			*self;
+	XfdashboardLiveWindowSimplePrivate	*priv;
+
+	self=XFDASHBOARD_LIVE_WINDOW_SIMPLE(inObject);
+	priv=self->priv;
 
 	switch(inPropID)
 	{
 		case PROP_WINDOW:
-			g_value_set_object(outValue, self->priv->window);
+			g_value_set_object(outValue, priv->window);
 			break;
 
 		case PROP_DISPLAY_TYPE:
-			g_value_set_enum(outValue, self->priv->displayType);
+			g_value_set_enum(outValue, priv->displayType);
 			break;
 
 		case PROP_DESTROY_ON_CLOSE:
-			g_value_set_boolean(outValue, self->priv->destroyOnClose);
+			g_value_set_boolean(outValue, priv->destroyOnClose);
 			break;
 
 		default:
@@ -492,20 +522,23 @@ static void _xfdashboard_live_window_simple_get_property(GObject *inObject,
  */
 static void xfdashboard_live_window_simple_class_init(XfdashboardLiveWindowSimpleClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	clutterActorClass->get_preferred_width=_xfdashboard_live_window_simple_get_preferred_width;
-	clutterActorClass->get_preferred_height=_xfdashboard_live_window_simple_get_preferred_height;
-	clutterActorClass->allocate=_xfdashboard_live_window_simple_allocate;
-
 	gobjectClass->dispose=_xfdashboard_live_window_simple_dispose;
 	gobjectClass->set_property=_xfdashboard_live_window_simple_set_property;
 	gobjectClass->get_property=_xfdashboard_live_window_simple_get_property;
 
+	actorClass->get_preferred_width=_xfdashboard_live_window_simple_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_live_window_simple_get_preferred_height;
+
 	/* Define properties */
+	/**
+	 * XfdashboardLiveWindowSimple:window:
+	 *
+	 * The window this widget refers to.
+	 */
 	XfdashboardLiveWindowSimpleProperties[PROP_WINDOW]=
 		g_param_spec_object("window",
 								"Window",
@@ -513,6 +546,11 @@ static void xfdashboard_live_window_simple_class_init(XfdashboardLiveWindowSimpl
 								XFDASHBOARD_TYPE_WINDOW_TRACKER_WINDOW,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLiveWindowSimple:display-type:
+	 *
+	 * The mode how to display the window.
+	 */
 	XfdashboardLiveWindowSimpleProperties[PROP_DISPLAY_TYPE]=
 		g_param_spec_enum("display-type",
 							"Display type",
@@ -521,19 +559,32 @@ static void xfdashboard_live_window_simple_class_init(XfdashboardLiveWindowSimpl
 							XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_LIVE_PREVIEW,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardLiveWindowSimple:destroy-on-close:
+	 *
+	 * If set to %TRUE this widget should be destroyed automatically when window
+	 * was closed.
+	 */
 	XfdashboardLiveWindowSimpleProperties[PROP_DESTROY_ON_CLOSE]=
 		g_param_spec_boolean("destroy-on-close",
 								"Destroy on close",
-								"If this actor should be destroy when window was closed",
+								"If this widget should be destroyed when window was closed",
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardLiveWindowSimpleProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardLiveWindowSimpleProperties[PROP_DISPLAY_TYPE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardLiveWindowSimpleProperties[PROP_DISPLAY_TYPE]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardLiveWindowSimple::geometry-changed:
+	 * @self: A #XfdashboardLiveWindowSimple
+	 *
+	 * This signal is emitted when the window this widget refers to has changed
+	 * its position and/or size.
+	 */
 	XfdashboardLiveWindowSimpleSignals[SIGNAL_GEOMETRY_CHANGED]=
 		g_signal_new("geometry-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -545,6 +596,15 @@ static void xfdashboard_live_window_simple_class_init(XfdashboardLiveWindowSimpl
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardLiveWindowSimple::visibility-changed:
+	 * @self: A #XfdashboardLiveWindowSimple
+	 * @inVisible: %TRUE if window became visible or %FALSE if hidden
+	 *
+	 * This signal is emitted when the window this widget refers to has changed
+	 * its visible. If @inVisible is set to %TRUE it signals that window is now
+	 * visible and it is to %FALSE if the window is now hidden.
+	 */
 	XfdashboardLiveWindowSimpleSignals[SIGNAL_VISIBILITY_CHANGED]=
 		g_signal_new("visibility-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -557,6 +617,13 @@ static void xfdashboard_live_window_simple_class_init(XfdashboardLiveWindowSimpl
 						1,
 						G_TYPE_BOOLEAN);
 
+	/**
+	 * XfdashboardLiveWindowSimple::workspace-changed:
+	 * @self: A #XfdashboardLiveWindowSimple
+	 *
+	 * This signal is emitted when the window this widget refers to has changed
+	 * the workspace.
+	 */
 	XfdashboardLiveWindowSimpleSignals[SIGNAL_WORKSPACE_CHANGED]=
 		g_signal_new("workspace-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -579,38 +646,57 @@ static void xfdashboard_live_window_simple_init(XfdashboardLiveWindowSimple *sel
 	priv=self->priv=xfdashboard_live_window_simple_get_instance_private(self);
 
 	/* This actor reacts on events */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
 	/* Set default values */
 	priv->window=NULL;
 	priv->displayType=XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_LIVE_PREVIEW;
 	priv->destroyOnClose=TRUE;
-	
-
-	/* Set up child actors (order is important) */
-	priv->actorWindow=clutter_actor_new();
-	clutter_actor_show(priv->actorWindow);
-	clutter_actor_add_child(CLUTTER_ACTOR(self), priv->actorWindow);
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance */
-ClutterActor* xfdashboard_live_window_simple_new(void)
+/**
+ * xfdashboard_live_window_simple_new:
+ *
+ * Creates a new widget to display windows with live updates. But this function
+ * creates this widget with no window set. Use function xfdashboard_live_window_simple_set_window()
+ * to set window to show.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLiveWindowSimple
+ */
+GtkWidget* xfdashboard_live_window_simple_new(void)
 {
-	return(CLUTTER_ACTOR(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW_SIMPLE, NULL)));
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW_SIMPLE, NULL)));
 }
 
-ClutterActor* xfdashboard_live_window_simple_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
+/**
+ * xfdashboard_live_window_simple_new_for_window:
+ * @inWindow: The window to show
+ *
+ * Creates a new widget and sets window @inWindow to display with live updates.
+ *
+ * Returns: (transfer full): A newly #XfdashboardLiveWindowSimple
+ */
+GtkWidget* xfdashboard_live_window_simple_new_for_window(XfdashboardWindowTrackerWindow *inWindow)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(inWindow), NULL);
 
-	return(CLUTTER_ACTOR(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW_SIMPLE,
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_LIVE_WINDOW_SIMPLE,
 										"window", inWindow,
 										NULL)));
 }
 
-/* Get/set window to show */
+/**
+ * xfdashboard_live_window_simple_get_window:
+ * @self: A #XfdashboardLiveWindowSimple
+ *
+ * Retrieves the #XfdashboardWindowTrackerWindow shown by @self.
+ *
+ * Returns: (transfer none): The #XfdashboardWindowTrackerWindow this widget
+ *   shows or %NULL
+ */
 XfdashboardWindowTrackerWindow* xfdashboard_live_window_simple_get_window(XfdashboardLiveWindowSimple *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self), NULL);
@@ -618,6 +704,14 @@ XfdashboardWindowTrackerWindow* xfdashboard_live_window_simple_get_window(Xfdash
 	return(self->priv->window);
 }
 
+/**
+ * xfdashboard_live_window_simple_set_window:
+ * @self: A #XfdashboardLiveWindowSimple
+ * @inWindow: The #XfdashboardWindowTrackerWindow to show
+ *
+ * Sets the window @inWindow at widget at @self which controls which window to
+ * show. If @inWindow is %NULL no window will be set and nothing will be shown.
+ */
 void xfdashboard_live_window_simple_set_window(XfdashboardLiveWindowSimple *self, XfdashboardWindowTrackerWindow *inWindow)
 {
 	XfdashboardLiveWindowSimplePrivate	*priv;
@@ -646,10 +740,10 @@ void xfdashboard_live_window_simple_set_window(XfdashboardLiveWindowSimple *self
 		/* Get visibility state of window */
 		priv->isVisible=_xfdashboard_live_window_simple_is_visible_window(self, priv->window);
 
-		/* Setup window actor content */
+		/* Setup window widget content */
 		_xfdashboard_live_window_simple_setup_content(self);
 
-		/* Set up this actor and child actor by calling each signal handler now */
+		/* Set up this widget and child widget by calling each signal handler now */
 		_xfdashboard_live_window_simple_on_geometry_changed(self, priv->window);
 		_xfdashboard_live_window_simple_on_state_changed(self, 0, priv->window);
 		_xfdashboard_live_window_simple_on_workspace_changed(self, NULL, priv->window);
@@ -662,8 +756,8 @@ void xfdashboard_live_window_simple_set_window(XfdashboardLiveWindowSimple *self
 	}
 		else
 		{
-			/* Clean window actor */
-			clutter_actor_set_content(priv->actorWindow, NULL);
+			/* Reset window content */
+			xfdashboard_actor_set_content(XFDASHBOARD_ACTOR(self), NULL);
 
 			/* Set window to invisible as NULL window is no window */
 			priv->isVisible=FALSE;
@@ -673,7 +767,15 @@ void xfdashboard_live_window_simple_set_window(XfdashboardLiveWindowSimple *self
 	g_object_notify_by_pspec(G_OBJECT(self), XfdashboardLiveWindowSimpleProperties[PROP_WINDOW]);
 }
 
-/* Get/set display type of window */
+/**
+ * xfdashboard_live_window_simple_get_display_type:
+ * @self: A #XfdashboardLiveWindowSimple
+ *
+ * Retrieves the mode of type #XfdashboardLiveWindowSimpleDisplayType how the
+ * window of widget at @self is drawn.
+ *
+ * Returns: The display mode of type #XfdashboardLiveWindowSimpleDisplayType
+ */
 XfdashboardLiveWindowSimpleDisplayType xfdashboard_live_window_simple_get_display_type(XfdashboardLiveWindowSimple *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self), XFDASHBOARD_LIVE_WINDOW_SIMPLE_DISPLAY_TYPE_LIVE_PREVIEW);
@@ -681,6 +783,14 @@ XfdashboardLiveWindowSimpleDisplayType xfdashboard_live_window_simple_get_displa
 	return(self->priv->displayType);
 }
 
+/**
+ * xfdashboard_live_window_simple_set_display_type:
+ * @self: A #XfdashboardLiveWindowSimple
+ * @inType: The display mode of type #XfdashboardLiveWindowSimpleDisplayType
+ *
+ * Sets the mode to @inType of type #XfdashboardLiveWindowSimpleDisplayType
+ * which controls how the window of widget at @self is drawn.
+ */
 void xfdashboard_live_window_simple_set_display_type(XfdashboardLiveWindowSimple *self, XfdashboardLiveWindowSimpleDisplayType inType)
 {
 	XfdashboardLiveWindowSimplePrivate	*priv;
@@ -704,7 +814,15 @@ void xfdashboard_live_window_simple_set_display_type(XfdashboardLiveWindowSimple
 	}
 }
 
-/* Get/set flag for destruction on window close */
+/**
+ * xfdashboard_live_window_simple_get_destroy_on_close:
+ * @self: A #XfdashboardLiveWindowSimple
+ *
+ * Retrieves if the widget at @self should be destroyed automatically if the
+ * window it refers to was closed.
+ *
+ * Returns: %TRUE if widget should be automatically destroyed or %FALSE if not
+ */
 gboolean xfdashboard_live_window_simple_get_destroy_on_close(XfdashboardLiveWindowSimple *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self), FALSE);
@@ -712,6 +830,17 @@ gboolean xfdashboard_live_window_simple_get_destroy_on_close(XfdashboardLiveWind
 	return(self->priv->destroyOnClose);
 }
 
+/**
+ * xfdashboard_live_window_simple_set_destroy_on_close:
+ * @self: A #XfdashboardLiveWindowSimple
+ * @inDestroyOnClose: %TRUE if to destroy widget automatically or %FALSE
+ *
+ * Sets the flag to @inDestroyOnClose to destroy the widget at @self
+ * automatically if the window was closed. If set to %TRUE it will be destroyed
+ * when its referred window was closed. If set to %FALSE the callee should
+ * connect to the XfdashboardLiveWindowSimple::close signal to get notified
+ * when the widget should be destroyed and reconfigured.
+ */
 void xfdashboard_live_window_simple_set_destroy_on_close(XfdashboardLiveWindowSimple *self, gboolean inDestroyOnClose)
 {
 	XfdashboardLiveWindowSimplePrivate	*priv;

@@ -1,24 +1,24 @@
 /*
- * application-tracker: A singleton managing states of applications
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * application-tracker: A singleton managing and tracking states of applications
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_APPLICATION_TRACKER__
@@ -33,6 +33,7 @@
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_APPLICATION_TRACKER				(xfdashboard_application_tracker_get_type())
 #define XFDASHBOARD_APPLICATION_TRACKER(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_APPLICATION_TRACKER, XfdashboardApplicationTracker))
 #define XFDASHBOARD_IS_APPLICATION_TRACKER(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_APPLICATION_TRACKER))
@@ -44,6 +45,12 @@ typedef struct _XfdashboardApplicationTracker				XfdashboardApplicationTracker;
 typedef struct _XfdashboardApplicationTrackerClass			XfdashboardApplicationTrackerClass;
 typedef struct _XfdashboardApplicationTrackerPrivate		XfdashboardApplicationTrackerPrivate;
 
+/**
+ * XfdashboardApplicationTracker:
+ *
+ * The #XfdashboardApplicationTracker structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardApplicationTracker
 {
 	/*< private >*/
@@ -54,6 +61,12 @@ struct _XfdashboardApplicationTracker
 	XfdashboardApplicationTrackerPrivate	*priv;
 };
 
+/**
+ * XfdashboardApplicationTrackerClass:
+ * @state_changed: Class handler for the #XfdashboardApplicationTrackerClass::state_changed signal
+ *
+ * The #XfdashboardApplicationTrackerClass structure contains only private data
+ */
 struct _XfdashboardApplicationTrackerClass
 {
 	/*< private >*/
@@ -61,12 +74,15 @@ struct _XfdashboardApplicationTrackerClass
 	GObjectClass							parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
-	void (*state_changed)(XfdashboardApplicationTracker *self, const gchar *inDesktopID, gboolean inRunning);
+	/* Signals */
+	void (*state_changed)(XfdashboardApplicationTracker *self,
+							const gchar *inDesktopID,
+							gboolean inRunning);
 };
 
+
 /* Public API */
-GType xfdashboard_application_tracker_get_type(void);
+GType xfdashboard_application_tracker_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_application_tracker_is_running_by_desktop_id(XfdashboardApplicationTracker *self,
 																	const gchar *inDesktopID);

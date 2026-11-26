@@ -2,7 +2,7 @@
  * window-tracker-backend: Window tracker backend providing special functions
  *                         for different windowing and clutter backends.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,7 +35,7 @@
 
 G_BEGIN_DECLS
 
-/* Object declaration */
+/* Interface declaration */
 #define XFDASHBOARD_TYPE_WINDOW_TRACKER_BACKEND				(xfdashboard_window_tracker_backend_get_type())
 #define XFDASHBOARD_WINDOW_TRACKER_BACKEND(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_BACKEND, XfdashboardWindowTrackerBackend))
 #define XFDASHBOARD_IS_WINDOW_TRACKER_BACKEND(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WINDOW_TRACKER_BACKEND))
@@ -64,10 +64,6 @@ struct _XfdashboardWindowTrackerBackendInterface
 
 	XfdashboardWindowTracker* (*get_window_tracker)(XfdashboardWindowTrackerBackend *self);
 
-	XfdashboardWindowTrackerWindow* (*get_window_for_stage)(XfdashboardWindowTrackerBackend *self,
-															ClutterStage *inStage);
-	ClutterStage* (*get_stage_from_window)(XfdashboardWindowTrackerBackend *self,
-											XfdashboardWindowTrackerWindow *inWindow);
 	void (*show_stage_window)(XfdashboardWindowTrackerBackend *self,
 								XfdashboardWindowTrackerWindow *inWindow);
 	void (*hide_stage_window)(XfdashboardWindowTrackerBackend *self,
@@ -76,24 +72,13 @@ struct _XfdashboardWindowTrackerBackendInterface
 
 
 /* Public API */
-GType xfdashboard_window_tracker_backend_get_type(void);
-
-void xfdashboard_window_tracker_backend_set_backend(const gchar *inBackend);
+GType xfdashboard_window_tracker_backend_get_type(void) G_GNUC_CONST;
 
 XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_create(void);
 
 const gchar* xfdashboard_window_tracker_backend_get_name(XfdashboardWindowTrackerBackend *self);
 
 XfdashboardWindowTracker* xfdashboard_window_tracker_backend_get_window_tracker(XfdashboardWindowTrackerBackend *self);
-
-XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_backend_get_window_for_stage(XfdashboardWindowTrackerBackend *self,
-																						ClutterStage *inStage);
-ClutterStage* xfdashboard_window_tracker_backend_get_stage_from_window(XfdashboardWindowTrackerBackend *self,
-																		XfdashboardWindowTrackerWindow *inWindow);
-void xfdashboard_window_tracker_backend_show_stage_window(XfdashboardWindowTrackerBackend *self,
-															XfdashboardWindowTrackerWindow *inWindow);
-void xfdashboard_window_tracker_backend_hide_stage_window(XfdashboardWindowTrackerBackend *self,
-															XfdashboardWindowTrackerWindow *inWindow);
 
 G_END_DECLS
 

@@ -1,26 +1,38 @@
 /*
  * application-database: A singelton managing desktop files and menus
  *                       for installed applications
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:application-database
+ * @short_description: An application database to manage desktop files and menus
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <glib/gi18n-lib.h>
 
@@ -28,6 +40,10 @@
 #include <libxfdashboard/application-database.h>
 #include <libxfdashboard/desktop-app-info.h>
 #include <libxfdashboard/debug.h>
+
+
+/* Forward declarations */
+static gboolean _xfdashboard_application_database_load_application_menu(XfdashboardApplicationDatabase *self, GError **outError);
 
 
 /* Define this class in GObject system */
@@ -85,9 +101,6 @@ struct _XfdashboardApplicationDatabaseFileMonitorData
 	GFileMonitor		*monitor;
 	guint				changedID;
 };
-
-/* Forward declarations */
-static gboolean _xfdashboard_application_database_load_application_menu(XfdashboardApplicationDatabase *self, GError **outError);
 
 /* Callback function for hash table iterator to add each value to a list of type GList */
 static void _xfdashboard_application_database_add_hashtable_item_to_list(gpointer inKey,
@@ -1557,7 +1570,7 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 	g_return_val_if_fail(inDesktopID && *inDesktopID, NULL);
 
 	/* Get singleton of application database */
-	appDB=xfdashboard_core_get_application_database(NULL);
+	appDB=xfdashboard_core_get_application_database();
 
 	/* Requested desktop ID must have ".desktop" suffix */
 	if(!g_str_has_suffix(inDesktopID, ".desktop"))
@@ -1565,7 +1578,6 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 		XFDASHBOARD_DEBUG(appDB, APPLICATIONS,
 							"Skipping non-desktop file '%s'",
 							inDesktopID);
-		g_object_unref(appDB);
 		return(NULL);
 	}
 
@@ -1597,13 +1609,7 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 
 	/* Get search paths */
 	searchPaths=xfdashboard_application_database_get_application_search_paths(appDB);
-	if(!searchPaths)
-	{
-		/* Release allocated resources */
-		g_object_unref(appDB);
-
-		return(NULL);
-	}
+	if(!searchPaths) return(NULL);
 
 	/* Iterate through search paths and try to find desktop file for
 	 * desktop ID.
@@ -1710,9 +1716,6 @@ gchar* xfdashboard_application_database_get_file_from_desktop_id(const gchar *in
 		g_free(desktopID);
 	}
 
-	/* Release allocated resources */
-	g_object_unref(appDB);
-
 	/* Return found desktop file */
 	return(foundDesktopFile);
 }
@@ -1732,17 +1735,11 @@ gchar* xfdashboard_application_database_get_desktop_id_from_path(const gchar *in
 	foundDesktopID=NULL;
 
 	/* Get singleton of application database */
-	appDB=xfdashboard_core_get_application_database(NULL);
+	appDB=xfdashboard_core_get_application_database();
 
 	/* Get search paths */
 	searchPaths=xfdashboard_application_database_get_application_search_paths(appDB);
-	if(!searchPaths)
-	{
-		/* Release allocated resources */
-		g_object_unref(appDB);
-
-		return(NULL);
-	}
+	if(!searchPaths) return(NULL);
 
 	/* Iterate through search paths and check if filename of desktop file
 	 * begins with search path. If it does then strip search path from
@@ -1785,9 +1782,6 @@ gchar* xfdashboard_application_database_get_desktop_id_from_path(const gchar *in
 			separatorIter++;
 		}
 	}
-
-	/* Release allocated resources */
-	g_object_unref(appDB);
 
 	/* Return found desktop ID */
 	return(foundDesktopID);

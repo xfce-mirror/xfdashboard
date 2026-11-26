@@ -6,7 +6,7 @@
  *                        within versions. We only need to use #ifdefs in
  *                        window tracker object and nowhere else in the code.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,15 +34,17 @@
  * This is the X11 backend of #XfdashboardWindowTrackerWindow
  */
 
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/x11/window-tracker-window-x11.h>
 
 #define WNCK_I_KNOW_THIS_IS_UNSTABLE
 #include <libwnck/libwnck.h>
 
 #include <glib/gi18n-lib.h>
-#include <clutter/x11/clutter-x11.h>
-#include <gtk/gtkx.h>
-#include <gdk/gdkx.h>
+#include <gdk/x11/gdkx.h>
 #ifdef HAVE_XINERAMA
 #include <X11/extensions/Xinerama.h>
 #endif
@@ -74,8 +76,6 @@ struct _XfdashboardWindowTrackerWindowX11Private
 	gint									lastGeometryY;
 	gint									lastGeometryWidth;
 	gint									lastGeometryHeight;
-
-	ClutterContent							*content;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWindowTrackerWindowX11,
@@ -116,6 +116,7 @@ static GParamSpec* XfdashboardWindowTrackerWindowX11Properties[PROP_LAST]={ 0, }
 static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_resolve_name_to_appinfo(XfdashboardWindowTrackerWindowX11 *self,
 																										const gchar *inName)
 {
+	XfdashboardWindowTrackerWindowX11Private	*priv;
 	GAppInfo									*appInfo;
 	gchar										*iterName;
 	gchar										*iterNameLowerCase;
@@ -126,10 +127,11 @@ static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_r
 	g_return_val_if_fail(inName && *inName, NULL);
 	g_return_val_if_fail(self->priv->window, NULL);
 
+	priv=self->priv;
 	appInfo=NULL;
 
 	/* Get list of applications */
-	appDatabase=xfdashboard_core_get_application_database(NULL);
+	appDatabase=xfdashboard_core_get_application_database();
 	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
 	/* Build desktop ID from name */
@@ -178,29 +180,15 @@ static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_r
 			if(!G_IS_APP_INFO(iterApps->data)) continue;
 			globAppInfo=G_APP_INFO(iterApps->data);
 
-#if GLIB_CHECK_VERSION(2,70,0)
-G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 			if(g_pattern_spec_match_string(globPattern, g_app_info_get_id(globAppInfo)))
 			{
 				foundSubdirApps=g_list_prepend(foundSubdirApps, globAppInfo);
 				XFDASHBOARD_DEBUG(self, APPLICATIONS,
 									"Found possible application '%s' for window '%s' using pattern '%s'",
 									g_app_info_get_id(globAppInfo),
-									wnck_window_get_name(self->priv->window),
+									wnck_window_get_name(priv->window),
 									globName);
 			}
-G_GNUC_END_IGNORE_DEPRECATIONS
-#else
-			if(g_pattern_match_string(globPattern, g_app_info_get_id(globAppInfo)))
-			{
-				foundSubdirApps=g_list_prepend(foundSubdirApps, globAppInfo);
-				XFDASHBOARD_DEBUG(self, APPLICATIONS,
-									"Found possible application '%s' for window '%s' using pattern '%s'",
-									g_app_info_get_id(globAppInfo),
-									wnck_window_get_name(self->priv->window),
-									globName);
-			}
-#endif
 		}
 
 		/* If exactly one application was collected because it matched
@@ -213,7 +201,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 			XFDASHBOARD_DEBUG(self, APPLICATIONS,
 								"Found exactly one application named '%s' for window '%s' using pattern '%s'",
 								g_app_info_get_id(appInfo),
-								wnck_window_get_name(self->priv->window),
+								wnck_window_get_name(priv->window),
 								globName);
 		}
 
@@ -227,7 +215,6 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 	if(iterName) g_free(iterName);
 	if(iterNameLowerCase) g_free(iterNameLowerCase);
 	if(apps) g_list_free_full(apps, g_object_unref);
-	if(appDatabase) g_object_unref(appDatabase);
 
 	/* Return found AppInfo */
 	return(appInfo);
@@ -249,7 +236,7 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 	appInfo=NULL;
 
 	/* Get list of applications */
-	appDatabase=xfdashboard_core_get_application_database(NULL);
+	appDatabase=xfdashboard_core_get_application_database();
 	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
 	/* Iterate through application and lookup start-up WM class */
@@ -292,7 +279,6 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 
 	/* Release allocated resources */
 	if(apps) g_list_free_full(apps, g_object_unref);
-	if(appDatabase) g_object_unref(appDatabase);
 
 	/* Return found AppInfo */
 	return(appInfo);
@@ -338,20 +324,28 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 		 */
 		file=g_file_new_for_path(procExecFile);
 		fileInfo=g_file_query_info(file,
-									G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
+									G_FILE_ATTRIBUTE_STANDARD_NAME "," G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK "," G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET,
 									G_FILE_QUERY_INFO_NOFOLLOW_SYMLINKS,
 									NULL,
 									&error);
 		if(!fileInfo)
 		{
 			/* Show warning */
-			g_warning("Could not determine executable of window '%s': %s",
+			g_warning("Could not file info for window '%s': %s",
 						wnck_window_get_name(priv->window),
-						error ? error->message : "unknown  error");
+						error ? error->message : "unknown error");
 		}
 			else
 			{
-				windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
+				/* Check if file info is a symlink and has a target then fetch
+				 * the target of symlink.
+				 */
+				if(g_file_info_has_attribute(fileInfo, G_FILE_ATTRIBUTE_STANDARD_IS_SYMLINK) &&
+					g_file_info_get_is_symlink(fileInfo) &&
+					g_file_info_has_attribute(fileInfo, G_FILE_ATTRIBUTE_STANDARD_SYMLINK_TARGET))
+				{
+					windowExecutable=g_strdup(g_file_info_get_symlink_target(fileInfo));
+				}
 			}
 
 		/* Release allocated resources */
@@ -370,7 +364,7 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 	if(!windowExecutable) return(NULL);
 
 	/* Get list of applications */
-	appDatabase=xfdashboard_core_get_application_database(NULL);
+	appDatabase=xfdashboard_core_get_application_database();
 	apps=xfdashboard_application_database_get_all_applications(appDatabase);
 
 	/* Iterate through application and lookup start-up WM class */
@@ -431,7 +425,6 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_re
 
 	/* Release allocated resources */
 	if(apps) g_list_free_full(apps, g_object_unref);
-	if(appDatabase) g_object_unref(appDatabase);
 	if(windowExecutable) g_free(windowExecutable);
 
 	/* Return found AppInfo */
@@ -477,8 +470,8 @@ static void _xfdashboard_window_tracker_window_x11_update_state(XfdashboardWindo
 				}
 
 			if(wnckState & WNCK_WINDOW_STATE_FULLSCREEN) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_FULLSCREEN;
-			if(wnckState & WNCK_WINDOW_STATE_SKIP_PAGER) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER;
-			if(wnckState & WNCK_WINDOW_STATE_SKIP_TASKLIST) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST;
+			if(wnckState & WNCK_WINDOW_STATE_SKIP_PAGER) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP;
+			if(wnckState & WNCK_WINDOW_STATE_SKIP_TASKLIST) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP;
 			if(wnckState & WNCK_WINDOW_STATE_DEMANDS_ATTENTION) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT;
 			if(wnckState & WNCK_WINDOW_STATE_URGENT) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT;
 
@@ -487,6 +480,11 @@ static void _xfdashboard_window_tracker_window_x11_update_state(XfdashboardWindo
 			 * the viewport. So we have to ask wnck if it is pinned.
 			 */
 			if(wnck_window_is_pinned(priv->window)) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED;
+
+			/* Check if window is part of the desktop environment, i.e. the
+			 * window has the window type "desktop".
+			 */
+			if(wnck_window_get_window_type(priv->window) & WNCK_WINDOW_DESKTOP) newState|=XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_DESKTOP;
 		}
 
 	/* Set value if changed */
@@ -678,9 +676,8 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_workspace_changed(Xfd
 	{
 		XfdashboardWindowTracker				*windowTracker;
 
-		windowTracker=xfdashboard_core_get_window_tracker(NULL);
+		windowTracker=xfdashboard_core_get_window_tracker();
 		oldWorkspace=xfdashboard_window_tracker_x11_get_workspace_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), priv->workspace);
-		g_object_unref(windowTracker);
 	}
 
 	/* Proxy signal */
@@ -727,7 +724,7 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_geometry_changed(Xfda
 		gint									windowMiddleX, windowMiddleY;
 
 		/* Get window tracker */
-		windowTracker=xfdashboard_core_get_window_tracker(NULL);
+		windowTracker=xfdashboard_core_get_window_tracker();
 
 		/* Get monitor at old position of window and the monitor at current.
 		 * If they differ emit signal for window changed monitor.
@@ -762,9 +759,6 @@ static void _xfdashboard_window_tracker_window_x11_on_wnck_geometry_changed(Xfda
 		priv->lastGeometryY=y;
 		priv->lastGeometryWidth=width;
 		priv->lastGeometryHeight=height;
-
-		/* Release allocated resources */
-		g_object_unref(windowTracker);
 	}
 
 	/* Proxy signal */
@@ -785,22 +779,6 @@ static void _xfdashboard_window_tracker_window_x11_set_window(XfdashboardWindowT
 	/* Set value if changed */
 	if(priv->window!=inWindow)
 	{
-		/* If we have created a content for this window then remove weak reference
-		 * and reset content variable to NULL. First call to get window content
-		 * will recreate it. Already used contents will not be affected.
-		 */
-		if(priv->content)
-		{
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Removing cached content with ref-count %d from %s@%p for wnck-window %p because wnck-window will change to %p",
-								G_OBJECT(priv->content)->ref_count,
-								G_OBJECT_TYPE_NAME(self), self,
-								priv->window,
-								inWindow);
-			g_object_remove_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-			priv->content=NULL;
-		}
-
 		/* Disconnect signals to old window (if available) and reset states */
 		if(priv->window)
 		{
@@ -963,9 +941,8 @@ static XfdashboardWindowTrackerWindow* _xfdashboard_window_tracker_window_x11_wi
 	/* Get window tracker and lookup the mapped and matching XfdashboardWindowTrackerWindow
 	 * for wnck window.
 	 */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	foundWindow=xfdashboard_window_tracker_x11_get_window_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), parentWindow);
-	g_object_unref(windowTracker);
 
 	/* Return found window object */
 	return(foundWindow);
@@ -1043,16 +1020,18 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_set_sta
 				else wnck_window_set_fullscreen(priv->window, FALSE);
 		}
 
-		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 		{
-			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER) wnck_window_set_skip_pager(priv->window, TRUE);
-				else wnck_window_set_skip_pager(priv->window, FALSE);
-		}
-
-		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-		{
-			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST) wnck_window_set_skip_tasklist(priv->window, TRUE);
-				else wnck_window_set_skip_tasklist(priv->window, FALSE);
+			if(inState & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
+			{
+				wnck_window_set_skip_pager(priv->window, TRUE);
+				wnck_window_set_skip_tasklist(priv->window, TRUE);
+			}
+				else
+				{
+					wnck_window_set_skip_pager(priv->window, FALSE);
+					wnck_window_set_skip_tasklist(priv->window, FALSE);
+				}
 		}
 
 		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED)
@@ -1063,22 +1042,22 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_set_sta
 
 		if(changedStates & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_URGENT)
 		{
-			Display								*display;
+			GdkDisplay							*gdkDisplay;
 			gulong								windowXID;
 			gint								trapError;
 			XWMHints							*hints;
 
-			display=xfdashboard_window_tracker_x11_get_display();
+			gdkDisplay=gdk_display_get_default();
 			windowXID=wnck_window_get_xid(priv->window);
 
 			/* Get current X window hints */
-			clutter_x11_trap_x_errors();
+			gdk_x11_display_error_trap_push(gdkDisplay);
 			{
-				hints=XGetWMHints(display, windowXID);
+				hints=XGetWMHints(GDK_DISPLAY_XDISPLAY(gdkDisplay), windowXID);
 			}
 
 			/* Check if everything went well */
-			trapError=clutter_x11_untrap_x_errors();
+			trapError=gdk_x11_display_error_trap_pop(gdkDisplay);
 			if(trapError!=0)
 			{
 				XFDASHBOARD_DEBUG(self, WINDOWS,
@@ -1097,7 +1076,7 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_set_sta
 				hints->flags|=XUrgencyHint;
 
 				/* Set new X window hints on window */
-				XSetWMHints(display, windowXID, hints);
+				XSetWMHints(GDK_DISPLAY_XDISPLAY(gdkDisplay), windowXID, hints);
 
 				/* Release allocated resources */
 				XFree(hints);
@@ -1154,10 +1133,12 @@ static const gchar* _xfdashboard_window_tracker_window_x11_window_tracker_window
 }
 
 /* Get icon of window */
-static GdkPixbuf* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *inWindow)
+static XfdashboardImageInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon(XfdashboardWindowTrackerWindow *inWindow)
 {
 	XfdashboardWindowTrackerWindowX11			*self;
 	XfdashboardWindowTrackerWindowX11Private	*priv;
+	GdkPixbuf									*icon;
+	XfdashboardImageInfo						*imageInfo;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
 
@@ -1171,31 +1152,12 @@ static GdkPixbuf* _xfdashboard_window_tracker_window_x11_window_tracker_window_g
 		return(NULL);
 	}
 
-	/* Return icon as pixbuf of window */
-	return(wnck_window_get_icon(priv->window));
-}
+	/* Create image info from pixbuf of window icon */
+	icon=wnck_window_get_icon(priv->window);
+	imageInfo=xfdashboard_image_info_new_from_pixbuf(icon);
 
-static const gchar* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon_name(XfdashboardWindowTrackerWindow *inWindow)
-{
-	XfdashboardWindowTrackerWindowX11			*self;
-	XfdashboardWindowTrackerWindowX11Private	*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
-
-	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
-	priv=self->priv;
-
-	/* A wnck window must be wrapped by this object */
-	if(!priv->window)
-	{
-		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
-		return(NULL);
-	}
-
-	/* Check if window has an icon name to return and return icon name or NULL */
-	if(!wnck_window_has_icon_name(priv->window)) return(NULL);
-
-	return(wnck_window_get_icon_name(priv->window));
+	/* Return image info */
+	return(imageInfo);
 }
 
 /* Get workspace where window is on */
@@ -1230,9 +1192,8 @@ static XfdashboardWindowTrackerWorkspace* _xfdashboard_window_tracker_window_x11
 	/* Get window tracker and lookup the mapped and matching XfdashboardWindowTrackerWorkspace
 	 * for wnck workspace.
 	 */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	foundWorkspace=xfdashboard_window_tracker_x11_get_workspace_for_wnck(XFDASHBOARD_WINDOW_TRACKER_X11(windowTracker), wantedWorkspace);
-	g_object_unref(windowTracker);
 
 	/* Return found workspace */
 	return(foundWorkspace);
@@ -1274,17 +1235,17 @@ static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_is_
 }
 
 /* Get geometry (position and size) of window */
-static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *inWindow,
-																						gint *outX,
-																						gint *outY,
-																						gint *outWidth,
-																						gint *outHeight)
+static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geometry(XfdashboardWindowTrackerWindow *inWindow,
+																							gint *outX,
+																							gint *outY,
+																							gint *outWidth,
+																							gint *outHeight)
 {
 	XfdashboardWindowTrackerWindowX11			*self;
 	XfdashboardWindowTrackerWindowX11Private	*priv;
 	gint										x, y, width, height;
 
-	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow));
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), FALSE);
 
 	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
 	priv=self->priv;
@@ -1293,7 +1254,7 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geo
 	if(!priv->window)
 	{
 		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
-		return;
+		return(FALSE);
 	}
 
 	/* Get window geometry */
@@ -1304,6 +1265,8 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_get_geo
 	if(outX) *outY=y;
 	if(outWidth) *outWidth=width;
 	if(outHeight) *outHeight=height;
+
+	return(TRUE);
 }
 
 /* Set geometry (position and size) of window */
@@ -1465,6 +1428,74 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_close(X
 	wnck_window_close(priv->window, xfdashboard_window_tracker_x11_get_time());
 }
 
+/* Determine if this window contains the stage widget */
+static gboolean _xfdashboard_window_tracker_window_x11_window_tracker_window_contains_stage(XfdashboardWindowTrackerWindow *inWindow)
+{
+	XfdashboardWindowTrackerWindowX11			*self;
+	XfdashboardWindowTrackerWindowX11Private	*priv;
+	XfdashboardStage							*stage;
+	GtkWidget									*parent;
+	GtkRoot										*root;
+	GdkSurface									*surface;
+	Window										xid;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), -1);
+
+	self=XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11(inWindow);
+	priv=self->priv;
+
+	/* A wnck window must be wrapped by this object */
+	if(!priv->window)
+	{
+		XFDASHBOARD_WINDOW_TRACKER_WINDOW_X11_WARN_NO_WINDOW(self);
+		return(FALSE);
+	}
+
+	/* Get stage to iterate through its parents */
+	stage=xfdashboard_core_get_stage();
+	if(!stage)
+	{
+		g_critical("Could not get stage widget to check if window contains stage");
+		return(FALSE);
+	}
+
+	/* Iterate through parents but include the stage itself. At each iteration
+	 * check if the current widget has a root object to retrieve its X11 surface
+	 * and the XID to check if it matches the XID of passed window.
+	 */
+	parent=GTK_WIDGET(stage);
+	while(parent)
+	{
+		/* Skip widgets which do not have a root object */
+		root=gtk_widget_get_root(parent);
+		if(!root) continue;
+
+		/* Skip root objects which do not implement native interface */
+		if(!GTK_IS_NATIVE(root)) continue;
+
+		/* Get surface of root object over its native implementation */
+		surface=gtk_native_get_surface(GTK_NATIVE(root));
+		if(!surface) continue;
+
+		/* Skip non X11 surfaces (which not happen) */
+		if(!GDK_IS_X11_SURFACE(surface)) continue;
+
+		/* Get XID from X11 surface */
+		xid=gdk_x11_surface_get_xid(surface);
+
+		/* Check if XID of surface matches the one of the passed window */
+		if(xid==wnck_window_get_xid(priv->window)) return(TRUE);
+
+		/* If we get here, the iterated widget was not the one we are looking
+		 * for, so try next parent.
+		 */
+		parent=gtk_widget_get_parent(parent);
+	}
+
+	/* If we get here, no iterated widget matches */
+	return(FALSE);
+}
+
 /* Get process ID owning the requested window */
 static gint _xfdashboard_window_tracker_window_x11_window_tracker_window_get_pid(XfdashboardWindowTrackerWindow *inWindow)
 {
@@ -1514,7 +1545,7 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 	 */
 	if(!appInfo)
 	{
-		GdkScreen								*screen;
+		GdkDisplay								*gdkDisplay;
 		Display									*display;
 		Atom									atomGtkAppID;
 		Atom									atomUTF8String;
@@ -1526,9 +1557,9 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 
 		data=NULL;
 
-		/* Get X11 display from default screen */
-		screen=gdk_screen_get_default();
-		display=GDK_DISPLAY_XDISPLAY(gdk_screen_get_display(screen));
+		/* Get X11 display */
+		gdkDisplay=gdk_display_get_default();
+		display=GDK_DISPLAY_XDISPLAY(gdkDisplay);
 
 		/* Get X11 atoms needed for query */
 		atomGtkAppID=XInternAtom(display, "_GTK_APPLICATION_ID", False);
@@ -1596,10 +1627,11 @@ static GAppInfo* _xfdashboard_window_tracker_window_x11_window_tracker_window_ge
 /* Get content for this window for use in actors.
  * Caller is responsible to remove reference with g_object_unref().
  */
-static ClutterContent* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *inWindow)
+static XfdashboardContent* _xfdashboard_window_tracker_window_x11_window_tracker_window_get_content(XfdashboardWindowTrackerWindow *inWindow)
 {
 	XfdashboardWindowTrackerWindowX11			*self;
 	XfdashboardWindowTrackerWindowX11Private	*priv;
+	XfdashboardContent							*content;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW_X11(inWindow), NULL);
 
@@ -1613,32 +1645,11 @@ static ClutterContent* _xfdashboard_window_tracker_window_x11_window_tracker_win
 		return(NULL);
 	}
 
-	/* Create content for window only if no content is already available. If it
-	 * is available just return it with taking an extra reference on it.
-	 */
-	if(!priv->content)
-	{
-		priv->content=xfdashboard_window_content_x11_new_for_window(self);
-		g_object_add_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Created content %s@%p for window %s@%p (wnck-window=%p)",
-							priv->content ? G_OBJECT_TYPE_NAME(priv->content) : "<unknown>", priv->content,
-							G_OBJECT_TYPE_NAME(self), self,
-							priv->window);
-	}
-		else
-		{
-			g_object_ref(priv->content);
-			XFDASHBOARD_DEBUG(self, WINDOWS,
-								"Using cached content %s@%p (ref-count=%d) for window %s@%p (wnck-window=%p)",
-								priv->content ? G_OBJECT_TYPE_NAME(priv->content) : "<unknown>", priv->content,
-								priv->content ? G_OBJECT(priv->content)->ref_count : 0,
-								G_OBJECT_TYPE_NAME(self), self,
-								priv->window);
-		}
+	/* Create content for window */
+	content=xfdashboard_window_content_x11_new_for_window(self);
 
 	/* Return content */
-	return(priv->content);
+	return(content);
 }
 
 /* Interface initialization
@@ -1660,7 +1671,6 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_iface_i
 	iface->get_name=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_name;
 
 	iface->get_icon=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon;
-	iface->get_icon_name=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_icon_name;
 
 	iface->get_workspace=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_workspace;
 	iface->is_on_workspace=_xfdashboard_window_tracker_window_x11_window_tracker_window_is_on_workspace;
@@ -1673,6 +1683,7 @@ static void _xfdashboard_window_tracker_window_x11_window_tracker_window_iface_i
 	iface->activate=_xfdashboard_window_tracker_window_x11_window_tracker_window_activate;
 	iface->close=_xfdashboard_window_tracker_window_x11_window_tracker_window_close;
 
+	iface->contains_stage=_xfdashboard_window_tracker_window_x11_window_tracker_window_contains_stage;
 	iface->get_pid=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_pid;
 	iface->get_appinfo=_xfdashboard_window_tracker_window_x11_window_tracker_window_get_appinfo;
 
@@ -1689,17 +1700,6 @@ static void _xfdashboard_window_tracker_window_x11_dispose(GObject *inObject)
 	XfdashboardWindowTrackerWindowX11Private	*priv=self->priv;
 
 	/* Dispose allocated resources */
-	if(priv->content)
-	{
-		XFDASHBOARD_DEBUG(self, WINDOWS,
-							"Removing cached content with ref-count %d from %s@%p for wnck-window %p",
-							G_OBJECT(priv->content)->ref_count,
-							G_OBJECT_TYPE_NAME(self), self,
-							priv->window);
-		g_object_remove_weak_pointer(G_OBJECT(priv->content), (gpointer*)&priv->content);
-		priv->content=NULL;
-	}
-
 	if(priv->window)
 	{
 		/* Remove weak reference at current window */
@@ -1804,7 +1804,6 @@ void xfdashboard_window_tracker_window_x11_init(XfdashboardWindowTrackerWindowX1
 
 	/* Set default values */
 	priv->window=NULL;
-	priv->content=NULL;
 }
 
 

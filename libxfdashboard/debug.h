@@ -1,7 +1,7 @@
 /*
  * debug: Helpers for debugging
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -42,24 +42,39 @@ G_BEGIN_DECLS
  * @XFDASHBOARD_DEBUG_APPLICATIONS: Application related debug message (spawing application process, application database and tracker etc.)
  * @XFDASHBOARD_DEBUG_IMAGES: Images related debug message (image cache etc.)
  * @XFDASHBOARD_DEBUG_WINDOWS: Windows related debug message (window tracker, workspaces, windows, monitors etc.)
+ * @XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG: Windows related debug message, intended for deeper debugging (windows content drawing etc.)
+ * @XFDASHBOARD_DEBUG_SEARCH: Search related debug message
  * @XFDASHBOARD_DEBUG_PLUGINS: Plug-ins related debug message (plugin manager and plugin base class)
  * @XFDASHBOARD_DEBUG_ANIMATION: Animation related debug message
+ * @XFDASHBOARD_DEBUG_ACTION: Action related debug message
+ * @XFDASHBOARD_DEBUG_FOCUS: Focus related debug message (mainly focus manager)
  *
  * Debug categories
  */
 typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 {
-	XFDASHBOARD_DEBUG_MISC			= 1 << 0,
-	XFDASHBOARD_DEBUG_ACTOR			= 1 << 1,
-	XFDASHBOARD_DEBUG_STYLE			= 1 << 2,
-	XFDASHBOARD_DEBUG_THEME			= 1 << 3,
-	XFDASHBOARD_DEBUG_APPLICATIONS	= 1 << 4,
-	XFDASHBOARD_DEBUG_IMAGES		= 1 << 5,
-	XFDASHBOARD_DEBUG_WINDOWS		= 1 << 6,
-	XFDASHBOARD_DEBUG_PLUGINS		= 1 << 7,
-	XFDASHBOARD_DEBUG_ANIMATION		= 1 << 8
+	XFDASHBOARD_DEBUG_MISC					= 1 << 0,
+	XFDASHBOARD_DEBUG_ACTOR					= 1 << 1,
+	XFDASHBOARD_DEBUG_STYLE					= 1 << 2,
+	XFDASHBOARD_DEBUG_THEME					= 1 << 3,
+	XFDASHBOARD_DEBUG_APPLICATIONS			= 1 << 4,
+	XFDASHBOARD_DEBUG_IMAGES				= 1 << 5,
+	XFDASHBOARD_DEBUG_WINDOWS				= 1 << 6,
+	XFDASHBOARD_DEBUG_WINDOWS_DEEP_DEBUG	= 1 << 7,
+	XFDASHBOARD_DEBUG_SEARCH				= 1 << 8,
+	XFDASHBOARD_DEBUG_PLUGINS				= 1 << 9,
+	XFDASHBOARD_DEBUG_ANIMATION				= 1 << 10,
+	XFDASHBOARD_DEBUG_ACTION				= 1 << 11,
+	XFDASHBOARD_DEBUG_FOCUS					= 1 << 12
 } XfdashboardDebugFlags;
 
+
+/* Public data */
+extern guint xfdashboard_debug_flags;
+extern gchar **xfdashboard_debug_classes;
+
+
+/* Public API */
 #ifdef XFDASHBOARD_ENABLE_DEBUG
 
 #define XFDASHBOARD_HAS_DEBUG(inCategory) \
@@ -82,7 +97,7 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 #else /* !__GNUC__ */
 
 /* Try the C99 version; unfortunately, this does not allow us to pass empty
- * arguments to the macro, which means we have to do an intemediate printf.
+ * arguments to the macro, which means we have to do an intermediate printf.
  */
 #define XFDASHBOARD_DEBUG(self, inCategory, ...)                               \
 	G_STMT_START \
@@ -104,13 +119,6 @@ typedef enum /*< skip,flags,prefix=XFDASHBOARD_DEBUG >*/
 #define XFDASHBOARD_DEBUG(inCategory, ...)		G_STMT_START { } G_STMT_END
 
 #endif /* XFDASHBOARD_ENABLE_DEBUG */
-
-/* Public data */
-
-extern guint xfdashboard_debug_flags;
-extern gchar **xfdashboard_debug_classes;
-
-/* Public API */
 
 void xfdashboard_debug_messagev(const char *inFormat, va_list inArgs);
 void xfdashboard_debug_message(const char *inFormat, ...) G_GNUC_PRINTF(1, 2);

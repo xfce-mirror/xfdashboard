@@ -1,7 +1,7 @@
 /*
  * css-selector: A CSS simple selector class
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,6 +35,28 @@
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+
+/**
+ * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK:
+ *
+ * Use this macro as the return value or for testing the result value of a
+ * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
+ * indicates success in parsing a CSS selector.
+ */
+#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK			TRUE
+
+/**
+ * XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE:
+ *
+ * Use this macro as the return value or for testing the result value of a
+ * #XfdashboardCssSelectorParseFinishCallback callback function. This macro
+ * indicates failure in parsing a CSS selector.
+ */
+#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE		FALSE
+
+
+/* Object declaration */
 #define XFDASHBOARD_TYPE_CSS_SELECTOR				(xfdashboard_css_selector_get_type())
 #define XFDASHBOARD_CSS_SELECTOR(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_CSS_SELECTOR, XfdashboardCssSelector))
 #define XFDASHBOARD_IS_CSS_SELECTOR(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_CSS_SELECTOR))
@@ -46,6 +68,12 @@ typedef struct _XfdashboardCssSelector				XfdashboardCssSelector;
 typedef struct _XfdashboardCssSelectorPrivate		XfdashboardCssSelectorPrivate;
 typedef struct _XfdashboardCssSelectorClass			XfdashboardCssSelectorClass;
 
+/**
+ * XfdashboardCssSelector:
+ *
+ * The #XfdashboardCssSelector structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardCssSelector
 {
 	/*< private >*/
@@ -56,6 +84,11 @@ struct _XfdashboardCssSelector
 	XfdashboardCssSelectorPrivate	*priv;
 };
 
+/**
+ * XfdashboardCssSelectorClass:
+ *
+ * The #XfdashboardCssSelectorClass structure contains only private data
+ */
 struct _XfdashboardCssSelectorClass
 {
 	/*< private >*/
@@ -66,19 +99,39 @@ struct _XfdashboardCssSelectorClass
 	/* Virtual functions */
 };
 
+/**
+ * XfdashboardCssSelectorRule:
+ *
+ * The #XfdashboardCssSelectorRule structure contains only private data
+ */
 typedef struct _XfdashboardCssSelectorRule			XfdashboardCssSelectorRule;
 
-/* Public declarations */
-#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK			TRUE
-#define XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE		FALSE
-
+/**
+ * XfdashboardCssSelectorParseFinishCallback:
+ * @inSelector: A maybe incomplete #XfdashboardCssSelector
+ * @inScanner: A #GScanner for source of CSS selector to parse
+ * @inPeekNextToken: A #GTokenType for the next token after the current one
+ *   where parsing ended
+ * @inUserData: The data passed to the function
+ *
+ * This callback will be called from creation function which accept a this type
+ * of callback function. This callback function should check if parsing was
+ * successful and parser is still in a good state by returning
+ * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_OK or if parsing failed and the parser
+ * is now in a bad or failed state by returning
+ * %XFDASHBOARD_CSS_SELECTOR_PARSE_FINISH_BAD_STATE.
+ *
+ * Returns: %FALSE if the source should be removed. %G_SOURCE_CONTINUE and
+ * %G_SOURCE_REMOVE are more memorable names for the return value.
+ */
 typedef gboolean (*XfdashboardCssSelectorParseFinishCallback)(XfdashboardCssSelector *inSelector,
 																GScanner *inScanner,
 																GTokenType inPeekNextToken,
 																gpointer inUserData);
 
+
 /* Public API */
-GType xfdashboard_css_selector_get_type(void);
+GType xfdashboard_css_selector_get_type(void) G_GNUC_CONST;
 
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string(const gchar *inSelector);
 XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(const gchar *inSelector, gint inPriority);
@@ -104,7 +157,9 @@ const gchar* xfdashboard_css_selector_rule_get_classes(XfdashboardCssSelectorRul
 const gchar* xfdashboard_css_selector_rule_get_pseudo_classes(XfdashboardCssSelectorRule *inRule);
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_parent(XfdashboardCssSelectorRule *inRule);
 XfdashboardCssSelectorRule* xfdashboard_css_selector_rule_get_ancestor(XfdashboardCssSelectorRule *inRule);
+
 const gchar* xfdashboard_css_selector_rule_get_source(XfdashboardCssSelectorRule *inRule);
+const gchar* xfdashboard_css_selector_rule_get_full_source(XfdashboardCssSelectorRule *inRule);
 gint xfdashboard_css_selector_rule_get_priority(XfdashboardCssSelectorRule *inRule);
 guint xfdashboard_css_selector_rule_get_line(XfdashboardCssSelectorRule *inRule);
 guint xfdashboard_css_selector_rule_get_position(XfdashboardCssSelectorRule *inRule);

@@ -1,59 +1,127 @@
 /*
- * drag-action: Drag action for actors
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * drag-action: An action handling dragging a widget
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:drag-action
+ * @short_description: A action handling the drag of drag'n'drop
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardDragAction is a sub-class of #XfdashboardAction that implements
+ * all the necessary logic for dragging widgets.
+ *
+ * The #XfdashboardDragAction will signal the begin and the end of a dragging
+ * through the #XfdashboardDragAction::drag-begin and
+ * #XfdashboardDragAction::drag-end or #XfdashboardDragAction::drag-cancel
+ * signals, respectively. Each pointer motion during a drag will also result in
+ * the #XfdashboardDragAction::drag-progress signal to be emitted.
+ *
+ * To visualize a running drag action, it is also possible to set an icon as
+ * drag handle through xfdashboard_drag_action_set_icon() and
+ * xfdashboard_drag_action_set_icon_size().
+ *
+ * It is also possible to set a different source widget as the one this action
+ * is bound to. Therefore the #XfdashboardDragAction action must be created
+ * by calling xfdashboard_drag_action_new_with_source(). The source can be
+ * retrieved with xfdashboard_drag_action_get_source(). If no source was set
+ * at creation time the dragged actor will be returned instead.
+ *
+ * The dragged actor should be retrieved by calling
+ * xfdashboard_drag_action_get_dragged_widget() as it will return the correct
+ * widget, even - although unusual - if the action was bound to a different
+ * widget during drag.
+ *
+ * The simplest usage of #XfdashboardDragAction consists in adding it to
+ * a #GtkWidget and setting it as sensitive; for instance, the following
+ * code:
+ *
+ * |[<!-- language="C" -->
+ *   XfdashboardAction *action;
+ *
+ *   action=xfdashboard_drag_action_new();
+ *   xfdashboard_actor_add_action(actor, action);
+ *   gtk_widget_set_sensitive(actor, TRUE);
+ * ]|
+ *
+ * Remember that no drag handle will be drawn with this simple code above.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/drag-action.h>
 
 #include <glib/gi18n-lib.h>
+#include <math.h>
 
 #include <libxfdashboard/drop-action.h>
+#include <libxfdashboard/label.h>
 #include <libxfdashboard/marshal.h>
-#include <libxfdashboard/actor.h>
 #include <libxfdashboard/stylable.h>
+#include <libxfdashboard/utils.h>
+#include <libxfdashboard/debug.h>
+
+
+/* Forward declarations */
+static gboolean _xfdashboard_drag_action_on_drag_update(XfdashboardDragAction *self,
+														GdkEvent *inEvent,
+														gpointer inUserData);
 
 
 /* Define this class in GObject system */
 struct _XfdashboardDragActionPrivate
 {
 	/* Properties related */
-	ClutterActor			*source;
-	ClutterActor			*actor;
+	GtkWidget				*source;
+	XfdashboardImageInfo	*dragImageInfo;
+	gint					dragIconSize;
+	gboolean				dragIconVisible;
+	gint					thresholdX;
+	gint					thresholdY;
 
 	/* Instance related */
-	guint					actorDestroySignalID;
+	GtkGesture				*dragAction;
+	GdkDrag					*dragContext;
+	GdkSurface				*dragContextSurface;
+	guint					dragMotionEventSignalID;
+	guint					dragEndDropSignalID;
+	guint 					dragEndCancelSignalID;
+	gint					dragStartX, dragStartY;
+	gint					dragLastMotionX, dragLastMotionY;
+	gint					dragLastMotionDeltaX, dragLastMotionDeltaY;
+	gboolean				dragBeginEmitted;
 	gboolean				dragCancelled;
+
+	GtkWidget				*draggedWidget;
+	guint					draggedWidgetDestroySignalID;
 
 	GSList					*targets;
 	XfdashboardDropAction	*lastDropTarget;
-	gfloat					lastDeltaX, lastDeltaY;
-	GSList					*lastMotionActors;
-
-	ClutterActor			*dragHandle;
-	guint					dragHandleChangedID;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardDragAction,
 							xfdashboard_drag_action,
-							CLUTTER_TYPE_DRAG_ACTION)
+							XFDASHBOARD_TYPE_ACTION)
 
 /* Properties */
 enum
@@ -61,6 +129,12 @@ enum
 	PROP_0,
 
 	PROP_SOURCE,
+	PROP_SOURCE_SET,
+	PROP_DRAG_ICON,
+	PROP_DRAG_ICON_SIZE,
+	PROP_DRAG_ICON_VISIBLE,
+	PROP_DRAG_THRESHOLD_X,
+	PROP_DRAG_THRESHOLD_Y,
 
 	PROP_LAST
 };
@@ -70,67 +144,150 @@ GParamSpec* XfdashboardDragActionProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
+	SIGNAL_DRAG_BEGIN,
+	SIGNAL_DRAG_END,
 	SIGNAL_DRAG_CANCEL,
+	SIGNAL_DRAG_PROGRESS,
 
 	SIGNAL_LAST
 };
 
-guint XfdashboardDragActionSignals[SIGNAL_LAST]={ 0, };
+static guint XfdashboardDragActionSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 
+/* Get the threshold in x and y coordinates either from properties or from
+ * GTK+ settings.
+ */
+static void _xfdashboard_drag_action_get_threshold(XfdashboardDragAction *self,
+													gint *outThresholdX,
+													gint *outThresholdY)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GtkSettings						*gtkSettings;
+	gint							defaultThreshold;
+	gint							thresholdX;
+	gint							thresholdY;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+
+	priv=self->priv;
+
+	/* Get default threshold from GTK+ settings */
+	gtkSettings=gtk_settings_get_default();
+	g_object_get(gtkSettings, "gtk-dnd-drag-threshold", &defaultThreshold, NULL);
+
+	/* Setup threshold in x coordinate either from properties or GTK+*/
+	if(priv->thresholdX<0) thresholdX=defaultThreshold;
+		else thresholdX=priv->thresholdX;
+
+	/* Setup threshold in y coordinate either from properties or GTK+*/
+	if(priv->thresholdY<0) thresholdY=defaultThreshold;
+		else thresholdY=priv->thresholdY;
+
+	/* Store result */
+	if(outThresholdX) *outThresholdX=thresholdX;
+	if(outThresholdY) *outThresholdY=thresholdY;
+}
+
+/* Set source widget */
+static void _xfdashboard_drag_action_set_source(XfdashboardDragAction *self, GtkWidget *inSource)
+{
+	XfdashboardDragActionPrivate	*priv;
+	gboolean						wasSet, isSet;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(inSource==NULL || GTK_IS_WIDGET(inSource));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->source!=inSource)
+	{
+		wasSet=FALSE;
+		isSet=FALSE;
+
+		/* Release old source widget */
+		if(priv->source)
+		{
+			/* Remember that an old source widget was set */
+			wasSet=TRUE;
+
+			/* Release source widget */
+			g_object_unref(priv->source);
+			priv->source=NULL;
+		}
+
+		/* Set new source widget */
+		if(inSource)
+		{
+			/* Set source widget */
+			priv->source=GTK_WIDGET(g_object_ref(inSource));
+
+			/* Set flags that a new source widget was set */
+			isSet=TRUE;
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_SOURCE]);
+		if(wasSet!=isSet) g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_SOURCE_SET]);
+	}
+}
+
 /* Sort drop action targets */
+static gboolean _xfdashboard_drag_action_box_contains_point(gint inBoxX1,
+															gint inBoxY1,
+															gint inBoxX2,
+															gint inBoxY2,
+															gint inPointX,
+															gint inPointY)
+{
+	return(inPointX>=inBoxX1 && inPointX<=inBoxX2 && inPointY>=inBoxY1 && inPointY<=inBoxY2);
+}
+
 static gint _xfdashboard_drag_action_sort_targets_callback(gconstpointer inLeft, gconstpointer inRight)
 {
-	ClutterActor		*actor1, *actor2;
-	gfloat				depth1, depth2;
-	gfloat				x1, y1, w1, h1;
-	gfloat				x2, y2, w2, h2;
-	ClutterActorBox		*box1, *box2;
-	gint				numberPoint1, numberPoint2;
+	GtkWidget			*widget[2];
+	gint				left[2], right[2], top[2], bottom[2];
+	gint				counted[2], countedDiff;
+	gint				i, x, y;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_DROP_ACTION(inLeft) && XFDASHBOARD_IS_DROP_ACTION(inRight), 0);
 
-	actor1=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(inLeft));
-	actor2=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(inRight));
+	widget[0]=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inLeft));
+	widget[1]=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inRight));
 
-	/* Return -1 if actor in inLeft should be inserted before actor in inRight
-	 * and return 1 if otherwise. If both actors can be handled equal then
+
+	/* Return -1 if widget in inLeft should be inserted before widget in inRight
+	 * and return 1 if otherwise. If both widgets can be handled equal then
 	 * return 0. But how to decide?
-	 * The actor with higher z-depth should be inserted before. If both actors
-	 * have equal z-depth then the actor with the most edge points within the
-	 * other actor (overlap) should be inserted before. Edge points are:
-	 * [left,top], [right,top], [left,bottom] and [right, bottom].
-	*/
-	depth1=clutter_actor_get_z_position(actor1);
-	depth2=clutter_actor_get_z_position(actor2);
-	if(depth1>depth2) return(-1);
-		else if(depth1<depth2) return(1);
+	 * The widget with the most edge points within the other widget (overlap)
+	 * should be inserted before. Edge points are: [left,top], [right,top],
+	 * [left,bottom] and [right, bottom].
+	 */
+	for(i=0; i<2; i++)
+	{
+		xfdashboard_transform_coords_from_widget_to_stage(widget[i], 0, 0, &x, &y);
+		left[i]=x;
+		top[i]=y;
+		right[i]=left[i]+gtk_widget_get_width(widget[i]);
+		bottom[i]=top[i]+gtk_widget_get_height(widget[i]);
+	}
 
-	clutter_actor_get_transformed_position(actor1, &x1, &y1);
-	clutter_actor_get_transformed_size(actor1, &w1, &h1);
-	box1=clutter_actor_box_new(x1, y1, x1+w1, y1+h1);
+	for(i=0; i<2; i++)
+	{
+		counted[i]=0;
+		if(_xfdashboard_drag_action_box_contains_point(left[i], top[i], right[i], bottom[i], left[1-i], top[1-i])) counted[i]++;
+		if(_xfdashboard_drag_action_box_contains_point(left[i], top[i], right[i], bottom[i], right[1-i], top[1-i])) counted[i]++;
+		if(_xfdashboard_drag_action_box_contains_point(left[i], top[i], right[i], bottom[i], left[1-i], bottom[1-i])) counted[i]++;
+		if(_xfdashboard_drag_action_box_contains_point(left[i], top[i], right[i], bottom[i], right[1-i], bottom[1-i])) counted[i]++;
+	}
 
-	clutter_actor_get_transformed_position(actor2, &x2, &y2);
-	clutter_actor_get_transformed_size(actor2, &w2, &h2);
-	box2=clutter_actor_box_new(x2, y2, x2+w2, y2+h2);
+	countedDiff=counted[0]-counted[1];
+	if(countedDiff!=0) return(countedDiff);
 
-	numberPoint1 =(clutter_actor_box_contains(box1, x2, y2) ? 1 : 0);
-	numberPoint1+=(clutter_actor_box_contains(box1, x2+w2, y2) ? 1 : 0);
-	numberPoint1+=(clutter_actor_box_contains(box1, x2, y2+h2) ? 1 : 0);
-	numberPoint1+=(clutter_actor_box_contains(box1, x2+w2, y2+h2) ? 1 : 0);
-
-	numberPoint2 =(clutter_actor_box_contains(box2, x1, y1) ? 1 : 0);
-	numberPoint2+=(clutter_actor_box_contains(box2, x1+w1, y1) ? 1 : 0);
-	numberPoint2+=(clutter_actor_box_contains(box2, x1, y1+h1) ? 1 : 0);
-	numberPoint2+=(clutter_actor_box_contains(box2, x1+w1, y1+h1) ? 1 : 0);
-
-	clutter_actor_box_free(box1);
-	clutter_actor_box_free(box2);
-
-	/* Return result */
-	if(numberPoint1>numberPoint2) return(1);
-		else if(numberPoint2>numberPoint1) return(-1);
+	/* If we get here, both are equal and we return 0 here */
 	return(0);
 }
 
@@ -146,57 +303,41 @@ static void _xfdashboard_drag_action_sort_targets(XfdashboardDragAction *self)
 	priv->targets=g_slist_sort(priv->targets, _xfdashboard_drag_action_sort_targets_callback);
 }
 
-/* Transform stage coordinates to drop action's target actor coordinates */
-static void _xfdashboard_drag_action_transform_stage_point(XfdashboardDropAction *inDropTarget,
-															gfloat inStageX,
-															gfloat inStageY,
-															gfloat *outActorX,
-															gfloat *outActorY)
-{
-	ClutterActor	*actor;
-	gfloat			x, y;
-
-	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inDropTarget));
-
-	/* Get target actor of drop action and transform coordinates */
-	actor=clutter_actor_meta_get_actor(CLUTTER_ACTOR_META(inDropTarget));
-	clutter_actor_transform_stage_point(actor, inStageX, inStageY, &x, &y);
-
-	/* Set return values */
-	if(outActorX) *outActorX=x;
-	if(outActorY) *outActorY=y;
-}
-
 /* Find drop target at position */
-static XfdashboardDropAction* _xfdashboard_drag_action_find_drop_traget_at_coord(XfdashboardDragAction *self,
-																					gfloat inStageX,
-																					gfloat inStageY)
+static XfdashboardDropAction* _xfdashboard_drag_action_find_drop_target_at_coord(XfdashboardDragAction *self,
+																					gint inStageX,
+																					gint inStageY)
 {
 	XfdashboardDragActionPrivate	*priv;
-	GSList							*list;
+	GSList							*iter;
+	XfdashboardDropAction			*dropAction;
+	GtkWidget						*widget;
+	gint							widgetX, widgetY;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), NULL);
 
 	priv=self->priv;
 
-	/* Iterate through list and return first drop target in list
-	 * where coordinates fit in
+	/* Iterate through iter and return first drop target in iter
+	 * where coordinates fit in.
 	 */
-	for(list=priv->targets; list; list=g_slist_next(list))
+	for(iter=priv->targets; iter; iter=g_slist_next(iter))
 	{
-		ClutterActorMeta			*actorMeta=CLUTTER_ACTOR_META(list->data);
-		ClutterActor				*actor=clutter_actor_meta_get_actor(actorMeta);
-		gfloat						x, y, w, h;
+		/* Get currently iterated action */
+		if(!iter->data || !XFDASHBOARD_IS_DROP_ACTION(iter->data)) continue;
+		dropAction=XFDASHBOARD_DROP_ACTION(iter->data);
 
-		/* Get position and size of actor in stage coordinates */
-		clutter_actor_get_transformed_position(actor, &x, &y);
-		clutter_actor_get_transformed_size(actor, &w, &h);
+		/* Get widget of drop action */
+		widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropAction));
+		if(G_UNLIKELY(!widget)) continue;
 
-		/* If given stage coordinates fit in actor we found it */
-		if(inStageX>=x && inStageX<(x+w) &&
-			inStageY>=y && inStageY<(y+h))
+		/* Get bounding box of action's widget in stage coordinates and check
+		 * if tranformed widget coordinates fit in widget.
+		 */
+		if(xfdashboard_transform_coords_from_stage_to_widget(widget, inStageX, inStageY, &widgetX, &widgetY) &&
+			gtk_widget_contains(widget, widgetX, widgetY))
 		{
-			return(XFDASHBOARD_DROP_ACTION(actorMeta));
+			return(dropAction);
 		}
 	}
 
@@ -204,304 +345,476 @@ static XfdashboardDropAction* _xfdashboard_drag_action_find_drop_traget_at_coord
 	return(NULL);
 }
 
-
-/* Allocation of a drop target changed */
-static void _xfdashboard_drag_on_drop_target_allocation_changed(XfdashboardDragAction *self,
-																ClutterActorBox *inBox,
-																ClutterAllocationFlags inFlags,
-																gpointer inUserData)
-{
-	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
-
-	/* Resort list as overlapping of actors might have changed */
-	_xfdashboard_drag_action_sort_targets(self);
-}
-
-/* Set source actor */
-static void _xfdashboard_drag_action_set_source(XfdashboardDragAction *self, ClutterActor *inSource)
+/* The dragged widget is going to be destroy. Cancel drag action */
+static void _xfdashboard_drag_action_on_dragged_widget_destroyed(XfdashboardDragAction *self,
+																	gpointer inUserData)
 {
 	XfdashboardDragActionPrivate	*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
-	g_return_if_fail(inSource==NULL || CLUTTER_IS_ACTOR(inSource));
-
-	priv=self->priv;
-
-	/* Release old source actor */
-	if(priv->source)
-	{
-		/* Unset style */
-		if(XFDASHBOARD_IS_ACTOR(priv->source))
-		{
-			xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->source), "current-drag-source");
-		}
-
-		/* Release actor */
-		g_object_unref(priv->source);
-		priv->source=NULL;
-	}
-
-	/* Set new source actor */
-	if(inSource)
-	{
-		/* Set actor */
-		priv->source=CLUTTER_ACTOR(g_object_ref(inSource));
-	}
-}
-
-/* The dragged actor is going to be destroy. Cancel drag action */
-static void _xfdashboard_drag_action_on_dragged_actor_destroyed(XfdashboardDragAction *self,
-																gpointer inUserData)
-{
-	XfdashboardDragActionPrivate	*priv;
-	gfloat							x, y;
+	gdouble							deltaX, deltaY;
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 
 	priv=self->priv;
-	x=y=0.0f;
 
-	/* Remove signal from dragged actor although it is going to be destroyed now */
-	g_signal_handler_disconnect(priv->actor, priv->actorDestroySignalID);
-	priv->actorDestroySignalID=0;
+	/* Remove signal from dragged widget although it is going to be destroyed now */
+	g_signal_handler_disconnect(priv->draggedWidget, priv->draggedWidgetDestroySignalID);
+	priv->draggedWidgetDestroySignalID=0;
 
 	/* Mark drag action being cancelled */
 	priv->dragCancelled=TRUE;
 
 	/* Emit "drag-end" signal */
-	clutter_drag_action_get_motion_coords(CLUTTER_DRAG_ACTION(self), &x, &y);
-	g_signal_emit_by_name(self, "drag-end", priv->actor, x, y, 0, NULL);
+	deltaX=priv->dragLastMotionX-priv->dragStartX;
+	deltaY=priv->dragLastMotionY-priv->dragStartY;
+	g_signal_emit_by_name(self, "drag-end", priv->draggedWidget, deltaX, deltaY, 0, NULL);
+
+	XFDASHBOARD_DEBUG(self, ACTION,
+						"Drag marked cancelled because the dragged widget %s was destroyed",
+						G_OBJECT_TYPE_NAME(priv->draggedWidget));
 }
 
-/* A known "motion actor" is going to be destroyed. Do not swap parameters for
- * usual use of g_signal_connect_swapped to reuse this function for g_slist_foreach.
- */
-static void _xfdashboard_drag_action_on_motion_actor_destroyed(gpointer inActor,
-																gpointer inUserData)
-{
-	XfdashboardDragAction			*self;
-	XfdashboardDragActionPrivate	*priv;
-	ClutterActor					*actor;
-
-	g_return_if_fail(CLUTTER_IS_ACTOR(inActor));
-	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inUserData));
-
-	actor=CLUTTER_ACTOR(inActor);
-	self=XFDASHBOARD_DRAG_ACTION(inUserData);
-	priv=self->priv;
-
-	/* Disconnect signal */
-	g_signal_handlers_disconnect_by_func(actor, G_CALLBACK(_xfdashboard_drag_action_on_motion_actor_destroyed), self);
-
-	/* Remove from list */
-	priv->lastMotionActors=g_slist_remove(priv->lastMotionActors, actor);
-}
-
-/* Drag handle has changed so unset styles on old handle and set style on new one */
-static void _xfdashboard_drag_action_on_drag_handle_changed(XfdashboardDragAction *self,
-															GParamSpec *inSpec,
-															gpointer inUserData)
+/* Dragging of widget ended */
+static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 {
 	XfdashboardDragActionPrivate	*priv;
-	gchar							*styleClass;
+	GSList							*iter;
+	XfdashboardDropAction			*dropTarget;
+	gint							dropX, dropY;
+	gboolean						canDrop;
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 
 	priv=self->priv;
+	canDrop=FALSE;
+	dropTarget=NULL;
 
-	/* Unset styles on current drag handle */
-	if(priv->dragHandle &&
-		XFDASHBOARD_IS_ACTOR(priv->dragHandle))
+	/* Hold a reference on ourselve as the widget where we are bound to may be
+	 * destroyed in this function. We need to keep alive this action until
+	 * function ends.
+	 */
+	g_object_ref(self);
+
+	/* Unset styles */
+	if(priv->source && XFDASHBOARD_IS_STYLABLE(priv->source))
 	{
-		/* Unset style */
-		if(priv->source)
-		{
-			styleClass=g_strdup_printf("drag-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-			g_free(styleClass);
-		}
-
-		styleClass=g_strdup_printf("drag-actor-%s", G_OBJECT_TYPE_NAME(priv->actor));
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-		g_free(styleClass);
-
-		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->dragHandle), "drag-handle");
-
-		/* Forget drag handle */
-		priv->dragHandle=NULL;
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->source), "drag-source");
 	}
 
-	/* Remember new drag handle and set styles */
-	priv->dragHandle=clutter_drag_action_get_drag_handle(CLUTTER_DRAG_ACTION(self));
-	if(priv->dragHandle &&
-		XFDASHBOARD_IS_ACTOR(priv->dragHandle))
+	if(priv->draggedWidget && XFDASHBOARD_IS_STYLABLE(priv->draggedWidget))
 	{
-		/* Set style */
-		if(priv->source)
-		{
-			styleClass=g_strdup_printf("drag-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-			g_free(styleClass);
-		}
-
-		styleClass=g_strdup_printf("drag-actor-%s", G_OBJECT_TYPE_NAME(priv->actor));
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-		g_free(styleClass);
-
-		xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(priv->dragHandle), "drag-handle");
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->draggedWidget), "drag-source");
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->draggedWidget), "dragged");
 	}
 
+	/* Remove 'destroy' signal handler on dragged widget */
+	if(priv->draggedWidgetDestroySignalID)
+	{
+		g_signal_handler_disconnect(priv->draggedWidget, priv->draggedWidgetDestroySignalID);
+		priv->draggedWidgetDestroySignalID=0;
+	}
+
+	/* Remove our listerners for allocation changes and unset styles */
+	for(iter=priv->targets; iter; iter=g_slist_next(iter))
+	{
+		XfdashboardAction			*target;
+		GtkWidget					*widget;
+
+		/* Get currently iterated drop target */
+		if(!iter->data || !XFDASHBOARD_IS_ACTION(iter->data)) continue;
+		target=XFDASHBOARD_ACTION(iter->data);
+
+		/* Get widget of currently iterated drop target */
+		widget=xfdashboard_action_get_widget(target);
+		if(G_UNLIKELY(!widget)) continue;
+
+		/* Unset styles */
+		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(widget), "drop-target");
+		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(widget), "active");
+	}
+
+	/* Find drop target at stage coordinate if dragged widget was not destroyed
+	 * and if drag really has begun.
+	 */
+	if(!priv->dragCancelled &&
+		priv->dragBeginEmitted)
+	{
+		dropTarget=_xfdashboard_drag_action_find_drop_target_at_coord(self, priv->dragLastMotionX, priv->dragLastMotionY);
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Drag action %s for widget %s and source %s was not cancelled, found drop target %s with widget %s for stage coordinates [%d,%d]",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(priv->draggedWidget),
+							priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>",
+							dropTarget ? G_OBJECT_TYPE_NAME(dropTarget) : "<nil>",
+							xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget)) ? G_OBJECT_TYPE_NAME(xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget))) : "<nil>",
+							priv->dragLastMotionX, priv->dragLastMotionY);
+	}
+
+	/* If drop target was found, check if we are allowed to drop on it. */
+	if(dropTarget)
+	{
+		/* Transform event coordinates relative to drop target */
+		xfdashboard_transform_coords_from_stage_to_widget(xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget)),
+															priv->dragLastMotionX, priv->dragLastMotionY,
+															&dropX, &dropY);
+
+		/* Ask drop target if we are allowed to drop dragged widget on it */
+		g_signal_emit_by_name(dropTarget, "can-drop", self, dropX, dropY, &canDrop);
+	}
+
+	/* If we cannot drop the draggged widget emit "drag-cancel" on dragged widget */
+	if(!canDrop)
+	{
+		g_signal_emit(self, XfdashboardDragActionSignals[SIGNAL_DRAG_CANCEL], 0, priv->draggedWidget, priv->dragLastMotionX, priv->dragLastMotionY);
+	}
+
+	/* Iterate through list of drop targets to emit the "end" signal to the ones
+	* on which the dragged widget will not be drop (either they were not the target
+	* or it did not allow to drop on it). The real drop target gets the "drop"
+	* signal.
+	*/
+	for(iter=priv->targets; iter; iter=g_slist_next(iter))
+	{
+		XfdashboardDropAction		*target;
+		GtkWidget					*targetWidget;
+
+		/* Get currently iterated drop target */
+		if(!iter->data || !XFDASHBOARD_IS_DROP_ACTION(iter->data)) continue;
+		target=XFDASHBOARD_DROP_ACTION(iter->data);
+
+		/* Get widget of drop target */
+		targetWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(target));
+
+		/* Emit "drop" on found drop target under pointer if it can handle it,
+		 * otherwise emit just "end".
+		 */
+		if(canDrop && target==dropTarget)
+		{
+			g_signal_emit_by_name(target, "drop", self, dropX, dropY, NULL);
+			XFDASHBOARD_DEBUG(self, ACTION,
+								"Emit 'drop' on drop action %s with target %s for drag action %s with widget %s and source %s",
+								G_OBJECT_TYPE_NAME(target),
+								targetWidget ? G_OBJECT_TYPE_NAME(targetWidget) : "<nil>",
+								G_OBJECT_TYPE_NAME(self),
+								G_OBJECT_TYPE_NAME(priv->draggedWidget),
+								priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
+		}
+			else
+			{
+				g_signal_emit_by_name(target, "end", self, NULL);
+				XFDASHBOARD_DEBUG(self, ACTION,
+									"Emit 'end' on drop action %s with target %s for drag action %s with widget %s and source %s",
+									G_OBJECT_TYPE_NAME(target),
+									targetWidget ? G_OBJECT_TYPE_NAME(targetWidget) : "<nil>",
+									G_OBJECT_TYPE_NAME(self),
+									G_OBJECT_TYPE_NAME(priv->draggedWidget),
+									priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
+			}
+	}
+
+	/* End drag context */
+	if(priv->dragContext)
+	{
+		/* End the drag */
+		g_signal_handler_disconnect(priv->dragContext, priv->dragEndDropSignalID);
+		priv->dragEndDropSignalID=0;
+
+		g_signal_handler_disconnect(priv->dragContext, priv->dragEndCancelSignalID);
+		priv->dragEndCancelSignalID=0;
+
+		g_signal_handler_disconnect(priv->dragContextSurface, priv->dragMotionEventSignalID);
+		priv->dragMotionEventSignalID=0;
+		priv->dragContextSurface=NULL;
+
+		gdk_drag_drop_done(priv->dragContext, canDrop);
+
+		/* Release allocated resources */
+		g_object_unref(priv->dragContext);
+		priv->dragContext=NULL;
+	}
+
+	/* Emit "drag-end" signal before we release all references but only if we
+	 * emitted the 'drag-begin' signal.
+	 */
+	if(priv->dragBeginEmitted)
+	{
+		g_signal_emit(self, XfdashboardDragActionSignals[SIGNAL_DRAG_END], 0, priv->draggedWidget, priv->dragLastMotionX, priv->dragLastMotionY);
+	}
+
+	/* Forget dragged widget as dragging has ended now */
+	priv->draggedWidget=NULL;
+
+	/* Free list of drop targets and unref each drop target */
+	if(priv->targets) g_slist_free_full(priv->targets, g_object_unref);
+	priv->targets=NULL;
+
+	/* Reset variables */
+	priv->lastDropTarget=NULL;
+	priv->dragStartX=0;
+	priv->dragStartY=0;
+	priv->dragLastMotionX=0;
+	priv->dragLastMotionY=0;
+	priv->dragLastMotionDeltaX=0;
+	priv->dragLastMotionDeltaY=0;
+	priv->dragBeginEmitted=FALSE;
+	priv->dragCancelled=FALSE;
+
+	/* Release the reference we took at function beginning */
+	g_object_unref(self);
 }
 
-/* IMPLEMENTATION: ClutterDragAction */
-
-/* Dragging of actor begins */
-static void _xfdashboard_drag_action_drag_begin(ClutterDragAction *inAction,
-												ClutterActor *inActor,
-												gfloat inStageX,
-												gfloat inStageY,
-												ClutterModifierType inModifiers)
+/* Drag ended because drop was performed or cancelled */
+static void _xfdashboard_drag_action_on_drag_preend_drop(XfdashboardDragAction *self, gpointer inUserData)
 {
-	XfdashboardDragAction				*self;
-	XfdashboardDragActionPrivate		*priv;
-	ClutterDragActionClass				*dragActionClass;
-	GSList								*list;
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 
-	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	/* End drag now */
+	_xfdashboard_drag_action_emit_end(self);
+}
 
-	self=XFDASHBOARD_DRAG_ACTION(inAction);
+static void _xfdashboard_drag_action_on_drag_preend_cancel(XfdashboardDragAction *self, GdkDragCancelReason inReason, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+
+	/* End drag now */
+	_xfdashboard_drag_action_emit_end(self);
+}
+
+/* Emit beginning of drag and set up for drag */
+static void _xfdashboard_drag_action_emit_begin(XfdashboardDragAction *self)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GdkDevice						*device;
+	GdkSeat							*seat;
+	GdkDevice						*pointer;
+	GtkNative						*native;
+	graphene_point_t				startPoint;
+	gdouble							pointerX, pointerY;
+	GdkContentProvider				*content;
+	GtkWidget						*dragHandle;
+	GtkWidget						*dragIcon;
+	GSList							*iter;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(self->priv->dragBeginEmitted==FALSE);
+
 	priv=self->priv;
-	dragActionClass=CLUTTER_DRAG_ACTION_CLASS(xfdashboard_drag_action_parent_class);
 
-	/* Call parent's class method */
-	if(dragActionClass->drag_begin) dragActionClass->drag_begin(inAction, inActor, inStageX, inStageY, inModifiers);
+	/* Remember dragged widget while dragging and listen to possible 'destroy'
+	 * signal emissions
+	 */
+	priv->draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+	priv->draggedWidgetDestroySignalID=g_signal_connect_swapped(priv->draggedWidget,
+																"destroy",
+																G_CALLBACK(_xfdashboard_drag_action_on_dragged_widget_destroyed),
+																self);
 
-	/* Remember dragged actor while dragging and listen to possible 'destroy' signal emissions */
-	priv->actor=inActor;
-	priv->actorDestroySignalID=g_signal_connect_swapped(priv->actor, "destroy", G_CALLBACK(_xfdashboard_drag_action_on_dragged_actor_destroyed), self);
+	/* Emit "drag-begin" signal before we set up everything */
+	priv->dragBeginEmitted=TRUE;
+	g_signal_emit(self, XfdashboardDragActionSignals[SIGNAL_DRAG_BEGIN], 0, priv->draggedWidget, priv->dragStartX, priv->dragStartY);
 
-	/* Get list of drop targets. It is a new list with all current
-	 * drop targets already reffed. So the drop targets will be valid
-	 * while dragging
+	/* Set up drag context */
+	device=gtk_gesture_get_device(GTK_GESTURE(priv->dragAction));
+	seat=gdk_device_get_seat(device);
+
+	if(device==gdk_seat_get_keyboard(seat)) pointer=gdk_seat_get_pointer(seat);
+		else pointer=device;
+
+	native=gtk_widget_get_native(priv->draggedWidget);
+	priv->dragContextSurface=gtk_native_get_surface(native);
+
+	if(!gtk_widget_compute_point(priv->draggedWidget,
+									GTK_WIDGET(native),
+									&GRAPHENE_POINT_INIT(priv->dragStartX, priv->dragStartY),
+									&startPoint))
+	{
+		return;
+	}
+	gdk_surface_get_device_position(priv->dragContextSurface, pointer, &pointerX, &pointerY, NULL);
+
+	content=gdk_content_provider_new_typed(XFDASHBOARD_TYPE_DRAG_ACTION, self);
+	priv->dragContext=gdk_drag_begin(priv->dragContextSurface,
+										pointer,
+										content,
+										GDK_ACTION_COPY,
+										round(pointerX-startPoint.x), round(pointerY-startPoint.y));
+	g_object_unref(content);
+
+	priv->dragMotionEventSignalID=g_signal_connect_swapped(priv->dragContextSurface, "event", G_CALLBACK(_xfdashboard_drag_action_on_drag_update), self);
+	priv->dragEndDropSignalID=g_signal_connect_swapped(priv->dragContext, "drop-performed", G_CALLBACK(_xfdashboard_drag_action_on_drag_preend_drop), self);
+	priv->dragEndCancelSignalID=g_signal_connect_swapped(priv->dragContext, "cancel", G_CALLBACK(_xfdashboard_drag_action_on_drag_preend_cancel), self);
+
+
+	/* Set up drag icon for drag context. We have to set the visibility of the
+	 * drag icon first after its creation before adding a widget to it to avoid
+	 * visual glitches.
+	 */
+	dragHandle=xfdashboard_label_new_with_icon(priv->dragImageInfo);
+	xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->dragIconSize);
+
+	dragIcon=gtk_drag_icon_get_for_drag(priv->dragContext);
+	gtk_widget_set_visible(dragIcon, priv->dragIconVisible);
+	gtk_drag_icon_set_child(GTK_DRAG_ICON(dragIcon), dragHandle);
+
+	/* Get list of drop targets. It is a new list with all current drop targets
+	 * already taken extra reference. So drop targets will be valid while drag.
 	 */
 	priv->targets=xfdashboard_drop_action_get_targets();
+	XFDASHBOARD_DEBUG(self, ACTION,
+						"Checking %u possible drop targets for drag action %s with widget %s and source %s",
+						g_slist_length(priv->targets),
+						G_OBJECT_TYPE_NAME(self),
+						G_OBJECT_TYPE_NAME(priv->draggedWidget),
+						priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 
 	/* Emit "begin" signal on all drop targets to determine if they
-	 * can handle dragged actor and to prepare them for dragging.
+	 * can handle dragged widget and to prepare them for dragging.
 	 * All targets returning TRUE (and therefore telling us they
-	 * can handle dragged actor and are prepared for drag'n'drop)
+	 * can handle dragged widget and are prepared for drag'n'drop)
 	 * will be sorted.
 	 */
-	list=priv->targets;
-	while(list)
+	iter=priv->targets;
+	while(iter)
 	{
-		XfdashboardDropAction			*dropTarget=XFDASHBOARD_DROP_ACTION(list->data);
+		XfdashboardDropAction			*dropTarget=XFDASHBOARD_DROP_ACTION(iter->data);
 		gboolean						canHandle=FALSE;
 
 		g_signal_emit_by_name(dropTarget, "begin", self, &canHandle);
 		if(!canHandle)
 		{
 			GSList						*next;
+			GtkWidget					*targetWidget;
 
-			/* Drop target cannot handle dragged actor so unref it and
+			targetWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget));
+
+			/* Drop target cannot handle dragged widget so unref it and
 			 * remove it from list of drop targets
 			 */
-			next=g_slist_next(list);
-			priv->targets=g_slist_remove_link(priv->targets, list);
-			g_object_unref(list->data);
-			g_slist_free_1(list);
-			list=next;
+			next=g_slist_next(iter);
+			priv->targets=g_slist_remove_link(priv->targets, iter);
+			XFDASHBOARD_DEBUG(self, ACTION,
+								"Drop action %s with target %s cannot handle this drag action %s with widget %s and source %s, so remove from target list",
+								G_OBJECT_TYPE_NAME(dropTarget),
+								G_OBJECT_TYPE_NAME(targetWidget),
+								G_OBJECT_TYPE_NAME(self),
+								G_OBJECT_TYPE_NAME(priv->draggedWidget),
+								priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
+			g_object_unref(iter->data);
+			g_slist_free_1(iter);
+			iter=next;
 		}
-			else list=g_slist_next(list);
+			else iter=g_slist_next(iter);
 	}
 	_xfdashboard_drag_action_sort_targets(self);
+	XFDASHBOARD_DEBUG(self, ACTION,
+						"Sorted %u remaining drop targets for drag action %s with widget %s and source %s",
+						g_slist_length(priv->targets),
+						G_OBJECT_TYPE_NAME(self),
+						G_OBJECT_TYPE_NAME(priv->draggedWidget),
+						priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 
-	/* We should listen to allocation changes for each actor which
-	 * is an active drop target.
+	/* Set up drop targets by setting the CSS class "drop-target" at all
+	 * collected drop target which could handle this drag. We should also listen
+	 * to allocation changes for each widget which is an active drop target to
+	 * resort their order as they might overlap.
 	 */
-	for(list=priv->targets; list; list=g_slist_next(list))
+	for(iter=priv->targets; iter; iter=g_slist_next(iter))
 	{
-		XfdashboardDropAction			*dropTarget=XFDASHBOARD_DROP_ACTION(list->data);
-		ClutterActorMeta				*actorMeta=CLUTTER_ACTOR_META(dropTarget);
-		ClutterActor					*actor=clutter_actor_meta_get_actor(actorMeta);
+		XfdashboardAction			*target;
+		GtkWidget					*widget;
 
-		g_signal_connect_swapped(actor, "allocation-changed", G_CALLBACK(_xfdashboard_drag_on_drop_target_allocation_changed), self);
+		/* Get currently iterated drop target */
+		if(!iter->data || !XFDASHBOARD_IS_ACTION(iter->data)) continue;
+		target=XFDASHBOARD_ACTION(iter->data);
+
+		/* Get widget of currently iterated drop target */
+		widget=xfdashboard_action_get_widget(target);
+		if(G_UNLIKELY(!widget)) continue;
+
+		/* Set style */
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(widget), "drop-target");
 	}
 
 	/* Setup for dragging */
 	priv->dragCancelled=FALSE;
 	priv->lastDropTarget=NULL;
-	priv->lastMotionActors=NULL;
 
 	/* Set styles */
-	if(priv->source && XFDASHBOARD_IS_ACTOR(priv->source))
+	if(priv->source && XFDASHBOARD_IS_STYLABLE(priv->source))
 	{
-		xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(priv->source), "drag-source");
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->source), "drag-source");
 	}
 
-	if(XFDASHBOARD_IS_ACTOR(priv->actor))
+	if(priv->draggedWidget && XFDASHBOARD_IS_STYLABLE(priv->draggedWidget))
 	{
-		xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(priv->actor), "dragged");
-	}
-
-	priv->dragHandle=clutter_drag_action_get_drag_handle(CLUTTER_DRAG_ACTION(self));
-	if(priv->dragHandle &&
-		XFDASHBOARD_IS_ACTOR(priv->dragHandle))
-	{
-		gchar							*styleClass;
-
-		if(priv->source)
+		/* If no drag source was set explicitely then the dragged widget is the
+		 * source and we have to set the "drag-source" at it.
+		 */
+		if(!priv->source)
 		{
-			styleClass=g_strdup_printf("drag-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-			g_free(styleClass);
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->draggedWidget), "drag-source");
 		}
 
-		styleClass=g_strdup_printf("drag-actor-%s", G_OBJECT_TYPE_NAME(priv->actor));
-		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-		g_free(styleClass);
-
-		xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(priv->dragHandle), "drag-handle");
-
-		/* Get notified if drag handle changes */
-		priv->dragHandleChangedID=g_signal_connect(self, "notify::drag-handle", G_CALLBACK(_xfdashboard_drag_action_on_drag_handle_changed), NULL);
+		xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(priv->draggedWidget), "dragged");
 	}
 }
 
-/* Dragged actor moved */
-static void _xfdashboard_drag_action_drag_motion(ClutterDragAction *inAction,
-													ClutterActor *inActor,
-													gfloat inDeltaX,
-													gfloat inDeltaY)
+/* Dragged widget moved */
+static gboolean _xfdashboard_drag_action_on_drag_update(XfdashboardDragAction *self,
+														GdkEvent *inEvent,
+														gpointer inUserData)
 {
-	XfdashboardDragAction				*self;
-	XfdashboardDragActionPrivate		*priv;
-	ClutterDragActionClass				*dragActionClass;
-	gfloat								stageX, stageY;
-	XfdashboardDropAction				*dropTarget;
-	gfloat								dropX, dropY;
-	const ClutterEvent					*event;
+	XfdashboardDragActionPrivate	*priv;
+	XfdashboardDropAction			*dropTarget;
+	GtkWidget						*dropWidget;
+	gdouble							eventX, eventY;
+	gint							deltaX, deltaY;
+	gint							thresholdX, thresholdY;
 
-	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_EVENT(inEvent), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GDK_IS_SURFACE(inUserData), GDK_EVENT_PROPAGATE);
 
-	self=XFDASHBOARD_DRAG_ACTION(inAction);
 	priv=self->priv;
-	dragActionClass=CLUTTER_DRAG_ACTION_CLASS(xfdashboard_drag_action_parent_class);
 
-	/* Call parent's class method */
-	if(dragActionClass->drag_motion) dragActionClass->drag_motion(inAction, inActor, inDeltaX, inDeltaY);
+	/* Do not handle this event if event is not a drag motion event */
+	if(gdk_event_get_event_type(inEvent)!=GDK_DRAG_MOTION) return(GDK_EVENT_PROPAGATE);
 
-	/* Remember motion delta coordinates */
-	priv->lastDeltaX=inDeltaX;
-	priv->lastDeltaY=inDeltaY;
+	/* Get event coordinates relative to stage as last motion coordinates */
+	gdk_event_get_position(inEvent, &eventX, &eventY);
+	priv->dragLastMotionDeltaX=eventX-priv->dragLastMotionX;
+	priv->dragLastMotionDeltaY=eventY-priv->dragLastMotionY;
+	priv->dragLastMotionX=eventX;
+	priv->dragLastMotionY=eventY;
 
-	/* Get event coordinates relative to stage */
-	clutter_drag_action_get_motion_coords(inAction, &stageX, &stageY);
+	/* Get delta between start and last motion coordinates */
+	deltaX=priv->dragLastMotionX-priv->dragStartX;
+	deltaY=priv->dragLastMotionY-priv->dragStartY;
+
+	/* If no 'drag-begin' signal was emitted yet, check if threshold was reached
+	 * and return from here if not or begin the drag before continue.
+	 */
+	if(!priv->dragBeginEmitted)
+	{
+		/* Get threshold */
+		thresholdX=thresholdY=0;
+		_xfdashboard_drag_action_get_threshold(self, &thresholdX, &thresholdY);
+
+		/* Check if threshold was reached */
+		if(ABS(deltaX)<thresholdX &&
+			ABS(deltaY)<thresholdY)
+		{
+			/* Threshold was not reached, so return from here */
+			return(GDK_EVENT_PROPAGATE);
+		}
+
+		/* Threshold reached, so begin drag now */
+		_xfdashboard_drag_action_emit_begin(self);
+	}
 
 	/* Find drop target at stage coordinate */
-	dropTarget=_xfdashboard_drag_action_find_drop_traget_at_coord(self, stageX, stageY);
+	dropTarget=_xfdashboard_drag_action_find_drop_target_at_coord(self, priv->dragLastMotionX, priv->dragLastMotionY);
 
-	/* If found drop target is not the same as the last one emit "drag-leave"
+	/* If found drop target is not the same as the last one, emit "drag-leave"
 	 * signal at last drop target and "drag-enter" in new drop target
 	 */
 	if(priv->lastDropTarget!=dropTarget)
@@ -516,12 +829,11 @@ static void _xfdashboard_drag_action_drag_motion(ClutterDragAction *inAction,
 		/* Check if new drop target is active and emit "drag-enter" signal */
 		if(dropTarget)
 		{
-			ClutterActorMeta			*actorMeta=CLUTTER_ACTOR_META(dropTarget);
-			ClutterActor				*dropActor=clutter_actor_meta_get_actor(actorMeta);
-
-			if(clutter_actor_meta_get_enabled(actorMeta) &&
-				clutter_actor_is_visible(dropActor) &&
-				clutter_actor_get_reactive(dropActor))
+			dropWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget));
+			if(xfdashboard_action_get_enabled(XFDASHBOARD_ACTION(dropTarget)) &&
+				G_LIKELY(dropWidget) &&
+				gtk_widget_is_visible(dropWidget) &&
+				gtk_widget_get_sensitive(dropWidget))
 			{
 				g_signal_emit_by_name(dropTarget, "drag-enter", self, NULL);
 				priv->lastDropTarget=dropTarget;
@@ -529,324 +841,303 @@ static void _xfdashboard_drag_action_drag_motion(ClutterDragAction *inAction,
 		}
 	}
 
-	/* Transform event coordinates relative to last drop target which
-	 * should be the drop target under pointer device if it is active
-	 * and emit "drag-motion" signal
+	/* Emit "drag-motion" signal on drop action if any active but translate
+	 * stage coordinates to widget's coordinates before.
 	 */
 	if(priv->lastDropTarget)
 	{
-		dropX=dropY=0.0f;
-		_xfdashboard_drag_action_transform_stage_point(priv->lastDropTarget,
-														stageX, stageY,
-														&dropX, &dropY);
-		g_signal_emit_by_name(priv->lastDropTarget, "drag-motion", self, dropX, dropY, NULL);
+		gint						widgetX, widgetY;
+
+		xfdashboard_transform_coords_from_stage_to_widget(xfdashboard_action_get_widget(XFDASHBOARD_ACTION(priv->lastDropTarget)),
+															priv->dragLastMotionX, priv->dragLastMotionY,
+															&widgetX, &widgetY);
+		g_signal_emit_by_name(priv->lastDropTarget, "drag-motion", self, widgetX, widgetY);
 	}
 
-	/* We are derived from ClutterDragAction and this one disables stage motion
-	 * so no "enter-event", "motion-event" and "leave-event" will be emitted while
-	 * dragging. We need to do it on our own.
+	/* Emit "drag-progress" signal on this drag action */
+	g_signal_emit(self, XfdashboardDragActionSignals[SIGNAL_DRAG_PROGRESS], 0,
+					priv->draggedWidget,
+					priv->dragLastMotionX,
+					priv->dragLastMotionY);
+
+	/* Popagate event to all other handlers */
+	return(GDK_EVENT_PROPAGATE);
+}
+
+/* Dragging event of widget begun but not the drag itself */
+static void _xfdashboard_drag_action_on_drag_begin(XfdashboardDragAction *self,
+													gdouble inStartX,
+													gdouble inStartY,
+													gpointer inUserData)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*widget;
+	gint							thresholdX, thresholdY;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(GTK_IS_GESTURE_DRAG(inUserData));
+
+	priv=self->priv;
+
+	/* Get start coordinates of drag in stage coordinate space and set them
+	 * also as last motion coordinates.
 	 */
-	event=clutter_get_current_event();
-	if(event && clutter_event_type(event)==CLUTTER_MOTION)
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+	xfdashboard_transform_coords_from_widget_to_stage(widget,
+														(gint)inStartX, (gint)inStartY,
+														&priv->dragStartX, &priv->dragStartY);
+	priv->dragLastMotionX=priv->dragStartX;
+	priv->dragLastMotionY=priv->dragStartY;
+	priv->dragLastMotionDeltaX=0;
+	priv->dragLastMotionDeltaY=0;
+
+	/* If threshold is zero than begin drag immediately */
+	thresholdX=thresholdY=0;
+	_xfdashboard_drag_action_get_threshold(self, &thresholdX, &thresholdY);
+	if(thresholdX<=0 && thresholdY<=0)
 	{
-		GSList							*list, *next;
-		ClutterStage					*stage;
-		ClutterActor					*motionActor;
-		gboolean						newMotionActor;
-		ClutterActor					*actor;
-		gfloat							x, y, w, h;
-		gboolean						result;
-		ClutterEvent					*actorEvent;
-
-		/* Get stage where event happened */
-		stage=clutter_event_get_stage(event);
-		if(stage)
-		{
-			/* Get actor under pointer */
-			newMotionActor=TRUE;
-			motionActor=clutter_stage_get_actor_at_pos(stage,
-														CLUTTER_PICK_REACTIVE,
-														stageX, stageY);
-
-			/* Iterate through list of crossed actors so far and check if pointer
-			 * is still inside. If pointer is outside of an actor emit "leave-event".
-			 * For each actor the pointer is still inside emit this "motion-event".
-			 * Also check if actor under pointer is already is list to prevent
-			 * "enter-event" to be emitted more than once.
-			 */
-			list=priv->lastMotionActors;
-			while(list)
-			{
-				/* Get next entry now as this entry might get deleted */
-				next=g_slist_next(list);
-
-				/* Get actor from entry */
-				actor=CLUTTER_ACTOR(list->data);
-
-				/* Actor must be one same stage where event happened */
-				if(clutter_actor_get_stage(actor)!=CLUTTER_ACTOR(stage)) continue;
-
-				/* Get position and size of actor in stage coordinates */
-				clutter_actor_get_transformed_position(actor, &x, &y);
-				clutter_actor_get_transformed_size(actor, &w, &h);
-
-				/* Check if pointer is still inside actor */
-				if(stageX>=x && stageX<(x+w) &&
-					stageY>=y && stageY<(y+h))
-				{
-
-					/* Check if actor is the "new" motion actor. If so set flag. */
-					if(actor==motionActor) newMotionActor=FALSE;
-
-					/* Emit "motion-event" */
-					actorEvent=clutter_event_copy(event);
-					actorEvent->motion.source=actor;
-
-					g_signal_emit_by_name(actor, "motion-event", actorEvent, &result);
-
-					clutter_event_free(actorEvent);
-				}
-					/* Pointer is not inside actor anymore so remove actor from list
-					 * of last known "motion actors" and send "leave-event"
-					 */
-					else
-					{
-						/* Disconnect signal */
-						g_signal_handlers_disconnect_by_func(actor, G_CALLBACK(_xfdashboard_drag_action_on_motion_actor_destroyed), self);
-
-						/* Remove from list */
-						priv->lastMotionActors=g_slist_remove_link(priv->lastMotionActors, list);
-						g_slist_free_1(list);
-
-						/* Create and emit "leave-event" */
-						actorEvent=clutter_event_new(CLUTTER_LEAVE);
-						actorEvent->crossing.time=event->motion.time;
-						actorEvent->crossing.flags=event->motion.flags;
-						actorEvent->crossing.stage=event->motion.stage;
-						actorEvent->crossing.source=actor;
-
-						actorEvent->crossing.x=event->motion.x;
-						actorEvent->crossing.y=event->motion.y;
-						actorEvent->crossing.device=event->motion.device;
-						actorEvent->crossing.related=event->motion.source;
-
-						g_signal_emit_by_name(actor, "leave-event", actorEvent, &result);
-
-						clutter_event_free(actorEvent);
-					}
-
-				/* Proceed with next actor */
-				list=next;
-			}
-
-			/* We have an actor under pointer and was not seen while iterating
-			 * through list of all last known "motion actors" then add this actor
-			 * to list and emit "enter-event" and also all parent actors because
-			 * if pointer is inside their child then it is also inside them.
-			 */
-			if(motionActor && newMotionActor)
-			{
-				while(motionActor)
-				{
-					/* Avoid duplicates */
-					if(!g_slist_find(priv->lastMotionActors, motionActor))
-					{
-						/* Add to list */
-						priv->lastMotionActors=g_slist_append(priv->lastMotionActors, motionActor);
-
-						/* Create and emit "enter-event" */
-						actorEvent=clutter_event_new(CLUTTER_ENTER);
-						actorEvent->crossing.time=event->motion.time;
-						actorEvent->crossing.flags=event->motion.flags;
-						actorEvent->crossing.stage=event->motion.stage;
-						actorEvent->crossing.source=event->motion.source;
-
-						actorEvent->crossing.x=event->motion.x;
-						actorEvent->crossing.y=event->motion.y;
-						actorEvent->crossing.device=event->motion.device;
-						actorEvent->crossing.related=motionActor;
-
-						g_signal_emit_by_name(motionActor, "enter-event", actorEvent, &result);
-
-						clutter_event_free(actorEvent);
-
-						/* To prevent emiting these motion events on actors being
-						 * destroyed while drag is in progress we connect to 'destroy'
-						 * signal of each "motion actor" added to list. The signal
-						 * handler will be removed either on actor's destruction by
-						 * signal handler's callback, when pointer leaves actor or on
-						 * end of drag.
-						 */
-						g_signal_connect(motionActor, "destroy", G_CALLBACK(_xfdashboard_drag_action_on_motion_actor_destroyed), self);
-					}
-
-					/* Get parent */
-					motionActor=clutter_actor_get_parent(motionActor);
-				}
-			}
-		}
+		_xfdashboard_drag_action_emit_begin(self);
 	}
 }
 
-/* Dragging of actor ended */
-static void _xfdashboard_drag_action_drag_end(ClutterDragAction *inAction,
-												ClutterActor *inActor,
-												gfloat inStageX,
-												gfloat inStageY,
-												ClutterModifierType inModifiers)
+/* Dragged widget has moved before the drag itself has begun */
+static void _xfdashboard_drag_action_on_drag_preupdate(XfdashboardDragAction *self,
+														gdouble inOffsetX,
+														gdouble inOffsetY,
+														gpointer inUserData)
 {
-	XfdashboardDragAction				*self;
-	XfdashboardDragActionPrivate		*priv;
-	ClutterDragActionClass				*dragActionClass;
-	GSList								*list;
-	XfdashboardDropAction				*dropTarget;
-	gfloat								dropX, dropY;
-	gboolean							canDrop;
+	XfdashboardDragActionPrivate	*priv;
+	gint							thresholdX, thresholdY;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(GTK_IS_GESTURE_DRAG(inUserData));
+
+	priv=self->priv;
+
+	/* Get event coordinates relative to stage */
+	priv->dragLastMotionX=priv->dragStartX+inOffsetX;
+	priv->dragLastMotionY=priv->dragStartY+inOffsetY;
+	priv->dragLastMotionDeltaX=inOffsetX;
+	priv->dragLastMotionDeltaY=inOffsetY;
+
+	/* If 'drag-begin' signal was emitted already, do not handle this signal */
+	if(priv->dragBeginEmitted) return;
+
+	/* Get threshold and check if threshold was reached. If not, return from
+	 * here and do not begin the drag.
+	 */
+	thresholdX=thresholdY=0;
+	_xfdashboard_drag_action_get_threshold(self, &thresholdX, &thresholdY);
+
+	if(ABS(inOffsetX)>=thresholdX ||
+			ABS(inOffsetY)>=thresholdY)
+	{
+		/* Threshold reached, so begin drag now */
+		_xfdashboard_drag_action_emit_begin(self);
+	}
+}
+
+
+/* IMPLEMENTATION: XfdashboardAction */
+
+/* This action was detached from a widget */
+static void _xfdashboard_drag_action_detached(XfdashboardAction *inAction)
+{
+	XfdashboardDragAction			*self;
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*widget;
 
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
 
 	self=XFDASHBOARD_DRAG_ACTION(inAction);
 	priv=self->priv;
-	dragActionClass=CLUTTER_DRAG_ACTION_CLASS(xfdashboard_drag_action_parent_class);
-	canDrop=FALSE;
-	dropTarget=NULL;
 
-	/* Hold a reference on ourselve as ClutterAction as the actor where we are bound to
-	 * may be destroyed in this function. We need to keep alive this action until
-	 * function ends.
-	 */
-	g_object_ref(self);
+	/* Get current widget this action is deteched from */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
 
-	/* Unset styles */
-	if(priv->source && XFDASHBOARD_IS_ACTOR(priv->source))
+	/* If we have any click gesture created and connected, destroy it */
+	if(priv->dragAction)
 	{
-		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->source), "drag-source");
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Destroying gesture %s of drag action %s as widget %s was detached",
+							G_OBJECT_TYPE_NAME(priv->dragAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+
+		/* Remove gesture from widget */
+		gtk_widget_remove_controller(widget, GTK_EVENT_CONTROLLER(priv->dragAction));
+
+		/* Remove gesture */
+		g_signal_handlers_disconnect_by_data(priv->dragAction, self);
+		g_object_unref(priv->dragAction);
+		priv->dragAction=NULL;
 	}
-
-	if(XFDASHBOARD_IS_ACTOR(priv->actor))
-	{
-		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->actor), "dragged");
-	}
-
-	if(priv->dragHandle &&
-		XFDASHBOARD_IS_ACTOR(priv->dragHandle))
-	{
-		gchar							*styleClass;
-
-		if(priv->source)
-		{
-			styleClass=g_strdup_printf("drag-source-%s", G_OBJECT_TYPE_NAME(priv->source));
-			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-			g_free(styleClass);
-		}
-
-		styleClass=g_strdup_printf("drag-actor-%s", G_OBJECT_TYPE_NAME(priv->actor));
-		xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(priv->dragHandle), styleClass);
-		g_free(styleClass);
-
-		xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(priv->dragHandle), "drag-handle");
-
-		priv->dragHandle=NULL;
-	}
-
-	if(priv->dragHandleChangedID)
-	{
-		g_signal_handler_disconnect(self, priv->dragHandleChangedID);
-		priv->dragHandleChangedID=0;
-	}
-
-	/* Remove 'destroy' signal on dragged actor */
-	if(priv->actorDestroySignalID)
-	{
-		g_signal_handler_disconnect(priv->actor, priv->actorDestroySignalID);
-		priv->actorDestroySignalID=0;
-	}
-
-	/* Remove our listerners for allocation changes */
-	for(list=priv->targets; list; list=g_slist_next(list))
-	{
-		XfdashboardDropAction			*target=XFDASHBOARD_DROP_ACTION(list->data);
-		ClutterActorMeta				*actorMeta=CLUTTER_ACTOR_META(target);
-		ClutterActor					*actor=clutter_actor_meta_get_actor(actorMeta);
-
-		g_signal_handlers_disconnect_by_func(actor, G_CALLBACK(_xfdashboard_drag_on_drop_target_allocation_changed), self);
-	}
-
-	/* Find drop target at stage coordinate if dragged actor was not destroyed */
-	if(!priv->dragCancelled) dropTarget=_xfdashboard_drag_action_find_drop_traget_at_coord(self, inStageX, inStageY);
-
-	/* If drop target was found check if we are allowed to drop on it. */
-	if(dropTarget)
-	{
-		/* Transform event coordinates relative to drop target */
-		_xfdashboard_drag_action_transform_stage_point(dropTarget,
-														inStageX, inStageY,
-														&dropX, &dropY);
-
-		/* Ask drop target if we are allowed to drop dragged actor on it */
-		g_signal_emit_by_name(dropTarget, "can-drop", self, dropX, dropY, &canDrop);
-	}
-
-	/* If we cannot drop the draggged actor emit "drag-cancel" on dragged actor */
-	if(!canDrop) g_signal_emit_by_name(inAction, "drag-cancel", priv->actor, inStageX, inStageY, NULL);
-
-	/* Iterate through list of drop targets to emit the "end" signal to the ones
-	* on which the dragged actor will not be drop (either they were not the target
-	* or it did not allow to drop on it). The real drop target gets the "drop"
-	* signal.
-	*/
-	for(list=priv->targets; list; list=g_slist_next(list))
-	{
-		XfdashboardDropAction			*target=XFDASHBOARD_DROP_ACTION(list->data);
-
-		if(canDrop && target && target==dropTarget)
-		{
-			g_signal_emit_by_name(dropTarget, "drop", self, dropX, dropY, NULL);
-		}
-			else
-			{
-				g_signal_emit_by_name(target, "end", self, NULL);
-			}
-	}
-
-	/* Call parent's class method at last */
-	if(dragActionClass->drag_end) dragActionClass->drag_end(inAction, inActor, inStageX, inStageY, inModifiers);
-
-	/* Forget dragged actor as dragging has ended now */
-	priv->actor=NULL;
-
-	/* Free list of drop targets and unref each drop target */
-	if(priv->targets) g_slist_free_full(priv->targets, g_object_unref);
-	priv->targets=NULL;
-
-	/* Free list of actor we crossed by motion */
-	if(priv->lastMotionActors)
-	{
-		g_slist_foreach(priv->lastMotionActors, _xfdashboard_drag_action_on_motion_actor_destroyed, self);
-		if(priv->lastMotionActors) g_slist_free(priv->lastMotionActors);
-		priv->lastMotionActors=NULL;
-	}
-
-	/* Reset variables */
-	priv->lastDropTarget=NULL;
-
-	/* Release the reference we took at function beginning */
-	g_object_unref(self);
 }
+
+/* This action was attached to a widget */
+static void _xfdashboard_drag_action_attached(XfdashboardAction *inAction)
+{
+	XfdashboardDragAction			*self;
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*widget;
+	GtkPropagationPhase				phase;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+
+	self=XFDASHBOARD_DRAG_ACTION(inAction);
+	priv=self->priv;
+
+	/* Get current widget this action will be attached to */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+
+	/* If we have any drag gesture created and connected, destroy it */
+	if(priv->dragAction)
+	{
+		GtkEventController			*eventController;
+		GtkWidget					*eventControllerWidget;
+
+		/* Get event controller of gesture and the widget it relates to for
+		 * removal.
+		 */
+		eventController=GTK_EVENT_CONTROLLER(priv->dragAction);
+		eventControllerWidget=gtk_event_controller_get_widget(eventController);
+
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Destroying gesture %s for drag action %s as widget will change from %s to %s",
+							G_OBJECT_TYPE_NAME(priv->dragAction),
+							G_OBJECT_TYPE_NAME(self),
+							eventControllerWidget ? G_OBJECT_TYPE_NAME(eventControllerWidget) : "<nil>",
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+
+		/* Remove gesture from widget */
+		if(eventControllerWidget) gtk_widget_remove_controller(eventControllerWidget, eventController);
+
+		/* Remove gesture */
+		g_signal_handlers_disconnect_by_data(priv->dragAction, self);
+		g_object_unref(priv->dragAction);
+		priv->dragAction=NULL;
+	}
+
+	/* Set up drag gesture and connect signals if a widget was provided */
+	if(widget)
+	{
+		/* Set up click gesture */
+		priv->dragAction=gtk_gesture_drag_new();
+		gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(priv->dragAction), FALSE);
+		gtk_gesture_single_set_exclusive(GTK_GESTURE_SINGLE(priv->dragAction), TRUE);
+		gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(priv->dragAction), GDK_BUTTON_PRIMARY);
+		g_signal_connect_swapped(priv->dragAction, "drag-begin", G_CALLBACK(_xfdashboard_drag_action_on_drag_begin), self);
+		g_signal_connect_swapped(priv->dragAction, "drag-update", G_CALLBACK(_xfdashboard_drag_action_on_drag_preupdate), self);
+
+		/* Depending on if action is enabled or disabled set phase when to
+		 * deliver events from gesture whereby GTK_PHASE_NONE means at no time.
+		 */
+		if(xfdashboard_action_get_enabled(inAction)) phase=GTK_PHASE_BUBBLE;
+			else phase=GTK_PHASE_NONE;
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->dragAction), phase);
+
+		/* Add gesture to widget and take an extra reference because
+		 * gtk_widget_add_controller() does not take a reference but
+		 * gtk_widget_remove_controller() will release a reference. It makes
+		 * handling the gesture harder if we would not take an extra reference.
+		 */
+		g_object_ref(priv->dragAction);
+		gtk_widget_add_controller(widget, GTK_EVENT_CONTROLLER(priv->dragAction));
+
+		XFDASHBOARD_DEBUG(self, ACTION,
+							"Assigned drag gesture %s for drag action %s as widget %s was attached",
+							G_OBJECT_TYPE_NAME(priv->dragAction),
+							G_OBJECT_TYPE_NAME(self),
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
+	}
+}
+
+/* Enable action */
+static void _xfdashboard_drag_action_enable(XfdashboardAction *inAction)
+{
+	XfdashboardDragAction			*self;
+	XfdashboardDragActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+
+	self=XFDASHBOARD_DRAG_ACTION(inAction);
+	priv=self->priv;
+
+	/* If drag gesture was set up then depending on if action is enabled or
+	 * disabled set phase when to deliver events from gesture.
+	 */
+	if(priv->dragAction)
+	{
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->dragAction), GTK_PHASE_BUBBLE);
+	}
+}
+
+/* Disable action */
+static void _xfdashboard_drag_action_disable(XfdashboardAction *inAction)
+{
+	XfdashboardDragAction			*self;
+	XfdashboardDragActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
+
+	self=XFDASHBOARD_DRAG_ACTION(inAction);
+	priv=self->priv;
+
+	/* If drag gesture was set up then set phase when to deliver events from
+	 * gesture to GTK_PHASE_NONE which means at no time.
+	 */
+	if(priv->dragAction)
+	{
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->dragAction), GTK_PHASE_NONE);
+	}
+}
+
 
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
 static void _xfdashboard_drag_action_dispose(GObject *inObject)
 {
-	XfdashboardDragAction				*self=XFDASHBOARD_DRAG_ACTION(inObject);
-	XfdashboardDragActionPrivate		*priv=self->priv;
+	XfdashboardDragAction			*self=XFDASHBOARD_DRAG_ACTION(inObject);
+	XfdashboardDragActionPrivate	*priv=self->priv;
 
 	/* Release allocated resources */
 	if(priv->source)
 	{
 		g_object_unref(priv->source);
 		priv->source=NULL;
+	}
+
+	if(priv->dragContext)
+	{
+		/* Clean up */
+		g_signal_handler_disconnect(priv->dragContext, priv->dragEndDropSignalID);
+		priv->dragEndDropSignalID=0;
+
+		g_signal_handler_disconnect(priv->dragContext, priv->dragEndCancelSignalID);
+		priv->dragEndCancelSignalID=0;
+
+		g_signal_handler_disconnect(priv->dragContextSurface, priv->dragMotionEventSignalID);
+		priv->dragMotionEventSignalID=0;
+		priv->dragContextSurface=NULL;
+
+		gdk_drag_drop_done(priv->dragContext, FALSE);
+
+		/* Release resources */
+		g_object_unref(priv->dragContext);
+		priv->dragContext=NULL;
+	}
+
+	if(priv->dragAction)
+	{
+		g_object_unref(priv->dragAction);
+		priv->dragAction=NULL;
+	}
+
+	if(priv->dragImageInfo)
+	{
+		xfdashboard_image_info_unref(priv->dragImageInfo);
+		priv->dragImageInfo=NULL;
 	}
 
 	if(priv->targets)
@@ -859,18 +1150,35 @@ static void _xfdashboard_drag_action_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_drag_action_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_drag_action_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
 													GParamSpec *inSpec)
 {
 	XfdashboardDragAction			*self=XFDASHBOARD_DRAG_ACTION(inObject);
+	XfdashboardDragActionPrivate	*priv=self->priv;
 
 	switch(inPropID)
 	{
 		case PROP_SOURCE:
 			_xfdashboard_drag_action_set_source(self, g_value_get_object(inValue));
+			break;
+
+		case PROP_DRAG_ICON:
+			xfdashboard_drag_action_set_drag_icon(self, xfdashboard_value_get_image_info(inValue));
+			break;
+
+		case PROP_DRAG_ICON_SIZE:
+			xfdashboard_drag_action_set_drag_icon_size(self, g_value_get_int(inValue));
+			break;
+
+		case PROP_DRAG_THRESHOLD_X:
+			xfdashboard_drag_action_set_drag_threshold(self, g_value_get_int(inValue), priv->thresholdY);
+			break;
+
+		case PROP_DRAG_THRESHOLD_Y:
+			xfdashboard_drag_action_set_drag_threshold(self, priv->thresholdX, g_value_get_int(inValue));
 			break;
 
 		default:
@@ -879,6 +1187,7 @@ static void _xfdashboard_drag_action_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_drag_action_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -890,7 +1199,37 @@ static void _xfdashboard_drag_action_get_property(GObject *inObject,
 	switch(inPropID)
 	{
 		case PROP_SOURCE:
-			g_value_set_object(outValue, priv->source);
+			g_value_set_object(outValue, xfdashboard_drag_action_get_source(self));
+			break;
+
+		case PROP_SOURCE_SET:
+			g_value_set_boolean(outValue, priv->source ? TRUE : FALSE);
+			break;
+
+		case PROP_DRAG_ICON:
+			xfdashboard_value_set_image_info(outValue, priv->dragImageInfo);
+			break;
+
+		case PROP_DRAG_ICON_SIZE:
+			g_value_set_int(outValue, priv->dragIconSize);
+			break;
+
+		case PROP_DRAG_THRESHOLD_X:
+			{
+				gint				threshold;
+
+				_xfdashboard_drag_action_get_threshold(self, &threshold, NULL);
+				g_value_set_int(outValue, threshold);
+			}
+			break;
+
+		case PROP_DRAG_THRESHOLD_Y:
+			{
+				gint				threshold;
+
+				_xfdashboard_drag_action_get_threshold(self, NULL, &threshold);
+				g_value_set_int(outValue, threshold);
+			}
 			break;
 
 		default:
@@ -903,31 +1242,199 @@ static void _xfdashboard_drag_action_get_property(GObject *inObject,
  * Override functions in parent classes and define properties
  * and signals
  */
-void xfdashboard_drag_action_class_init(XfdashboardDragActionClass *klass)
+static void xfdashboard_drag_action_class_init(XfdashboardDragActionClass *klass)
 {
-	ClutterDragActionClass	*dragActionClass=CLUTTER_DRAG_ACTION_CLASS(klass);
 	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardActionClass	*actionClass=XFDASHBOARD_ACTION_CLASS(klass);
 
 	/* Override functions */
+	actionClass->attached=_xfdashboard_drag_action_attached;
+	actionClass->detached=_xfdashboard_drag_action_detached;
+	actionClass->enable=_xfdashboard_drag_action_enable;
+	actionClass->disable=_xfdashboard_drag_action_disable;
+
+	gobjectClass->dispose=_xfdashboard_drag_action_dispose;
 	gobjectClass->set_property=_xfdashboard_drag_action_set_property;
 	gobjectClass->get_property=_xfdashboard_drag_action_get_property;
-	gobjectClass->dispose=_xfdashboard_drag_action_dispose;
-
-	dragActionClass->drag_begin=_xfdashboard_drag_action_drag_begin;
-	dragActionClass->drag_motion=_xfdashboard_drag_action_drag_motion;
-	dragActionClass->drag_end=_xfdashboard_drag_action_drag_end;
 
 	/* Define properties */
+	/**
+	 * XfdashboardDragAction:source:
+	 *
+	 * The #GtkWidget returned as source where drag began which may
+	 * be not the one this action was bound to. See also
+	 * xfdashboard_drag_action_new_with_source().
+	 */
 	XfdashboardDragActionProperties[PROP_SOURCE]=
 		g_param_spec_object("source",
 							"Source",
-							"The source actor where drag began",
-							CLUTTER_TYPE_ACTOR,
+							"The source widget where drag began",
+							GTK_TYPE_WIDGET,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
+
+	/**
+	 * XfdashboardDragAction:source-set:
+	 *
+	 * A flag whether a source widget was set.
+	 */
+	XfdashboardDragActionProperties[PROP_SOURCE_SET]=
+		g_param_spec_boolean("source-set",
+							"Source set",
+							"Whether a source widget was set",
+							FALSE,
+							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	* XfdashboardDragAction:drag-icon:
+	*
+	* The image info used to display as icon of the drag handle while a drag is
+	* active.
+	*/
+	XfdashboardDragActionProperties[PROP_DRAG_ICON]=
+		xfdashboard_param_spec_image_info("drag-icon",
+											"rag icon",
+											"The image info for the drag icon",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardDragAction:drag-icon-size:
+	 *
+	 * The size in pixels of icon used at drag handle.
+	 */
+	XfdashboardDragActionProperties[PROP_DRAG_ICON_SIZE]=
+		g_param_spec_int("drag-icon-size",
+							"Drag icon size",
+							"Size of icon if image info type for drag icon is icon",
+							-1, G_MAXINT,
+							32,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardDragAction:drag-icon-visible:
+	 *
+	 * Whether to show the icon at drag handle when a drag operation is active.
+	 */
+	XfdashboardDragActionProperties[PROP_DRAG_ICON_VISIBLE]=
+		g_param_spec_boolean("drag-icon-visible",
+								"Drag icon visible",
+								"Whether to show the icon at drag handle",
+								TRUE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardDragAction:drag-threshold-x:
+	 *
+	 * The horizontal threshold, in pixels, that the cursor must travel in order
+	 * to begin a drag action.
+	 *
+	 * When set to a positive value, #XfdashboardDragAction will only emit the
+	 * #XfdashboardDragAction::drag-begin signal if the pointer has moved
+	 * horizontally at least of the given amount of pixels since the button press
+	 * event.
+	 *
+	 * When set to -1, #XfdashboardDragAction will use the default threshold
+	 * stored in the #GtkSettings:gtk-dnd-drag-threshold property of
+	 * #GtkSettings.
+	 *
+	 * When read, this property will always return a valid drag
+	 * threshold, either as set or the default one.
+	 */
+	XfdashboardDragActionProperties[PROP_DRAG_THRESHOLD_X]=
+		g_param_spec_int("drag-threshold-x",
+							"Horizontal drag threshold",
+							"The horizontal amount of pixels required to start dragging",
+							-1, G_MAXINT,
+							-1,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	/**
+	 * XfdashboardDragAction:drag-threshold-y:
+	 *
+	 * The vertical threshold, in pixels, that the cursor must travel in order
+	 * to begin a drag action.
+	 *
+	 * When set to a positive value, #XfdashboardDragAction will only emit the
+	 * #XfdashboardDragAction::drag-begin signal if the pointer has moved
+	 * vertically at least of the given amount of pixels since the button press
+	 * event.
+	 *
+	 * When set to -1, #XfdashboardDragAction will use the default threshold
+	 * stored in the #GtkSettings:gtk-dnd-drag-threshold property of
+	 * #GtkSettings.
+	 *
+	 * When read, this property will always return a valid drag
+	 * threshold, either as set or the default one.
+	 */
+	XfdashboardDragActionProperties[PROP_DRAG_THRESHOLD_Y]=
+		g_param_spec_int("drag-threshold-y",
+							"Vertical drag threshold",
+							"The vertical amount of pixels required to start dragging",
+							-1, G_MAXINT,
+							-1,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardDragActionProperties);
 
 	/* Define signals */
+	/**
+	 * XfdashboardDragAction::drag-begin:
+	 * @self: The drag action sending this signal
+	 * @inWidget: The #GtkWidget attached to the action when drag began
+	 * @inStartX: The X coordinate (in stage space) when drag began
+	 * @inStartY: The Y coordinate (in stage space) when drag began
+	 *
+	 * This signal is emitted when the #XfdashboardDragAction starts the
+	 * dragging.
+	 */
+	XfdashboardDragActionSignals[SIGNAL_DRAG_BEGIN]=
+		g_signal_new("drag-begin",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardDragActionClass, drag_begin),
+						NULL,
+						NULL,
+						_xfdashboard_marshal_VOID__OBJECT_INT_INT,
+						G_TYPE_NONE,
+						3,
+						GTK_TYPE_WIDGET,
+						G_TYPE_INT,
+						G_TYPE_INT);
+
+	/**
+	 * XfdashboardDragAction::drag-end:
+	 * @self: The drag action sending this signal
+	 * @inWidget: The #GtkWidget attached to the action when drag began
+	 * @inEndX: The X coordinate (in stage space) when drag ended
+	 * @inEndY: The Y coordinate (in stage space) when drag ended
+	 *
+	 * This signal is emitted when the #XfdashboardDragAction ended the
+	 * dragging.
+	 */
+	XfdashboardDragActionSignals[SIGNAL_DRAG_END]=
+		g_signal_new("drag-end",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardDragActionClass, drag_end),
+						NULL,
+						NULL,
+						_xfdashboard_marshal_VOID__OBJECT_INT_INT,
+						G_TYPE_NONE,
+						3,
+						GTK_TYPE_WIDGET,
+						G_TYPE_INT,
+						G_TYPE_INT);
+
+	/**
+	 * XfdashboardDragAction::drag-cancel:
+	 * @self: The drag action sending this signal
+	 * @inWidget: The #GtkWidget attached to the action when drag began
+	 * @inEndX: The X coordinate (in stage space) when drag ended
+	 * @inEndY: The Y coordinate (in stage space) when drag ended
+	 *
+	 * This signal is emitted when the #XfdashboardDragAction ended the
+	 * dragging but was cancelled. That means the drag did not end on a drop
+	 * target or the drop target cannot handle the drop of this drag action.
+	 */
 	XfdashboardDragActionSignals[SIGNAL_DRAG_CANCEL]=
 		g_signal_new("drag-cancel",
 						G_TYPE_FROM_CLASS(klass),
@@ -935,18 +1442,44 @@ void xfdashboard_drag_action_class_init(XfdashboardDragActionClass *klass)
 						G_STRUCT_OFFSET(XfdashboardDragActionClass, drag_cancel),
 						NULL,
 						NULL,
-						_xfdashboard_marshal_VOID__OBJECT_FLOAT_FLOAT,
+						_xfdashboard_marshal_VOID__OBJECT_INT_INT,
 						G_TYPE_NONE,
 						3,
-						CLUTTER_TYPE_ACTOR,
-						G_TYPE_FLOAT,
-						G_TYPE_FLOAT);
+						GTK_TYPE_WIDGET,
+						G_TYPE_INT,
+						G_TYPE_INT);
+
+	/**
+	 * XfdashboardDragAction::drag-progress:
+	 * @self: The drag action sending this signal
+	 * @inWidget: The #GtkWidget attached to the action when drag began
+	 * @inDeltaX: The X component of the distance between the start point
+	 *   where drag began and the current position of the pointer.
+	 * @inOffsetY: The Y component of the distance between the start point
+	 *   where drag began and the current position of the pointer.
+	 *
+	 * This signal is emitted for each motion event after the
+	 * #XfdashboardDragAction::drag-begin signal has been emitted.
+	 */
+	XfdashboardDragActionSignals[SIGNAL_DRAG_PROGRESS]=
+		g_signal_new("drag-progress",
+						G_TYPE_FROM_CLASS(klass),
+						G_SIGNAL_RUN_LAST,
+						G_STRUCT_OFFSET(XfdashboardDragActionClass, drag_progress),
+						NULL,
+						NULL,
+						_xfdashboard_marshal_VOID__OBJECT_INT_INT,
+						G_TYPE_NONE,
+						3,
+						GTK_TYPE_WIDGET,
+						G_TYPE_INT,
+						G_TYPE_INT);
 }
 
 /* Object initialization
  * Create private structure and set up default values
  */
-void xfdashboard_drag_action_init(XfdashboardDragAction *self)
+static void xfdashboard_drag_action_init(XfdashboardDragAction *self)
 {
 	XfdashboardDragActionPrivate	*priv;
 
@@ -954,53 +1487,425 @@ void xfdashboard_drag_action_init(XfdashboardDragAction *self)
 
 	/* Set up default values */
 	priv->source=NULL;
-	priv->actor=NULL;
-	priv->actorDestroySignalID=0;
+	priv->dragImageInfo=xfdashboard_image_info_new_from_icon_name("image-missing");
+	priv->dragIconSize=32;
+	priv->dragIconVisible=TRUE;
+	priv->thresholdX=-1;
+	priv->thresholdY=-1;
+
+	priv->dragAction=NULL;
+	priv->dragContext=NULL;
+	priv->dragContextSurface=NULL;
+	priv->dragMotionEventSignalID=0;
+	priv->dragStartX=0;
+	priv->dragStartY=0;
+	priv->dragLastMotionX=0;
+	priv->dragLastMotionY=0;
+	priv->dragLastMotionDeltaX=0;
+	priv->dragLastMotionDeltaY=0;
+	priv->dragBeginEmitted=FALSE;
 	priv->dragCancelled=FALSE;
+	priv->draggedWidget=NULL;
+	priv->draggedWidgetDestroySignalID=0;
 	priv->targets=NULL;
 	priv->lastDropTarget=NULL;
-	priv->lastDeltaX=0.0f;
-	priv->lastDeltaY=0.0f;
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new action */
-ClutterAction* xfdashboard_drag_action_new(void)
+/**
+ * xfdashboard_drag_action_new:
+ *
+ * Returns a newly created #XfdashboardDragAction that recognizes drag actions
+ * for widgets.
+ *
+ * Returns: (transfer full): A newly #XfdashboardAction
+ */
+XfdashboardAction* xfdashboard_drag_action_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_DRAG_ACTION, NULL));
 }
 
-ClutterAction* xfdashboard_drag_action_new_with_source(ClutterActor *inSource)
+/**
+ * xfdashboard_drag_action_new_with_source:
+ * @inSource: A #GtkWidget
+ *
+ * Returns a newly created #XfdashboardDragAction that recognizes drag actions
+ * for widgets but will return the widget @inSource as source. This is useful
+ * if a drag action is assigned to a child widget of a group of widgets, e.g.
+ * application buttons in quicklaunch.
+ *
+ * Returns: (transfer full): A newly #XfdashboardAction
+ */
+XfdashboardAction* xfdashboard_drag_action_new_with_source(GtkWidget *inSource)
 {
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inSource), NULL);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSource), NULL);
 
 	return(g_object_new(XFDASHBOARD_TYPE_DRAG_ACTION,
 						"source", inSource,
 						NULL));
 }
 
-/* Get source actor where drag began */
-ClutterActor* xfdashboard_drag_action_get_source(XfdashboardDragAction *self)
+/**
+ * xfdashboard_drag_action_get_source:
+ * @self: A #XfdashboardDragAction
+ *
+ * Returns the source where the drag action at @self happens. If no source
+ * was set with xfdashboard_drag_action_new_with_source() when creating this
+ * action, then it will return the widget this action is assigned to which
+ * may be %NULL if this action was not assigned yet.
+ *
+ * Returns: (transfer none): The #GtkWidget set as source
+ */
+GtkWidget* xfdashboard_drag_action_get_source(XfdashboardDragAction *self)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*widget;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), NULL);
+
+	priv=self->priv;
+	widget=NULL;
+
+	/* If a source widget was set, return it */
+	if(priv->source) return(priv->source);
+
+	/* Get widget this action is assigned to */
+	widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(self));
+	return(widget);
+}
+
+/**
+ * xfdashboard_drag_action_get_dragged_widget:
+ * @self: A #XfdashboardDragAction
+ *
+ * Returns the widget where the drag action of @self began, even if this action
+ * was assigned to a different widget while a drag is active which may result
+ * in unexpected behaviour. If no drag is active, %NULL will be returned.
+ *
+ * Returns: (transfer none): The #GtkWidget where the drag began
+ */
+GtkWidget* xfdashboard_drag_action_get_dragged_widget(XfdashboardDragAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), NULL);
 
-	return(self->priv->source);
+	return(self->priv->draggedWidget);
 }
 
-/* Get dragged actor (not the drag handle used while dragging) */
-ClutterActor* xfdashboard_drag_action_get_actor(XfdashboardDragAction *self)
+/**
+ * xfdashboard_drag_action_get_drag_icon:
+ * @self: A #XfdashboardDragAction
+ *
+ * Returns the image info used as icon of drag handle of drag action at @self.
+ * The icon is shown while a drag is active.
+ *
+ * Returns: (transfer none): The #XfdashboardImageInfo used for icon of drag
+ *   handle
+ */
+XfdashboardImageInfo* xfdashboard_drag_action_get_drag_icon(XfdashboardDragAction *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), NULL);
 
-	return(self->priv->actor);
+	return(self->priv->dragImageInfo);
 }
 
-/* Get last motion delta coordinates */
-void xfdashboard_drag_action_get_motion_delta(XfdashboardDragAction *self, gfloat *outDeltaX, gfloat *outDeltaY)
+/**
+ * xfdashboard_drag_action_set_drag_icon:
+ * @self: A #XfdashboardDragAction
+ * @inImageInfo: A #XfdashboardImageInfo for icon of drag handle
+ *
+ * Sets the icon of drag handle of drag action at @self from image info at
+ * @inImageInfo. The icon is shown while a drag is active.
+
+ */
+void xfdashboard_drag_action_set_drag_icon(XfdashboardDragAction *self, XfdashboardImageInfo *inImageInfo)
 {
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*dragIcon;
+	GtkWidget						*dragHandle;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(inImageInfo);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(!xfdashboard_image_info_equal(priv->dragImageInfo, inImageInfo))
+	{
+		/* Release old values and unset content */
+		if(priv->dragImageInfo)
+		{
+			xfdashboard_image_info_unref(priv->dragImageInfo);
+			priv->dragImageInfo=NULL;
+		}
+
+		/* Set new value and set up content */
+		if(inImageInfo)
+		{
+			/* Set value */
+			priv->dragImageInfo=xfdashboard_image_info_ref(inImageInfo);
+
+			/* Update drag handle if available */
+			if(priv->dragContext)
+			{
+				/* Get drag icon for drag */
+				dragIcon=gtk_drag_icon_get_for_drag(priv->dragContext);
+
+				/* Get drag handle */
+				dragHandle=gtk_drag_icon_get_child(GTK_DRAG_ICON(dragIcon));
+
+				/* Update icon size of drag handle */
+				xfdashboard_label_set_icon(XFDASHBOARD_LABEL(dragHandle), priv->dragImageInfo);
+			}
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_DRAG_ICON]);
+	}
+}
+
+/**
+ * xfdashboard_drag_action_get_drag_icon_size:
+ * @self: A #XfdashboardDragAction
+ *
+ * Returns the size of icon used in drag handle of drag action at @self.
+ *
+ * Returns: The size of icon used in drag handle
+ */
+gint xfdashboard_drag_action_get_drag_icon_size(XfdashboardDragAction *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), 0);
+
+	return(self->priv->dragIconSize);
+}
+
+/**
+ * xfdashboard_drag_action_set_drag_icon_size:
+ * @self: A #XfdashboardDragAction
+ * @inSize: The size of icon in pixels or -1 to default to original size
+ *
+ * Sets size of icon used in drag handle of drag action at @self to @inSize
+ * pixels. If -1 is passed, the icon will not scaled to a requested size but
+ * the original size of icon is used.
+ */
+void xfdashboard_drag_action_set_drag_icon_size(XfdashboardDragAction *self, gint inSize)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*dragIcon;
+	GtkWidget						*dragHandle;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(inSize==-1 || inSize>0);
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->dragIconSize!=inSize)
+	{
+		/* Set value */
+		priv->dragIconSize=inSize;
+
+		/* Update drag handle if available */
+		if(priv->dragContext)
+		{
+			/* Get drag icon for drag */
+			dragIcon=gtk_drag_icon_get_for_drag(priv->dragContext);
+
+			/* Get drag handle */
+			dragHandle=gtk_drag_icon_get_child(GTK_DRAG_ICON(dragIcon));
+
+			/* Update icon size of drag handle */
+			xfdashboard_label_set_icon_size(XFDASHBOARD_LABEL(dragHandle), priv->dragIconSize);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_DRAG_ICON_SIZE]);
+	}
+}
+
+/**
+ * xfdashboard_drag_action_get_drag_icon_visible:
+ * @self: A #XfdashboardDragAction
+ *
+ * Determines whether the drag icon at @self will be visible when a drag
+ * operation is active.
+ *
+ * Return value: %TRUE if the drag icon will be visible, otherwise %FALSE.
+ */
+gboolean xfdashboard_drag_action_get_drag_icon_visible(XfdashboardDragAction *self)
+{
+	g_return_val_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self), 0);
+
+	return(self->priv->dragIconVisible);
+}
+
+/**
+ * xfdashboard_drag_action_set_drag_icon_visible:
+ * @self: A #XfdashboardDragAction
+ * @inVisible: %TRUE if drag icon should be shown or %FALSE
+ *
+ * Sets the visibility of the drag icon at @self if a drag operation is active.
+ * If @inVisible is %TRUE it will be shown and if %FALSE it will be hidden.
+ */
+void xfdashboard_drag_action_set_drag_icon_visible(XfdashboardDragAction *self, gboolean inVisible)
+{
+	XfdashboardDragActionPrivate	*priv;
+	GtkWidget						*dragIcon;
+
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
 
-	if(outDeltaX) *outDeltaX=self->priv->lastDeltaX;
-	if(outDeltaY) *outDeltaY=self->priv->lastDeltaY;
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->dragIconVisible!=inVisible)
+	{
+		/* Set value */
+		priv->dragIconVisible=inVisible;
+
+		/* Update drag handle if available */
+		if(priv->dragContext)
+		{
+			/* Get drag icon for drag */
+			dragIcon=gtk_drag_icon_get_for_drag(priv->dragContext);
+
+			/* Update icon visibility of drag handle */
+			gtk_widget_set_visible(dragIcon, priv->dragIconVisible);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_DRAG_ICON_VISIBLE]);
+	}
+}
+
+
+/**
+ * xfdashboard_drag_action_get_motion_coords:
+ * @self: A #XfdashboardDragAction
+ * @outX: (out): Return location for the latest motion event's X coordinate
+ * @outY: (out): Return location for the latest motion event's Y coordinate
+ *
+ * Retrieves the coordinates, in stage space, of the latest motion event during
+ * the dragging.
+ */
+void xfdashboard_drag_action_get_motion_coords(XfdashboardDragAction *self, gint *outX, gint *outY)
+{
+	XfdashboardDragActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+
+	priv=self->priv;
+
+	/* Set result values */
+	if(outX) *outX=priv->dragLastMotionX;
+	if(outY) *outY=priv->dragLastMotionY;
+}
+
+/**
+ * xfdashboard_drag_action_get_motion_delta:
+ * @self: A #XfdashboardDragAction
+ * @outX: (out): Return location for the latest motion event's X delta
+ * @outY: (out): Return location for the latest motion event's Y delta
+ *
+ * Retrieves the delta coordinates relative to start coordinate of the latest
+ * motion event during the dragging.
+ */
+void xfdashboard_drag_action_get_motion_delta(XfdashboardDragAction *self, gint *outX, gint *outY)
+{
+	XfdashboardDragActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+
+	priv=self->priv;
+
+	/* Set result values */
+	if(outX) *outX=priv->dragLastMotionDeltaX;
+	if(outY) *outY=priv->dragLastMotionDeltaY;
+}
+
+/**
+ * xfdashboard_drag_action_get_drag_threshold:
+ * @action: A #XfdashboardDragAction
+ * @outThresholdX: (out): Return location for the horizontal drag threshold
+ *   value, in pixels, or %NULL
+ * @outThresholdY: (out): Return location for the vertical drag threshold
+ *   value, in pixels, or %NULL
+ *
+ * Retrieves the values set by xfdashboard_drag_action_set_drag_threshold().
+ *
+ * If the #XfdashboardDragAction:drag-threshold-x property or the
+ * #XfdashboardDragAction:drag-threshold-y property have been set to -1, then
+ * this function will return the default drag threshold value as stored
+ * by the #GtkSettings:gtk-dnd-drag-threshold property of #GtkSettings.
+ */
+void xfdashboard_drag_action_get_drag_threshold(XfdashboardDragAction *self,
+												gint *outThresholdX,
+												gint *outThresholdY)
+{
+	gint		thresholdX, thresholdY;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+
+	/* Get threshold */
+	thresholdX=thresholdY=-1;
+	_xfdashboard_drag_action_get_threshold(self, &thresholdX, &thresholdY);
+
+	/* Store result */
+	if(outThresholdX) *outThresholdX=thresholdX;
+	if(outThresholdY) *outThresholdY=thresholdY;
+}
+
+/**
+ * xfdashboard_drag_action_set_drag_threshold:
+ * @self: A #XfdashboardDragAction
+ * @inThresholdX: A distance on the horizontal axis, in pixels, or -1 to use
+ *   the default drag threshold from #GtkSettings
+ * @inThresholdY: A distance on the vertical axis, in pixels, or -1 to use
+ *   the default drag threshold from #GtkSettings
+ *
+ * Sets the horizontal drag threshold to @inThresholdX and vertical drag
+ * threshold to @inThresholdY that must be cleared by the pointer before
+ * the drag action at @self can begin the dragging.
+ *
+ * If @inThresholdX or @inThresholdY are set to -1 then the default
+ * drag threshold stored in the #GtkSettings:gtk-dnd-drag-threshold
+ * property of #Gtkettings will be used. Otherwise the values must be
+ * 1 or higher.
+ */
+void xfdashboard_drag_action_set_drag_threshold(XfdashboardDragAction *self,
+												gint inThresholdX,
+												gint inThresholdY)
+{
+	XfdashboardDragActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(self));
+	g_return_if_fail(inThresholdX==-1 || inThresholdX>0);
+	g_return_if_fail(inThresholdY==-1 || inThresholdY>0);
+
+	priv=self->priv;
+
+	/* Freeze notification */
+	g_object_freeze_notify(G_OBJECT(self));
+
+	/* Set value if changed */
+	if(priv->thresholdX!=inThresholdX)
+	{
+		/* Set new value */
+		priv->thresholdX=inThresholdX;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_DRAG_THRESHOLD_X]);
+	}
+
+	if(priv->thresholdY!=inThresholdY)
+	{
+		/* Set new value */
+		priv->thresholdY=inThresholdY;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardDragActionProperties[PROP_DRAG_THRESHOLD_Y]);
+	}
+
+	/* Freeze notification */
+	g_object_thaw_notify(G_OBJECT(self));
 }

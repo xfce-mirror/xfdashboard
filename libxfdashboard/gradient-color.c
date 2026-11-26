@@ -2,7 +2,7 @@
  * gradient-color: A special purpose boxed color type for solid colors
  *                 or gradients
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -25,7 +25,7 @@
 /**
  * SECTION:gradient-color
  * @short_description: Solid colors and gradients
- * @include: xfdashboard/gradient-color.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * XfdashboardGradientColor is a boxed type that represents customized
  * colors, i.e. either a single-colored solid one or gradients.
@@ -39,13 +39,20 @@
  *
  * It is not necessary normally to deal directly with #XfdashboardGradientColor,
  * since they are mostly used behind the scenes at theme CSS styles and
- * by actors supporting gradients like #XfdashboardBackground.
+ * by widgets.
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/gradient-color.h>
 
 #include <glib/gi18n-lib.h>
 #include <math.h>
+
+#include <libxfdashboard/utils.h>
+
 
 /* Forward declarions */
 static void _xfdashboard_gradient_color_transform_from_string(const GValue *inSourceValue, GValue *ioDestValue);
@@ -56,7 +63,7 @@ static void _xfdashboard_gradient_color_transform_to_string(const GValue *inSour
 struct _XfdashboardGradientColor
 {
 	XfdashboardGradientType			type;
-	ClutterColor					*solid;
+	GdkRGBA							*solid;
 	GArray							*stops;
 	gdouble							gradientAngle;
 	gboolean						gradientRepeat;
@@ -68,6 +75,7 @@ G_DEFINE_BOXED_TYPE_WITH_CODE(XfdashboardGradientColor,
 								xfdashboard_gradient_color_copy,
 								xfdashboard_gradient_color_free,
 								{
+									/* Register GValue transformation functions not provided by Glib */
 									g_value_register_transform_func(G_TYPE_STRING, g_define_type_id, _xfdashboard_gradient_color_transform_from_string);
 									g_value_register_transform_func(g_define_type_id, G_TYPE_STRING, _xfdashboard_gradient_color_transform_to_string);
 								} );
@@ -78,9 +86,26 @@ G_DEFINE_BOXED_TYPE_WITH_CODE(XfdashboardGradientColor,
 typedef struct _XfdashboardGradientColorStop 		XfdashboardGradientColorStop;
 struct _XfdashboardGradientColorStop
 {
-	gdouble							offset;
-	ClutterColor					color;
+	gdouble			offset;
+	GdkRGBA			color;
 };
+
+/* Converts a GdkRGBA color into a packed 32 bit integer */
+static guint32 _xfdashboard_gradient_color_to_pixel(const GdkRGBA *inColor)
+{
+	guint32			pixel;
+
+	g_return_val_if_fail(inColor, 0);
+
+	/* Convert color to unsinged 32 bit integer */
+	pixel=((gint)(inColor->alpha*255));
+	pixel|=((gint)(inColor->blue*255)) << 8;
+	pixel|=((gint)(inColor->green*255)) << 16;
+	pixel|=((gint)(inColor->red*255)) << 24;
+
+	/* Return converted color */
+	return(pixel);
+}
 
 /* Parse a string into a XfdashboardGradientColor value */
 static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **inTokens, XfdashboardGradientColor **outColor)
@@ -92,9 +117,10 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 	g_return_val_if_fail(outColor, FALSE);
 	g_return_val_if_fail(*outColor==NULL, FALSE);
 
-#define NEXT_TOKEN(x)		while(*(x) && !(*(*(x)))) { (x)++; }
-#define NEED_TOKEN(x)		NEXT_TOKEN(x); if(!*(x)) return(FALSE);
-#define NO_MORE_TOKENS(x)	if(*(x)) (x)++; NEXT_TOKEN(x); if(*(x)) return(FALSE);
+#define NEXT_TOKEN(t)				while(*(t) && !(*(*(t)))) { (t)++; }
+#define NEED_TOKEN(t)				NEXT_TOKEN(t); if(!*(t)) return(FALSE);
+#define NO_MORE_TOKENS(t)			if(*(t)) (t)++; NEXT_TOKEN(t); if(*(t)) return(FALSE);
+#define NEED_PARSED_COLOR(c, t)		if(!xfdashboard_parse_rgba_color((t), (c))) return(FALSE);
 
 	/* We first expect the type of this color whereby "solid" is optional.
 	 * We expect more tokens to parse.
@@ -125,11 +151,11 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 	if(type==XFDASHBOARD_GRADIENT_TYPE_NONE ||
 		type==XFDASHBOARD_GRADIENT_TYPE_SOLID)
 	{
-		ClutterColor				solidColor={ 0, };
+		GdkRGBA				solidColor={ 0, };
 
 		/* Expect start color */
 		NEED_TOKEN(inTokens);
-		clutter_color_from_string(&solidColor, *inTokens);
+		NEED_PARSED_COLOR(&solidColor, *inTokens);
 
 		/* Set up color */
 		*outColor=xfdashboard_gradient_color_new_solid(&solidColor);
@@ -145,19 +171,19 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 	 */
 	if(type==XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT)
 	{
-		ClutterColor				startColor={ 0, };
-		ClutterColor				endColor={ 0, };
-		gdouble						offset;
-		ClutterColor				stopColor={ 0, };
-		gchar						*endToken;
+		GdkRGBA				startColor={ 0, };
+		GdkRGBA				endColor={ 0, };
+		gdouble				offset;
+		GdkRGBA				stopColor={ 0, };
+		gchar				*endToken;
 
 		/* Expect start color */
 		NEED_TOKEN(inTokens);
-		clutter_color_from_string(&startColor, *inTokens);
+		NEED_PARSED_COLOR(&startColor, *inTokens);
 		inTokens++;
 
 		NEED_TOKEN(inTokens);
-		clutter_color_from_string(&endColor, *inTokens);
+		NEED_PARSED_COLOR(&endColor, *inTokens);
 		inTokens++;
 
 		/* Set up initial path gradient color */
@@ -188,7 +214,7 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 			inTokens++;
 
 			NEED_TOKEN(inTokens);
-			clutter_color_from_string(&stopColor, *inTokens);
+			NEED_PARSED_COLOR(&stopColor, *inTokens);
 			inTokens++;
 
 			xfdashboard_gradient_color_add_stop(*outColor, offset, &stopColor);
@@ -210,13 +236,13 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 	 */
 	if(type==XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT)
 	{
-		gdouble						angle;
-		gdouble						length;
-		ClutterColor				startColor={ 0, };
-		ClutterColor				endColor={ 0, };
-		gdouble						offset;
-		ClutterColor				stopColor={ 0, };
-		gchar						*endToken;
+		gdouble				angle;
+		gdouble				length;
+		GdkRGBA				startColor={ 0, };
+		GdkRGBA				endColor={ 0, };
+		gdouble				offset;
+		GdkRGBA				stopColor={ 0, };
+		gchar				*endToken;
 
 		/* Check for optional angle */
 		NEED_TOKEN(inTokens);
@@ -250,11 +276,11 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 
 		/* Expect start color */
 		NEED_TOKEN(inTokens);
-		clutter_color_from_string(&startColor, *inTokens);
+		NEED_PARSED_COLOR(&startColor, *inTokens);
 		inTokens++;
 
 		NEED_TOKEN(inTokens);
-		clutter_color_from_string(&endColor, *inTokens);
+		NEED_PARSED_COLOR(&endColor, *inTokens);
 		inTokens++;
 
 		/* Set up initial linear gradient color */
@@ -288,7 +314,7 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 			inTokens++;
 
 			NEED_TOKEN(inTokens);
-			clutter_color_from_string(&stopColor, *inTokens);
+			NEED_PARSED_COLOR(&stopColor, *inTokens);
 			inTokens++;
 
 			xfdashboard_gradient_color_add_stop(*outColor, offset, &stopColor);
@@ -360,6 +386,7 @@ static gboolean _xfdashboard_gradient_color_transform_from_string_parse(gchar **
 		return(TRUE);
 	}
 
+#undef NEED_PARSED_COLOR
 #undef NO_MORE_TOKENS
 #undef NEED_TOKEN
 #undef NEXT_TOKEN
@@ -419,13 +446,13 @@ static void _xfdashboard_gradient_color_transform_to_string(const GValue *inSour
 
 /**
  * xfdashboard_gradient_color_new_solid:
- * @inColor: A #ClutterColor
+ * @inColor: A #GdkRGBA
  *
  * Creates a new single-colored solid color with the provided color at @inColor.
  *
  * Returns: A newly created #XfdashboardGradientColor
  */
-XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const ClutterColor *inColor)
+XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const GdkRGBA *inColor)
 {
 	XfdashboardGradientColor		*self;
 
@@ -435,7 +462,7 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const ClutterColo
 	self=g_new0(XfdashboardGradientColor, 1);
 
 	self->type=XFDASHBOARD_GRADIENT_TYPE_SOLID;
-	self->solid=clutter_color_copy(inColor);
+	self->solid=gdk_rgba_copy(inColor);
 
 	/* Return newly created boxed type */
 	return(self);
@@ -443,8 +470,8 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const ClutterColo
 
 /**
  * xfdashboard_gradient_color_new_linear_gradient:
- * @inStartColor: A #ClutterColor to begin linear gradient with
- * @inEndColor: A #ClutterColor to end linear gradient with
+ * @inStartColor: A #GdkRGBA to begin linear gradient with
+ * @inEndColor: A #GdkRGBA to end linear gradient with
  *
  * Creates a new linear gradient with the provided color @inStartColor at start
  * offset (0.0) and color @inEndColor at end offset (1.0). The new gradient
@@ -455,7 +482,7 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const ClutterColo
  *
  * Returns: A newly created #XfdashboardGradientColor
  */
-XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const ClutterColor *inStartColor, const ClutterColor *inEndColor)
+XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const GdkRGBA *inStartColor, const GdkRGBA *inEndColor)
 {
 	XfdashboardGradientColor		*self;
 
@@ -477,8 +504,8 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const C
 
 /**
  * xfdashboard_gradient_color_new_path_gradient:
- * @inStartColor: A #ClutterColor to begin path gradient with
- * @inEndColor: A #ClutterColor to end path gradient with
+ * @inStartColor: A #GdkRGBA to begin path gradient with
+ * @inEndColor: A #GdkRGBA to end path gradient with
  *
  * Creates a new path gradient with the provided color @inStartColor at start
  * offset (0.0) and color @inEndColor at end offset (1.0).
@@ -488,7 +515,7 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const C
  * 
  * Returns: A newly created #XfdashboardGradientColor
  */
-XfdashboardGradientColor* xfdashboard_gradient_color_new_path_gradient(const ClutterColor *inStartColor, const ClutterColor *inEndColor)
+XfdashboardGradientColor* xfdashboard_gradient_color_new_path_gradient(const GdkRGBA *inStartColor, const GdkRGBA *inEndColor)
 {
 	XfdashboardGradientColor		*self;
 
@@ -514,27 +541,30 @@ XfdashboardGradientColor* xfdashboard_gradient_color_new_path_gradient(const Clu
  *
  * Copies the color at @self to a new color.
  *
- * Returns: A newly created #XfdashboardGradientColor
+ * Returns: A newly created #XfdashboardGradientColor or %NULL if no color
+ *   was provided.
  */
 XfdashboardGradientColor* xfdashboard_gradient_color_copy(const XfdashboardGradientColor *self)
 {
 	XfdashboardGradientColor		*newColor;
 
-	g_return_val_if_fail(self, NULL);
+	newColor=NULL;
 
-	/* Create boxed type and copy source color datas.
-	 * We can create a shallow copy of the color stops, if any,
-	 * because it does not contain any dynamically allocated
-	 * resources or pointers.
+	/* Create boxed type and copy source color datas if provided color is not
+	 * NULL. We can create a shallow copy of the color stops, if any, because
+	 * it does not contain any dynamically allocated resources or pointers.
 	 */ 
-	newColor=g_new0(XfdashboardGradientColor, 1);
+	if(G_LIKELY(self!=NULL))
+	{
+		newColor=g_new0(XfdashboardGradientColor, 1);
 
-	newColor->type=self->type;
-	if(self->solid) newColor->solid=clutter_color_copy(self->solid);
-	if(self->stops) newColor->stops=g_array_copy(self->stops);
-	newColor->gradientAngle=self->gradientAngle;
-	newColor->gradientRepeat=self->gradientRepeat;
-	newColor->gradientLength=self->gradientLength;
+		newColor->type=self->type;
+		if(self->solid) newColor->solid=gdk_rgba_copy(self->solid);
+		if(self->stops) newColor->stops=g_array_copy(self->stops);
+		newColor->gradientAngle=self->gradientAngle;
+		newColor->gradientRepeat=self->gradientRepeat;
+		newColor->gradientLength=self->gradientLength;
+	}
 
 	/* Return newly created boxed type */
 	return(newColor);
@@ -551,7 +581,7 @@ void xfdashboard_gradient_color_free(XfdashboardGradientColor *self)
 	g_return_if_fail(self);
 
 	/* IRelease it and its allocated resources */
-	if(self->solid) clutter_color_free(self->solid);
+	if(self->solid) gdk_rgba_free(self->solid);
 	if(self->stops) g_array_free(self->stops, TRUE);
 	g_free(self);
 }
@@ -596,8 +626,8 @@ gint xfdashboard_gradient_color_compare(const XfdashboardGradientColor *inLeft, 
 	{
 		case XFDASHBOARD_GRADIENT_TYPE_SOLID:
 			/* Check if both colors do have the same solid color */
-			leftPixel=clutter_color_to_pixel(inLeft->solid);
-			rightPixel=clutter_color_to_pixel(inRight->solid);
+			leftPixel=_xfdashboard_gradient_color_to_pixel(inLeft->solid);
+			rightPixel=_xfdashboard_gradient_color_to_pixel(inRight->solid);
 			if(leftPixel<rightPixel) return(-1);
 				else if(leftPixel>rightPixel) return(1);
 			break;
@@ -619,8 +649,8 @@ gint xfdashboard_gradient_color_compare(const XfdashboardGradientColor *inLeft, 
 					else if(leftStop->offset > rightStop->offset) return(1);
 
 				/* Check if color stop of both colors have same color */
-				leftPixel=clutter_color_to_pixel(&leftStop->color);
-				rightPixel=clutter_color_to_pixel(&rightStop->color);
+				leftPixel=_xfdashboard_gradient_color_to_pixel(&leftStop->color);
+				rightPixel=_xfdashboard_gradient_color_to_pixel(&rightStop->color);
 				if(leftPixel<rightPixel) return(-1);
 					else if(leftPixel>rightPixel) return(1);
 			}
@@ -657,8 +687,8 @@ gint xfdashboard_gradient_color_compare(const XfdashboardGradientColor *inLeft, 
 					else if(leftStop->offset > rightStop->offset) return(1);
 
 				/* Check if color stop of both colors have same color */
-				leftPixel=clutter_color_to_pixel(&leftStop->color);
-				rightPixel=clutter_color_to_pixel(&rightStop->color);
+				leftPixel=_xfdashboard_gradient_color_to_pixel(&leftStop->color);
+				rightPixel=_xfdashboard_gradient_color_to_pixel(&rightStop->color);
 				if(leftPixel<rightPixel) return(-1);
 					else if(leftPixel>rightPixel) return(1);
 			}
@@ -689,7 +719,7 @@ gboolean xfdashboard_gradient_color_equal(const XfdashboardGradientColor *inLeft
 }
 
 /**
- * xfdashboard_gradient_color_to_string:
+ * xfdashboard_gradient_color_from_string:
  * @inString: A string representation of gradient color
  *
  * Creates a gradient color by parsing the string representation of a gradient
@@ -754,7 +784,7 @@ gchar* xfdashboard_gradient_color_to_string(const XfdashboardGradientColor *self
 			{
 				gchar							*temp;
 
-				temp=clutter_color_to_string(self->solid);
+				temp=gdk_rgba_to_string(self->solid);
 				g_string_append(text, temp);
 				g_free(temp);
 			}
@@ -773,7 +803,7 @@ gchar* xfdashboard_gradient_color_to_string(const XfdashboardGradientColor *self
 
 				/* Add start color */
 				stop=&g_array_index(self->stops, XfdashboardGradientColorStop, 0);
-				temp=clutter_color_to_string(&stop->color);
+				temp=gdk_rgba_to_string(&stop->color);
 				g_string_append(text, temp);
 				g_string_append_c(text, ' ');
 				g_free(temp);
@@ -782,7 +812,7 @@ gchar* xfdashboard_gradient_color_to_string(const XfdashboardGradientColor *self
 				lastIndex=self->stops->len - 1;
 
 				stop=&g_array_index(self->stops, XfdashboardGradientColorStop, lastIndex);
-				temp=clutter_color_to_string(&stop->color);
+				temp=gdk_rgba_to_string(&stop->color);
 				g_string_append(text, temp);
 				g_string_append_c(text, ' ');
 				g_free(temp);
@@ -796,11 +826,91 @@ gchar* xfdashboard_gradient_color_to_string(const XfdashboardGradientColor *self
 					g_string_append(text, temp);
 					g_free(temp);
 
-					temp=clutter_color_to_string(&stop->color);
+					temp=gdk_rgba_to_string(&stop->color);
 					g_string_append(text, temp);
 					g_string_append_c(text, ' ');
 					g_free(temp);
 				}
+			}
+			break;
+
+		/* Build linear gradient representation */
+		case XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT:
+			{
+				guint							i;
+				guint							lastIndex;
+				XfdashboardGradientColorStop	*stop;
+				gchar							*temp;
+
+				/* Add type */
+				g_string_append(text, "linear ");
+
+				/* Add angle */
+				temp=g_strdup_printf("%f ", self->gradientAngle);
+				g_string_append(text, temp);
+				g_free(temp);
+
+				/* Add start color */
+				stop=&g_array_index(self->stops, XfdashboardGradientColorStop, 0);
+				temp=gdk_rgba_to_string(&stop->color);
+				g_string_append(text, temp);
+				g_string_append_c(text, ' ');
+				g_free(temp);
+
+				/* Add end color */
+				lastIndex=self->stops->len - 1;
+
+				stop=&g_array_index(self->stops, XfdashboardGradientColorStop, lastIndex);
+				temp=gdk_rgba_to_string(&stop->color);
+				g_string_append(text, temp);
+				g_string_append_c(text, ' ');
+				g_free(temp);
+
+				/* Add color stop with offset and color */
+				for(i=1; i<=(lastIndex-1); i++)
+				{
+					stop=&g_array_index(self->stops, XfdashboardGradientColorStop, i);
+
+					temp=g_strdup_printf("%f ", stop->offset);
+					g_string_append(text, temp);
+					g_free(temp);
+
+					temp=gdk_rgba_to_string(&stop->color);
+					g_string_append(text, temp);
+					g_string_append_c(text, ' ');
+					g_free(temp);
+				}
+
+				/* Add repeation */
+				if(self->gradientRepeat)
+				{
+					g_string_append(text, "repeat ");
+
+					if(self->gradientLength<0.0)
+					{
+						temp=g_strdup_printf("%f", self->gradientLength*-100.0);
+						g_string_append(text, temp);
+						g_string_append_c(text, '%');
+						g_free(temp);
+					}
+						else if(self->gradientLength<1.0)
+						{
+							temp=g_strdup_printf("%f", self->gradientLength);
+							g_string_append(text, temp);
+							g_free(temp);
+						}
+						else
+						{
+							temp=g_strdup_printf("%d", abs((gint)self->gradientLength));
+							g_string_append(text, temp);
+							g_string_append(text, "px");
+							g_free(temp);
+						}
+				}
+					else
+					{
+						g_string_append(text, "no-repeat");
+					}
 			}
 			break;
 
@@ -838,7 +948,7 @@ XfdashboardGradientType xfdashboard_gradient_color_get_gradient_type(const Xfdas
  * Returns: The color of @self or %NULL if @self is %NULL or it is not
  *   of gradient type %XFDASHBOARD_GRADIENT_TYPE_SOLID
  */
-const ClutterColor* xfdashboard_gradient_color_get_solid_color(const XfdashboardGradientColor *self)
+const GdkRGBA* xfdashboard_gradient_color_get_solid_color(const XfdashboardGradientColor *self)
 {
 	g_return_val_if_fail(self, NULL);
 	g_return_val_if_fail(self->type==XFDASHBOARD_GRADIENT_TYPE_SOLID, NULL);
@@ -849,19 +959,19 @@ const ClutterColor* xfdashboard_gradient_color_get_solid_color(const Xfdashboard
 /**
  * xfdashboard_gradient_color_set_solid_color:
  * @self: A #XfdashboardGradientColor
- * @inColor: The #ClutterColor to set as solid color
+ * @inColor: The #GdkRGBA to set as solid color
  *
  * Sets the color of @self to @inColor if it is a solid color type.
  */
-void xfdashboard_gradient_color_set_solid_color(XfdashboardGradientColor *self, const ClutterColor *inColor)
+void xfdashboard_gradient_color_set_solid_color(XfdashboardGradientColor *self, const GdkRGBA *inColor)
 {
 	g_return_if_fail(self);
 	g_return_if_fail(self->type==XFDASHBOARD_GRADIENT_TYPE_SOLID);
 	g_return_if_fail(inColor);
 
 	/* Set new solid color */
-	if(self->solid) clutter_color_free(self->solid);
-	self->solid=clutter_color_copy(inColor);
+	if(self->solid) gdk_rgba_free(self->solid);
+	self->solid=gdk_rgba_copy(inColor);
 }
 
 /**
@@ -932,7 +1042,7 @@ gboolean xfdashboard_gradient_color_get_repeat(const XfdashboardGradientColor *s
  * length of 0.0 means the whole area this gradient pattern is applied to, i.e.
  * the pattern is not repeated.
  *
- * Returns: the length of gradient pattern
+ * Returns: The length of gradient pattern
  */
 gdouble xfdashboard_gradient_color_get_length(const XfdashboardGradientColor *self)
 {
@@ -951,7 +1061,7 @@ gdouble xfdashboard_gradient_color_get_length(const XfdashboardGradientColor *se
  * Sets if gradient pattern of @self is repeated or not repeated as specified
  * at @inRepeat if it is a linear gradient type. The length @inLength can
  * either be specified as fraction (percentage) between 0.0 and -1.0 as a
- * negative value must be used. A positive value defines the length in piexels.
+ * negative value must be used. A positive value defines the length in pixels.
  *
  * If pattern should not be repeated the lenght is set to 0.0 indicating that
  * the gradient pattern should be applied to the whole area.
@@ -989,7 +1099,7 @@ guint xfdashboard_gradient_color_get_number_stops(const XfdashboardGradientColor
  * @self: A #XfdashboardGradientColor
  * @inIndex: The index of stop color to retrieve
  * @outOffset: A return location for the offset or %NULL
- * @outColor: A return location for a #ClutterColor or %NULL
+ * @outColor: A return location for a #GdkRGBA or %NULL
  *
  * Retrieved information of color stop at index @inIndex of @self.
  * If @outOffset is not %NULL then it will contain the offset of
@@ -997,7 +1107,7 @@ guint xfdashboard_gradient_color_get_number_stops(const XfdashboardGradientColor
  * contain the color of the requested color stop. In case of errors
  * the return locations will be untouched.
  */
-void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self, guint inIndex, gdouble *outOffset, ClutterColor *outColor)
+void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self, guint inIndex, gdouble *outOffset, GdkRGBA *outColor)
 {
 	XfdashboardGradientColorStop		*stop;
 
@@ -1013,11 +1123,10 @@ void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self, g
 	if(outOffset) *outOffset=stop->offset;
 	if(outColor)
 	{
-		clutter_color_init(outColor,
-							stop->color.red,
-							stop->color.green,
-							stop->color.blue,
-							stop->color.alpha);
+		outColor->red=stop->color.red;
+		outColor->green=stop->color.green;
+		outColor->blue=stop->color.blue;
+		outColor->alpha=stop->color.alpha;
 	}
 }
 
@@ -1025,7 +1134,7 @@ void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self, g
  * xfdashboard_gradient_color_add_stop:
  * @self: A #XfdashboardGradientColor
  * @inOffset: The offset of new color stop
- * @inColor: A #ClutterColor for new color stop
+ * @inColor: A #GdkRGBA for new color stop
  *
  * Adds a new color stop to @self with offset provided at @inOffset and the
  * color provided at @inColor. The color stop will be inserted in the array
@@ -1039,7 +1148,7 @@ void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self, g
  *
  * Returns: %TRUE if new color stop could be added. %FALSE in case of errors. 
  */
-gboolean xfdashboard_gradient_color_add_stop(XfdashboardGradientColor *self, gdouble inOffset, const ClutterColor *inColor)
+gboolean xfdashboard_gradient_color_add_stop(XfdashboardGradientColor *self, gdouble inOffset, const GdkRGBA *inColor)
 {
 	XfdashboardGradientColorStop		stop;
 	guint								index;
@@ -1066,11 +1175,10 @@ gboolean xfdashboard_gradient_color_add_stop(XfdashboardGradientColor *self, gdo
 
 	/* Set up new color stop */
 	stop.offset=inOffset;
-	clutter_color_init(&stop.color,
-						inColor->red,
-						inColor->green,
-						inColor->blue,
-						inColor->alpha);
+	stop.color.red=inColor->red;
+	stop.color.green=inColor->green;
+	stop.color.blue=inColor->blue;
+	stop.color.alpha=inColor->alpha;;
 	g_array_insert_val(self->stops, index, stop);
 
 	/* Return TRUE for success when adding new color stop */
@@ -1081,15 +1189,15 @@ gboolean xfdashboard_gradient_color_add_stop(XfdashboardGradientColor *self, gdo
  * xfdashboard_gradient_color_interpolate:
  * @self: A #XfdashboardGradientColor
  * @inProgress: the interpolation progress
- * @outColor: A return location for the interpolated color of type #ClutterColor
+ * @outColor: A return location for the interpolated color of type #GdkRGBA
  *
  * Interpolates the color of a gradient between the color stops of @self using
  * the progress as provided at @inProgress. The interpolated color is store
  * at the return location provided by @outColor.
  */
-void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self, gdouble inProgress, ClutterColor *outColor)
+void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self, gdouble inProgress, GdkRGBA *outColor)
 {
-	guint							index;
+	guint								index;
 	XfdashboardGradientColorStop		*iter;
 	XfdashboardGradientColorStop		*iterPrevious;
 
@@ -1113,11 +1221,10 @@ void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self
 		 */
 		if(iter->offset==inProgress)
 		{
-			clutter_color_init(outColor,
-								iter->color.red,
-								iter->color.green,
-								iter->color.blue,
-								iter->color.alpha);
+			outColor->red=iter->color.red;
+			outColor->green=iter->color.green;
+			outColor->blue=iter->color.blue;
+			outColor->alpha=iter->color.alpha;;
 			return;
 		};
 
@@ -1132,8 +1239,13 @@ void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self
 			/* Calculate progress between both color stops */
 			realProgress=(inProgress- iterPrevious->offset) / (iter->offset - iterPrevious->offset);
 
-			/* Interpolate color by progress between both color stops */
-			clutter_color_interpolate(&iterPrevious->color, &iter->color, realProgress, outColor);
+			/* Interpolate color by progress between both color stops, i.e
+			 * compute mixed color by factor.
+			 */
+			outColor->red=iterPrevious->color.red+(iter->color.red-iterPrevious->color.red)*realProgress;
+			outColor->green=iterPrevious->color.green+(iter->color.green-iterPrevious->color.green)*realProgress;
+			outColor->blue=iterPrevious->color.blue+(iter->color.blue-iterPrevious->color.blue)*realProgress;
+			outColor->alpha=iterPrevious->color.alpha+(iter->color.alpha-iterPrevious->color.alpha)*realProgress;
 
 			return;
 		}
@@ -1152,10 +1264,10 @@ void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self
 struct _XfdashboardParamSpecGradientColor
 {
 	/*< private >*/
-	GParamSpec					parent_instance;
+	GParamSpec							parent_instance;
 
 	/*< public >*/
-	XfdashboardGradientColor		*defaultValue;
+	XfdashboardGradientColor			*defaultValue;
 };
 
 /* Initialize param spec for XfdashboardGradientColor */

@@ -1,6 +1,5 @@
 /*
- * popup-menu: A pop-up menu with entries performing an action when an entry
- *             was clicked
+ * popup-menu: A pop-up menu with menu items
  * 
  * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
  * 
@@ -29,11 +28,13 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <libxfdashboard/background.h>
+#include <libxfdashboard/actor.h>
+#include <libxfdashboard/image-info.h>
 #include <libxfdashboard/popup-menu-item.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_POPUP_MENU				(xfdashboard_popup_menu_get_type())
 #define XFDASHBOARD_POPUP_MENU(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_POPUP_MENU, XfdashboardPopupMenu))
 #define XFDASHBOARD_IS_POPUP_MENU(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_POPUP_MENU))
@@ -55,7 +56,7 @@ struct _XfdashboardPopupMenu
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground				parent_instance;
+	XfdashboardActor					parent_instance;
 
 	/* Private structure */
 	XfdashboardPopupMenuPrivate			*priv;
@@ -70,62 +71,46 @@ struct _XfdashboardPopupMenuClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass			parent_class;
+	XfdashboardActorClass				parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
 	void (*activated)(XfdashboardPopupMenu *self);
-	void (*cancelled)(XfdashboardPopupMenu *self);
-
-	void (*item_activated)(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
-
-	void (*item_added)(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
-	void (*item_removed)(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
+	void (*done)(XfdashboardPopupMenu *self);
 };
 
 /* Public API */
-GType xfdashboard_popup_menu_get_type(void);
+GType xfdashboard_popup_menu_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_popup_menu_new(void);
-ClutterActor* xfdashboard_popup_menu_new_for_source(ClutterActor *inSource);
+GtkWidget* xfdashboard_popup_menu_new(GtkWidget *inSource);
 
-gboolean xfdashboard_popup_menu_get_destroy_on_cancel(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_destroy_on_cancel(XfdashboardPopupMenu *self, gboolean inDestroyOnCancel);
-
-ClutterActor* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_source(XfdashboardPopupMenu *self, ClutterActor *inSource);
+GtkWidget* xfdashboard_popup_menu_get_source(XfdashboardPopupMenu *self);
+void xfdashboard_popup_menu_set_source(XfdashboardPopupMenu *self, GtkWidget *inSource);
 
 gboolean xfdashboard_popup_menu_get_show_title(XfdashboardPopupMenu *self);
 void xfdashboard_popup_menu_set_show_title(XfdashboardPopupMenu *self, gboolean inShowTitle);
 
 const gchar* xfdashboard_popup_menu_get_title(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_title(XfdashboardPopupMenu *self, const gchar *inMarkupTitle);
+void xfdashboard_popup_menu_set_title(XfdashboardPopupMenu *self, const gchar *inTitle);
 
-gboolean xfdashboard_popup_menu_get_show_title_icon(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_show_title_icon(XfdashboardPopupMenu *self, gboolean inShowTitleIcon);
+XfdashboardImageInfo* xfdashboard_popup_menu_get_title_icon(XfdashboardPopupMenu *self);
+void xfdashboard_popup_menu_set_title_icon(XfdashboardPopupMenu *self, XfdashboardImageInfo *inImageInfo);
 
-const gchar* xfdashboard_popup_menu_get_title_icon_name(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_title_icon_name(XfdashboardPopupMenu *self, const gchar *inIconName);
+void xfdashboard_popup_menu_add_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
+void xfdashboard_popup_menu_insert_item_after(XfdashboardPopupMenu *self,
+												 XfdashboardPopupMenuItem *inMenuItem,
+												 XfdashboardPopupMenuItem *inPreviousItem);
+void xfdashboard_popup_menu_insert_item_before(XfdashboardPopupMenu *self,
+												 XfdashboardPopupMenuItem *inMenuItem,
+												 XfdashboardPopupMenuItem *inNextItem);
+void xfdashboard_popup_menu_insert_item_at_index(XfdashboardPopupMenu *self,
+												 XfdashboardPopupMenuItem *inMenuItem,
+												 gint inIndex);
+void xfdashboard_popup_menu_remove_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
+void xfdashboard_popup_menu_remove_all_items(XfdashboardPopupMenu *self);
 
-GIcon* xfdashboard_popup_menu_get_title_gicon(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_set_title_gicon(XfdashboardPopupMenu *self, GIcon *inIcon);
-
-
-gint xfdashboard_popup_menu_add_item(XfdashboardPopupMenu *self,
-										XfdashboardPopupMenuItem *inMenuItem);
-gint xfdashboard_popup_menu_insert_item(XfdashboardPopupMenu *self,
-										XfdashboardPopupMenuItem *inMenuItem,
-										gint inIndex);
-gboolean xfdashboard_popup_menu_move_item(XfdashboardPopupMenu *self,
-											XfdashboardPopupMenuItem *inMenuItem,
-											gint inIndex);
-XfdashboardPopupMenuItem* xfdashboard_popup_menu_get_item(XfdashboardPopupMenu *self, gint inIndex);
-gint xfdashboard_popup_menu_get_item_index(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
-gboolean xfdashboard_popup_menu_remove_item(XfdashboardPopupMenu *self, XfdashboardPopupMenuItem *inMenuItem);
-
-
-void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self);
-void xfdashboard_popup_menu_cancel(XfdashboardPopupMenu *self);
+void xfdashboard_popup_menu_activate(XfdashboardPopupMenu *self, gint inX, gint inY);
+void xfdashboard_popup_menu_done(XfdashboardPopupMenu *self);
 
 G_END_DECLS
 

@@ -1,7 +1,7 @@
 project(
   'xfdashboard',
   'c',
-version : '1.1.0-dev',
+version : '1.89.0-dev',
   license : 'GPL-2.0-or-later',
   meson_version : '>= 0.54.0',
   default_options : ['c_std=gnu11', 'buildtype=debugoptimized', 'warning_level=2']
@@ -9,7 +9,7 @@ version : '1.1.0-dev',
 
 project_namespace = 'apps'
 pkgdatadir = get_option('prefix') / get_option('datadir') / meson.project_name()
-copyright_year = '2025'
+copyright_year = '2026'
 
 cc = meson.get_compiler('c')
 pkgconfig = import('pkgconfig')
@@ -17,31 +17,23 @@ gnome = import('gnome')
 i18n = import('i18n')
 
 dependency_versions = {
-  'libwnck': '>= 3.0',
   'glib': '>= 2.66',
-  'gtk': '>= 3.22.0',
+  'gtk': '>= 4.12.0',
   'xfce4': '>= 4.16.0',
-  'cogl': '>= 1.18.0',
-  'clutter': '>= 1.24.0',
   'x11': '>= 1.6.7',
   'xcomposite': '>= 0.2',
   'xdamage': '>= 1.1.5',
   'xinerama': '>= 1.1.4',
 }
 
-libwnck = dependency('libwnck-3.0', version: dependency_versions['libwnck'])
 glib = dependency('glib-2.0', version: dependency_versions['glib'])
 gio = dependency('gio-2.0', version: dependency_versions['glib'])
 gio_unix = dependency('gio-unix-2.0', version: dependency_versions['glib'])
-gtk = dependency('gtk+-3.0', version: dependency_versions['gtk'])
+gmodule = dependency('gmodule-2.0', version: dependency_versions['glib'])
+gtk = dependency('gtk4', version: dependency_versions['gtk'])
 garcon = dependency('garcon-1', version: dependency_versions['xfce4'])
 xfconf = dependency('libxfconf-0', version: dependency_versions['xfce4'])
-libxfce4ui = dependency('libxfce4ui-2', version: dependency_versions['xfce4'])
 libxfce4util = dependency('libxfce4util-1.0', version: dependency_versions['xfce4'])
-cogl = dependency('cogl-1.0', version: dependency_versions['cogl'])
-clutter = dependency('clutter-1.0', version: dependency_versions['clutter'])
-clutter_cogl = dependency('clutter-cogl-1.0', version: dependency_versions['clutter'])
-clutter_gdk = dependency('clutter-gdk-1.0', version: dependency_versions['clutter'], required: get_option('clutter-gdk'))
 x11 = dependency('x11', version: dependency_versions['x11'])
 xcomposite = dependency('xcomposite', version: dependency_versions['xcomposite'], required: get_option('xcomposite'))
 xdamage = dependency('xdamage', version: dependency_versions['xdamage'], required: get_option('xdamage'))
@@ -51,9 +43,6 @@ libm = cc.find_library('m', required: true)
 
 feature_cflags = []
 
-if clutter_gdk.found()
-  feature_cflags += '-DHAVE_BACKEND_GDK=1'
-endif
 if xcomposite.found()
   feature_cflags += '-DHAVE_XCOMPOSITE=1'
 endif
@@ -162,7 +151,5 @@ xfce_revision_h = vcs_tag(
 subdir('data')
 subdir('common')
 subdir('libxfdashboard')
-subdir('settings')
 subdir('xfdashboard')
-subdir('plugins')
 subdir('po')

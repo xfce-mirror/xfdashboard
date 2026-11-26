@@ -1,7 +1,7 @@
 /*
  * application: The xfdashboard application
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,19 +21,16 @@
  * 
  */
 
-#ifdef HAVE_XFCE_REVISION_H
-#include "xfce-revision.h"
+#ifdef HAVE_CONFIG_H
+#include "config.h"
 #endif
 
 #include "application.h"
 
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
-#include <libxfce4ui/libxfce4ui.h>
 
 #include <common/xfconf-settings.h>
-#include <libxfdashboard/core.h>
-#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
@@ -47,8 +44,9 @@ struct _XfdashboardApplicationPrivate
 	gboolean							forcedNewInstance;
 
 	XfdashboardCore						*core;
+	GtkWidget							*window;
 
-	XfceSMClient						*sessionManagementClient;
+	// TODO: XfceSMClient						*sessionManagementClient;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardApplication,
@@ -103,11 +101,11 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 		/* If application is told to quit, set the restart style to something
 		 * when it won't restart itself.
 		 */
-		if(priv->sessionManagementClient &&
-			XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		{
-			xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		}
+		// TODO: if(priv->sessionManagementClient &&
+			// TODO: XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
+		// TODO: {
+			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
+		// TODO: }
 
 		/* Really quit application here and now */
 		if(priv->initialized)
@@ -131,16 +129,16 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 }
 
 /* The session is going to quit */
-static void _xfdashboard_application_on_session_quit(XfdashboardApplication *self,
-														gpointer inUserData)
-{
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-	g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
+// TODO: static void _xfdashboard_application_on_session_quit(XfdashboardApplication *self,
+														// TODO: gpointer inUserData)
+// TODO: {
+	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+	// TODO: g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
 
-	/* Force application to quit */
-	XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
-	_xfdashboard_application_quit_intern(self, TRUE);
-}
+	// TODO: /* Force application to quit */
+	// TODO: XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
+	// TODO: _xfdashboard_application_quit_intern(self, TRUE);
+// TODO: }
 
 /* The core instance asks for suspend/resume support */
 static gboolean _xfdashboard_application_on_core_can_suspend(XfdashboardApplication *self, gpointer inUserData)
@@ -171,6 +169,17 @@ static void _xfdashboard_application_on_simple_action_quit(XfdashboardApplicatio
 
 	/* Force quit */
 	_xfdashboard_application_quit_intern(self, TRUE);
+}
+
+/* The application was closed */
+static void _xfdashboard_application_on_window_closed(XfdashboardApplication *self,
+														gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+	g_return_if_fail(GTK_IS_WINDOW(inUserData));
+
+	/* Quit application */
+	_xfdashboard_application_quit_intern(self, FALSE);
 }
 
 /* Create and set up settings object for xfdashboard */
@@ -365,8 +374,13 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 {
 	XfdashboardApplicationPrivate	*priv;
 	GError							*error;
-	XfceSMClientRestartStyle		sessionManagementRestartStyle;
+	// TODO: XfceSMClientRestartStyle		sessionManagementRestartStyle;
 	XfdashboardSettings				*settings;
+	XfdashboardStage				*stage;
+	GtkRequisition					naturalSize;
+#ifdef DEBUG
+	gchar							*title;
+#endif
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION(self), FALSE);
 
@@ -374,22 +388,22 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 	error=NULL;
 
 	/* Set up the session management */
-	g_assert(priv->sessionManagementClient==NULL);
+	// TODO: g_assert(priv->sessionManagementClient==NULL);
 
-	sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_IMMEDIATELY;
-	if(priv->forcedNewInstance) sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_NORMAL;
+	// TODO: sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_IMMEDIATELY;
+	// TODO: if(priv->forcedNewInstance) sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_NORMAL;
 
-	priv->sessionManagementClient=xfce_sm_client_get();
-	xfce_sm_client_set_priority(priv->sessionManagementClient, XFCE_SM_CLIENT_PRIORITY_DEFAULT);
-	xfce_sm_client_set_restart_style(priv->sessionManagementClient, sessionManagementRestartStyle);
-	g_signal_connect_swapped(priv->sessionManagementClient, "quit", G_CALLBACK(_xfdashboard_application_on_session_quit), self);
+	// TODO: priv->sessionManagementClient=xfce_sm_client_get();
+	// TODO: xfce_sm_client_set_priority(priv->sessionManagementClient, XFCE_SM_CLIENT_PRIORITY_DEFAULT);
+	// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, sessionManagementRestartStyle);
+	// TODO: g_signal_connect_swapped(priv->sessionManagementClient, "quit", G_CALLBACK(_xfdashboard_application_on_session_quit), self);
 
-	if(!xfce_sm_client_connect(priv->sessionManagementClient, &error))
-	{
-		g_warning("Failed to connect to session manager: %s",
-					(error && error->message) ? error->message : "unknown error");
-		g_clear_error(&error);
-	}
+	// TODO: if(!xfce_sm_client_connect(priv->sessionManagementClient, &error))
+	// TODO: {
+		// TODO: g_warning("Failed to connect to session manager: %s",
+					// TODO: (error && error->message) ? error->message : "unknown error");
+		// TODO: g_clear_error(&error);
+	// TODO: }
 
 	/* Set up core instance */
 	g_assert(priv->core==NULL);
@@ -421,18 +435,35 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 		return(FALSE);
 	}
 
+	/* Create and set up application window */
+	stage=xfdashboard_core_get_stage();
+	gtk_widget_get_preferred_size(GTK_WIDGET(stage), NULL, &naturalSize);
+
+	priv->window=gtk_window_new();
+#ifdef DEBUG
+	title=g_strdup_printf("%s-%s", PACKAGE_NAME, PACKAGE_VERSION);
+	gtk_window_set_title(GTK_WINDOW(priv->window), title);
+	g_free(title);
+#else
+	gtk_window_set_title(GTK_WINDOW(priv->window), PACKAGE_NAME);
+#endif
+	gtk_window_set_child(GTK_WINDOW(priv->window), GTK_WIDGET(stage));
+	gtk_window_set_resizable(GTK_WINDOW(priv->window), TRUE);
+
+	g_signal_connect_swapped(priv->window,
+								"destroy",
+								G_CALLBACK(_xfdashboard_application_on_window_closed),
+								self);
+
 	return(TRUE);
 }
 
 /* Switch to requested view */
 static void _xfdashboard_application_switch_to_view(XfdashboardApplication *self, const gchar *inInternalViewName)
 {
-	XfdashboardApplicationPrivate	*priv;
 	XfdashboardStage				*stage;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-
-	priv=self->priv;
 
 	/* If no view name was specified then do nothing and return immediately */
 	if(!inInternalViewName ||
@@ -447,14 +478,14 @@ static void _xfdashboard_application_switch_to_view(XfdashboardApplication *self
 						"Trying to switch to view '%s'",
 						inInternalViewName);
 
-	stage=xfdashboard_core_get_stage(priv->core);
+	stage=xfdashboard_core_get_stage();
 	if(!stage)
 	{
 		g_critical("No stage found to switch to view '%s'", inInternalViewName);
 		return;
 	}
 
-	xfdashboard_stage_set_switch_to_view(stage, inInternalViewName);
+	// TODO: xfdashboard_stage_set_switch_to_view(stage, inInternalViewName);
 }
 
 /* Handle command-line on primary instance */
@@ -497,14 +528,10 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 	optionVersion=FALSE;
 
 	/* Setup command-line options */
-	context=g_option_context_new("");
-	gchar buf[1024];
-	g_snprintf(buf, sizeof(buf), _("A Gnome Shell like dashboard for Xfce4 - version %s"), VERSION_FULL);
-	g_option_context_set_summary(context, buf);
+	context=g_option_context_new(N_(""));
+	g_option_context_set_summary(context, N_("A Gnome Shell like dashboard for Xfce4 - version " PACKAGE_VERSION));
 	g_option_context_set_translation_domain(context, GETTEXT_PACKAGE);
-	g_option_context_add_group(context, gtk_get_option_group(TRUE));
-	g_option_context_add_group(context, clutter_get_option_group_without_init());
-	g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
+	// TODO: g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
 	g_option_context_add_main_entries(context, entries, GETTEXT_PACKAGE);
 
 #ifdef DEBUG
@@ -546,7 +573,7 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 		/* One exception is "--version" */
 		if(optionVersion)
 		{
-			g_print("Remote instance: %s-%s\n", PACKAGE_NAME, VERSION_FULL);
+			g_print("Remote instance: %s-%s\n", PACKAGE_NAME, PACKAGE_VERSION);
 		}
 
 		/* Release allocated resources */
@@ -660,12 +687,12 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 	{
 		if(priv->isDaemon)
 		{
-			g_print("Daemon instance: %s-%s\n", PACKAGE_NAME, VERSION_FULL);
+			g_print("Daemon instance: %s-%s\n", PACKAGE_NAME, PACKAGE_VERSION);
 			return(XFDASHBOARD_APPLICATION_ERROR_NONE);
 		}
 			else
 			{
-				g_print("Version: %s-%s\n", PACKAGE_NAME, VERSION_FULL);
+				g_print("Version: %s-%s\n", PACKAGE_NAME, PACKAGE_VERSION);
 				return(XFDASHBOARD_APPLICATION_ERROR_QUIT);
 			}
 	}
@@ -719,19 +746,15 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 		/* Show application if not started daemonized */
 		if(!priv->isDaemon)
 		{
-			XfdashboardStage* 		stage;
-
-			/* Get stage to show */
-			stage=xfdashboard_core_get_stage(priv->core);
-			if(!stage)
+			/* Show stage */
+			if(!priv->window)
 			{
 				g_critical("No stage available to show at start-up of standalone application");
 
 				return(XFDASHBOARD_APPLICATION_ERROR_FAILED);
 			}
 
-			/* Show stage */
-			clutter_actor_show(CLUTTER_ACTOR(stage));
+			gtk_window_present(GTK_WINDOW(priv->window));
 		}
 
 		/* Take extra reference on the application to keep application in
@@ -898,26 +921,34 @@ static void _xfdashboard_application_dispose(GObject *inObject)
 	XfdashboardApplicationPrivate	*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->window)
+	{
+		g_signal_handlers_disconnect_by_data(priv->window, self);
+		gtk_window_destroy(GTK_WINDOW(priv->window));
+		priv->window=NULL;
+	}
+
 	if(priv->core)
 	{
+		g_signal_handlers_disconnect_by_data(priv->core, self);
 		g_object_unref(priv->core);
 		priv->core=NULL;
 	}
 
 	/* Shutdown session management */
-	if(priv->sessionManagementClient)
-	{
-		/* This instance looks like to be disposed normally and not like a crash
-		 * so set the restart style at session management to something that it
-		 * will not restart itself but shutting down.
-		 */
-		if(XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		{
-			xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		}
+	// TODO: if(priv->sessionManagementClient)
+	// TODO: {
+		// TODO: /* This instance looks like to be disposed normally and not like a crash
+		 // TODO: * so set the restart style at session management to something that it
+		 // TODO: * will not restart itself but shutting down.
+		 // TODO: */
+		// TODO: if(XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
+		// TODO: {
+			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
+		// TODO: }
 
-		priv->sessionManagementClient=NULL;
-	}
+		// TODO: priv->sessionManagementClient=NULL;
+	// TODO: }
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_application_parent_class)->dispose(inObject);
@@ -989,8 +1020,10 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
 	/* Set default values */
 	priv->isDaemon=FALSE;
 	priv->initialized=FALSE;
-	priv->sessionManagementClient=NULL;
+	// TODO: priv->sessionManagementClient=NULL;
 	priv->forcedNewInstance=FALSE;
+	priv->core=NULL;
+	priv->window=NULL;
 
 	/* Add callable DBUS actions for this application */
 	action=g_simple_action_new("Quit", NULL);
@@ -1007,7 +1040,7 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
  *
  * Creates an instance of #XfdashboardApplication.
  *
- * Return value: (transfer none): The instance of #XfdashboardApplication.
+ * Returns: (transfer full): The instance of #XfdashboardApplication.
  */
 XfdashboardApplication* xfdashboard_application_new(void)
 {
@@ -1050,8 +1083,8 @@ XfdashboardApplication* xfdashboard_application_new(void)
  *
  * Checks if application is running in background (daemon mode).
  *
- * Return value: %TRUE if @self is running in background and
- *   %FALSE if it is running as standalone application.
+ * Returns: %TRUE if @self is running in background and %FALSE if it is running
+ *   as standalone application.
  */
 gboolean xfdashboard_application_is_daemonized(XfdashboardApplication *self)
 {
@@ -1064,9 +1097,8 @@ gboolean xfdashboard_application_is_daemonized(XfdashboardApplication *self)
  * xfdashboard_application_quit_forced:
  * @self: A #XfdashboardApplication
  *
- * Quits @self regardless if it is running as standalone application
- * or in daemon mode. The application is really quitted after calling
- * this function.
+ * Quits @self regardless if it is running as standalone application or in
+ * daemon mode. The application is really quitted after calling this function.
  */
 void xfdashboard_application_quit_forced(XfdashboardApplication *self)
 {

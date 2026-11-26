@@ -1,57 +1,60 @@
 /*
- * view: Abstract class for views, optional with scrollbars
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * view: Abstract class for views
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:view
+ * @short_description: An abstract base class for all views
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * The #XfdashboardView is an abstract class which all views must be a subclass
+ * from. It provides a common framework to manage the state, activation,
+ * properties and signals.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/view.h>
 
 #include <glib/gi18n-lib.h>
-#include <gtk/gtk.h>
 
-#include <libxfdashboard/marshal.h>
-#include <libxfdashboard/image-content.h>
-#include <libxfdashboard/utils.h>
-#include <libxfdashboard/focus-manager.h>
-#include <libxfdashboard/viewpad.h>
-#include <libxfdashboard/core.h>
 #include <libxfdashboard/enums.h>
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/stylable.h>
+#include <libxfdashboard/view-embeddable.h>
+#include <libxfdashboard/debug.h>
 
 
 /* Define this class in GObject system */
 struct _XfdashboardViewPrivate
 {
 	/* Properties related */
-	gchar					*viewID;
-
-	gchar					*viewName;
-
-	gchar					*viewIcon;
-	ClutterContent			*viewIconImage;
-
-	XfdashboardViewFitMode	fitMode;
-
-	gboolean				isEnabled;
-
-	/* Layout manager */
-	guint					signalChangedID;
+	gchar						*viewID;
+	gchar						*viewName;
+	XfdashboardImageInfo		*viewIcon;
+	XfdashboardViewFitMode		fitMode;
+	gboolean					isEnabled;
 };
 
 G_DEFINE_ABSTRACT_TYPE_WITH_PRIVATE(XfdashboardView,
@@ -92,10 +95,6 @@ enum
 	SIGNAL_NAME_CHANGED,
 	SIGNAL_ICON_CHANGED,
 
-	SIGNAL_SCROLL_TO,
-	SIGNAL_CHILD_NEEDS_SCROLL,
-	SIGNAL_CHILD_ENSURE_VISIBLE,
-
 	ACTION_VIEW_ACTIVATE,
 
 	SIGNAL_LAST
@@ -103,107 +102,100 @@ enum
 
 static guint XfdashboardViewSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
 
-/* Find viewpad which contains this view */
-static XfdashboardViewpad* _xfdashboard_view_find_viewpad(XfdashboardView *self)
+/* Find the widget embedding this view, i.e. the widget implementing the
+ * view embeddable interface and contains this view object.
+ */
+static XfdashboardViewEmbeddable* _xfdashboard_view_find_view_embedder(XfdashboardView *self)
 {
-	ClutterActor				*viewpad;
+	GtkWidget					*widget;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
 
-	/* Iterate through parent actors and for each viewpad found
-	 * check if it contains this view.
+	/* Iterate through parent widgets and for each one found, implementing the
+	 * view embeddable interface, check if it contains this view.
 	 */
-	viewpad=clutter_actor_get_parent(CLUTTER_ACTOR(self));
-	while(viewpad)
+	widget=gtk_widget_get_parent(GTK_WIDGET(self));
+	while(widget)
 	{
-		/* Check if this parent actor is a viewpad and
-		 * if it contains this view.
+		/* Check if this parent actor implements the view embeddable interface
+		 *  and contains this view.
 		 */
-		if(XFDASHBOARD_IS_VIEWPAD(viewpad) &&
-			xfdashboard_viewpad_has_view(XFDASHBOARD_VIEWPAD(viewpad), self))
+		if(XFDASHBOARD_IS_VIEW_EMBEDDABLE(widget) &&
+			xfdashboard_view_embeddable_has_view(XFDASHBOARD_VIEW_EMBEDDABLE(widget), self))
 		{
-			/* Viewpad found so return it */
-			return(XFDASHBOARD_VIEWPAD(viewpad));
+			/* We found the widget responsible to handle this view, return it */
+			return(XFDASHBOARD_VIEW_EMBEDDABLE(widget));
 		}
 
 		/* Continue with next parent actor */
-		viewpad=clutter_actor_get_parent(viewpad);
+		widget=gtk_widget_get_parent(widget);
 	}
 
-	/* If we get here the viewpad could not be found so return NULL */
+	/* If we get here, no appropiate widget not be found, so return NULL */
 	return(NULL);
 }
 
-/* Action signal to close currently selected window was emitted */
-static gboolean _xfdashboard_view_activate(XfdashboardView *self,
-											XfdashboardFocusable *inSource,
-											const gchar *inAction,
-											ClutterEvent *inEvent)
+/* Action signal to activate (switch to) this view was emitted */
+static gboolean _xfdashboard_view_activate_view(XfdashboardView *self,
+												XfdashboardFocusable *inSource,
+												const gchar *inAction)
 {
-	XfdashboardViewPrivate		*priv;
-	XfdashboardViewpad			*viewpad;
-	XfdashboardFocusManager		*focusManager;
+	gboolean		activated;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), GDK_EVENT_PROPAGATE);
 
-	priv=self->priv;
-
-	/* Only enabled views can be activated */
-	if(!priv->isEnabled) return(CLUTTER_EVENT_STOP);
-
-	/* Find viewpad which contains this view */
-	viewpad=_xfdashboard_view_find_viewpad(self);
-	if(!viewpad) return(CLUTTER_EVENT_STOP);
-
-	/* Activate view at viewpad if this view is not the active one */
-	if(xfdashboard_viewpad_get_active_view(viewpad)!=self)
-	{
-		xfdashboard_viewpad_set_active_view(viewpad, self);
-	}
-
-	/* Set focus to view if it has not the focus */
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
-	if(XFDASHBOARD_IS_FOCUSABLE(self) &&
-		!xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(self)))
-	{
-		xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(self));
-	}
-	g_object_unref(focusManager);
+	/* Activate view */
+	activated=xfdashboard_view_activate(self);
 
 	/* Action handled */
-	return(CLUTTER_EVENT_STOP);
+	return(activated ? GDK_EVENT_STOP : GDK_EVENT_PROPAGATE);
 }
 
 /* This view was enabled */
 static void _xfdashboard_view_enabled(XfdashboardView *self)
 {
-	XfdashboardViewpad			*viewpad;
-
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
-	/* If view is not a child of a viewpad show view actor directly */
-	viewpad=_xfdashboard_view_find_viewpad(self);
-	if(!viewpad)
-	{
-		clutter_actor_show(CLUTTER_ACTOR(self));
-	}
+	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
+	 * and we have to fallback to a default behaviour, i.e. showing this widget.
+	 */
+	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
 }
 
 /* This view was disabled */
 static void _xfdashboard_view_disabled(XfdashboardView *self)
 {
-	XfdashboardViewpad			*viewpad;
-
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
-	/* If view is not a child of a viewpad hide view actor directly */
-	viewpad=_xfdashboard_view_find_viewpad(self);
-	if(!viewpad)
-	{
-		clutter_actor_hide(CLUTTER_ACTOR(self));
-	}
+	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
+	 * and we have to fallback to a default behaviour, i.e. hiding this widget.
+	 */
+	gtk_widget_set_visible(GTK_WIDGET(self), FALSE);
+}
+
+/* This view was activated */
+static void _xfdashboard_view_activated(XfdashboardView *self)
+{
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+
+	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
+	 * and we have to fallback to a default behaviour, i.e. showing this widget.
+	 */
+	gtk_widget_set_visible(GTK_WIDGET(self), TRUE);
+}
+
+/* This view was deactivated */
+static void _xfdashboard_view_deactivated(XfdashboardView *self)
+{
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+
+	/* If we get here, no signal handler handled this signal (e.g. the viewpad)
+	 * and we have to fallback to a default behaviour, i.e. hiding this widget.
+	 */
+	gtk_widget_set_visible(GTK_WIDGET(self), FALSE);
 }
 
 /* Set view ID */
@@ -226,6 +218,7 @@ static void _xfdashboard_view_set_id(XfdashboardView *self, const gchar *inID)
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_ID]);
 	}
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -250,28 +243,22 @@ static void _xfdashboard_view_dispose(GObject *inObject)
 
 	if(priv->viewIcon)
 	{
-		g_free(priv->viewIcon);
+		xfdashboard_image_info_unref(priv->viewIcon);
 		priv->viewIcon=NULL;
-	}
-
-	if(priv->viewIconImage)
-	{
-		g_object_unref(priv->viewIconImage);
-		priv->viewIconImage=NULL;
 	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_view_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_view_set_property(GObject *inObject,
 											guint inPropID,
 											const GValue *inValue,
 											GParamSpec *inSpec)
 {
 	XfdashboardView		*self=XFDASHBOARD_VIEW(inObject);
-	
+
 	switch(inPropID)
 	{
 		case PROP_VIEW_ID:
@@ -283,11 +270,11 @@ static void _xfdashboard_view_set_property(GObject *inObject,
 			break;
 			
 		case PROP_VIEW_ICON:
-			xfdashboard_view_set_icon(self, g_value_get_string(inValue));
+			xfdashboard_view_set_icon(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		case PROP_VIEW_FIT_MODE:
-			xfdashboard_view_set_view_fit_mode(self, (XfdashboardViewFitMode)g_value_get_enum(inValue));
+			xfdashboard_view_set_view_fit_mode(self, g_value_get_enum(inValue));
 			break;
 
 		case PROP_ENABLED:
@@ -300,6 +287,7 @@ static void _xfdashboard_view_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_view_get_property(GObject *inObject,
 											guint inPropID,
 											GValue *outValue,
@@ -318,7 +306,7 @@ static void _xfdashboard_view_get_property(GObject *inObject,
 			break;
 
 		case PROP_VIEW_ICON:
-			g_value_set_string(outValue, self->priv->viewIcon);
+			xfdashboard_value_set_image_info(outValue, self->priv->viewIcon);
 			break;
 
 		case PROP_VIEW_FIT_MODE:
@@ -341,19 +329,25 @@ static void _xfdashboard_view_get_property(GObject *inObject,
  */
 static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
+	klass->activated=_xfdashboard_view_activated;
+	klass->deactivated=_xfdashboard_view_deactivated;
+	klass->enabled=_xfdashboard_view_enabled;
+	klass->disabled=_xfdashboard_view_disabled;
+	klass->view_activate=_xfdashboard_view_activate_view;
+
 	gobjectClass->set_property=_xfdashboard_view_set_property;
 	gobjectClass->get_property=_xfdashboard_view_get_property;
 	gobjectClass->dispose=_xfdashboard_view_dispose;
 
-	klass->view_activate=_xfdashboard_view_activate;
-	klass->enabled=_xfdashboard_view_enabled;
-	klass->disabled=_xfdashboard_view_disabled;
-
 	/* Define properties */
+	/**
+	* XfdashboardView:view-id:
+	*
+	* The unique internal ID of view used for registration and references.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_ID]=
 		g_param_spec_string("view-id",
 							"View ID",
@@ -361,6 +355,11 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 							NULL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
 
+	/**
+	* XfdashboardView:view-name:
+	*
+	* The display name of view.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_NAME]=
 		g_param_spec_string("view-name",
 							"View name",
@@ -368,34 +367,56 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 							NULL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:view-icon:
+	*
+	* The image info used to load and to display the icon of view.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_ICON]=
-		g_param_spec_string("view-icon",
-							"View icon",
-							"Icon of view used to display. Icon name can be a themed icon name or file name",
-							NULL,
-							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		xfdashboard_param_spec_image_info("view-icon",
+											"View icon",
+											"The image info for the icon of view used to display",
+											G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:view-fit-mode:
+	*
+	* Whether the view should be fit into view embedder and in which directions
+	* it should fit.
+	*/
 	XfdashboardViewProperties[PROP_VIEW_FIT_MODE]=
 		g_param_spec_enum("view-fit-mode",
 							"View fit mode",
-							"Defines if view should be fit into viewpad and in which directions it should fit into it",
+							"Whether the view should be fit into view embedder and in which directions it should fit",
 							XFDASHBOARD_TYPE_VIEW_FIT_MODE,
 							XFDASHBOARD_VIEW_FIT_MODE_NONE,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	* XfdashboardView:enabled:
+	*
+	* A flag indicating if view is enabled and activable.
+	*/
 	XfdashboardViewProperties[PROP_ENABLED]=
 		g_param_spec_boolean("enabled",
 								"Enabled",
-								"This flag indicates if is view is enabled and activable",
+								"This flag indicates if view is enabled and activable",
 								TRUE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardViewProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardViewProperties[PROP_VIEW_ICON]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewProperties[PROP_VIEW_NAME]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardViewProperties[PROP_VIEW_ICON]);
 
 	/* Define signals */
+	/**
+	 * XfdashboardView::activating:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::activated signal is emitted when the view is going to be activated.
+	 */
 	XfdashboardViewSignals[SIGNAL_ACTIVATING]=
 		g_signal_new("activating",
 						G_TYPE_FROM_CLASS(klass),
@@ -407,6 +428,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::activated:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::activated signal is emitted when the view was activated.
+	 */
 	XfdashboardViewSignals[SIGNAL_ACTIVATED]=
 		g_signal_new("activated",
 						G_TYPE_FROM_CLASS(klass),
@@ -418,6 +445,13 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::deactivating:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::deactivating signal is emitted when the view is going to be
+	 * deactivated.
+	 */
 	XfdashboardViewSignals[SIGNAL_DEACTIVATING]=
 		g_signal_new("deactivating",
 						G_TYPE_FROM_CLASS(klass),
@@ -429,6 +463,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::deactivated:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::deactivated signal is emitted when the view was deactivated.
+	 */
 	XfdashboardViewSignals[SIGNAL_DEACTIVATED]=
 		g_signal_new("deactivated",
 						G_TYPE_FROM_CLASS(klass),
@@ -440,6 +480,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::enabling:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::enabling signal is emitted when the view is going to be enabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_ENABLING]=
 		g_signal_new("enabling",
 						G_TYPE_FROM_CLASS(klass),
@@ -451,6 +497,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::enabled:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::enabled signal is emitted when the view was enabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_ENABLED]=
 		g_signal_new("enabled",
 						G_TYPE_FROM_CLASS(klass),
@@ -462,6 +514,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::disabling:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::disabling signal is emitted when the view is going to be disabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_DISABLING]=
 		g_signal_new("disabling",
 						G_TYPE_FROM_CLASS(klass),
@@ -473,6 +531,12 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::disabled:
+	 * @self: The #XfdashboardView
+	 *
+	 * The ::disabled signal is emitted when the view was disabled.
+	 */
 	XfdashboardViewSignals[SIGNAL_DISABLED]=
 		g_signal_new("disabled",
 						G_TYPE_FROM_CLASS(klass),
@@ -484,6 +548,15 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_TYPE_NONE,
 						0);
 
+	/**
+	 * XfdashboardView::name-changed:
+	 * @self: The #XfdashboardView
+	 * @inOldName: The old name of view
+	 *
+	 * The ::name-changed signal is emitted when the name of view was changed.
+	 * The old name of view is provided at @inOldName and the new name can be
+	 * retrieved by calling xfdashboard_view_get_name().
+	 */
 	XfdashboardViewSignals[SIGNAL_NAME_CHANGED]=
 		g_signal_new("name-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -496,6 +569,15 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						1,
 						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardView::icon-changed:
+	 * @self: The #XfdashboardView
+	 * @inOldIcon: The old icon of view
+	 *
+	 * The ::icon-changed signal is emitted when the icon of view was changed.
+	 * The old icon of view is provided at @inOldIcon and the new icon can be
+	 * retrieved by calling xfdashboard_view_get_icon().
+	 */
 	XfdashboardViewSignals[SIGNAL_ICON_CHANGED]=
 		g_signal_new("icon-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -506,46 +588,21 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						g_cclosure_marshal_VOID__OBJECT,
 						G_TYPE_NONE,
 						1,
-						CLUTTER_TYPE_IMAGE);
-
-	XfdashboardViewSignals[SIGNAL_SCROLL_TO]=
-		g_signal_new("scroll-to",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardViewClass, scroll_to),
-						NULL,
-						NULL,
-						_xfdashboard_marshal_VOID__FLOAT_FLOAT,
-						G_TYPE_NONE,
-						2,
-						G_TYPE_FLOAT,
-						G_TYPE_FLOAT);
-
-	XfdashboardViewSignals[SIGNAL_CHILD_NEEDS_SCROLL]=
-		g_signal_new("child-needs-scroll",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardViewClass, child_needs_scroll),
-						NULL,
-						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT,
-						G_TYPE_BOOLEAN,
-						1,
-						CLUTTER_TYPE_ACTOR);
-
-	XfdashboardViewSignals[SIGNAL_CHILD_ENSURE_VISIBLE]=
-		g_signal_new("child-ensure-visible",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST | G_SIGNAL_ACTION,
-						G_STRUCT_OFFSET(XfdashboardViewClass, child_ensure_visible),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__OBJECT,
-						G_TYPE_NONE,
-						1,
-						CLUTTER_TYPE_ACTOR);
+						XFDASHBOARD_TYPE_IMAGE_INFO);
 
 	/* Define actions */
+	/**
+	 * XfdashboardView::view-activate:
+	 * @self: A #XfdashboardView
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::XfdashboardView signal is an action and when emitted it causes the
+	 * view embedder of this view to deactivate its current active view and to
+	 * activate this view.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardViewSignals[ACTION_VIEW_ACTIVATE]=
 		g_signal_new("view-activate",
 						G_TYPE_FROM_CLASS(klass),
@@ -553,12 +610,11 @@ static void xfdashboard_view_class_init(XfdashboardViewClass *klass)
 						G_STRUCT_OFFSET(XfdashboardViewClass, view_activate),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 }
 
 /* Object initialization
@@ -573,18 +629,24 @@ static void xfdashboard_view_init(XfdashboardView *self)
 	/* Set up default values */
 	priv->viewName=NULL;
 	priv->viewIcon=NULL;
-	priv->viewIconImage=NULL;
 	priv->fitMode=XFDASHBOARD_VIEW_FIT_MODE_NONE;
 	priv->isEnabled=TRUE;
 
-	/* Set up actor */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
-	xfdashboard_actor_invalidate(XFDASHBOARD_ACTOR(self));
+	/* Set up this actor */
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Get view ID */
+/**
+ * xfdashboard_view_get_id:
+ * @self: A #XfdashboardView
+ *
+ * Returns the ID of view at @self.
+ *
+ * Returns: The view's ID
+ */
 const gchar* xfdashboard_view_get_id(XfdashboardView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
@@ -592,7 +654,15 @@ const gchar* xfdashboard_view_get_id(XfdashboardView *self)
 	return(self->priv->viewID);
 }
 
-/* Check if view has requested ID */
+/**
+ * xfdashboard_view_has_id:
+ * @self: A #XfdashboardView
+ * @inID: The requested ID
+ *
+ * Checks if view at @self has the requested ID at @inID.
+ *
+ * Returns: %TRUE if view has the requested ID or %FALSE if not.
+ */
 gboolean xfdashboard_view_has_id(XfdashboardView *self, const gchar *inID)
 {
 	XfdashboardViewPrivate	*priv;
@@ -609,7 +679,14 @@ gboolean xfdashboard_view_has_id(XfdashboardView *self, const gchar *inID)
 	return(TRUE);
 }
 
-/* Get/set name of view */
+/**
+ * xfdashboard_view_get_name:
+ * @self: A #XfdashboardView
+ *
+ * Returns the display name of view at @self.
+ *
+ * Returns: The view's display name
+ */
 const gchar* xfdashboard_view_get_name(XfdashboardView *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
@@ -617,62 +694,99 @@ const gchar* xfdashboard_view_get_name(XfdashboardView *self)
 	return(self->priv->viewName);
 }
 
+/**
+ * xfdashboard_view_set_name:
+ * @self: A #XfdashboardView
+ * @inName: The view's display name to set
+ *
+ * Sets the display name of view at @self to @inName.
+ */
 void xfdashboard_view_set_name(XfdashboardView *self, const gchar *inName)
 {
 	XfdashboardViewPrivate	*priv;
+	gchar					*oldName;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
-	g_return_if_fail(inName!=NULL);
+	g_return_if_fail(inName && *inName);
 
 	priv=self->priv;
 
 	/* Set value if changed */
 	if(g_strcmp0(priv->viewName, inName)!=0)
 	{
-		if(priv->viewName) g_free(priv->viewName);
+		/* Remember old value for signal emission */
+		oldName=priv->viewName;
+
+		/* Set new value */
 		priv->viewName=g_strdup(inName);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_NAME]);
-		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_NAME_CHANGED], 0, priv->viewName);
+		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_NAME_CHANGED], 0, oldName);
+
+		/* Release old value */
+		if(oldName) g_free(oldName);
 	}
 }
 
-/* Get/set icon of view */
-const gchar* xfdashboard_view_get_icon(XfdashboardView *self)
+/**
+ * xfdashboard_view_get_icon:
+ * @self: A #XfdashboardView
+ *
+ * Returns the image info for icon of view at @self.
+ *
+ * Returns: (transfer none): The view's icon of type #XfdashboardImageInfo
+ */
+XfdashboardImageInfo* xfdashboard_view_get_icon(XfdashboardView *self)
 {
-  g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), NULL);
 
-  return(self->priv->viewIcon);
+	return(self->priv->viewIcon);
 }
 
-void xfdashboard_view_set_icon(XfdashboardView *self, const gchar *inIcon)
+/**
+ * xfdashboard_view_set_icon:
+ * @self: A #XfdashboardView
+ * @inIcon: A #XfdashboardImageInfo used for view's icon
+ *
+ * Sets the image info for icon of view at @self to @inIcon.
+ */
+void xfdashboard_view_set_icon(XfdashboardView *self, XfdashboardImageInfo *inIcon)
 {
 	XfdashboardViewPrivate	*priv;
+	XfdashboardImageInfo	*oldIcon;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
-	g_return_if_fail(inIcon!=NULL);
 
 	priv=self->priv;
 
 	/* Set value if changed */
-	if(g_strcmp0(priv->viewIcon, inIcon)!=0)
+	if(!xfdashboard_image_info_equal(priv->viewIcon, inIcon))
 	{
-		/* Set new icon name */
-		if(priv->viewIcon) g_free(priv->viewIcon);
-		priv->viewIcon=g_strdup(inIcon);
+		/* Remember old value for signal emission */
+		oldIcon=priv->viewIcon;
 
-		/* Set new icon */
-		if(priv->viewIconImage) g_object_unref(priv->viewIconImage);
-		priv->viewIconImage=xfdashboard_image_content_new_for_icon_name(priv->viewIcon, 64.0f);
+		/* Set new value */
+		priv->viewIcon=NULL;
+		if(inIcon) priv->viewIcon=xfdashboard_image_info_ref(inIcon);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_ICON]);
-		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_ICON_CHANGED], 0, CLUTTER_IMAGE(priv->viewIconImage));
+		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_ICON_CHANGED], 0, oldIcon);
+
+		/* Release old value */
+		if(oldIcon) xfdashboard_image_info_unref(oldIcon);
 	}
 }
 
-/* Get/set fit mode of view */
+/**
+ * xfdashboard_view_get_view_fit_mode:
+ * @self: A #XfdashboardView
+ *
+ * Returns the fit mode for view at @self.
+ *
+ * Returns: The view's fit mode of type #XfdashboardViewFitMode
+ */
 XfdashboardViewFitMode xfdashboard_view_get_view_fit_mode(XfdashboardView *self)
 {
   g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), XFDASHBOARD_VIEW_FIT_MODE_NONE);
@@ -680,6 +794,13 @@ XfdashboardViewFitMode xfdashboard_view_get_view_fit_mode(XfdashboardView *self)
   return(self->priv->fitMode);
 }
 
+/**
+ * xfdashboard_view_set_view_fit_mode:
+ * @self: A #XfdashboardView
+ * @inFitMode: The view's fit mode
+ *
+ * Sets the fit mode to @inFitMode of view at @self.
+ */
 void xfdashboard_view_set_view_fit_mode(XfdashboardView *self, XfdashboardViewFitMode inFitMode)
 {
 	XfdashboardViewPrivate	*priv;
@@ -697,14 +818,24 @@ void xfdashboard_view_set_view_fit_mode(XfdashboardView *self, XfdashboardViewFi
 		priv->fitMode=inFitMode;
 
 		/* Call virtual function for setting fit mode */
-		if(klass->set_view_fit_mode) klass->set_view_fit_mode(self, inFitMode);
+		if(klass->set_view_fit_mode)
+		{
+			klass->set_view_fit_mode(self, inFitMode);
+		}
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_VIEW_FIT_MODE]);
 	}
 }
 
-/* Get/set enabled state of view */
+/**
+ * xfdashboard_action_get_enabled:
+ * @self: A #XfdashboardView
+ *
+ * Returns %TRUE if the view at @self is enabled or %FALSE if it is disabled.
+ *
+ * Returns: %TRUE if view is enabled or %FALSE if disabled
+ */
 gboolean xfdashboard_view_get_enabled(XfdashboardView *self)
 {
   g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
@@ -712,10 +843,18 @@ gboolean xfdashboard_view_get_enabled(XfdashboardView *self)
   return(self->priv->isEnabled);
 }
 
+/**
+ * xfdashboard_view_set_enabled:
+ * @self: A #XfdashboardView
+ * @inEnabled: %TRUE to enable view, %FALSE to disable
+ *
+ * Enables or disables view at @self. If @inEnabled is set to %TRUE the view
+ * will be enabled and if set to %FALSE the view will be disabled.
+ */
 void xfdashboard_view_set_enabled(XfdashboardView *self, gboolean inIsEnabled)
 {
 	XfdashboardViewPrivate	*priv;
-	guint					signalBeforeID, signalAfterID;
+	guint					signalID;
 
 	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
 
@@ -724,68 +863,152 @@ void xfdashboard_view_set_enabled(XfdashboardView *self, gboolean inIsEnabled)
 	/* Set value if changed */
 	if(priv->isEnabled!=inIsEnabled)
 	{
-		/* Get signal ID to emit depending on enabled state */
-		signalBeforeID=(inIsEnabled==TRUE ? SIGNAL_ENABLING : SIGNAL_DISABLING);
-		signalAfterID=(inIsEnabled==TRUE ? SIGNAL_ENABLED : SIGNAL_DISABLED);
+		/* Get signal ID to emit depending on enabled state to reach before
+		 * the state is changed, then emit the signal,
+		 */
+		signalID=(inIsEnabled==TRUE ? SIGNAL_ENABLING : SIGNAL_DISABLING);
+		g_signal_emit(self, XfdashboardViewSignals[signalID], 0);
 
 		/* Set new enabled state */
-		g_signal_emit(self, XfdashboardViewSignals[signalBeforeID], 0, self);
-
 		priv->isEnabled=inIsEnabled;
-
-		g_signal_emit(self, XfdashboardViewSignals[signalAfterID], 0, self);
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardViewProperties[PROP_ENABLED]);
+
+		/* Get signal ID to emit depending on enabled state to reach after
+		 * the new enabled state was set.
+		 */
+		signalID=(inIsEnabled==TRUE ? SIGNAL_ENABLED : SIGNAL_DISABLED);
+		g_signal_emit(self, XfdashboardViewSignals[signalID], 0);
 	}
 }
 
-/* Scroll view to requested coordinates */
-void xfdashboard_view_scroll_to(XfdashboardView *self, gfloat inX, gfloat inY)
+/**
+ * xfdashboard_view_scroll_to:
+ * @self: A #XfdashboardView
+ * @inX: The x-coordinate to scroll viewport to
+ * @inY: The y-coordinate to scroll viewport to
+ *
+ * Asks the view embedding action of this view at @self to move the upper-left
+ * of the view to the position as specified in @inX,@inY.
+ */
+void xfdashboard_view_scroll_to(XfdashboardView *self, gint inX, gint inY)
 {
-	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
-	g_signal_emit(self, XfdashboardViewSignals[SIGNAL_SCROLL_TO], 0, inX, inY);
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+	g_return_if_fail(inX>=0);
+	g_return_if_fail(inY>=0);
+
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to scroll to position (%d,%d)",
+							G_OBJECT_TYPE_NAME(self),
+							inX, inY);
+		return;
+	}
+
+	/* Ask view embedder to scroll to requested position */
+	xfdashboard_view_embeddable_scroll_to(viewEmbedder, self, inX, inY);
 }
 
-/* Determine if scrolling is needed to get requested actor visible */
-gboolean xfdashboard_view_child_needs_scroll(XfdashboardView *self, ClutterActor *inActor)
+/**
+ * xfdashboard_view_need_scroll_for_child:
+ * @self: A #XfdashboardView
+ * @inChild: The #GtkWidget to ensure to be visible in view
+ * @outX: (out) (nullable): Return location for the X coordinate to scroll to
+ * @outY: (out) (nullable): Return location for the Y coordinate to scroll to
+ *
+ * Determines if scrolling is needed to get the widget at @inChild of view at
+ * @self visible. If scrolling is needed, %TRUE will be returned and the
+ * position to scroll to is stored at @outX and @outY. The widget at @inChild
+ * must be a decendant widget of @self or it will return %FALSE.
+ *
+ * Returns: %TRUE if scrolling will be needed to get widget visible, otherwise
+ *   %FALSE
+ */
+gboolean xfdashboard_view_need_scroll_for_child(XfdashboardView *self, GtkWidget *inChild, gint *outX, gint *outY)
 {
-	gboolean			result;
+	XfdashboardViewEmbeddable	*viewEmbedder;
+	gboolean					needScrolling;
+	gint						x, y;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
-	g_return_val_if_fail(CLUTTER_IS_ACTOR(inActor), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inChild), FALSE);
 
-	result=FALSE;
-
-	/* Only emit signal if given actor is a child of this view */
-	if(clutter_actor_contains(CLUTTER_ACTOR(self), inActor))
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
 	{
-		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_CHILD_NEEDS_SCROLL], 0, inActor, &result);
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to determine if scrolling is needed for child of type %s",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(inChild));
+		return(FALSE);
 	}
 
-	return(result);
+	/* Ask view embedder if scrolling is needed to get child is visible */
+	needScrolling=xfdashboard_view_embeddable_need_scroll_for_child(viewEmbedder, self, inChild, &x, &y);
+
+	/* Store position to scroll to if scrolling is needed */
+	if(needScrolling)
+	{
+		if(outX) *outX=x;
+		if(outY) *outY=y;
+	}
+
+	/* Return result of asking view embedder */
+	return(needScrolling);
 }
 
-/* Ensure that a child of this view is visible by scrolling if needed */
-void xfdashboard_view_child_ensure_visible(XfdashboardView *self, ClutterActor *inActor)
+/**
+ * xfdashboard_view_child_ensure_visible:
+ * @self: A #XfdashboardView
+ * @inChild: The #GtkWidget to ensure to be visible in view
+ *
+ * Ensures that the widget at @inChild visible of view at @self is visible by
+ * scrolling the view if needed. The widget at @inChild must be a decendant
+ * widget of @self.
+ */
+void xfdashboard_view_child_ensure_visible(XfdashboardView *self, GtkWidget *inChild)
 {
-	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inActor));
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
-	/* Only emit signal if given actor is a child of this view */
-	if(clutter_actor_contains(CLUTTER_ACTOR(self), inActor))
+	g_return_if_fail(XFDASHBOARD_IS_VIEW(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
+
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
 	{
-		g_signal_emit(self, XfdashboardViewSignals[SIGNAL_CHILD_ENSURE_VISIBLE], 0, inActor);
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to ensure the child of type %s is visible",
+							G_OBJECT_TYPE_NAME(self),
+							G_OBJECT_TYPE_NAME(inChild));
+		return;
 	}
+
+	/* Tell view embedder to ensure child is visible */
+	xfdashboard_view_embeddable_child_ensure_visible(viewEmbedder, self, inChild);
 }
 
-/* Determine if view has the focus */
+/**
+ * xfdashboard_view_has_focus:
+ * @self: A #XfdashboardView
+ *
+ * Returns %TRUE if the view at @self has the active focus, otherwise %FALSE.
+ * A view can only have the active focus if the view is enabled, the active view
+ * and has the focus at focus manager.
+ *
+ * Returns: %TRUE if view has the focus, otherwise %FALSE 
+ */
 gboolean xfdashboard_view_has_focus(XfdashboardView *self)
 {
 	XfdashboardViewPrivate		*priv;
-	XfdashboardFocusManager		*focusManager;
-	XfdashboardViewpad			*viewpad;
+	XfdashboardViewEmbeddable	*viewEmbedder;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
 
@@ -799,28 +1022,71 @@ gboolean xfdashboard_view_has_focus(XfdashboardView *self)
 		return(FALSE);
 	}
 
-	viewpad=_xfdashboard_view_find_viewpad(self);
-	if(!viewpad)
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
 	{
 		return(FALSE);
 	}
 
-	if(xfdashboard_viewpad_get_active_view(XFDASHBOARD_VIEWPAD(viewpad))!=self)
+	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
 	{
 		return(FALSE);
 	}
 
-	focusManager=xfdashboard_core_get_focus_manager(NULL);
 	if(!XFDASHBOARD_IS_FOCUSABLE(self) ||
-		!xfdashboard_focus_manager_has_focus(focusManager, XFDASHBOARD_FOCUSABLE(self)))
+		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
 	{
-		g_object_unref(focusManager);
 		return(FALSE);
 	}
-
-	/* Release allocated resources */
-	g_object_unref(focusManager);
 
 	/* All tests passed so this view has the focus */
+	return(TRUE);
+}
+
+/**
+ * xfdashboard_view_activate:
+ * @self: A #XfdashboardView
+ *
+ * Tries to activate the view  at @self to become the active view. A view can
+ * only be activated if the view is enabled.
+ *
+ * Returns: %TRUE if view was activated, otherwise %FALSE 
+ */
+gboolean xfdashboard_view_activate(XfdashboardView *self)
+{
+	XfdashboardViewPrivate		*priv;
+	XfdashboardViewEmbeddable	*viewEmbedder;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_VIEW(self), FALSE);
+
+	priv=self->priv;
+
+	/* Only enabled views can be activated */
+	if(!priv->isEnabled) return(FALSE);
+
+	/* Find widget embedding this view */
+	viewEmbedder=_xfdashboard_view_find_view_embedder(self);
+	if(!viewEmbedder)
+	{
+		XFDASHBOARD_DEBUG(self, ACTOR,
+							"Cannot find the embedder of view %s to activate view",
+							G_OBJECT_TYPE_NAME(self));
+		return(FALSE);
+	}
+
+	/* Activate view at view embedder if this view is not the active one */
+	if(xfdashboard_view_embeddable_get_active_view(viewEmbedder)!=self)
+	{
+		xfdashboard_view_embeddable_set_active_view(viewEmbedder, self);
+	}
+
+	/* Set focus to view if it has not the focus */
+	if(XFDASHBOARD_IS_FOCUSABLE(self) &&
+		!xfdashboard_focusable_has_focus(XFDASHBOARD_FOCUSABLE(self)))
+	{
+		xfdashboard_focusable_move_focus_to(XFDASHBOARD_FOCUSABLE(self));
+	}
+
+	/* View was activated */
 	return(TRUE);
 }

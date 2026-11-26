@@ -1,7 +1,7 @@
 /*
  * workspace-selector: Workspace selector box
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,10 +28,13 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <libxfdashboard/background.h>
+#include <gtk/gtk.h>
+
+#include <libxfdashboard/actor.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_WORKSPACE_SELECTOR				(xfdashboard_workspace_selector_get_type())
 #define XFDASHBOARD_WORKSPACE_SELECTOR(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_WORKSPACE_SELECTOR, XfdashboardWorkspaceSelector))
 #define XFDASHBOARD_IS_WORKSPACE_SELECTOR(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_WORKSPACE_SELECTOR))
@@ -43,40 +46,51 @@ typedef struct _XfdashboardWorkspaceSelector			XfdashboardWorkspaceSelector;
 typedef struct _XfdashboardWorkspaceSelectorClass		XfdashboardWorkspaceSelectorClass;
 typedef struct _XfdashboardWorkspaceSelectorPrivate		XfdashboardWorkspaceSelectorPrivate;
 
+/**
+ * XfdashboardWorkspaceSelector:
+ *
+ * The #XfdashboardWorkspaceSelector structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardWorkspaceSelector
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground				parent_instance;
+	XfdashboardActor					parent_instance;
 
 	/* Private structure */
 	XfdashboardWorkspaceSelectorPrivate	*priv;
 };
 
+/**
+ * XfdashboardWorkspaceSelectorClass:
+ *
+ * The #XfdashboardWorkspaceSelectorClass structure contains only private data
+ */
 struct _XfdashboardWorkspaceSelectorClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass			parent_class;
+	XfdashboardActorClass				parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
 };
 
 /* Public API */
-GType xfdashboard_workspace_selector_get_type(void);
+GType xfdashboard_workspace_selector_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_workspace_selector_new(void);
-ClutterActor* xfdashboard_workspace_selector_new_with_orientation(ClutterOrientation inOrientation);
+GtkWidget* xfdashboard_workspace_selector_new(void);
+GtkWidget* xfdashboard_workspace_selector_new_with_orientation(GtkOrientation inOrientation);
 
-gfloat xfdashboard_workspace_selector_get_spacing(XfdashboardWorkspaceSelector *self);
-void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *self, const gfloat inSpacing);
+gint xfdashboard_workspace_selector_get_spacing(XfdashboardWorkspaceSelector *self);
+void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *self, gint inSpacing);
 
-ClutterOrientation xfdashboard_workspace_selector_get_orientation(XfdashboardWorkspaceSelector *self);
-void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector *self, ClutterOrientation inOrientation);
+GtkOrientation xfdashboard_workspace_selector_get_orientation(XfdashboardWorkspaceSelector *self);
+void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector *self, GtkOrientation inOrientation);
 
-gfloat xfdashboard_workspace_selector_get_maximum_size(XfdashboardWorkspaceSelector *self);
-void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelector *self, const gfloat inSize);
+gint xfdashboard_workspace_selector_get_maximum_size(XfdashboardWorkspaceSelector *self);
+void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelector *self, const gint inSize);
 
 gfloat xfdashboard_workspace_selector_get_maximum_fraction(XfdashboardWorkspaceSelector *self);
 void xfdashboard_workspace_selector_set_maximum_fraction(XfdashboardWorkspaceSelector *self, const gfloat inFraction);

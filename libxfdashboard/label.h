@@ -1,7 +1,7 @@
 /*
- * label: An actor representing a label and an icon (both optional)
+ * label: A widget representing a label and an icon (both optional)
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,21 +28,21 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
-#include <libxfdashboard/background.h>
-#include <libxfdashboard/types.h>
+#include <libxfdashboard/actor.h>
+#include <libxfdashboard/image-info.h>
 
 G_BEGIN_DECLS
 
 /* Public definitions */
 /**
  * XfdashboardLabelStyle:
- * @XFDASHBOARD_LABEL_STYLE_TEXT: The actor will show only text labels.
- * @XFDASHBOARD_LABEL_STYLE_ICON: The actor will show only icons.
- * @XFDASHBOARD_LABEL_STYLE_BOTH: The actor will show both, text labels and icons.
+ * @XFDASHBOARD_LABEL_STYLE_TEXT: The widget will show only text labels.
+ * @XFDASHBOARD_LABEL_STYLE_ICON: The widget will show only icons.
+ * @XFDASHBOARD_LABEL_STYLE_BOTH: The widget will show both, text labels and icons.
  *
- * Determines the style of an actor, e.g. text labels and icons at labels.
+ * Determines the style of a label widget, e.g. text labels and icons.
  */
 typedef enum /*< prefix=XFDASHBOARD_LABEL_STYLE >*/
 {
@@ -64,56 +64,56 @@ typedef struct _XfdashboardLabel				XfdashboardLabel;
 typedef struct _XfdashboardLabelClass			XfdashboardLabelClass;
 typedef struct _XfdashboardLabelPrivate			XfdashboardLabelPrivate;
 
+/**
+ * XfdashboardLabel:
+ *
+ * The #XfdashboardLabel structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardLabel
 {
 	/*< private >*/
 	/* Parent instance */
-	XfdashboardBackground		parent_instance;
+	XfdashboardActor			parent_instance;
 
 	/* Private structure */
-	XfdashboardLabelPrivate	*priv;
+	XfdashboardLabelPrivate		*priv;
 };
 
+/**
+ * XfdashboardLabelClass:
+ *
+ * The #XfdashboardLabelClass structure contains only private data
+ */
 struct _XfdashboardLabelClass
 {
 	/*< private >*/
 	/* Parent class */
-	XfdashboardBackgroundClass	parent_class;
+	XfdashboardActorClass		parent_class;
 
 	/*< public >*/
 	/* Virtual functions */
-	void (*clicked)(XfdashboardLabel *self);
 };
 
-/* Public API */
-GType xfdashboard_label_get_type(void);
 
-ClutterActor* xfdashboard_label_new(void);
-ClutterActor* xfdashboard_label_new_with_text(const gchar *inText);
-ClutterActor* xfdashboard_label_new_with_icon_name(const gchar *inIconName);
-ClutterActor* xfdashboard_label_new_with_gicon(GIcon *inIcon);
-ClutterActor* xfdashboard_label_new_full_with_icon_name(const gchar *inIconName, const gchar *inText);
-ClutterActor* xfdashboard_label_new_full_with_gicon(GIcon *inIcon, const gchar *inText);
+/* Public API */
+GType xfdashboard_label_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_label_new(void);
+GtkWidget* xfdashboard_label_new_with_text(const gchar *inText);
+GtkWidget* xfdashboard_label_new_with_icon(XfdashboardImageInfo *inImageInfo);
+GtkWidget* xfdashboard_label_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo);
 
 /* General functions */
-gfloat xfdashboard_label_get_padding(XfdashboardLabel *self);
-void xfdashboard_label_set_padding(XfdashboardLabel *self, const gfloat inPadding);
-
-gfloat xfdashboard_label_get_spacing(XfdashboardLabel *self);
-void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gfloat inSpacing);
+gint xfdashboard_label_get_spacing(XfdashboardLabel *self);
+void xfdashboard_label_set_spacing(XfdashboardLabel *self, const gint inSpacing);
 
 XfdashboardLabelStyle xfdashboard_label_get_style(XfdashboardLabel *self);
 void xfdashboard_label_set_style(XfdashboardLabel *self, const XfdashboardLabelStyle inStyle);
 
 /* Icon functions */
-const gchar* xfdashboard_label_get_icon_name(XfdashboardLabel *self);
-void xfdashboard_label_set_icon_name(XfdashboardLabel *self, const gchar *inIconName);
-
-GIcon* xfdashboard_label_get_gicon(XfdashboardLabel *self);
-void xfdashboard_label_set_gicon(XfdashboardLabel *self, GIcon *inIcon);
-
-ClutterImage* xfdashboard_label_get_icon_image(XfdashboardLabel *self);
-void xfdashboard_label_set_icon_image(XfdashboardLabel *self, ClutterImage *inIconImage);
+XfdashboardImageInfo* xfdashboard_label_get_icon(XfdashboardLabel *self);
+void xfdashboard_label_set_icon(XfdashboardLabel *self, XfdashboardImageInfo *inImageInfo);
 
 gint xfdashboard_label_get_icon_size(XfdashboardLabel *self);
 void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize);
@@ -121,18 +121,22 @@ void xfdashboard_label_set_icon_size(XfdashboardLabel *self, gint inSize);
 gboolean xfdashboard_label_get_sync_icon_size(XfdashboardLabel *self);
 void xfdashboard_label_set_sync_icon_size(XfdashboardLabel *self, gboolean inSync);
 
-XfdashboardOrientation xfdashboard_label_get_icon_orientation(XfdashboardLabel *self);
-void xfdashboard_label_set_icon_orientation(XfdashboardLabel *self, const XfdashboardOrientation inOrientation);
+GtkPositionType xfdashboard_label_get_icon_position(XfdashboardLabel *self);
+void xfdashboard_label_set_icon_position(XfdashboardLabel *self, const GtkPositionType inPosition);
+
+GtkAlign xfdashboard_label_get_icon_align(XfdashboardLabel *self);
+void xfdashboard_label_set_icon_align(XfdashboardLabel *self, const GtkAlign inAlign);
 
 /* Label functions */
 const gchar* xfdashboard_label_get_text(XfdashboardLabel *self);
 void xfdashboard_label_set_text(XfdashboardLabel *self, const gchar *inMarkupText);
+void xfdashboard_label_set_text_va(XfdashboardLabel *self, const gchar *inFormat, ...) G_GNUC_PRINTF(2, 3);
 
-const gchar* xfdashboard_label_get_font(XfdashboardLabel *self);
-void xfdashboard_label_set_font(XfdashboardLabel *self, const gchar *inFont);
+PangoFontDescription* xfdashboard_label_get_font(XfdashboardLabel *self);
+void xfdashboard_label_set_font(XfdashboardLabel *self, PangoFontDescription *inFontDescription);
 
-const ClutterColor* xfdashboard_label_get_color(XfdashboardLabel *self);
-void xfdashboard_label_set_color(XfdashboardLabel *self, const ClutterColor *inColor);
+const GdkRGBA* xfdashboard_label_get_text_color(XfdashboardLabel *self);
+void xfdashboard_label_set_text_color(XfdashboardLabel *self, const GdkRGBA *inColor);
 
 PangoEllipsizeMode xfdashboard_label_get_ellipsize_mode(XfdashboardLabel *self);
 void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEllipsizeMode inMode);
@@ -140,8 +144,11 @@ void xfdashboard_label_set_ellipsize_mode(XfdashboardLabel *self, const PangoEll
 gboolean xfdashboard_label_get_single_line_mode(XfdashboardLabel *self);
 void xfdashboard_label_set_single_line_mode(XfdashboardLabel *self, const gboolean inSingleLine);
 
-PangoAlignment xfdashboard_label_get_text_justification(XfdashboardLabel *self);
-void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const PangoAlignment inJustification);
+GtkJustification xfdashboard_label_get_text_justification(XfdashboardLabel *self);
+void xfdashboard_label_set_text_justification(XfdashboardLabel *self, const GtkJustification inJustification);
+
+GtkAlign xfdashboard_label_get_text_align(XfdashboardLabel *self);
+void xfdashboard_label_set_text_align(XfdashboardLabel *self, const GtkAlign inAlign);
 
 G_END_DECLS
 

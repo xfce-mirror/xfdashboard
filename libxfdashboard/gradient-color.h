@@ -2,7 +2,7 @@
  * gradient-color: A special purpose boxed color type for solid colors
  *                 or gradients
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,7 +29,7 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gdk/gdk.h>
 
 
 G_BEGIN_DECLS
@@ -38,7 +38,8 @@ G_BEGIN_DECLS
 /**
  * XfdashboardGradientType:
  * @XFDASHBOARD_GRADIENT_TYPE_SOLID: The color is a single-color solid color
- * @XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT: The color is a linear gradient
+ * @XFDASHBOARD_GRADIENT_TYPE_LINEAR_GRADIENT: The color is a linear gradient
+ * @XFDASHBOARD_GRADIENT_TYPE_PATH_GRADIENT: The color is a linear gradient 
  *
  * Determines the type of color.
  */
@@ -66,12 +67,12 @@ typedef struct _XfdashboardGradientColor					XfdashboardGradientColor;
 
 
 /* Public API (XfdashboardGradientColor) */
-GType xfdashboard_gradient_color_get_type(void);
+GType xfdashboard_gradient_color_get_type(void) G_GNUC_CONST;
 
 /* Creation functions */
-XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const ClutterColor *inColor);
-XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const ClutterColor *inStartColor, const ClutterColor *inEndColor);
-XfdashboardGradientColor* xfdashboard_gradient_color_new_path_gradient(const ClutterColor *inStartColor, const ClutterColor *inEndColor);
+XfdashboardGradientColor* xfdashboard_gradient_color_new_solid(const GdkRGBA *inColor);
+XfdashboardGradientColor* xfdashboard_gradient_color_new_linear_gradient(const GdkRGBA *inStartColor, const GdkRGBA *inEndColor);
+XfdashboardGradientColor* xfdashboard_gradient_color_new_path_gradient(const GdkRGBA *inStartColor, const GdkRGBA *inEndColor);
 
 XfdashboardGradientColor* xfdashboard_gradient_color_copy(const XfdashboardGradientColor *self);
 void xfdashboard_gradient_color_free(XfdashboardGradientColor *self);
@@ -87,8 +88,8 @@ gchar* xfdashboard_gradient_color_to_string(const XfdashboardGradientColor *self
 XfdashboardGradientType xfdashboard_gradient_color_get_gradient_type(const XfdashboardGradientColor *self);
 
 /* Solid color functions */
-const ClutterColor* xfdashboard_gradient_color_get_solid_color(const XfdashboardGradientColor *self);
-void xfdashboard_gradient_color_set_solid_color(XfdashboardGradientColor *self, const ClutterColor *inColor);
+const GdkRGBA* xfdashboard_gradient_color_get_solid_color(const XfdashboardGradientColor *self);
+void xfdashboard_gradient_color_set_solid_color(XfdashboardGradientColor *self, const GdkRGBA *inColor);
 
 /* Linear gradient functions */
 gdouble xfdashboard_gradient_color_get_angle(const XfdashboardGradientColor *self);
@@ -104,14 +105,14 @@ guint xfdashboard_gradient_color_get_number_stops(const XfdashboardGradientColor
 void xfdashboard_gradient_color_get_stop(const XfdashboardGradientColor *self,
 											guint inIndex,
 											gdouble *outOffset,
-											ClutterColor *outColor);
+											GdkRGBA *outColor);
 gboolean xfdashboard_gradient_color_add_stop(XfdashboardGradientColor *self,
 												gdouble inOffset,
-												const ClutterColor *inColor);
+												const GdkRGBA *inColor);
 
 void xfdashboard_gradient_color_interpolate(const XfdashboardGradientColor *self,
 											gdouble inProgress,
-											ClutterColor *outColor);
+											GdkRGBA *outColor);
 
 
 /* Object declaration (XfdashboardParamSpecGradientColor) */

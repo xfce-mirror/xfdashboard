@@ -28,10 +28,11 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <glib-object.h>
+#include <gtk/gtk.h>
 
 G_BEGIN_DECLS
 
+/* Interface declaration */
 #define XFDASHBOARD_TYPE_POPUP_MENU_ITEM				(xfdashboard_popup_menu_item_get_type())
 #define XFDASHBOARD_POPUP_MENU_ITEM(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_POPUP_MENU_ITEM, XfdashboardPopupMenuItem))
 #define XFDASHBOARD_IS_POPUP_MENU_ITEM(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_POPUP_MENU_ITEM))
@@ -45,6 +46,7 @@ typedef struct _XfdashboardPopupMenuItemInterface		XfdashboardPopupMenuItemInter
  * @parent_interface: The parent interface.
  * @get_enabled: Retrieve state if pop-up menu item is enabled or disabled
  * @set_enabled: Set state if pop-up menu item is enabled or disabled
+ * @activate: Class handler for the #XfdashboardPopupMenuItemInterface::activate signal
  *
  * Provides an interface implemented by actors which will be used as pop-up menu
  * items in a #XfdashboardPopupMenu.
@@ -59,10 +61,16 @@ struct _XfdashboardPopupMenuItemInterface
 	/* Virtual functions */
 	gboolean (*get_enabled)(XfdashboardPopupMenuItem *self);
 	void (*set_enabled)(XfdashboardPopupMenuItem *self, gboolean inEnabled);
+
+	void (*activate)(XfdashboardPopupMenuItem *self);
 };
 
+
 /* Public API */
-GType xfdashboard_popup_menu_item_get_type(void);
+GType xfdashboard_popup_menu_item_get_type(void) G_GNUC_CONST;
+
+GtkWidget* xfdashboard_popup_menu_item_get_menu(XfdashboardPopupMenuItem *self);
+GtkWidget* xfdashboard_popup_menu_item_get_source(XfdashboardPopupMenuItem *self);
 
 gboolean xfdashboard_popup_menu_item_get_enabled(XfdashboardPopupMenuItem *self);
 void xfdashboard_popup_menu_item_set_enabled(XfdashboardPopupMenuItem *self, gboolean inEnabled);

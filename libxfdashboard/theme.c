@@ -1,31 +1,31 @@
 /*
  * theme: Top-level theme object (parses key file and manages loading
  *        resources like css style files, xml layout files etc.)
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 /**
  * SECTION:theme
  * @short_description: A theme
- * @include: libxfdashboard/theme.h
+ * @include: libxfdashboard/libxfdashboard.h
  *
  * #XfdashboardTheme is used to load a named theme searched at the theme
  * search path as returned by xfdashboard_settings_get_theme_search_paths()
@@ -82,7 +82,7 @@
  * The key `Effects` contains the file name of one XML file or a semicolon-separated
  * list of XML files (without spaces in the list) which describes effects which can
  * be used in actors and how they are built. The files should be located in the
- * theme path or in a sub-folder. See section<link linkend="XfdashboardThemeEffects.Effects">
+ * theme path or in a sub-folder. See section <link linkend="XfdashboardThemeEffects.Effects">
  * Effects</link> for further documentation about creating and using effects.
  *
  * The key `Animation` contains the file name of one XML file or a semicolon-separated
@@ -95,8 +95,11 @@
  * list of images (without spaces in the list) which can be used as preview images
  * for the theme, e.g. in settings application. The files should be located in the
  * theme path or in a sub-folder and given as relative paths.
- *
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/theme.h>
 
@@ -124,8 +127,8 @@ struct _XfdashboardThemePrivate
 
 	XfdashboardThemeCSS			*styling;
 	XfdashboardThemeLayout		*layout;
-	XfdashboardThemeEffects		*effects;
-	XfdashboardThemeAnimation	*animation;
+	// TODO: XfdashboardThemeEffects		*effects;
+	// TODO: XfdashboardThemeAnimation	*animation;
 
 	gchar						*userThemeStyleFile;
 	gchar						*userGlobalStyleFile;
@@ -151,8 +154,9 @@ enum
 
 static GParamSpec* XfdashboardThemeProperties[PROP_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
-#define XFDASHBOARD_THEME_SUBPATH						"xfdashboard-1.0"
+#define XFDASHBOARD_THEME_SUBPATH						"xfdashboard-2.0"
 #define XFDASHBOARD_THEME_FILE							"xfdashboard.theme"
 #define XFDASHBOARD_USER_GLOBAL_CSS_FILE				"global.css"
 
@@ -421,122 +425,122 @@ static gboolean _xfdashboard_theme_load_resources(XfdashboardTheme *self,
 	g_strfreev(resources);
 
 	/* Create XML parser and load effect resources which are optional */
-	if(g_key_file_has_key(themeKeyFile,
-							XFDASHBOARD_THEME_GROUP,
-							XFDASHBOARD_THEME_GROUP_KEY_EFFECTS,
-							NULL))
-	{
-		resources=g_key_file_get_string_list(themeKeyFile,
-												XFDASHBOARD_THEME_GROUP,
-												XFDASHBOARD_THEME_GROUP_KEY_EFFECTS,
-												NULL,
-												&error);
-		if(!resources)
-		{
-			/* Set error */
-			g_propagate_error(outError, error);
+	// TODO: if(g_key_file_has_key(themeKeyFile,
+							// TODO: XFDASHBOARD_THEME_GROUP,
+							// TODO: XFDASHBOARD_THEME_GROUP_KEY_EFFECTS,
+							// TODO: NULL))
+	// TODO: {
+		// TODO: resources=g_key_file_get_string_list(themeKeyFile,
+												// TODO: XFDASHBOARD_THEME_GROUP,
+												// TODO: XFDASHBOARD_THEME_GROUP_KEY_EFFECTS,
+												// TODO: NULL,
+												// TODO: &error);
+		// TODO: if(!resources)
+		// TODO: {
+			// TODO: /* Set error */
+			// TODO: g_propagate_error(outError, error);
 
-			/* Release allocated resources */
-			if(themeKeyFile) g_key_file_free(themeKeyFile);
+			// TODO: /* Release allocated resources */
+			// TODO: if(themeKeyFile) g_key_file_free(themeKeyFile);
 
-			/* Return FALSE to indicate error */
-			return(FALSE);
-		}
+			// TODO: /* Return FALSE to indicate error */
+			// TODO: return(FALSE);
+		// TODO: }
 
-		resource=resources;
-		while(*resource)
-		{
-			/* Get path and file for effect resource */
-			resourceFile=g_build_filename(priv->themePath, *resource, NULL);
+		// TODO: resource=resources;
+		// TODO: while(*resource)
+		// TODO: {
+			// TODO: /* Get path and file for effect resource */
+			// TODO: resourceFile=g_build_filename(priv->themePath, *resource, NULL);
 
-			/* Try to load effects resource */
-			XFDASHBOARD_DEBUG(self, THEME,
-								"Loading XML effects file %s for theme %s",
-								resourceFile,
-								priv->themeName);
+			// TODO: /* Try to load effects resource */
+			// TODO: XFDASHBOARD_DEBUG(self, THEME,
+								// TODO: "Loading XML effects file %s for theme %s",
+								// TODO: resourceFile,
+								// TODO: priv->themeName);
 
-			if(!xfdashboard_theme_effects_add_file(priv->effects, resourceFile, &error))
-			{
-				/* Set error */
-				g_propagate_error(outError, error);
+			// TODO: if(!xfdashboard_theme_effects_add_file(priv->effects, resourceFile, &error))
+			// TODO: {
+				// TODO: /* Set error */
+				// TODO: g_propagate_error(outError, error);
 
-				/* Release allocated resources */
-				if(resources) g_strfreev(resources);
-				if(resourceFile) g_free(resourceFile);
-				if(themeKeyFile) g_key_file_free(themeKeyFile);
+				// TODO: /* Release allocated resources */
+				// TODO: if(resources) g_strfreev(resources);
+				// TODO: if(resourceFile) g_free(resourceFile);
+				// TODO: if(themeKeyFile) g_key_file_free(themeKeyFile);
 
-				/* Return FALSE to indicate error */
-				return(FALSE);
-			}
+				// TODO: /* Return FALSE to indicate error */
+				// TODO: return(FALSE);
+			// TODO: }
 
-			/* Release allocated resources */
-			if(resourceFile) g_free(resourceFile);
+			// TODO: /* Release allocated resources */
+			// TODO: if(resourceFile) g_free(resourceFile);
 
-			/* Continue with next entry */
-			resource++;
-			counter++;
-		}
-		g_strfreev(resources);
-	}
+			// TODO: /* Continue with next entry */
+			// TODO: resource++;
+			// TODO: counter++;
+		// TODO: }
+		// TODO: g_strfreev(resources);
+	// TODO: }
 
 	/* Create XML parser and load animation resources which are optional */
-	if(g_key_file_has_key(themeKeyFile,
-							XFDASHBOARD_THEME_GROUP,
-							XFDASHBOARD_THEME_GROUP_KEY_ANIMATIONS,
-							NULL))
-	{
-		resources=g_key_file_get_string_list(themeKeyFile,
-												XFDASHBOARD_THEME_GROUP,
-												XFDASHBOARD_THEME_GROUP_KEY_ANIMATIONS,
-												NULL,
-												&error);
-		if(!resources)
-		{
-			/* Set error */
-			g_propagate_error(outError, error);
+	// TODO: if(g_key_file_has_key(themeKeyFile,
+							// TODO: XFDASHBOARD_THEME_GROUP,
+							// TODO: XFDASHBOARD_THEME_GROUP_KEY_ANIMATIONS,
+							// TODO: NULL))
+	// TODO: {
+		// TODO: resources=g_key_file_get_string_list(themeKeyFile,
+												// TODO: XFDASHBOARD_THEME_GROUP,
+												// TODO: XFDASHBOARD_THEME_GROUP_KEY_ANIMATIONS,
+												// TODO: NULL,
+												// TODO: &error);
+		// TODO: if(!resources)
+		// TODO: {
+			// TODO: /* Set error */
+			// TODO: g_propagate_error(outError, error);
 
-			/* Release allocated resources */
-			if(themeKeyFile) g_key_file_free(themeKeyFile);
+			// TODO: /* Release allocated resources */
+			// TODO: if(themeKeyFile) g_key_file_free(themeKeyFile);
 
-			/* Return FALSE to indicate error */
-			return(FALSE);
-		}
+			// TODO: /* Return FALSE to indicate error */
+			// TODO: return(FALSE);
+		// TODO: }
 
-		resource=resources;
-		while(*resource)
-		{
-			/* Get path and file for animation resource */
-			resourceFile=g_build_filename(priv->themePath, *resource, NULL);
+		// TODO: resource=resources;
+		// TODO: while(*resource)
+		// TODO: {
+			// TODO: /* Get path and file for animation resource */
+			// TODO: resourceFile=g_build_filename(priv->themePath, *resource, NULL);
 
-			/* Try to load animation resource */
-			XFDASHBOARD_DEBUG(self, THEME,
-								"Loading XML animation file %s for theme %s",
-								resourceFile,
-								priv->themeName);
+			// TODO: /* Try to load animation resource */
+			// TODO: XFDASHBOARD_DEBUG(self, THEME,
+								// TODO: "Loading XML animation file %s for theme %s",
+								// TODO: resourceFile,
+								// TODO: priv->themeName);
 
-			if(!xfdashboard_theme_animation_add_file(priv->animation, resourceFile, &error))
-			{
-				/* Set error */
-				g_propagate_error(outError, error);
+			// TODO: if(!xfdashboard_theme_animation_add_file(priv->animation, resourceFile, &error))
+			// TODO: {
+				// TODO: /* Set error */
+				// TODO: g_propagate_error(outError, error);
 
-				/* Release allocated resources */
-				if(resources) g_strfreev(resources);
-				if(resourceFile) g_free(resourceFile);
-				if(themeKeyFile) g_key_file_free(themeKeyFile);
+				// TODO: /* Release allocated resources */
+				// TODO: if(resources) g_strfreev(resources);
+				// TODO: if(resourceFile) g_free(resourceFile);
+				// TODO: if(themeKeyFile) g_key_file_free(themeKeyFile);
 
-				/* Return FALSE to indicate error */
-				return(FALSE);
-			}
+				// TODO: /* Return FALSE to indicate error */
+				// TODO: return(FALSE);
+			// TODO: }
 
-			/* Release allocated resources */
-			if(resourceFile) g_free(resourceFile);
+			// TODO: /* Release allocated resources */
+			// TODO: if(resourceFile) g_free(resourceFile);
 
-			/* Continue with next entry */
-			resource++;
-			counter++;
-		}
-		g_strfreev(resources);
-	}
+			// TODO: /* Continue with next entry */
+			// TODO: resource++;
+			// TODO: counter++;
+		// TODO: }
+		// TODO: g_strfreev(resources);
+	// TODO: }
 
 	/* Release allocated resources */
 	if(themeKeyFile) g_key_file_free(themeKeyFile);
@@ -561,7 +565,7 @@ static gchar* _xfdashboard_theme_lookup_path_for_theme(XfdashboardTheme *self,
 	themeFile=NULL;
 
 	/* Get search path for themes */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	searchPaths=xfdashboard_settings_get_theme_search_paths(settings);
 
 	/* Iterate through search paths and look up theme */
@@ -669,11 +673,11 @@ static void _xfdashboard_theme_set_theme_name(XfdashboardTheme *self, const gcha
 	/* Initialize theme resources */
 	priv->styling=xfdashboard_theme_css_new(priv->themePath);
 	priv->layout=xfdashboard_theme_layout_new();
-	priv->effects=xfdashboard_theme_effects_new();
-	priv->animation=xfdashboard_theme_animation_new();
+	// TODO: priv->effects=xfdashboard_theme_effects_new();
+	// TODO: priv->animation=xfdashboard_theme_animation_new();
 
 	/* Check for user resource files */
-	settings=xfdashboard_core_get_settings(NULL);
+	settings=xfdashboard_core_get_settings();
 	configPath=xfdashboard_settings_get_config_path(settings);
 	if(configPath)
 	{
@@ -704,12 +708,14 @@ static void _xfdashboard_theme_set_theme_name(XfdashboardTheme *self, const gcha
 									resourceFile,
 									priv->themeName);
 			}
+		g_free(userThemeStylesheet);
 		g_free(resourceFile);
 	}
 
 	/* Release allocated resources */
 	if(themePath) g_free(themePath);
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -772,23 +778,23 @@ static void _xfdashboard_theme_dispose(GObject *inObject)
 		priv->layout=NULL;
 	}
 
-	if(priv->effects)
-	{
-		g_object_unref(priv->effects);
-		priv->effects=NULL;
-	}
+	// TODO: if(priv->effects)
+	// TODO: {
+		// TODO: g_object_unref(priv->effects);
+		// TODO: priv->effects=NULL;
+	// TODO: }
 
-	if(priv->animation)
-	{
-		g_object_unref(priv->animation);
-		priv->animation=NULL;
-	}
+	// TODO: if(priv->animation)
+	// TODO: {
+		// TODO: g_object_unref(priv->animation);
+		// TODO: priv->animation=NULL;
+	// TODO: }
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_theme_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_theme_set_property(GObject *inObject,
 											guint inPropID,
 											const GValue *inValue,
@@ -808,6 +814,7 @@ static void _xfdashboard_theme_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_theme_get_property(GObject *inObject,
 											guint inPropID,
 											GValue *outValue,
@@ -854,6 +861,12 @@ void xfdashboard_theme_class_init(XfdashboardThemeClass *klass)
 	gobjectClass->get_property=_xfdashboard_theme_get_property;
 
 	/* Define properties */
+	/**
+	 * XfdashboardTheme:theme-name:
+	 *
+	 * The short name of this theme which was used to lookup theme and folder
+	 * name where theme is stored in.
+	 */
 	XfdashboardThemeProperties[PROP_NAME]=
 		g_param_spec_string("theme-name",
 							"Theme name",
@@ -861,6 +874,11 @@ void xfdashboard_theme_class_init(XfdashboardThemeClass *klass)
 							NULL,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
 
+	/**
+	 * XfdashboardTheme:theme-path:
+	 *
+	 * The path where this theme was found and loaded from.
+	 */
 	XfdashboardThemeProperties[PROP_PATH]=
 		g_param_spec_string("theme-path",
 							"Theme path",
@@ -868,6 +886,11 @@ void xfdashboard_theme_class_init(XfdashboardThemeClass *klass)
 							NULL,
 							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardTheme:theme-display-name:
+	 *
+	 * The name of this theme used to display, e.g. in labels etc.
+	 */
 	XfdashboardThemeProperties[PROP_DISPLAY_NAME]=
 		g_param_spec_string("theme-display-name",
 							"Theme display name",
@@ -875,6 +898,11 @@ void xfdashboard_theme_class_init(XfdashboardThemeClass *klass)
 							NULL,
 							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardTheme:theme-comment:
+	 *
+	 * The comment of this theme which can be used as description.
+	 */
 	XfdashboardThemeProperties[PROP_COMMENT]=
 		g_param_spec_string("theme-comment",
 							"Theme comment",
@@ -904,9 +932,10 @@ void xfdashboard_theme_init(XfdashboardTheme *self)
 	priv->userGlobalStyleFile=NULL;
 	priv->styling=NULL;
 	priv->layout=NULL;
-	priv->effects=NULL;
-	priv->animation=NULL;
+	// TODO: priv->effects=NULL;
+	// TODO: priv->animation=NULL;
 }
+
 
 /* IMPLEMENTATION: Errors */
 
@@ -923,7 +952,7 @@ G_DEFINE_QUARK(xfdashboard-theme-error-quark, xfdashboard_theme_error);
  * It will not load any resources of the theme. It is neccessary to call
  * xfdashboard_theme_load() to load its resources.
  *
- * Return value: An initialized #XfdashboardTheme
+ * Returns: (transfer full): An initialized #XfdashboardTheme
  */
 XfdashboardTheme* xfdashboard_theme_new(const gchar *inThemeName)
 {
@@ -939,7 +968,7 @@ XfdashboardTheme* xfdashboard_theme_new(const gchar *inThemeName)
  * Returns the base path where the theme at @self was found and will load all
  * its resources from.
  *
- * Return value: The theme's base path
+ * Returns: The theme's base path
  */
 const gchar* xfdashboard_theme_get_path(XfdashboardTheme *self)
 {
@@ -954,7 +983,7 @@ const gchar* xfdashboard_theme_get_path(XfdashboardTheme *self)
  *
  * Returns the name of theme at @self.
  *
- * Return value: The theme's name
+ * Returns: The theme's name
  */
 const gchar* xfdashboard_theme_get_theme_name(XfdashboardTheme *self)
 {
@@ -969,7 +998,7 @@ const gchar* xfdashboard_theme_get_theme_name(XfdashboardTheme *self)
  *
  * Returns the display name of theme at @self.
  *
- * Return value: The theme's name to display
+ * Returns: The theme's name to display
  */
 const gchar* xfdashboard_theme_get_display_name(XfdashboardTheme *self)
 {
@@ -984,7 +1013,7 @@ const gchar* xfdashboard_theme_get_display_name(XfdashboardTheme *self)
  *
  * Returns the comment of theme at @self.
  *
- * Return value: The theme's comment
+ * Returns: The theme's comment
  */
 const gchar* xfdashboard_theme_get_comment(XfdashboardTheme *self)
 {
@@ -1004,8 +1033,8 @@ const gchar* xfdashboard_theme_get_comment(XfdashboardTheme *self)
  * If loading theme and its resources fails, the error message will be placed
  * inside error at @outError (if not %NULL).
  *
- * Return value: %TRUE if instance of #XfdashboardTheme could be loaded fully
- *   or %FALSE if not and error is stored at @outError.
+ * Returns: %TRUE if instance of #XfdashboardTheme could be loaded fully or
+ *   %FALSE if not and error is stored at @outError.
  */
 gboolean xfdashboard_theme_load(XfdashboardTheme *self,
 								GError **outError)
@@ -1057,7 +1086,8 @@ gboolean xfdashboard_theme_load(XfdashboardTheme *self,
  *
  * Returns the CSS resources of type #XfdashboardThemeCSS of theme at @self.
  *
- * Return value: The theme's CSS resources of type #XfdashboardThemeCSS
+ * Returns: (transfer none): The theme's CSS resources of type
+ *   #XfdashboardThemeCSS
  */
 XfdashboardThemeCSS* xfdashboard_theme_get_css(XfdashboardTheme *self)
 {
@@ -1070,9 +1100,11 @@ XfdashboardThemeCSS* xfdashboard_theme_get_css(XfdashboardTheme *self)
  * xfdashboard_theme_get_layout:
  * @self: A #XfdashboardTheme
  *
- * Returns the layout resources of type #XfdashboardThemeLayout of theme at @self.
+ * Returns the layout resources of type #XfdashboardThemeLayout of theme at
+ * @self.
  *
- * Return value: The theme's layout resources of type #XfdashboardThemeLayout
+ * Returns: (transfer none): The theme's layout resources of type
+ *   #XfdashboardThemeLayout
  */
 XfdashboardThemeLayout* xfdashboard_theme_get_layout(XfdashboardTheme *self)
 {
@@ -1085,28 +1117,32 @@ XfdashboardThemeLayout* xfdashboard_theme_get_layout(XfdashboardTheme *self)
  * xfdashboard_theme_get_effects:
  * @self: A #XfdashboardTheme
  *
- * Returns the effect resources of type #XfdashboardThemeEffects of theme at @self.
+ * Returns the effect resources of type #XfdashboardThemeEffects of theme at
+ * @self.
  *
- * Return value: The theme's effect resources of type #XfdashboardThemeEffects
+ * Returns: (transfer none): The theme's effect resources of type
+ *   #XfdashboardThemeEffects
  */
-XfdashboardThemeEffects* xfdashboard_theme_get_effects(XfdashboardTheme *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_THEME(self), NULL);
+// TODO: XfdashboardThemeEffects* xfdashboard_theme_get_effects(XfdashboardTheme *self)
+// TODO: {
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_THEME(self), NULL);
 
-	return(self->priv->effects);
-}
+	// TODO: return(self->priv->effects);
+// TODO: }
 
 /**
  * xfdashboard_theme_get_animation:
  * @self: A #XfdashboardTheme
  *
- * Returns the animation resources of type #XfdashboardThemeAnimation of theme at @self.
+ * Returns the animation resources of type #XfdashboardThemeAnimation of theme
+ * at @self.
  *
- * Return value: The theme's animation resources of type #XfdashboardThemeAnimation
+ * Returns: (transfer none): The theme's animation resources of type
+ *   #XfdashboardThemeAnimation
  */
-XfdashboardThemeAnimation* xfdashboard_theme_get_animation(XfdashboardTheme *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_THEME(self), NULL);
+// TODO: XfdashboardThemeAnimation* xfdashboard_theme_get_animation(XfdashboardTheme *self)
+// TODO: {
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_THEME(self), NULL);
 
-	return(self->priv->animation);
-}
+	// TODO: return(self->priv->animation);
+// TODO: }

@@ -42,51 +42,6 @@
 G_BEGIN_DECLS
 
 /**
- * XfdashboardViewMode:
- * @XFDASHBOARD_VIEW_MODE_LIST: Show items in view as list
- * @XFDASHBOARD_VIEW_MODE_ICON: Show items in view as icons
- *
- * Determines how to display items of a view.
- */
-typedef enum /*< prefix=XFDASHBOARD_VIEW_MODE >*/
-{
-	XFDASHBOARD_VIEW_MODE_LIST=0,
-	XFDASHBOARD_VIEW_MODE_ICON
-} XfdashboardViewMode;
-
-/**
- * XfdashboardVisibilityPolicy:
- * @XFDASHBOARD_VISIBILITY_POLICY_NEVER: The actor is always visible.
- * @XFDASHBOARD_VISIBILITY_POLICY_AUTOMATIC: The actor will appear and disappear as necessary. For example, when a view does not fit into viewpad the scrollbar will be visible.
- * @XFDASHBOARD_VISIBILITY_POLICY_ALWAYS: The actor will never appear.
- *
- * Determines when an actor will be visible, e.g. scrollbars in views.
- */
-typedef enum /*< prefix=XFDASHBOARD_VISIBILITY_POLICY >*/
-{
-	XFDASHBOARD_VISIBILITY_POLICY_NEVER=0,
-	XFDASHBOARD_VISIBILITY_POLICY_AUTOMATIC,
-	XFDASHBOARD_VISIBILITY_POLICY_ALWAYS
-} XfdashboardVisibilityPolicy;
-
-/**
- * XfdashboardOrientation:
- * @XFDASHBOARD_ORIENTATION_LEFT: The actor is justified to left boundary.
- * @XFDASHBOARD_ORIENTATION_RIGHT: The actor is justified to right boundary.
- * @XFDASHBOARD_ORIENTATION_TOP: The actor is justified to top boundary.
- * @XFDASHBOARD_ORIENTATION_BOTTOM: The actor is justified to bottom boundary.
- *
- * Determines the side to which an actor is justified to. It can mostly be switched on-the-fly.
- */
-typedef enum /*< prefix=XFDASHBOARD_ORIENTATION >*/
-{
-	XFDASHBOARD_ORIENTATION_LEFT=0,
-	XFDASHBOARD_ORIENTATION_RIGHT,
-	XFDASHBOARD_ORIENTATION_TOP,
-	XFDASHBOARD_ORIENTATION_BOTTOM
-} XfdashboardOrientation;
-
-/**
  * XfdashboardCorners:
  * @XFDASHBOARD_CORNERS_NONE: No corner is affected.
  * @XFDASHBOARD_CORNERS_TOP_LEFT: Affects top-left corner of actor.
@@ -140,83 +95,6 @@ typedef enum /*< flags,prefix=XFDASHBOARD_BORDERS >*/
 
 	XFDASHBOARD_BORDERS_ALL=(XFDASHBOARD_BORDERS_LEFT | XFDASHBOARD_BORDERS_TOP | XFDASHBOARD_BORDERS_RIGHT | XFDASHBOARD_BORDERS_BOTTOM)
 } XfdashboardBorders;
-
-/**
- * XfdashboardStageBackgroundImageType:
- * @XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE: Do not show anything at background of stage actor.
- * @XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP: Show current desktop image at background of stage actor.
- *
- * Determine what to show at background of a stage actor.
- */
-typedef enum /*< prefix=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE >*/
-{
-	XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE=0,
-	XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_DESKTOP
-} XfdashboardStageBackgroundImageType;
-
-/**
- * XfdashboardSelectionTarget:
- * @XFDASHBOARD_SELECTION_TARGET_LEFT: Move to next selectable actor at left side.
- * @XFDASHBOARD_SELECTION_TARGET_RIGHT: Move to next selectable actor at right side.
- * @XFDASHBOARD_SELECTION_TARGET_UP: Move to next selectable actor at top side.
- * @XFDASHBOARD_SELECTION_TARGET_DOWN: Move to next selectable actor at bottom side.
- * @XFDASHBOARD_SELECTION_TARGET_FIRST: Move to first selectable actor.
- * @XFDASHBOARD_SELECTION_TARGET_LAST: Move to last selectable actor.
- * @XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT: Move to next selectable actor at left side page-width.
- * @XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT: Move to next selectable actor at right side page-width.
- * @XFDASHBOARD_SELECTION_TARGET_PAGE_UP: Move to next selectable actor at top side page-width.
- * @XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN: Move to next selectable actor at bottom side page-width.
- * @XFDASHBOARD_SELECTION_TARGET_NEXT: Move to next selectable actor to current one.
- *
- * Determines the movement of selection within an actor which supports selections.
- */
-typedef enum /*< prefix=XFDASHBOARD_SELECTION_TARGET >*/
-{
-	XFDASHBOARD_SELECTION_TARGET_LEFT=0,
-	XFDASHBOARD_SELECTION_TARGET_RIGHT,
-	XFDASHBOARD_SELECTION_TARGET_UP,
-	XFDASHBOARD_SELECTION_TARGET_DOWN,
-
-	XFDASHBOARD_SELECTION_TARGET_FIRST,
-	XFDASHBOARD_SELECTION_TARGET_LAST,
-
-	XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT,
-	XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT,
-	XFDASHBOARD_SELECTION_TARGET_PAGE_UP,
-	XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN,
-
-	XFDASHBOARD_SELECTION_TARGET_NEXT
-} XfdashboardSelectionTarget;
-
-/* Anchor points */
-/**
- * XfdashboardAnchorPoint:
- * @XFDASHBOARD_ANCHOR_POINT_NONE: Use default anchor of actor, usually top-left.
- * @XFDASHBOARD_ANCHOR_POINT_NORTH_WEST: The anchor is at the top-left of the object. 
- * @XFDASHBOARD_ANCHOR_POINT_NORTH: The anchor is at the top of the object, centered horizontally. 
- * @XFDASHBOARD_ANCHOR_POINT_NORTH_EAST: The anchor is at the top-right of the object. 
- * @XFDASHBOARD_ANCHOR_POINT_EAST: The anchor is on the right of the object, centered vertically. 
- * @XFDASHBOARD_ANCHOR_POINT_SOUTH_EAST:  The anchor is at the bottom-right of the object. 
- * @XFDASHBOARD_ANCHOR_POINT_SOUTH: The anchor is at the bottom of the object, centered horizontally. 
- * @XFDASHBOARD_ANCHOR_POINT_SOUTH_WEST:  The anchor is at the bottom-left of the object. 
- * @XFDASHBOARD_ANCHOR_POINT_WEST: The anchor is on the left of the object, centered vertically. 
- * @XFDASHBOARD_ANCHOR_POINT_CENTER: The anchor is in the center of the object. 
- * 
- * Specifys the position of an object relative to a particular anchor point.
- */
-typedef enum /*< prefix=XFDASHBOARD_ANCHOR_POINT >*/
-{
-	XFDASHBOARD_ANCHOR_POINT_NONE=0,
-	XFDASHBOARD_ANCHOR_POINT_NORTH_WEST,
-	XFDASHBOARD_ANCHOR_POINT_NORTH,
-	XFDASHBOARD_ANCHOR_POINT_NORTH_EAST,
-	XFDASHBOARD_ANCHOR_POINT_EAST,
-	XFDASHBOARD_ANCHOR_POINT_SOUTH_EAST,
-	XFDASHBOARD_ANCHOR_POINT_SOUTH,
-	XFDASHBOARD_ANCHOR_POINT_SOUTH_WEST,
-	XFDASHBOARD_ANCHOR_POINT_WEST,
-	XFDASHBOARD_ANCHOR_POINT_CENTER
-} XfdashboardAnchorPoint;
 
 G_END_DECLS
 

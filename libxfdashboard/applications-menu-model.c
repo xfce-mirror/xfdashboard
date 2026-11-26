@@ -1,33 +1,67 @@
 /*
  * applications-menu-model: A list model containing menu items
  *                          of applications
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:model
+ * @title: Application menu model
+ * @short_description: A list model containing menu items of applications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * The #XfdashboardApplicationsMenuModel is a model containing a application
+ * desktop entries with a menu and section structure backed by a
+ * #XfdashboardModel so all its functions applies to this model also.
+ *
+ * The difference between this model #XfdashboardApplicationsMenuModel and
+ * the application database #XfdashboardApplicationDatabase is that the
+ * database just contains a plain list of all installed applications but this
+ * model contains also the data to display a menu structure with the
+ * applications in either menus or sections. Sections are top-level menus
+ * representing categories and menus are menus.
+ *
+ * To retrieve application and menu or section data of an application, an
+ * iterator is needed which is passed to
+ * xfdashboard_applications_menu_model_get(). See this function
+ * xfdashboard_applications_menu_model_get() for more
+ * details of how use it.
+ *
+ * There are helper function to filter the model for a specific section
+ * (see xfdashboard_applications_menu_model_filter_by_section()) or a
+ * specific menu (see xfdashboard_applications_menu_model_filter_by_section()).
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/applications-menu-model.h>
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/core.h>
 #include <libxfdashboard/application-database.h>
+#include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
+#include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -54,6 +88,7 @@ enum
 };
 
 static guint XfdashboardApplicationsMenuModelSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 typedef struct _XfdashboardApplicationsMenuModelFillData		XfdashboardApplicationsMenuModelFillData;
@@ -126,7 +161,9 @@ static void _xfdashboard_applications_menu_model_clear(XfdashboardApplicationsMe
 
 	priv=self->priv;
 
-	/* Unset filter (forces all rows being accessible and not being skipped/filtered) */
+	/* Unset filter which forces all rows being accessible and not being skipped
+	 * or filtered.
+	 */
 	xfdashboard_model_set_filter(XFDASHBOARD_MODEL(self), NULL, NULL, NULL);
 
 	/* Clean up and remove all rows */
@@ -171,7 +208,7 @@ static gboolean _xfdashboard_applications_menu_model_filter_by_menu(XfdashboardM
 		return(FALSE);
 	}
 
-	/* If menu element is a menu check if it's parent menu is the requested one */
+	/* If menu element is a menu, check if parent menu is the requested one */
 	if(GARCON_IS_MENU(item->menuElement))
 	{
 		if(requestedParentMenu==item->parentMenu ||
@@ -221,7 +258,9 @@ static gboolean _xfdashboard_applications_menu_model_filter_by_section(Xfdashboa
 	/* Get menu element at iterator */
 	item=(XfdashboardApplicationsMenuModelItem*)xfdashboard_model_iter_get(inIter);
 
-	/* If menu element is a menu check if root menu is parent menu and root menu is requested */
+	/* If menu element is a menu, check if root menu is parent menu and root
+	 * menu is requested.
+	 */
 	if((item->section && item->section==requestedSection) ||
 		(!item->section && requestedSection==modelPriv->rootMenu))
 	{
@@ -238,7 +277,9 @@ static gboolean _xfdashboard_applications_menu_model_filter_empty(XfdashboardMod
 	g_return_val_if_fail(XFDASHBOARD_IS_MODEL_ITER(inIter), FALSE);
 	g_return_val_if_fail(GARCON_IS_MENU(inUserData), FALSE);
 
-	/* This functions always returns FALSE because each entry is considered empty and hidden */
+	/* This functions always returns FALSE because each entry is considered
+	 * empty and hidden.
+	 */
 	return(FALSE);
 }
 
@@ -359,10 +400,10 @@ static GarconMenu* _xfdashboard_applications_menu_model_find_section(Xfdashboard
 
 	priv=self->priv;
 
-	/* Finding section is technically the same as looking up similar menu
-	 * but only at top-level menus. So iterate through all parent menu
-	 * until menu is found which parent menu is root menu. That is the
-	 * section and we need to check for a similar one at that level.
+	/* Finding section is technically the same as looking up similar menu but
+	 * only at top-level menus. So iterate through all parent menu until menu is
+	 * found which parent menu is root menu. That is the section and we need to
+	 * check for a similar one at that level.
 	 */
 	sectionMenu=inMenu;
 	do
@@ -409,7 +450,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 	/* Increase reference on menu going to be processed to keep it alive */
 	g_object_ref(inMenu);
 
-	/* Skip additional check on root menu as it must be processed normally and non-disruptively */
+	/* Skip additional check on root menu as it must be processed normally and
+	 * non-disruptively.
+	 */
 	if(inMenu!=priv->rootMenu)
 	{
 		/* Find section to add menu to */
@@ -423,8 +466,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 			gchar									*description;
 			const gchar								*temp;
 
-			/* To increase performance when sorting of filtering this model by title or description
-			 * in a case-insensitive way store title and description in lower case.
+			/* To increase performance when sorting of filtering this model by
+			 * title or description in a case-insensitive way store title and
+			 * description in lower case.
 			 */
 			temp=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(inMenu));
 			if(temp) title=g_utf8_strdown(temp, -1);
@@ -492,8 +536,9 @@ static void _xfdashboard_applications_menu_model_fill_model_collect_menu(Xfdashb
 			gchar									*description;
 			const gchar								*temp;
 
-			/* To increase performance when sorting of filtering this model by title or description
-			 * in a case-insensitive way store title and description in lower case.
+			/* To increase performance when sorting of filtering this model by
+			 * title or description in a case-insensitive way store title and
+			 * description in lower case.
 			 */
 			temp=garcon_menu_element_get_name(GARCON_MENU_ELEMENT(menuElement));
 			if(temp) title=g_utf8_strdown(temp, -1);
@@ -541,7 +586,7 @@ static void _xfdashboard_applications_menu_model_fill_model(XfdashboardApplicati
 	_xfdashboard_applications_menu_model_clear(self);
 
 	/* Clear garcon's menu item cache otherwise some items will not be loaded
-	 * if this is a reload of the model or a second(, third, ...) instance of model
+	 * if this is a reload of the model or another instance of model.
 	 */
 	cache=garcon_menu_item_cache_get_default();
 	garcon_menu_item_cache_invalidate(cache);
@@ -612,7 +657,15 @@ static void xfdashboard_applications_menu_model_class_init(XfdashboardApplicatio
 	gobjectClass->dispose=_xfdashboard_applications_menu_model_dispose;
 
 	/* Define signals */
-	XfdashboardApplicationsMenuModelSignals[SIGNAL_LOADED]=
+	/**
+	 * XfdashboardApplicationsMenuModel::loaded:
+	 * @self: The #XfdashboardApplicationsMenuModel instance
+	 * 
+	 * The ::loaded signal is emitted when the application datas were loaded and
+	 * parsed and the model filled with data. This signal is also emitted when
+	 * a reload happened because applications were added, removed or changed.
+	 */
+	 XfdashboardApplicationsMenuModelSignals[SIGNAL_LOADED]=
 		g_signal_new("loaded",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
@@ -635,23 +688,36 @@ static void xfdashboard_applications_menu_model_init(XfdashboardApplicationsMenu
 
 	/* Set up default values */
 	priv->rootMenu=NULL;
-	priv->appDB=NULL;
 	priv->reloadRequiredSignalID=0;
 
-	/* Get application database and connect signals */
-	priv->appDB=xfdashboard_core_get_application_database(NULL);
+	/* Get application database but take an extra reference because it is saved
+	 * as instance variable and connect signals.
+	 */
+	priv->appDB=xfdashboard_core_get_application_database();
+	g_object_ref(priv->appDB);
+
 	priv->reloadRequiredSignalID=g_signal_connect_swapped(priv->appDB,
 															"menu-reload-required",
 															G_CALLBACK(_xfdashboard_applications_menu_model_on_reload_required),
 															self);
+
 	/* Defer filling model */
-	clutter_threads_add_idle(_xfdashboard_applications_menu_model_init_idle, self);
+	g_idle_add(_xfdashboard_applications_menu_model_init_idle, self);
 }
 
 
 /* IMPLEMENTATION: Public API */
 
-/* Create a new instance of application menu model */
+/**
+ * xfdashboard_applications_menu_model_new:
+ *
+ * Creates a new application menu model and fills it with all applications and
+ * menus from the system. As filling the model will start when the application
+ * is going idle, you should connect the ::loaded signal to get notified when
+ * the model is ready.
+ *
+ * Returns: (transfer full): The newly created #XfdashboardApplicationsMenuModel
+ */
 XfdashboardModel* xfdashboard_applications_menu_model_new(void)
 {
 	GObject		*model;
@@ -666,9 +732,36 @@ XfdashboardModel* xfdashboard_applications_menu_model_new(void)
 	return(XFDASHBOARD_MODEL(model));
 }
 
-/* Get values from application menu model at requested iterator and columns */
-void xfdashboard_applications_menu_model_get(XfdashboardApplicationsMenuModel *self,
-												XfdashboardModelIter *inIter,
+/**
+ * xfdashboard_applications_menu_model_get:
+ * @inIter: A #XfdashboardModelIter
+ * @...: A list of column/return location pairs, terminated by -1
+ *
+ * Gets the value of one or more columns in the row and applications menu model
+ * referenced by @inIter. The variable argument list should contain integer
+ * column numbers of type #XfdashboardApplicationsMenuModelColumn followed by a
+ * place to store the value being retrieved. The list must be terminated by -1.
+ *
+ * For example, to get a value from column
+ * %XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN_TITLE with type %G_TYPE_STRING
+ * use:
+ *
+ * |[<!-- language="C" -->
+ *   gchar *title;
+ *
+ *   xfdashboard_applications_menu_model_get(iter,
+ *                                           XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN_TITLE,
+ *                                           &title,
+ *                                           -1);
+ *   ... work with the title here ...
+ *   g_free(title);
+ * ]|
+ *
+ * Each value retrieved is either a copy of the value or an object whose
+ * reference counter will be increased. So each value retrieved must be
+ * freed or unreferenced.
+ */
+void xfdashboard_applications_menu_model_get(XfdashboardModelIter *inIter,
 												...)
 {
 	XfdashboardModel							*model;
@@ -677,15 +770,16 @@ void xfdashboard_applications_menu_model_get(XfdashboardApplicationsMenuModel *s
 	gint										column;
 	gpointer									*storage;
 
-	g_return_if_fail(XFDASHBOARD_IS_APPLICATIONS_MENU_MODEL(self));
 	g_return_if_fail(XFDASHBOARD_IS_MODEL_ITER(inIter));
 
 	/* Check if iterator belongs to this model */
 	model=xfdashboard_model_iter_get_model(inIter);
-	if(!XFDASHBOARD_IS_APPLICATIONS_MENU_MODEL(model) ||
-		XFDASHBOARD_APPLICATIONS_MENU_MODEL(model)!=self)
+	g_assert(model!=NULL);
+	if(!XFDASHBOARD_IS_APPLICATIONS_MENU_MODEL(model))
 	{
-		g_critical("Iterator does not belong to application menu model.");
+		g_critical("Iterator does not belong to a application menu model of type %s but to a model of type %s.",
+					g_type_name(XFDASHBOARD_TYPE_APPLICATIONS_MENU_MODEL),
+					G_OBJECT_TYPE_NAME(model));
 		return;
 	}
 
@@ -701,7 +795,7 @@ void xfdashboard_applications_menu_model_get(XfdashboardApplicationsMenuModel *s
 	column=va_arg(args, gint);
 	while(column!=-1)
 	{
-		if(column<0 || column>=XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN_LAST)
+		if(column<XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN_SEQUENCE_ID || column>=XFDASHBOARD_APPLICATIONS_MENU_MODEL_COLUMN_LAST)
 		{
 			g_warning("Invalid column number %d added to iter (remember to end your list of columns with a -1)",
 						column);
@@ -714,8 +808,13 @@ void xfdashboard_applications_menu_model_get(XfdashboardApplicationsMenuModel *s
 		storage=va_arg(args, gpointer*);
 		if(!storage)
 		{
-			g_warning("No storage pointer provided to store value of column number %d",
-						column);
+			gchar								*columnName;
+
+			columnName=xfdashboard_get_enum_value_name(column, XFDASHBOARD_TYPE_APPLICATIONS_MENU_MODEL_COLUMN);
+			g_warning("No storage pointer provided to store value of column number %d (%s)",
+						column,
+						columnName);
+			g_free(columnName);
 			break;
 		}
 
@@ -763,7 +862,17 @@ void xfdashboard_applications_menu_model_get(XfdashboardApplicationsMenuModel *s
 	va_end(args);
 }
 
-/* Filter menu items being a direct child item of requested menu */
+/**
+ * xfdashboard_applications_menu_model_filter_by_menu:
+ * @self: A #XfdashboardApplicationsMenuModel
+ * @inMenu: A #GarconMenu
+ *
+ * Filters the application menu model at @self to access only menu items which
+ * are directly connected to the requested menu at @inMenu.
+ *
+ * Use either xfdashboard_model_filter_row() or xfdashboard_model_iter_filter()
+ * to check if the item matches this filter or not.
+ */
 void xfdashboard_applications_menu_model_filter_by_menu(XfdashboardApplicationsMenuModel *self,
 														GarconMenu *inMenu)
 {
@@ -784,7 +893,17 @@ void xfdashboard_applications_menu_model_filter_by_menu(XfdashboardApplicationsM
 									g_object_unref);
 }
 
-/* Filter menu items being an indirect child item of requested section */
+/**
+ * xfdashboard_applications_menu_model_filter_by_section:
+ * @self: A #XfdashboardApplicationsMenuModel
+ * @inSection: A #GarconMenu
+ *
+ * Filters the application menu model at @self to access only menu items which
+ * are directly connected to the requested section at @inSection.
+ *
+ * Use either xfdashboard_model_filter_row() or xfdashboard_model_iter_filter()
+ * to check if the item matches this filter or not.
+ */
 void xfdashboard_applications_menu_model_filter_by_section(XfdashboardApplicationsMenuModel *self,
 															GarconMenu *inSection)
 {

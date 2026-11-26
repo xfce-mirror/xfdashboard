@@ -1,32 +1,16 @@
 <interface>
-	<object class="XfdashboardStageInterface" id="secondary">
+	<object class="XfdashboardScene" id="secondary">
 		<child>
 			<object class="XfdashboardActor">
 				<property name="x-expand">true</property>
 				<property name="y-expand">true</property>
-				<property name="x">0</property>
-				<property name="y">8</property>
-
-				<constraint>
-					<object class="ClutterBindConstraint">
-						<property name="coordinate">width</property>
-						<property name="offset">0</property>
-						<property name="source" ref="secondary"></property>
-					</object>
-				</constraint>
-
-				<constraint>
-					<object class="ClutterBindConstraint">
-						<property name="coordinate">height</property>
-						<property name="offset">-16</property>
-						<property name="source" ref="secondary"></property>
-					</object>
-				</constraint>
+				<property name="margin-top">8</property>
+				<property name="margin-bottom">8</property>
 
 				<layout>
 					<object class="XfdashboardBoxLayout">
 						<property name="orientation">horizontal</property>
-						<property name="spacing">8.0</property>
+						<property name="spacing">8</property>
 						<property name="homogeneous">false</property>
 					</object>
 				</layout>
@@ -34,14 +18,13 @@
 				<child>
 					<object class="XfdashboardCollapseBox">
 						<property name="y-expand">true</property>
-						<property name="collapsed-size">64.0</property>
-						<property name="collapse-orientation">right</property>
+						<property name="collapsed-size">64</property>
+						<property name="expand-direction">right</property>
 
 						<child>
 							<object class="XfdashboardWorkspaceSelector">
-								<property name="can-focus">true</property>
 								<property name="y-expand">true</property>
-								<property name="outline-borders">top right bottom</property>
+								<property name="border-borders">top right bottom</property>
 								<property name="corners">right</property>
 								<property name="show-current-monitor-only">true</property>
 							</object>
@@ -60,7 +43,9 @@
 		</child>
 	</object>
 
+<!--
 	<focusables>
 		<focus ref="windows-view" />
 	</focusables>
+-->
 </interface>

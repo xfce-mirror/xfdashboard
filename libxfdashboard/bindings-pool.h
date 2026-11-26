@@ -1,7 +1,7 @@
 /*
- * bindings: Customizable keyboard and pointer bindings for focusable actors
+ * bindings: Customizable keyboard for focusable widgets
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,19 +28,19 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
 #include <libxfdashboard/binding.h>
-#include <libxfdashboard/types.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_BINDINGS_POOL				(xfdashboard_bindings_pool_get_type())
 #define XFDASHBOARD_BINDINGS_POOL(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_BINDINGS_POOL, XfdashboardBindingsPool))
 #define XFDASHBOARD_IS_BINDINGS_POOL(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_BINDINGS_POOL))
 #define XFDASHBOARD_BINDINGS_POOL_CLASS(klass)		(G_TYPE_CHECK_CLASS_CAST((klass), XFDASHBOARD_TYPE_BINDINGS_POOL, XfdashboardBindingsPoolClass))
 #define XFDASHBOARD_IS_BINDINGS_POOL_CLASS(klass)	(G_TYPE_CHECK_CLASS_TYPE((klass), XFDASHBOARD_TYPE_BINDINGS_POOL))
-#define XFDASHBOARD_BINDINGS_POOL_GET_CLASS(obj)		(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_BINDINGS_POOL, XfdashboardBindingsPoolClass))
+#define XFDASHBOARD_BINDINGS_POOL_GET_CLASS(obj)	(G_TYPE_INSTANCE_GET_CLASS((obj), XFDASHBOARD_TYPE_BINDINGS_POOL, XfdashboardBindingsPoolClass))
 
 typedef struct _XfdashboardBindingsPool				XfdashboardBindingsPool;
 typedef struct _XfdashboardBindingsPoolClass		XfdashboardBindingsPoolClass;
@@ -50,7 +50,7 @@ struct _XfdashboardBindingsPool
 {
 	/*< private >*/
 	/* Parent instance */
-	GObject							parent_instance;
+	GObject								parent_instance;
 
 	/* Private structure */
 	XfdashboardBindingsPoolPrivate		*priv;
@@ -60,28 +60,50 @@ struct _XfdashboardBindingsPoolClass
 {
 	/*< private >*/
 	/* Parent class */
-	GObjectClass					parent_class;
+	GObjectClass						parent_class;
 };
 
+
 /* Errors */
-#define XFDASHBOARD_BINDINGS_POOL_ERROR					(xfdashboard_bindings_pool_error_quark())
+/**
+ * XFDASHBOARD_BINDINGS_POOL_ERROR:
+ *
+ * Error domain for errors at bindings pool.
+ * Errors in this domain will be from the #XfdashboardBindingsPoolError enumeration.
+ */
+#define XFDASHBOARD_BINDINGS_POOL_ERROR				(xfdashboard_bindings_pool_error_quark())
 
 GQuark xfdashboard_bindings_pool_error_quark(void);
 
+/**
+ * XfdashboardBindingsPoolError:
+ * @XFDASHBOARD_BINDINGS_POOL_ERROR_FILE_NOT_FOUND: Bindings configuration file
+ *   was not found
+ * @XFDASHBOARD_BINDINGS_POOL_ERROR_PARSER_INTERNAL_ERROR: Internal error occured
+ *   while parsing the bindings configuration file
+ * @XFDASHBOARD_BINDINGS_POOL_ERROR_MALFORMED: The bindings configuration file
+ *   is malformed and has errors
+ * @XFDASHBOARD_BINDINGS_POOL_ERROR_INTERNAL_ERROR: Internal error occured
+ *
+ * Error codes returned by bindings pool.
+ */
 typedef enum /*< prefix=XFDASHBOARD_BINDINGS_POOL_ERROR >*/
 {
 	XFDASHBOARD_BINDINGS_POOL_ERROR_FILE_NOT_FOUND,
 	XFDASHBOARD_BINDINGS_POOL_ERROR_PARSER_INTERNAL_ERROR,
 	XFDASHBOARD_BINDINGS_POOL_ERROR_MALFORMED,
 	XFDASHBOARD_BINDINGS_POOL_ERROR_INTERNAL_ERROR
-} XfdashboardBindingsPoolErrorEnum;
+} XfdashboardBindingsPoolError;
+
 
 /* Public API */
-GType xfdashboard_bindings_pool_get_type(void);
+GType xfdashboard_bindings_pool_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **outError);
 
-const XfdashboardBinding* xfdashboard_bindings_pool_find_for_event(XfdashboardBindingsPool *self, ClutterActor *inActor, const ClutterEvent *inEvent);
+const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
+															GtkWidget *inWidget,
+															XfdashboardBinding *inBinding);
 
 G_END_DECLS
 

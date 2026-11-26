@@ -1,25 +1,25 @@
 /*
  * core: Single-instance core library object managing the library and
  *       single-instance objects like window manager and so on.
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_CORE__
@@ -31,22 +31,22 @@
 
 #include <gio/gio.h>
 
-#include <libxfdashboard/theme.h>
-#include <libxfdashboard/focusable.h>
-#include <libxfdashboard/stage.h>
-#include <libxfdashboard/settings.h>
 #include <libxfdashboard/application-database.h>
 #include <libxfdashboard/application-tracker.h>
 #include <libxfdashboard/bindings-pool.h>
+// TODO: #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/focus-manager.h>
-#include <libxfdashboard/plugins-manager.h>
+#include <libxfdashboard/notification-manager.h>
+// TODO: #include <libxfdashboard/plugins-manager.h>
 #include <libxfdashboard/search-manager.h>
+#include <libxfdashboard/stage.h>
+#include <libxfdashboard/settings.h>
+#include <libxfdashboard/theme.h>
 #include <libxfdashboard/view-manager.h>
 #include <libxfdashboard/window-tracker-backend.h>
 #include <libxfdashboard/window-tracker.h>
 
 G_BEGIN_DECLS
-
 
 /* Object declaration */
 #define XFDASHBOARD_TYPE_CORE					(xfdashboard_core_get_type())
@@ -63,8 +63,8 @@ typedef struct _XfdashboardCorePrivate			XfdashboardCorePrivate;
 /**
  * XfdashboardCore:
  *
- * The #XfdashboardCore structure contains only private data and
- * should be accessed using the provided API
+ * The #XfdashboardCore structure contains only private data and should be
+ * accessed using the provided API
  */
 struct _XfdashboardCore
 {
@@ -85,7 +85,7 @@ struct _XfdashboardCore
  * @shutdown_final: Class handler for the #XfdashboardCoreClass::shutdown_final signal
  * @theme_changed: Class handler for the #XfdashboardCoreClass::theme_changed signal
  * @application_launched: Class handler for the #XfdashboardCoreClass::application_launched signal
- * @exit: Class handler for the #XfdashboardCoreClass::exit signal
+ // TODO: * @exit: Class handler for the #XfdashboardCoreClass::exit action signal
  *
  * The #XfdashboardCoreClass structure contains only private data
  */
@@ -96,9 +96,8 @@ struct _XfdashboardCoreClass
 	GObjectClass					parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	void (*initialized)(XfdashboardCore *self);
-
 	void (*quit)(XfdashboardCore *self);
 	void (*shutdown)(XfdashboardCore *self);
 
@@ -113,10 +112,9 @@ struct _XfdashboardCoreClass
 	void (*application_launched)(XfdashboardCore *self, GAppInfo *inAppInfo);
 
 	/* Binding actions */
-	gboolean (*exit)(XfdashboardCore *self,
-						XfdashboardFocusable *inSource,
-						const gchar *inAction,
-						ClutterEvent *inEvent);
+	// TODO: gboolean (*exit)(XfdashboardCore *self,
+						// TODO: XfdashboardFocusable *inSource,
+						// TODO: const gchar *inAction);
 };
 
 
@@ -145,7 +143,7 @@ typedef enum /*< prefix=XFDASHBOARD_CORE_ERROR >*/
 
 
 /* Public API */
-GType xfdashboard_core_get_type(void);
+GType xfdashboard_core_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError);
 
@@ -163,19 +161,19 @@ void xfdashboard_core_suspend(XfdashboardCore *self);
 void xfdashboard_core_resume(XfdashboardCore *self);
 
 /* Access function for components and subsystems */
-XfdashboardSettings* xfdashboard_core_get_settings(XfdashboardCore *self);
-XfdashboardStage* xfdashboard_core_get_stage(XfdashboardCore *self);
-XfdashboardTheme* xfdashboard_core_get_theme(XfdashboardCore *self);
-
-XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(XfdashboardCore *self);
-XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(XfdashboardCore *self);
-XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(XfdashboardCore *self);
-XfdashboardFocusManager* xfdashboard_core_get_focus_manager(XfdashboardCore *self);
-XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(XfdashboardCore *self);
-XfdashboardSearchManager* xfdashboard_core_get_search_manager(XfdashboardCore *self);
-XfdashboardViewManager* xfdashboard_core_get_view_manager(XfdashboardCore *self);
-XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(XfdashboardCore *self);
-XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(XfdashboardCore *self);
+XfdashboardSettings* xfdashboard_core_get_settings(void);
+XfdashboardStage* xfdashboard_core_get_stage(void);
+XfdashboardTheme* xfdashboard_core_get_theme(void);
+XfdashboardApplicationDatabase* xfdashboard_core_get_application_database(void);
+XfdashboardApplicationTracker* xfdashboard_core_get_application_tracker(void);
+XfdashboardBindingsPool* xfdashboard_core_get_bindings_pool(void);
+XfdashboardFocusManager* xfdashboard_core_get_focus_manager(void);
+XfdashboardNotificationManager* xfdashboard_core_get_notification_manager(void);
+// TODO: XfdashboardPluginsManager* xfdashboard_core_get_plugins_manager(void);
+XfdashboardSearchManager* xfdashboard_core_get_search_manager(void);
+XfdashboardViewManager* xfdashboard_core_get_view_manager(void);
+XfdashboardWindowTracker* xfdashboard_core_get_window_tracker(void);
+XfdashboardWindowTrackerBackend* xfdashboard_core_get_window_tracker_backend(void);
 
 G_END_DECLS
 

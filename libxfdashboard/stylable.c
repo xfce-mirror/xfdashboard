@@ -1,8 +1,8 @@
 /*
- * stylable: An interface which can be inherited by actor and objects
+ * stylable: An interface which can be inherited by widgets and objects
  *           to get styled by a theme
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,16 +22,46 @@
  * 
  */
 
+/**
+ * SECTION:stylable
+ * @short_description: A styling interface
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardStylable is an interface to enable an object to be stylable by
+ * themes, see also #XfdashboardThemeCSS.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/stylable.h>
 
 #include <glib/gi18n-lib.h>
 
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/theme.h>
 #include <libxfdashboard/utils.h>
+#include <libxfdashboard/debug.h>
 
 
 /* Define this interface in GObject system */
+typedef struct _XfdashboardStylablePrivate		XfdashboardStylablePrivate;
+struct _XfdashboardStylablePrivate
+{
+	gchar				*classes;
+	gchar				*pseudoClasses;
+
+	volatile gboolean	isInvalid;
+	volatile gboolean	isInRevalidation;
+	GHashTable			*lastThemeStyleSet;
+
+	guint				mapSignalID;
+	guint				parentChangedID;
+	guint				nameChangedID;
+};
+
 G_DEFINE_INTERFACE(XfdashboardStylable,
 					xfdashboard_stylable,
 					G_TYPE_OBJECT)
@@ -60,14 +90,178 @@ enum
 static guint XfdashboardStylableSignals[SIGNAL_LAST]={ 0, };
 
 
+/* Forward declarations */
+static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(XfdashboardStylable *self);
+
+
 /* IMPLEMENTATION: Private variables and methods */
+
 #define XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, vfunc) \
 	g_warning("Object of type %s does not implement required virtual function XfdashboardStylable::%s",\
 				G_OBJECT_TYPE_NAME(self), \
 				vfunc);
 
-/* Create list of added and removed class by difference of current classes string
- * and new classes string.
+#define XFDASHBOARD_STYLABLE_PRIVATE_QUARK		(_xfdashboard_stylable_private_ref_quark())
+
+static GParamSpecPool		*_xfdashboard_stylable_properties_pool=NULL;
+
+/* Quark declarations */
+static GQuark _xfdashboard_stylable_private_ref_quark(void)
+{
+	return(g_quark_from_static_string("xfdashboard-stylable-private-quark"));
+}
+
+/* Invalid stylable object and all its children if it has any */
+static void _xfdashboard_stylable_invalidate_recursive(GObject *inObject)
+{
+	GtkWidget						*iter;
+
+	g_return_if_fail(G_IS_OBJECT(inObject));
+
+	/* If object is stylable then invalidate it to get its style recomputed */
+	if(XFDASHBOARD_IS_STYLABLE(inObject))
+	{
+		xfdashboard_stylable_invalidate(XFDASHBOARD_STYLABLE(inObject));
+	}
+
+	/* If object is a widget then recompute styles for all children in this
+	 * widget recursively.
+	 */
+	if(GTK_IS_WIDGET(inObject))
+	{
+		for(iter=gtk_widget_get_first_child(GTK_WIDGET(inObject)); iter; iter=gtk_widget_get_next_sibling(iter))
+		{
+			/* Invalid currently iterated child */
+			_xfdashboard_stylable_invalidate_recursive(G_OBJECT(iter));
+		}
+	}
+}
+
+/* Widget will be mapped, so revalidate style if it is still invalid */
+static void _xfdashboard_stylable_on_widget_mapped(GtkWidget *inWidget,
+													gpointer inUserData)
+{
+	XfdashboardStylable				*self;
+
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inWidget));
+	g_return_if_fail(GTK_IS_WIDGET(inWidget));
+
+	self=XFDASHBOARD_STYLABLE(inWidget);
+
+	/* Revalidate only this widget */
+	xfdashboard_stylable_invalidate(self);
+}
+
+/* Widget was (re)named */
+static void _xfdashboard_stylable_on_widget_name_changed(GObject *inObject,
+															GParamSpec *inSpec,
+															gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inObject));
+	g_return_if_fail(GTK_IS_WIDGET(inObject));
+
+	/* Invalide styling to get it recomputed because its ID (from point
+	 * of view of css) has changed. Also invalidate children as they
+	 * might reference the old, invalid ID or the new, valid one.
+	 */
+	_xfdashboard_stylable_invalidate_recursive(inObject);
+}
+
+/* Widget got a new parent, so its widget path has changed and the style of
+ * widget needs to be invalidated.
+ */
+static void _xfdashboard_stylable_on_widget_parent_changed(GObject *inObject,
+															GParamSpec *inSpec,
+															gpointer inUserData)
+{
+	GtkWidget		*parent;
+
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inObject));
+	g_return_if_fail(GTK_IS_WIDGET(inObject));
+
+	/* Invalide styling to get it recomputed because the widget path (from point
+	 * of view of css) has changed. Also invalidate children as they might
+	 * reference the old, invalid parent or the new, valid one. But only if the
+	 * widget has any parent.
+	 */
+	parent=gtk_widget_get_parent(GTK_WIDGET(inObject));
+	if(parent) _xfdashboard_stylable_invalidate_recursive(G_OBJECT(inObject));
+}
+
+/* Destroy private data of stylable object */
+static void _xfdashboard_stylable_destroy_private(XfdashboardStylablePrivate *inData)
+{
+	/* Do nothing if no private data was passed */
+	if(!inData) return;
+
+	/* Free data in private data */
+	if(inData->lastThemeStyleSet) g_hash_table_destroy(inData->lastThemeStyleSet);
+	if(inData->pseudoClasses) g_free(inData->pseudoClasses);
+	if(inData->classes) g_free(inData->classes);
+
+	/* Free private data structure */
+	g_slice_free(XfdashboardStylablePrivate, inData);
+}
+
+/* Get private data of stylable object */
+static XfdashboardStylablePrivate* _xfdashboard_stylable_get_private(XfdashboardStylable *self)
+{
+	XfdashboardStylablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
+
+	/* Get private data of stylable object */
+	priv=g_object_get_qdata(G_OBJECT(self), XFDASHBOARD_STYLABLE_PRIVATE_QUARK);
+
+	/* Create private data if none was set at object yet */
+	if(!priv)
+	{
+		/* Create private data structure */
+		priv=g_slice_new0(XfdashboardStylablePrivate);
+
+		/* Get current classes and pseudo-classes of widget if it is derived
+		 * from GtkWidget.
+		 */
+		if(GTK_IS_WIDGET(self))
+		{
+			/* Connect to "map" signal of widget to handle style revalidations
+			 * when widget gets visible.
+			 */
+			priv->mapSignalID=g_signal_connect(self,
+												"map",
+												G_CALLBACK(_xfdashboard_stylable_on_widget_mapped),
+												NULL);
+
+			/* Connect to notification when property "parent" of widget has
+			 * changed to handle new widget path as widget has a new parent.
+			 */
+			priv->parentChangedID=g_signal_connect(self,
+													"notify::parent",
+													G_CALLBACK(_xfdashboard_stylable_on_widget_parent_changed),
+													NULL);
+
+			/* Connect to notification when property "name" of widget has
+			 * changed to handle new widget path because of changed ID.
+			 */
+			priv->nameChangedID=g_signal_connect(self,
+													"notify::name",
+													G_CALLBACK(_xfdashboard_stylable_on_widget_name_changed),
+													NULL);
+		}
+
+		/* Store created private data structute at object */
+		g_object_set_qdata_full(G_OBJECT(self),
+								XFDASHBOARD_STYLABLE_PRIVATE_QUARK,
+								priv,
+								(GDestroyNotify)_xfdashboard_stylable_destroy_private);
+	}
+
+	/* Return private data of stylable object */
+	return(priv);
+}
+
+/* Create list of added and removed classes by difference of current classes
+ * string and new/wanted classes string.
  */
 static void _xfdashboard_stylable_split_into_added_removed_lists(const gchar *inCurrentClasses,
 																	const gchar *inNewClasses,
@@ -201,6 +395,53 @@ static gboolean _xfdashboard_stylable_list_contains(const gchar *inNeedle,
 	return(FALSE);
 }
 
+/* Get parameter specification of stylable properties and add them to hashtable.
+ * If requested do it recursively over all parent classes.
+ */
+static void _xfdashboard_stylable_hashtable_get_all_stylable_param_specs(GHashTable *ioHashtable, GObjectClass *inClass)
+{
+	GList						*paramSpecs, *entry;
+	GObjectClass				*parentClass;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(inClass));
+	g_return_if_fail(ioHashtable);
+
+	/* If no pool was set up yet, return immediately as there are no registered
+	 * stylable properties yet to lookup and collect.
+	 */
+	if(!_xfdashboard_stylable_properties_pool) return;
+
+	/* Get list of all parameter specification registered for class */
+	paramSpecs=g_param_spec_pool_list_owned(_xfdashboard_stylable_properties_pool, G_OBJECT_CLASS_TYPE(inClass));
+	for(entry=paramSpecs; entry; entry=g_list_next(entry))
+	{
+		GParamSpec				*paramSpec=G_PARAM_SPEC(entry->data);
+
+		/* Only add parameter specification which aren't already in hashtable */
+		if(paramSpec &&
+			!g_hash_table_lookup_extended(ioHashtable, g_param_spec_get_name(paramSpec), NULL, NULL))
+		{
+			g_hash_table_insert(ioHashtable,
+									g_strdup(g_param_spec_get_name(paramSpec)),
+									g_param_spec_ref(paramSpec));
+		}
+	}
+	g_list_free(paramSpecs);
+
+	/* Call us recursive for parent class if it exists and requested */
+	parentClass=g_type_class_peek_parent(inClass);
+	if(parentClass) _xfdashboard_stylable_hashtable_get_all_stylable_param_specs(ioHashtable, parentClass);
+}
+
+/* Default implementation of virtual function "get_stylable_properties" */
+static void _xfdashboard_stylable_real_get_stylable_properties(XfdashboardStylable *self, GHashTable *ioStylableProperties)
+{
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
+
+	/* Set up hashtable of stylable properties for this instance */
+	_xfdashboard_stylable_hashtable_get_all_stylable_param_specs(ioStylableProperties, G_OBJECT_GET_CLASS(self));
+}
+
 /* Default implementation of virtual function "get_name" */
 static const gchar* _xfdashboard_stylable_real_get_name(XfdashboardStylable *self)
 {
@@ -210,10 +451,10 @@ static const gchar* _xfdashboard_stylable_real_get_name(XfdashboardStylable *sel
 
 	name=NULL;
 
-	/* If object implementing this interface is derived from ClutterActor
-	 * get actor's name.
+	/* If object implementing this interface is derived from GtkWidget, get the
+	 * name of widget.
 	 */
-	if(CLUTTER_IS_ACTOR(self)) name=clutter_actor_get_name(CLUTTER_ACTOR(self));
+	if(GTK_IS_WIDGET(self)) name=gtk_widget_get_name(GTK_WIDGET(self));
 
 	/* Return determined name for stylable object */
 	return(name);
@@ -228,19 +469,19 @@ static XfdashboardStylable* _xfdashboard_stylable_real_get_parent(XfdashboardSty
 
 	parent=NULL;
 
-	/* If object implementing this interface is derived from ClutterActor
-	 * get actor's parent actor.
+	/* If object implementing this interface is derived from GtkWidget, get
+	 * the stylable parent widget of widget.
 	 */
-	if(CLUTTER_IS_ACTOR(self))
+	if(GTK_IS_WIDGET(self))
 	{
-		ClutterActor		*parentActor;
+		GtkWidget			*parentWidget;
 
 		/* Get parent and if parent stylable set parent as result */
-		parentActor=clutter_actor_get_parent(CLUTTER_ACTOR(self));
-		if(parentActor &&
-			XFDASHBOARD_IS_STYLABLE(parentActor))
+		parentWidget=gtk_widget_get_parent(GTK_WIDGET(self));
+		if(parentWidget &&
+			XFDASHBOARD_IS_STYLABLE(parentWidget))
 		{
-			parent=XFDASHBOARD_STYLABLE(parentActor);
+			parent=XFDASHBOARD_STYLABLE(parentWidget);
 		}
 	}
 
@@ -248,95 +489,360 @@ static XfdashboardStylable* _xfdashboard_stylable_real_get_parent(XfdashboardSty
 	return(parent);
 }
 
-/* Default implementation of virtual function "invalidate" */
-static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
+/* Default implementation of virtual function "get_classes" */
+static const gchar* _xfdashboard_stylable_real_get_classes(XfdashboardStylable *self)
 {
-	XfdashboardTheme			*theme;
-	XfdashboardThemeCSS			*themeCSS;
-	GHashTable					*stylableProperties;
-	GHashTable					*themeStyleSet;
-	GHashTableIter				hashIter;
-	gchar						*propertyName;
-	GParamSpec					*propertyValueParamSpec;
-	XfdashboardThemeCSSValue	*styleValue;
+	XfdashboardStylablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
+
+	/* Get private data of stylable object */
+	priv=_xfdashboard_stylable_get_private(self);
+
+	/* Return currently set CSS classes from private data */
+	return(priv->classes);
+}
+
+/* Default implementation of virtual function "set_classes" */
+static void _xfdashboard_stylable_real_set_classes(XfdashboardStylable *self, const gchar *inClasses)
+{
+	XfdashboardStylablePrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
 
-	/* Get hashtable with all stylable properties and their parameter
-	 * specification for default values.
-	 */
-	stylableProperties=xfdashboard_stylable_get_stylable_properties(self);
-	if(!stylableProperties) return;
+	/* Get private data of stylable object */
+	priv=_xfdashboard_stylable_get_private(self);
+
+	/* Set new CSS classes if changed */
+	if(g_strcmp0(priv->classes, inClasses))
+	{
+		/* Release old CSS classes set at private data */
+		if(priv->classes)
+		{
+			g_free(priv->classes);
+			priv->classes=NULL;
+		}
+
+		/* Set new CSS classes at private data */
+		if(inClasses)
+		{
+			priv->classes=g_strdup(inClasses);
+		}
+
+		/* Invalidate style to get it restyled and redrawn. Also invalidate
+		 * children as they might reference the old, invalid classes or the new,
+		 * valid ones.
+		 */
+		_xfdashboard_stylable_invalidate_recursive(G_OBJECT(self));
+	}
+}
+
+/* Default implementation of virtual function "get_pseudo_classes" */
+static const gchar* _xfdashboard_stylable_real_get_pseudo_classes(XfdashboardStylable *self)
+{
+	XfdashboardStylablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
+
+	/* Get private data of stylable object */
+	priv=_xfdashboard_stylable_get_private(self);
+
+	/* Return currently set CSS pseudo-classes from private data */
+	return(priv->pseudoClasses);
+}
+
+/* Default implementation of virtual function "set_pseudo_classes" */
+static void _xfdashboard_stylable_real_set_pseudo_classes(XfdashboardStylable *self, const gchar *inPseudoClasses)
+{
+	XfdashboardStylablePrivate		*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
+
+	/* Get private data of stylable object */
+	priv=_xfdashboard_stylable_get_private(self);
+
+	/* Set new CSS classes if changed */
+	if(g_strcmp0(priv->pseudoClasses, inPseudoClasses))
+	{
+		/* Release old CSS classes set at private data */
+		if(priv->pseudoClasses)
+		{
+			g_free(priv->pseudoClasses);
+			priv->pseudoClasses=NULL;
+		}
+
+		/* Set new CSS classes at private data */
+		if(inPseudoClasses)
+		{
+			priv->pseudoClasses=g_strdup(inPseudoClasses);
+		}
+
+		/* Invalidate style to get it restyled and redrawn. Also invalidate
+		 * children as they might reference the old, invalid classes or the new,
+		 * valid ones.
+		 */
+		_xfdashboard_stylable_invalidate_recursive(G_OBJECT(self));
+	}
+}
+
+/* Remove entries from hashtable whose key is a duplicate in other hashtable
+ * which is given in user data.
+ */
+static gboolean _xfdashboard_stylable_hashtable_is_duplicate_key(gpointer inKey,
+																	gpointer inValue,
+																	gpointer inUserData)
+{
+	GHashTable			*otherHashtable=(GHashTable*)inUserData;
+
+	return(g_hash_table_lookup_extended(otherHashtable, inKey, NULL, NULL));
+}
+
+/* Default implementation of virtual function "invalidate" */
+static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
+{
+	XfdashboardStylablePrivate	*priv;
+	XfdashboardTheme			*theme;
+	XfdashboardThemeCSS			*themeCSS;
+	GHashTable					*possibleStyleSet;
+	GParamSpec					*paramSpec;
+	GHashTableIter				hashIter;
+	GHashTable					*themeStyleSet;
+	gchar						*styleName;
+	XfdashboardThemeCSSValue	*styleValue;
+	gboolean					didChange;
+#ifdef DEBUG
+	gboolean					doDebug=FALSE;
+#endif
+
+	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
+
+	priv=_xfdashboard_stylable_get_private(self);
+	didChange=FALSE;
+
+	/* Get theme */
+	theme=xfdashboard_core_get_theme();
 
 	/* Get theme CSS */
-	theme=xfdashboard_core_get_theme(NULL);
 	themeCSS=xfdashboard_theme_get_css(theme);
 
-	/* Get styled properties from theme CSS */
-	themeStyleSet=xfdashboard_theme_css_get_properties(themeCSS, self);
+	/* First get list of all stylable properties of this and parent classes.
+	 * It is used to determine if key in theme style sets are valid.
+	 */
+	possibleStyleSet=xfdashboard_stylable_get_properties(self);
+	if(!possibleStyleSet)
+	{
+		g_warning("Object of type %s has no stylable properties", G_OBJECT_TYPE_NAME(self));
 
-	/* The 'property-changed' notification will be freezed and thawed
-	 * (fired at once) after all stylable properties of this instance are set.
+		/* Do nothing and return from here */
+		return;
+	}
+
+#ifdef DEBUG
+	if(doDebug)
+	{
+		gint					i=0;
+		gchar					*defaultsKey;
+		GValue					defaultsVal=G_VALUE_INIT;
+		gchar					*defaultsValStr;
+		GParamSpec				*realParamSpec;
+
+		XFDASHBOARD_DEBUG(self, STYLE,
+							"Got %u param specs for %s@%p with class '%s' and pseudo-class '%s'",
+							possibleStyleSet ? g_hash_table_size(possibleStyleSet) : 0,
+							G_OBJECT_TYPE_NAME(self),
+							self,
+							priv->classes,
+							priv->pseudoClasses);
+
+		g_hash_table_iter_init(&hashIter, possibleStyleSet);
+		while(g_hash_table_iter_next(&hashIter, (gpointer*)&defaultsKey, (gpointer*)&paramSpec))
+		{
+			realParamSpec=g_param_spec_get_redirect_target(paramSpec);
+
+			g_value_init(&defaultsVal, G_PARAM_SPEC_VALUE_TYPE(realParamSpec));
+			g_param_value_set_default(realParamSpec, &defaultsVal);
+
+			defaultsValStr=g_strdup_value_contents(&defaultsVal);
+			XFDASHBOARD_DEBUG(self, STYLE,
+								"%d: param spec [%s] %s=%s\n",
+								++i,
+								G_OBJECT_TYPE_NAME(self),
+								defaultsKey,
+								defaultsValStr);
+			g_free(defaultsValStr);
+
+			g_value_unset(&defaultsVal);
+		}
+
+		XFDASHBOARD_DEBUG(self, STYLE, "End of param specs");
+	}
+#endif
+
+	/* Get style information from theme */
+	themeStyleSet=xfdashboard_theme_css_get_properties(themeCSS, XFDASHBOARD_STYLABLE(self));
+
+#ifdef DEBUG
+	if(doDebug)
+	{
+		XFDASHBOARD_DEBUG(self, STYLE,
+							"Got %u styles from theme for %s@%p with class '%s' and pseudo-class '%s'",
+							themeStyleSet ? g_hash_table_size(themeStyleSet) : 0,
+							G_OBJECT_TYPE_NAME(self),
+							self,
+							priv->classes,
+							priv->pseudoClasses);
+
+		XFDASHBOARD_DEBUG(self, STYLE, "End of styles from theme");
+	}
+#endif
+
+	/* The 'property-changed' notification will be freezed and thawed (fired at
+	 * once) after all stylable properties of this instance are set.
 	 */
 	g_object_freeze_notify(G_OBJECT(self));
 
-	/* Iterate through stylable properties and check if we got a style of
-	 * that name from theme CSS. If we find such a style set the corresponding
-	 * property in object otherwise set default value to override any
-	 * previous value set by theme CSS to reset it.
+	/* Iterate through style information retrieved from theme and set the
+	 * corresponding property in object instance if key is valid.
 	 */
-	g_hash_table_iter_init(&hashIter, stylableProperties);
-	while(g_hash_table_iter_next(&hashIter, (gpointer*)&propertyName, (gpointer*)&propertyValueParamSpec))
+	g_hash_table_iter_init(&hashIter, themeStyleSet);
+	while(g_hash_table_iter_next(&hashIter, (gpointer*)&styleName, (gpointer*)&styleValue))
 	{
-		/* Check if we got a style with this name from theme CSS and
-		 * set style's value if found ...
-		 */
-		if(g_hash_table_lookup_extended(themeStyleSet, propertyName, NULL, (gpointer*)&styleValue))
+		GValue					*propertyValue;
+		GParamSpec				*realParamSpec;
+		const gchar				*realPropertyName;
+		GError					*error;
+
+		error=NULL;
+
+		/* Check if key is a valid object property name */
+		if(!g_hash_table_lookup_extended(possibleStyleSet, styleName, NULL, (gpointer*)&paramSpec))
 		{
-			GValue				cssValue=G_VALUE_INIT;
-			GValue				propertyValue=G_VALUE_INIT;
+#ifdef DEBUG
+			g_critical("Object of type %s has no stylable property '%s'", G_OBJECT_TYPE_NAME(self), styleName);
+#endif
+			continue;
+		}
 
-			/* Convert style value to type of object property and set value
-			 * if conversion was successful. Otherwise do nothing.
-			 */
-			g_value_init(&cssValue, G_TYPE_STRING);
-			g_value_set_string(&cssValue, styleValue->value);
+		/* Get original referenced parameter specification. It does not need to
+		 * be referenced while converting because it is valid as this value is
+		 * stored in hashtable and the property name of referenced parameter
+		 * specification.
+		 */
+		realParamSpec=g_param_spec_get_redirect_target(paramSpec);
+		realPropertyName=g_param_spec_get_name(realParamSpec);
 
-			g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(propertyValueParamSpec));
-
-			if(g_param_value_convert(propertyValueParamSpec, &cssValue, &propertyValue, FALSE))
+		/* Convert style value to type of object property and set value if
+		 * conversion was successful. Otherwise do nothing.
+		 */
+		propertyValue=xfdashboard_theme_css_value_transform(styleValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec), &error);
+		if(propertyValue &&
+			!g_param_value_validate(realParamSpec, propertyValue))
+		{
+			g_object_set_property(G_OBJECT(self), realPropertyName, propertyValue);
+			didChange=TRUE;
+#ifdef DEBUG
+			if(doDebug)
 			{
-				g_object_set_property(G_OBJECT(self), propertyName, &propertyValue);
+				gchar					*valstr;
+
+				valstr=g_strdup_value_contents(propertyValue);
+				XFDASHBOARD_DEBUG(self, STYLE,
+									"Setting style property '%s' of class %s to: %s (source: %s)\n",
+									styleName,
+									G_OBJECT_TYPE_NAME(self),
+									valstr,
+									xfdashboard_theme_css_value_get_source(styleValue));
+				g_free(valstr);
 			}
-				else
-				{
-					g_warning("Could not transform CSS string value for property '%s' to type %s of class %s",
-								propertyName,
-								g_type_name(G_PARAM_SPEC_VALUE_TYPE(propertyValueParamSpec)),
-								G_OBJECT_TYPE_NAME(self));
-				}
+#endif
+		}
+			else
+			{
+				g_warning("Could not transform CSS string value for property '%s' of class %s to type %s: %s",
+							styleName,
+							G_OBJECT_TYPE_NAME(self),
+							g_type_name(G_PARAM_SPEC_VALUE_TYPE(realParamSpec)),
+							error ? error->message : "Unknown error");
+			}
+	}
+
+	/* Now remove all duplicate keys in set of properties we have changed the
+	 * last time. The remaining keys determine the properties which were set the
+	 * last time but not now and should be restored to their default values.
+	 */
+	if(priv->lastThemeStyleSet)
+	{
+		/* Remove duplicate keys from set of last changed properties */
+		g_hash_table_foreach_remove(priv->lastThemeStyleSet,
+									(GHRFunc)_xfdashboard_stylable_hashtable_is_duplicate_key,
+									themeStyleSet);
+
+		/* Iterate through remaining key and restore corresponding object properties
+		 * to their default values.
+		 */
+		g_hash_table_iter_init(&hashIter, priv->lastThemeStyleSet);
+		while(g_hash_table_iter_next(&hashIter, (gpointer*)&styleName, (gpointer*)&paramSpec))
+		{
+			GValue				propertyValue=G_VALUE_INIT;
+			GParamSpec			*realParamSpec;
+			const gchar			*realPropertyName;
+
+			/* Check if key is a valid object property name */
+			if(!g_hash_table_lookup_extended(possibleStyleSet, styleName, NULL, (gpointer*)&paramSpec)) continue;
+
+			/* Get original referenced parameter specification. It does not need
+			 * to be referenced while converting because it is valid as this
+			 * value is stored in hashtable.
+			 */
+			realParamSpec=g_param_spec_get_redirect_target(paramSpec);
+			realPropertyName=g_param_spec_get_name(realParamSpec);
+
+			/* Initialize property value to its type and default value */
+			g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(realParamSpec));
+			g_param_value_set_default(realParamSpec, &propertyValue);
+
+			/* Set value at object property */
+			g_object_set_property(G_OBJECT(self), realPropertyName, &propertyValue);
+			didChange=TRUE;
+#ifdef DEBUG
+			if(doDebug)
+			{
+				gchar					*valstr;
+
+				valstr=g_strdup_value_contents(&propertyValue);
+				XFDASHBOARD_DEBUG(self, STYLE,
+									"Restoring default value of style property '%s' of %s: %s\n",
+									styleName,
+									G_OBJECT_TYPE_NAME(self),
+									valstr);
+				g_free(valstr);
+			}
+#endif
 
 			/* Release allocated resources */
 			g_value_unset(&propertyValue);
-			g_value_unset(&cssValue);
 		}
-			/* ... otherwise set property's default value we got from
-			 * stylable interface of object.
-			 */
-			else
-			{
-				GValue			propertyValue=G_VALUE_INIT;
 
-				/* Initialize property value to its type and default value */
-				g_value_init(&propertyValue, G_PARAM_SPEC_VALUE_TYPE(propertyValueParamSpec));
-				g_param_value_set_default(propertyValueParamSpec, &propertyValue);
+		/* Release resources of set of last changed properties as we do not need
+		 * it anymore.
+		 */
+		g_hash_table_unref(priv->lastThemeStyleSet);
+		priv->lastThemeStyleSet=NULL;
+	}
 
-				/* Set value at object property */
-				g_object_set_property(G_OBJECT(self), propertyName, &propertyValue);
+	/* Remember this set of changed properties for next time to determine the
+	 * properties which need to be restored to their default value.
+	 */
+	priv->lastThemeStyleSet=g_hash_table_ref(themeStyleSet);
 
-				/* Release allocated resources */
-				g_value_unset(&propertyValue);
-			}
+	/* Release allocated resources */
+	g_hash_table_unref(themeStyleSet);
+	g_hash_table_unref(possibleStyleSet);
+
+	/* Force a redraw if stylable object is a widget and any change was made */
+	if(didChange && GTK_IS_WIDGET(self))
+	{
+		xfdashboard_actor_queue_redraw(GTK_WIDGET(self));
 	}
 
 	/* All stylable properties are set now. So thaw 'property-changed'
@@ -344,11 +850,7 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 	 */
 	g_object_thaw_notify(G_OBJECT(self));
 
-	/* Release allocated resources */
-	g_hash_table_destroy(themeStyleSet);
-	g_hash_table_destroy(stylableProperties);
-
-	/* Emit 'style-revalidated' signal to notify other objects about it's done */
+	/* Emit 'style-revalidated' signal to notify objects about it's done */
 	g_signal_emit(self, XfdashboardStylableSignals[SIGNAL_STYLE_REVALIDATED], 0);
 }
 
@@ -356,14 +858,13 @@ static void _xfdashboard_stylable_real_invalidate(XfdashboardStylable *self)
 static gboolean _xfdashboard_stylable_real_add_classes(XfdashboardStylable *self,
 														XfdashboardFocusable *inSource,
 														const gchar *inAction,
-														const gchar *inDetail,
-														ClutterEvent *inEvent)
+														const gchar *inDetail)
 {
 	gchar			**classes;
 	gchar			**iter;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inDetail && *inDetail, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
 	/* Split classes into array of class strings */
 	classes=xfdashboard_split_string(inDetail, ",");
@@ -383,21 +884,20 @@ static gboolean _xfdashboard_stylable_real_add_classes(XfdashboardStylable *self
 	g_strfreev(classes);
 
 	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* Default implementation of virtual action signal handler "remove-classes" */
 static gboolean _xfdashboard_stylable_real_remove_classes(XfdashboardStylable *self,
 															XfdashboardFocusable *inSource,
 															const gchar *inAction,
-															const gchar *inDetail,
-															ClutterEvent *inEvent)
+															const gchar *inDetail)
 {
 	gchar			**classes;
 	gchar			**iter;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inDetail && *inDetail, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
 	/* Split classes into array of class strings */
 	classes=xfdashboard_split_string(inDetail, ",");
@@ -417,21 +917,20 @@ static gboolean _xfdashboard_stylable_real_remove_classes(XfdashboardStylable *s
 	g_strfreev(classes);
 
 	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* Default implementation of virtual action signal handler "toggle-classes" */
 static gboolean _xfdashboard_stylable_real_toggle_classes(XfdashboardStylable *self,
 															XfdashboardFocusable *inSource,
 															const gchar *inAction,
-															const gchar *inDetail,
-															ClutterEvent *inEvent)
+															const gchar *inDetail)
 {
 	gchar			**classes;
 	gchar			**iter;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inDetail && *inDetail, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
 	/* Split classes into array of class strings */
 	classes=xfdashboard_split_string(inDetail, ",");
@@ -459,22 +958,21 @@ static gboolean _xfdashboard_stylable_real_toggle_classes(XfdashboardStylable *s
 	g_strfreev(classes);
 
 	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* Default implementation of virtual action signal handler "set-classes" */
 static gboolean _xfdashboard_stylable_real_apply_classes(XfdashboardStylable *self,
 														XfdashboardFocusable *inSource,
 														const gchar *inAction,
-														const gchar *inDetail,
-														ClutterEvent *inEvent)
+														const gchar *inDetail)
 {
 	gchar			**classes;
 	gchar			**iter;
 	gchar			*value;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inDetail && *inDetail, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(inDetail && *inDetail, GDK_EVENT_PROPAGATE);
 
 	/* Split classes into array of class strings */
 	classes=xfdashboard_split_string(inDetail, ",");
@@ -508,7 +1006,7 @@ static gboolean _xfdashboard_stylable_real_apply_classes(XfdashboardStylable *se
 	g_strfreev(classes);
 
 	/* Prevent the default handler being called */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 
@@ -524,17 +1022,19 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 
 	/* All the following virtual functions must be overridden */
 	iface->get_stylable_properties=NULL;
-	iface->get_classes=NULL;
-	iface->set_classes=NULL;
-	iface->get_pseudo_classes=NULL;
-	iface->set_pseudo_classes=NULL;
 
 	/* The following virtual functions should be overriden if default
 	 * implementation does not fit.
 	 */
+	iface->get_stylable_properties=_xfdashboard_stylable_real_get_stylable_properties;
 	iface->get_name=_xfdashboard_stylable_real_get_name;
 	iface->get_parent=_xfdashboard_stylable_real_get_parent;
+	iface->get_classes=_xfdashboard_stylable_real_get_classes;
+	iface->set_classes=_xfdashboard_stylable_real_set_classes;
+	iface->get_pseudo_classes=_xfdashboard_stylable_real_get_pseudo_classes;
+	iface->set_pseudo_classes=_xfdashboard_stylable_real_set_pseudo_classes;
 	iface->invalidate=_xfdashboard_stylable_real_invalidate;
+
 	iface->add_classes=_xfdashboard_stylable_real_add_classes;
 	iface->remove_classes=_xfdashboard_stylable_real_remove_classes;
 	iface->toggle_classes=_xfdashboard_stylable_real_toggle_classes;
@@ -544,18 +1044,35 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 	if(!initialized)
 	{
 		/* Define properties */
-		property=g_param_spec_string("style-classes",
-										"Style classes",
-										"String representing list of classes separated by '.'",
-										NULL,
-										G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		/**
+		 * XfdashboardStylable:style-classes:
+		 *
+		 * A string containing the CSS classes set at the stylable object. If
+		 * this object has multiple classes set, each class is seperated with a
+		 * dot. Only the first class is not prefixed by a dot.
+		 */
+		property=
+			g_param_spec_string("style-classes",
+								"Style classes",
+								"A list of CSS classes set at stylable object",
+								NULL,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 		g_object_interface_install_property(iface, property);
 
-		property=g_param_spec_string("style-pseudo-classes",
-										"Style pseudo-classes",
-										"String representing list of pseudo-classes, e.g. current state, separated by ':'",
-										NULL,
-										G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		/**
+		 * XfdashboardStylable:style-pseudo-classes:
+		 *
+		 * A string containing the CSS pseudo classes set at the stylable object.
+		 * If this object has multiple pseudo classes set, each pseudo class is
+		 * seperated with a colon. Only the first pseudo class is not prefixed
+		 * by a colon.
+		 */
+		property=
+			g_param_spec_string("style-pseudo-classes",
+								"Style pseudo-classes",
+								"A list of CSS pseudo-classes at stylable object",
+								NULL,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 		g_object_interface_install_property(iface, property);
 
 		/* Define signals */
@@ -564,13 +1081,14 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @self: A #XfdashboardStylable
 		 *
 		 * The ::style-revalidated signal is emitted when the style information
-		 * for @self were invalidated and the new style information were calculated
-		 * and applied.
+		 * for @self were invalidated and the new style information were
+		 * calculated and applied.
 		 *
-		 * Connecting to this signal is mostly useful for stylable non-actor object,
-		 * i.e. objects which are no sub-class of #XfdashboardActor (neither directly
-		 * not indirectly) but inherit the #XfdashboardStylable interface, to invalidate
-		 * their style information and to get them recalculated and applied.
+		 * Connecting to this signal is mostly useful for stylable non-actor
+		 * object, i.e. objects which are no sub-class of #XfdashboardActor
+		 * (neither directly nor indirectly) but inherit the #XfdashboardStylable
+		 * interface, to invalidate their style information and to get them
+		 * recalculated and applied.
 		 */
 		XfdashboardStylableSignals[SIGNAL_STYLE_REVALIDATED]=
 			g_signal_new("style-revalidated",
@@ -588,12 +1106,12 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @self: A #XfdashboardStylable
 		 * @inClass: The class added to @self
 		 *
-		 * The ::class-added signal is emitted when the class @inClass, e.g. ".foo",
-		 * was added to @self.
+		 * This signal is emitted when the class @inClass, e.g. ".foo", was
+		 * added to @self.
 		 *
-		 * This signal is only emitted when the class @inClass added to @self was
-		 * not set before. If the class @inClass was already set, this signal will
-		 * not be emitted again.
+		 * This signal is only emitted when the class @inClass added to @self
+		 * was not set before. If the class @inClass was already set, this
+		 * signal will not be emitted again.
 		 */
 		XfdashboardStylableSignals[SIGNAL_CLASS_ADDED]=
 			g_signal_new("class-added",
@@ -612,8 +1130,8 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @self: A #XfdashboardStylable
 		 * @inClass: The class remove from @self
 		 *
-		 * The ::class-removed signal is emitted when the class @inClass, e.g. ".foo",
-		 * was removed from @self.
+		 * This signal is emitted when the class @inClass, e.g. ".foo", was
+		 * removed from @self.
 		 *
 		 * This signal is only emitted when the class @inClass was set at @self.
 		 */
@@ -632,14 +1150,14 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		/**
 		 * XfdashboardStylable::pseudo-class-added:
 		 * @self: A #XfdashboardStylable
-		 * @inClass: The pseudo-class added to @self
+		 * @inPseudoClass: The pseudo-class added to @self
 		 *
-		 * The ::pseudo-class-added signal is emitted when the pseudo-class @inClass,
-		 * e.g. ".foo", was added to @self.
+		 * This signal is emitted when the pseudo-class @inPseudoClass, e.g.
+		 * ":foo", was added to @self.
 		 *
-		 * This signal is only emitted when the psuedo-class @inClass added to @self
-		 * was not set before. If the pseudo-class @inClass was already set, this signal
-		 * will not be emitted again.
+		 * This signal is only emitted when the psuedo-class @inPseudoClass
+		 * added to @self was not set before. If the pseudo-class @inPseudoClass
+		 * was already set, this signal will not be emitted again.
 		 */
 		XfdashboardStylableSignals[SIGNAL_PSEUDO_CLASS_ADDED]=
 			g_signal_new("pseudo-class-added",
@@ -656,12 +1174,13 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		/**
 		 * XfdashboardStylable::pseudo-class-remove:
 		 * @self: A #XfdashboardStylable
-		 * @inClass: The pseudo-class remove from @self
+		 * @inPseudoClass: The pseudo-class removed from @self
 		 *
-		 * The ::pseudo-class-removed signal is emitted when the pseudo-class
-		 * @inClass, e.g. ".foo", was removed from @self.
+		 * This signal is emitted when the pseudo-class @inPseudoClass, e.g.
+		 * ":foo", was removed from @self.
 		 *
-		 * This signal is only emitted when the class @inClass was set at @self.
+		 * This signal is only emitted when the pseudo-class @inPseudoClass was
+		 * set at @self.
 		 */
 		XfdashboardStylableSignals[SIGNAL_PSEUDO_CLASS_REMOVED]=
 			g_signal_new("pseudo-class-removed",
@@ -675,13 +1194,13 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 							1,
 							G_TYPE_STRING);
 
+		/* Define actions */
 		/**
 		 * XfdashboardStylable::add-classes:
 		 * @self: A #XfdashboardStylable
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add
-		 * @inEvent: The #ClutterEvent associated to this signal and action
 		 *
 		 * The ::add-classes signal is an action and when emitted it causes the
 		 * actor at @self implementing the #XfdashboardStylable interface to
@@ -697,13 +1216,12 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 							G_STRUCT_OFFSET(XfdashboardStylableInterface, add_classes),
 							g_signal_accumulator_true_handled,
 							NULL,
-							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
 							G_TYPE_BOOLEAN,
-							4,
+							3,
 							XFDASHBOARD_TYPE_FOCUSABLE,
 							G_TYPE_STRING,
-							G_TYPE_STRING,
-							CLUTTER_TYPE_EVENT);
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::remove-classes:
@@ -711,7 +1229,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to remove
-		 * @inEvent: The #ClutterEvent associated to this signal and action
 		 *
 		 * The ::remove-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to
@@ -727,13 +1244,12 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 							G_STRUCT_OFFSET(XfdashboardStylableInterface, remove_classes),
 							g_signal_accumulator_true_handled,
 							NULL,
-							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
 							G_TYPE_BOOLEAN,
-							4,
+							3,
 							XFDASHBOARD_TYPE_FOCUSABLE,
 							G_TYPE_STRING,
-							G_TYPE_STRING,
-							CLUTTER_TYPE_EVENT);
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::toggle-classes:
@@ -741,7 +1257,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add or remove
-		 * @inEvent: The #ClutterEvent associated to this signal and action
 		 *
 		 * The ::toggle-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to
@@ -759,13 +1274,12 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 							G_STRUCT_OFFSET(XfdashboardStylableInterface, toggle_classes),
 							g_signal_accumulator_true_handled,
 							NULL,
-							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
 							G_TYPE_BOOLEAN,
-							4,
+							3,
 							XFDASHBOARD_TYPE_FOCUSABLE,
 							G_TYPE_STRING,
-							G_TYPE_STRING,
-							CLUTTER_TYPE_EVENT);
+							G_TYPE_STRING);
 
 		/**
 		 * XfdashboardStylable::apply-classes:
@@ -773,7 +1287,6 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 		 * @inFocusable: The source #XfdashboardFocusable which send this signal
 		 * @inAction: A string containing the action (that is this signal name)
 		 * @inDetail: A comma-separated list of classes to add or remove
-		 * @inEvent: The #ClutterEvent associated to this signal and action
 		 *
 		 * The ::apply-classes signal is an action and when emitted it causes
 		 * the actor at @self implementing the #XfdashboardStylable interface to
@@ -792,13 +1305,12 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 							G_STRUCT_OFFSET(XfdashboardStylableInterface, apply_classes),
 							g_signal_accumulator_true_handled,
 							NULL,
-							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING_BOXED,
+							_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_STRING,
 							G_TYPE_BOOLEAN,
-							4,
+							3,
 							XFDASHBOARD_TYPE_FOCUSABLE,
 							G_TYPE_STRING,
-							G_TYPE_STRING,
-							CLUTTER_TYPE_EVENT);
+							G_TYPE_STRING);
 
 		/* Set flag that base initialization was done for this interface */
 		initialized=TRUE;
@@ -808,8 +1320,20 @@ void xfdashboard_stylable_default_init(XfdashboardStylableInterface *iface)
 
 /* IMPLEMENTATION: Public API */
 
-/* Call virtual function "get_stylable_properties" */
-GHashTable* xfdashboard_stylable_get_stylable_properties(XfdashboardStylable *self)
+/**
+ * xfdashboard_stylable_get_properties:
+ * @self: A #XfdashboardStylable
+ *
+ * Retrieves a #GHashTable containing all stylable properties of stylable object
+ * at @self or %NULL if the object is not stylable or has no stylable property.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ *
+ * Returns: (nullable) (transfer full): A #GHashTable containing all stylable
+ *   properties or %NULL if is not stylable or has no stylable property
+ */
+GHashTable* xfdashboard_stylable_get_properties(XfdashboardStylable *self)
 {
 	XfdashboardStylableInterface		*iface;
 	GHashTable							*stylableProperties;
@@ -846,32 +1370,209 @@ GHashTable* xfdashboard_stylable_get_stylable_properties(XfdashboardStylable *se
 	return(NULL);
 }
 
-/* Find and add parameter specification of a stylable property to hashtable */
-gboolean xfdashboard_stylable_add_stylable_property(XfdashboardStylable *self,
-													GHashTable *ioStylableProperties,
-													const gchar *inProperty)
+/**
+ * xfdashboard_stylable_install_property:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamSpec: The property's parameter specification to register
+ *
+ * Registers the property's parameter specification at @inParamSpec of stylable
+ * object class at @klass as stylable property.
+ */
+void xfdashboard_stylable_install_property(GObjectClass *klass, GParamSpec *inParamSpec)
 {
-	GParamSpec							*spec;
+	GParamSpec			*stylableParamSpec;
+	const gchar			*paramName;
+	GType				*interfaces;
+	GType				*iter;
+	guint				numberInterfaces;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), FALSE);
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(G_IS_PARAM_SPEC(inParamSpec));
+	g_return_if_fail(inParamSpec->flags & G_PARAM_WRITABLE);
+	g_return_if_fail(!(inParamSpec->flags & G_PARAM_CONSTRUCT_ONLY));
 
-	/* Find property in instance */
-	spec=g_object_class_find_property(G_OBJECT_GET_CLASS(self), inProperty);
-	if(!spec)
+	/* Check if object class implements this interface */
+	iter=interfaces=g_type_interfaces(G_OBJECT_CLASS_TYPE(klass), &numberInterfaces);
+	while(numberInterfaces && *iter!=XFDASHBOARD_TYPE_STYLABLE)
 	{
-		g_warning("Could not find property '%s' for class %s",
-					inProperty,
-					G_OBJECT_TYPE_NAME(self));
-		return(FALSE);
+		iter++;
+		numberInterfaces--;
+	}
+	g_free(interfaces);
+
+	if(numberInterfaces==0)
+	{
+		g_warning("Class '%s' does not implement stylable interface '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					g_type_name(XFDASHBOARD_TYPE_STYLABLE));
+		return;
 	}
 
-	/* Add parameter specification of found property to hashtable */
-	g_hash_table_insert(ioStylableProperties, g_strdup(inProperty), g_param_spec_ref(spec));
+	/* Get name of param-spec */
+	paramName=g_param_spec_get_name(inParamSpec);
 
-	return(TRUE);
+	/* Create pool of themable properties if not available yet */
+	if(!_xfdashboard_stylable_properties_pool)
+	{
+		_xfdashboard_stylable_properties_pool=g_param_spec_pool_new(FALSE);
+	}
+
+	/* Check if param-spec is already registered */
+	if(g_param_spec_pool_lookup(_xfdashboard_stylable_properties_pool, paramName, G_OBJECT_CLASS_TYPE(klass), FALSE))
+	{
+		g_warning("Class '%s' already contains a stylable property '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					paramName);
+		return;
+	}
+
+	/* Add param-spec to pool of themable properties */
+	stylableParamSpec=g_param_spec_override(paramName, inParamSpec);
+	g_param_spec_pool_insert(_xfdashboard_stylable_properties_pool, stylableParamSpec, G_OBJECT_CLASS_TYPE(klass));
+	XFDASHBOARD_DEBUG(NULL, STYLE,
+						"Registered stylable property '%s' for class '%s'",
+						paramName,
+						G_OBJECT_CLASS_NAME(klass));
 }
 
-/* Call virtual function "get_name" */
+/**
+ * xfdashboard_stylable_install_property_redirected:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamName: The property's name to register as stylable property
+ * @inParamSpec: The target parameter specification to register
+ *
+ * Registers the property's parameter specification at @inParamSpec of stylable
+ * object class at @klass as stylable property.
+ */
+void xfdashboard_stylable_install_property_redirected(GObjectClass *klass,
+														const gchar *inParamName,
+														GParamSpec *inTargetParamSpec)
+{
+	GParamSpec			*stylableParamSpec;
+	GType				*interfaces;
+	GType				*iter;
+	guint				numberInterfaces;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(inParamName && *inParamName);
+	g_return_if_fail(G_IS_PARAM_SPEC(inTargetParamSpec));
+	g_return_if_fail(inTargetParamSpec->flags & G_PARAM_WRITABLE);
+	g_return_if_fail(!(inTargetParamSpec->flags & G_PARAM_CONSTRUCT_ONLY));
+
+	/* Check if object class implements this interface */
+	iter=interfaces=g_type_interfaces(G_OBJECT_CLASS_TYPE(klass), &numberInterfaces);
+	while(numberInterfaces && *iter!=XFDASHBOARD_TYPE_STYLABLE)
+	{
+		iter++;
+		numberInterfaces--;
+	}
+	g_free(interfaces);
+
+	if(numberInterfaces==0)
+	{
+		g_warning("Class '%s' does not implement stylable interface '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					g_type_name(XFDASHBOARD_TYPE_STYLABLE));
+		return;
+	}
+
+	/* Create pool of themable properties if not available yet */
+	if(!_xfdashboard_stylable_properties_pool)
+	{
+		_xfdashboard_stylable_properties_pool=g_param_spec_pool_new(FALSE);
+	}
+
+	/* Check if a stylable property with this name is already registered */
+	if(g_param_spec_pool_lookup(_xfdashboard_stylable_properties_pool, inParamName, G_OBJECT_CLASS_TYPE(klass), FALSE))
+	{
+		g_warning("Class '%s' already contains a stylable property '%s'",
+					G_OBJECT_CLASS_NAME(klass),
+					inParamName);
+		return;
+	}
+
+	/* Add param-spec to pool of themable properties */
+	stylableParamSpec=g_param_spec_override(inParamName, inTargetParamSpec);
+	g_param_spec_pool_insert(_xfdashboard_stylable_properties_pool, stylableParamSpec, G_OBJECT_CLASS_TYPE(klass));
+	XFDASHBOARD_DEBUG(NULL, STYLE,
+						"Registered stylable property '%s' for class '%s'",
+						inParamName,
+						G_OBJECT_CLASS_NAME(klass));
+}
+
+/**
+ * xfdashboard_stylable_install_property_by_name:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamName: The property's name to register as stylable property
+ *
+ * Registers the property named @inParamName of stylable object class at @klass.
+ * See xfdashboard_stylable_install_property().
+ */
+void xfdashboard_stylable_install_property_by_name(GObjectClass *klass, const gchar *inParamName)
+{
+	GParamSpec			*paramSpec;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(inParamName && *inParamName);
+
+	/* Find parameter specification for property name and register it as a
+	 * stylable property.
+	 */
+	paramSpec=g_object_class_find_property(klass, inParamName);
+	if(paramSpec) xfdashboard_stylable_install_property(klass, paramSpec);
+		else
+		{
+			g_warning("Cannot register non-existent property '%s' of class '%s'",
+						inParamName, G_OBJECT_CLASS_NAME(klass));
+		}
+}
+
+/**
+ * xfdashboard_stylable_install_property_redirected_by_name:
+ * @klass: A #GObjectClass implementing the #XfdashboardStylable interface
+ * @inParamName: The property's name to register as stylable property
+ * @inTargetParamName: The target property of stylable object to lookup
+ *
+ * Registers the property named @inParamName of stylable object class at @klass
+ * and redirects it to the property named @inTargetParamName of stylable object
+ * class.
+ * See xfdashboard_stylable_install_property_redirected().
+ */
+void xfdashboard_stylable_install_property_redirected_by_name(GObjectClass *klass,
+																const gchar *inParamName,
+																const gchar *inTargetParamName)
+{
+	GParamSpec			*paramSpec;
+
+	g_return_if_fail(G_IS_OBJECT_CLASS(klass));
+	g_return_if_fail(inParamName && *inParamName);
+	g_return_if_fail(inTargetParamName && *inTargetParamName);
+
+	/* Find parameter specification for property name and register it as a
+	 * stylable property with different property name.
+	 */
+	paramSpec=g_object_class_find_property(klass, inTargetParamName);
+	if(paramSpec) xfdashboard_stylable_install_property_redirected(klass, inParamName, paramSpec);
+		else
+		{
+			g_warning("Cannot register property '%s' of stylable class '%s' because of non-existing target property '%s'",
+						inParamName,
+						G_OBJECT_CLASS_NAME(klass),
+						inTargetParamName);
+		}
+}
+
+/**
+ * xfdashboard_stylable_get_name:
+ * @self: A #XfdashboardStylable
+ *
+ * Retrieves the name of stylable object at @self or %NULL if no name is set.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ *
+ * Returns: (nullable) (transfer none): The name of stylable object or %NULL
+ */
 const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self)
 {
 	XfdashboardStylableInterface		*iface;
@@ -891,7 +1592,18 @@ const gchar* xfdashboard_stylable_get_name(XfdashboardStylable *self)
 	return(NULL);
 }
 
-/* Call virtual function "get_parent" */
+/**
+ * xfdashboard_stylable_get_parent:
+ * @self: A #XfdashboardStylable
+ *
+ * Retrieves the stylable parent object from stylable object at @self or %NULL
+ * if no stylable parent object was found.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ *
+ * Returns: (nullable) (transfer none): The stylable parent object or %NULL
+ */
 XfdashboardStylable* xfdashboard_stylable_get_parent(XfdashboardStylable *self)
 {
 	XfdashboardStylableInterface		*iface;
@@ -911,7 +1623,20 @@ XfdashboardStylable* xfdashboard_stylable_get_parent(XfdashboardStylable *self)
 	return(NULL);
 }
 
-/* Call virtual function "get_classes" */
+/**
+ * xfdashboard_stylable_get_classes:
+ * @self: A #XfdashboardStylable
+ *
+ * Retrieves the classes set at the stylable object at @self. If the object has
+ * multiple classes set, each class is seperated with a dot. Only the first
+ * class is not prefixed by a dot.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ *
+ * Returns: (nullable) (transfer none): A dot seperated string containing the
+ *   list of CSS classes set
+ */
 const gchar* xfdashboard_stylable_get_classes(XfdashboardStylable *self)
 {
 	XfdashboardStylableInterface		*iface;
@@ -931,7 +1656,26 @@ const gchar* xfdashboard_stylable_get_classes(XfdashboardStylable *self)
 	return(NULL);
 }
 
-/* Call virtual function "set_classes" */
+/**
+ * xfdashboard_stylable_set_classes:
+ * @self: A #XfdashboardStylable
+ * @inClasses: The classes to set
+ *
+ * Replaces all currently set classes at the stylable object at @self with the
+ * classes provided at @inClasses.
+ *
+ * If a single class should be set, @inClasses should only contain the class to
+ * set but not prefixed by a dot, e.g. 'my-class'. Multiple classes must be
+ * seperated by dots but the first class must not be prefixed with a dot, e.g.
+ * 'my-class.my-second-class.my-third-class'.
+ *
+ * It will emit the signal #XfdashboardStylable::class-added for each class
+ * which is new to the stylable object at @self and
+ * #XfdashboardStylable::class-removed for each one removed.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ */
 void xfdashboard_stylable_set_classes(XfdashboardStylable *self, const gchar *inClasses)
 {
 	XfdashboardStylableInterface		*iface;
@@ -989,7 +1733,15 @@ void xfdashboard_stylable_set_classes(XfdashboardStylable *self, const gchar *in
 	XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "set_classes");
 }
 
-/* Determine if a specific class is being set at object */
+/**
+ * xfdashboard_stylable_has_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The pseudo-class to check
+ *
+ * Determines if the class @inClass is set at the stylable object at @self.
+ *
+ * Returns: %TRUE if class is set or %FALSE if it is not set
+ */
 gboolean xfdashboard_stylable_has_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1002,17 +1754,23 @@ gboolean xfdashboard_stylable_has_class(XfdashboardStylable *self, const gchar *
 
 	/* Get classes set at object and check if it has the expected one */
 	classes=xfdashboard_stylable_get_classes(self);
-	if(classes &&
-		_xfdashboard_stylable_list_contains(inClass, -1, classes, '.'))
+	if(classes)
 	{
-		result=TRUE;
+		result=_xfdashboard_stylable_list_contains(inClass, -1, classes, '.');
 	}
 
 	/* Return result */
 	return(result);
 }
 
-/* Adds a class to existing classes of an object */
+/**
+ * xfdashboard_stylable_add_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The class to add
+ *
+ * Adds the class @inClass to the stylable object at @self. This will invalidate
+ * the object and force a recomputation of its style.
+ */
 void xfdashboard_stylable_add_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1040,7 +1798,14 @@ void xfdashboard_stylable_add_class(XfdashboardStylable *self, const gchar *inCl
 	}
 }
 
-/* Removed a class to existing classes of an object */
+/**
+ * xfdashboard_stylable_remove_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The class to remove
+ *
+ * Removes the class @inClass to the stylable object at @self. This will
+ * invalidate the object and force a recomputation of its style.
+ */
 void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1053,32 +1818,32 @@ void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *i
 	if(classes &&
 		_xfdashboard_stylable_list_contains(inClass, -1, classes, '.'))
 	{
-		gchar					**oldClasses, **entry;
+		gchar					**oldClasses, **iter;
 		gchar					*newClasses, *newClassesTemp;
 
 		/* Create new temporary string with all current classes separated by dot
 		 * not matching class to remove. Set this new string representing list
 		 * of classes.
 		 */
-		entry=oldClasses=g_strsplit(classes, ".", -1);
+		iter=oldClasses=g_strsplit(classes, ".", -1);
 		newClasses=NULL;
-		while(*entry)
+		while(*iter)
 		{
-			if(!strcmp(*entry, inClass))
+			if(!g_strcmp0(*iter, inClass))
 			{
-				entry++;
+				iter++;
 				continue;
 			}
 
 			if(newClasses)
 			{
-				newClassesTemp=g_strconcat(newClasses, ".", *entry, NULL);
+				newClassesTemp=g_strconcat(newClasses, ".", *iter, NULL);
 				g_free(newClasses);
 				newClasses=newClassesTemp;
 			}
-				else newClasses=g_strdup(*entry);
+				else newClasses=g_strdup(*iter);
 
-			entry++;
+			iter++;
 		}
 
 		xfdashboard_stylable_set_classes(self, newClasses);
@@ -1088,7 +1853,20 @@ void xfdashboard_stylable_remove_class(XfdashboardStylable *self, const gchar *i
 	}
 }
 
-/* Call virtual function "get_pseudo_classes" */
+/**
+ * xfdashboard_stylable_get_pseudo_classes:
+ * @self: A #XfdashboardStylable
+ *
+ * Retrieves the pseudo-classes set at the stylable object at @self. If the
+ * object has multiple pseudo-classes set, each pseudo-class is seperated with
+ * a colon. Only the first pseudo-class is not prefixed by a colon.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ *
+ * Returns: (nullable) (transfer none): A colon seperated string containing the
+ *   list of pseudo-classes set
+ */
 const gchar* xfdashboard_stylable_get_pseudo_classes(XfdashboardStylable *self)
 {
 	XfdashboardStylableInterface		*iface;
@@ -1108,7 +1886,27 @@ const gchar* xfdashboard_stylable_get_pseudo_classes(XfdashboardStylable *self)
 	return(NULL);
 }
 
-/* Call virtual function "set_pseudo_classes" */
+/**
+ * xfdashboard_stylable_set_pseudo_classes:
+ * @self: A #XfdashboardStylable
+ * @inClasses: The pseudo-classes to set
+ *
+ * Replaces all currently set pseudo-classes at the stylable object at @self
+ * with the pseudo-classes provided at @inClasses.
+ *
+ * If a single pseudo-class should be set, @inClasses should only contain the
+ * pseudo-class to set but not prefixed by a colon, e.g. 'my-pseudo-class'.
+ * Multiple pseudo-classes must be seperated by colons but the first
+ * pseudo-class must not be prefixed with a colon, e.g.
+ * 'my-pseudo-class:my-second-pseudo-class:my-third-pseudo-class'.
+ *
+ * It will emit the signal #XfdashboardStylable::pseudo-class-added for each
+ * pseudo-class which is new to the stylable object at @self and
+ * #XfdashboardStylable::pseudo-class-removed for each one removed.
+ *
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ */
 void xfdashboard_stylable_set_pseudo_classes(XfdashboardStylable *self, const gchar *inClasses)
 {
 	XfdashboardStylableInterface		*iface;
@@ -1166,7 +1964,16 @@ void xfdashboard_stylable_set_pseudo_classes(XfdashboardStylable *self, const gc
 	XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "set_pseudo_classes");
 }
 
-/* Determine if a specific pseudo-class is being set at object */
+/**
+ * xfdashboard_stylable_has_pseudo_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The pseudo-class to check
+ *
+ * Determines if the pseudo-class @inClass is set at the stylable object at
+ * @self.
+ *
+ * Returns: %TRUE if pseudo-class is set or %FALSE if it is not set
+ */
 gboolean xfdashboard_stylable_has_pseudo_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1179,18 +1986,23 @@ gboolean xfdashboard_stylable_has_pseudo_class(XfdashboardStylable *self, const 
 
 	/* Get classes set at object and check if it has the expected one */
 	classes=xfdashboard_stylable_get_pseudo_classes(self);
-	if(classes &&
-		_xfdashboard_stylable_list_contains(inClass, -1, classes, ':'))
+	if(classes)
 	{
-		result=TRUE;
+		result=_xfdashboard_stylable_list_contains(inClass, -1, classes, ':');
 	}
 
 	/* Return result */
 	return(result);
 }
 
-
-/* Adds a pseudo-class to existing pseudo-classes of an object */
+/**
+ * xfdashboard_stylable_add_pseudo_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The pseudo-class to add
+ *
+ * Adds the pseudo-class @inClass to the stylable object at @self. This
+ * will invalidate the object and force a recomputation of its style.
+ */
 void xfdashboard_stylable_add_pseudo_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1220,7 +2032,14 @@ void xfdashboard_stylable_add_pseudo_class(XfdashboardStylable *self, const gcha
 	}
 }
 
-/* Removed a pseudo-class to existing classes of an object */
+/**
+ * xfdashboard_stylable_remove_pseudo_class:
+ * @self: A #XfdashboardStylable
+ * @inClass: The pseudo-class to remove
+ *
+ * Removes the pseudo-class @inClass from the stylable object at @self. This
+ * will invalidate the object and force a recomputation of its style.
+ */
 void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const gchar *inClass)
 {
 	const gchar		*classes;
@@ -1235,32 +2054,32 @@ void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const g
 	if(classes &&
 		_xfdashboard_stylable_list_contains(inClass, -1, classes, ':'))
 	{
-		gchar					**oldClasses, **entry;
+		gchar					**oldClasses, **iter;
 		gchar					*newClasses, *newClassesTemp;
 
 		/* Create new temporary string with all current pseudo-classes
 		 * separated by colon not matching pseudo-class to remove.
 		 * Set this new string representing list of pseudo-classes.
 		 */
-		entry=oldClasses=g_strsplit(classes, ":", -1);
+		iter=oldClasses=g_strsplit(classes, ":", -1);
 		newClasses=NULL;
-		while(*entry)
+		while(*iter)
 		{
-			if(!strcmp(*entry, inClass))
+			if(!g_strcmp0(*iter, inClass))
 			{
-				entry++;
+				iter++;
 				continue;
 			}
 
 			if(newClasses)
 			{
-				newClassesTemp=g_strconcat(newClasses, ":", *entry, NULL);
+				newClassesTemp=g_strconcat(newClasses, ":", *iter, NULL);
 				g_free(newClasses);
 				newClasses=newClassesTemp;
 			}
-				else newClasses=g_strdup(*entry);
+				else newClasses=g_strdup(*iter);
 
-			entry++;
+			iter++;
 		}
 
 		xfdashboard_stylable_set_pseudo_classes(self, newClasses);
@@ -1270,22 +2089,132 @@ void xfdashboard_stylable_remove_pseudo_class(XfdashboardStylable *self, const g
 	}
 }
 
-/* Call virtual function "invalidate" */
+/**
+ * xfdashboard_stylable_invalidate:
+ * @self: A #XfdashboardStylable
+ *
+ * Invalidates the stylable object at @self and forces a recomputation of its
+ * style depending on the current theme.
+ * 
+ * Internally it calls the virtual function of this interface and prints a
+ * warning if not implemented.
+ */
 void xfdashboard_stylable_invalidate(XfdashboardStylable *self)
 {
-	XfdashboardStylableInterface		*iface;
+	XfdashboardStylablePrivate		*priv;
+	XfdashboardStylableInterface	*iface;
+	gint							counter;
+	gchar							*name;
 
 	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(self));
 
+	priv=_xfdashboard_stylable_get_private(self);
 	iface=XFDASHBOARD_STYLABLE_GET_IFACE(self);
 
-	/* Call virtual function */
-	if(iface->invalidate)
+	/* Set flag that this stylable object is invalid and needs to get its style
+	 * recomputed in revalidation process.
+	 */
+	priv->isInvalid=TRUE;
+
+	/* Check if a revalidation process is already running. If it does, do
+	 * nothing and return immeditately with "invalid" flag set as this flag
+	 * will be checked after the revalidation process finished to start over
+	 * the recomputation of style because some properties may have changed
+	 * during the recomputation of styles which caused the stylable to be
+	 * invalid again.
+	 */
+	if(priv->isInRevalidation)
 	{
-		iface->invalidate(self);
+		name=xfdashboard_stylable_to_string(self);
+		XFDASHBOARD_DEBUG(self, STYLE,
+							"Revalidation process for %s of type %s is already running.",
+							name,
+							G_OBJECT_TYPE_NAME(self));
+		g_free(name);
+
 		return;
 	}
 
-	/* If we get here the virtual function was not overridden */
-	XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "invalidate");
+	/* If we get here, we can start the revalidation process which recomputes
+	 * the style of this stylable object. So set flag that we in this process,
+	 * reset the loop counter and run the loop as long as the stylable object
+	 * is invalid or the loop counter reaches the maximum number of iteration
+	 * allowed.
+	 */
+	priv->isInRevalidation=TRUE;
+
+	counter=0;
+	do
+	{
+		/* Within the loop, we first clear the "invalid" flag because we will
+		 * recompute the style of this stylable object now by calling its
+		 * virtual invalidation function and assume it will be valid afterwards.
+		 * And it is important to clear it before calling the invalidation
+		 * function because some properties might cause this stylable object
+		 * to be invalid again, i.e. setting it invalid in the invalidation
+		 * function! If we would clear the flag after calling the invalidation
+		 * function, any invalidation within the invalidation function would
+		 * not be detected as the flag was cleared althrough it should be
+		 * invalid and no recomputation of the "new" style would happen.
+		 */
+		priv->isInvalid=FALSE;
+
+		/* Call the virtual invalidation function */
+		if(iface->invalidate) iface->invalidate(self);
+			else XFDASHBOARD_STYLABLE_WARN_NOT_IMPLEMENTED(self, "invalidate");
+
+		/* Count this loop */
+		counter++;
+		if(counter>=128)
+		{
+			g_warning("Maximum number of 128 recomputation loops reached for %s!", G_OBJECT_TYPE_NAME(self));
+
+			/* Break the loop here regardless of loop condition */
+			break;
+		}
+	}
+	while(priv->isInvalid);
+
+	/* We are out of the loop, so the revalidation process has finished */
+	priv->isInRevalidation=FALSE;
+}
+
+/**
+ * xfdashboard_stylable_to_string:
+ * @self: A #XfdashboardStylable
+ *
+ * Creates a string representation of @self as CSS selector. If the stylable
+ * object at @self has an ID set, then it will be used in resulting string with
+ * a hash prefixed, otherwise the object class name will be used.
+ *
+ * Returns: (nullable) (transfer full): An allocated string or %NULL in case of
+ *   errors. The caller is responsible to free returned string with g_free().
+ */
+gchar* xfdashboard_stylable_to_string(XfdashboardStylable *self)
+{
+	gchar			*result;
+	const gchar		*type;
+	const gchar		*id;
+	const gchar		*classes;
+	const gchar		*pseudoClasses;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_STYLABLE(self), NULL);
+
+	/* Get data about stylable */
+	type=G_OBJECT_TYPE_NAME(self);
+	id=xfdashboard_stylable_get_name(self);
+	classes=xfdashboard_stylable_get_classes(self);
+	pseudoClasses=xfdashboard_stylable_get_pseudo_classes(self);
+
+	/* Build string for stylable */
+	result=g_strdup_printf("%s%s%s%s%s%s",
+							id ? "#" : "",
+							id ? id : type,
+							classes ? "." : "",
+							classes ? classes : "",
+							pseudoClasses ? ":" : "",
+							pseudoClasses ? pseudoClasses : "");
+
+	/* Return built string representation of stylable object */
+	return(result);
 }

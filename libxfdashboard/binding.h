@@ -1,7 +1,7 @@
 /*
- * binding: A keyboard or pointer binding
+ * binding: A key binding
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -28,10 +28,32 @@
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
 
-#include <clutter/clutter.h>
+#include <gtk/gtk.h>
 
 G_BEGIN_DECLS
 
+/* Public definitions */
+/**
+ * XfdashboardBindingFlags:
+ * @XFDASHBOARD_BINDING_FLAGS_NONE: Nothing special
+ * @XFDASHBOARD_BINDING_FLAGS_ALLOW_UNFOCUSABLE_TARGET: Allow targets which are not focusable by default
+ *
+ * Flags of binding.
+ */
+typedef enum /*< flags,prefix=XFDASHBOARD_BINDING_FLAGS >*/
+{
+	XFDASHBOARD_BINDING_FLAGS_NONE=0,
+	XFDASHBOARD_BINDING_FLAGS_ALLOW_UNFOCUSABLE_TARGET=1 << 0,
+} XfdashboardBindingFlags;
+
+#define XFDASHBOARD_BINDING_MODIFIERS_MASK		(GDK_SHIFT_MASK | \
+													GDK_CONTROL_MASK | \
+													GDK_SUPER_MASK | \
+													GDK_HYPER_MASK | \
+													GDK_META_MASK)
+
+
+/* Object declaration */
 #define XFDASHBOARD_TYPE_BINDING				(xfdashboard_binding_get_type())
 #define XFDASHBOARD_BINDING(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_BINDING, XfdashboardBinding))
 #define XFDASHBOARD_IS_BINDING(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_BINDING))
@@ -43,6 +65,12 @@ typedef struct _XfdashboardBinding				XfdashboardBinding;
 typedef struct _XfdashboardBindingClass			XfdashboardBindingClass;
 typedef struct _XfdashboardBindingPrivate		XfdashboardBindingPrivate;
 
+/**
+ * XfdashboardBinding:
+ *
+ * The #XfdashboardBinding structure contains only private data and should be
+ * accessed using the provided API
+ */
 struct _XfdashboardBinding
 {
 	/*< private >*/
@@ -53,6 +81,11 @@ struct _XfdashboardBinding
 	XfdashboardBindingPrivate		*priv;
 };
 
+/**
+ * XfdashboardBindingClass:
+ *
+ * The #XfdashboardBindingClass structure contains only private data
+ */
 struct _XfdashboardBindingClass
 {
 	/*< private >*/
@@ -60,34 +93,18 @@ struct _XfdashboardBindingClass
 	GObjectClass					parent_class;
 };
 
+
 /* Public API */
-#define XFDASHBOARD_BINDING_MODIFIERS_MASK		(CLUTTER_SHIFT_MASK | \
-													CLUTTER_CONTROL_MASK | \
-													CLUTTER_MOD1_MASK | \
-													CLUTTER_MOD2_MASK | \
-													CLUTTER_MOD3_MASK | \
-													CLUTTER_MOD4_MASK | \
-													CLUTTER_MOD5_MASK | \
-													CLUTTER_SUPER_MASK | \
-													CLUTTER_HYPER_MASK | \
-													CLUTTER_META_MASK)
-
-typedef enum /*< flags,prefix=XFDASHBOARD_BINDING_FLAGS >*/
-{
-	XFDASHBOARD_BINDING_FLAGS_NONE=0,
-	XFDASHBOARD_BINDING_FLAGS_ALLOW_UNFOCUSABLE_TARGET=1 << 0,
-} XfdashboardBindingFlags;
-
-GType xfdashboard_binding_get_type(void);
+GType xfdashboard_binding_get_type(void) G_GNUC_CONST;
 
 XfdashboardBinding* xfdashboard_binding_new(void);
-XfdashboardBinding* xfdashboard_binding_new_for_event(const ClutterEvent *inEvent);
+XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent);
 
 guint xfdashboard_binding_hash(gconstpointer inValue);
 gboolean xfdashboard_binding_compare(gconstpointer inLeft, gconstpointer inRight);
 
-ClutterEventType xfdashboard_binding_get_event_type(const XfdashboardBinding *self);
-void xfdashboard_binding_set_event_type(XfdashboardBinding *self, ClutterEventType inType);
+GdkEventType xfdashboard_binding_get_event_type(const XfdashboardBinding *self);
+void xfdashboard_binding_set_event_type(XfdashboardBinding *self, GdkEventType inType);
 
 const gchar* xfdashboard_binding_get_class_name(const XfdashboardBinding *self);
 void xfdashboard_binding_set_class_name(XfdashboardBinding *self, const gchar *inClassName);
@@ -95,8 +112,8 @@ void xfdashboard_binding_set_class_name(XfdashboardBinding *self, const gchar *i
 guint xfdashboard_binding_get_key(const XfdashboardBinding *self);
 void xfdashboard_binding_set_key(XfdashboardBinding *self, guint inKey);
 
-ClutterModifierType xfdashboard_binding_get_modifiers(const XfdashboardBinding *self);
-void xfdashboard_binding_set_modifiers(XfdashboardBinding *self, ClutterModifierType inModifiers);
+GdkModifierType xfdashboard_binding_get_modifiers(const XfdashboardBinding *self);
+void xfdashboard_binding_set_modifiers(XfdashboardBinding *self, GdkModifierType inModifiers);
 
 const gchar* xfdashboard_binding_get_target(const XfdashboardBinding *self);
 void xfdashboard_binding_set_target(XfdashboardBinding *self, const gchar *inTarget);

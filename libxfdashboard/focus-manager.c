@@ -1,8 +1,8 @@
 /*
- * focus-manager: Single-instance managing focusable actors
- *                for keyboard navigation
+ * focus-manager: Single-instance object managing focusable widgets for keyboard
+ *                navigation
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,14 +22,31 @@
  * 
  */
 
+/**
+ * SECTION:focus-manager
+ * @short_description: A manager for focusable widgets
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardFocusManager is a single instance object provided by
+ * #XfdashboardCore and can be retrieved with xfdashboard_core_get_focus_manager().
+ * It manages the list of registered focusable widgets implementing the
+ * #XfdashboardFocusable interface and the order to move the focus between them.
+ * It also performs actions as defined in the configurable bindings pool of type
+ * #XfdashboardBindingPool.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/focus-manager.h>
 
 #include <glib/gi18n-lib.h>
 
-#include <libxfdashboard/marshal.h>
-#include <libxfdashboard/stylable.h>
 #include <libxfdashboard/bindings-pool.h>
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/marshal.h>
+#include <libxfdashboard/stylable.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -64,9 +81,52 @@ enum
 
 static guint XfdashboardFocusManagerSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
 
-/* A registered focusable actor is going to be destroyed so unregister it */
+/* Tells the focusable that the focus was set to it */
+static void _xfdashboard_focus_manager_set_focus_at_focusable(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardFocusableInterface		*iface;
+
+	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable));
+
+	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
+
+	/* Call virtual function */
+	if(!iface->set_focus)
+	{
+		g_warning("Object of type %s does not implement required virtual function XfdashboardFocusable::%s",
+					G_OBJECT_TYPE_NAME(inFocusable),
+					"set_focus");
+		return;
+	}
+
+	iface->set_focus(inFocusable);
+}
+
+/* Tells the focusable that the focus was taken from it */
+static void _xfdashboard_focus_manager_unset_focus_at_focusable(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardFocusableInterface		*iface;
+
+	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable));
+
+	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
+
+	/* Call virtual function */
+	if(!iface->unset_focus)
+	{
+		g_warning("Object of type %s does not implement required virtual function XfdashboardFocusable::%s",
+					G_OBJECT_TYPE_NAME(inFocusable),
+					"unset_focus");
+		return;
+	}
+
+	iface->unset_focus(inFocusable);
+}
+
+/* A registered focusable widget is going to be destroyed so unregister it */
 static void _xfdashboard_focus_manager_on_focusable_destroy(XfdashboardFocusManager *self,
 															gpointer inUserData)
 {
@@ -77,11 +137,11 @@ static void _xfdashboard_focus_manager_on_focusable_destroy(XfdashboardFocusMana
 
 	focusable=XFDASHBOARD_FOCUSABLE(inUserData);
 
-	/* Unregister going-to-be-destroyed focusable actor */
+	/* Unregister going-to-be-destroyed focusable widget */
 	xfdashboard_focus_manager_unregister(self, focusable);
 }
 
-/* A registered focusable actor is going to be hidden or unrealized */
+/* A registered focusable widget is going to be hidden or unrealized */
 static void _xfdashboard_focus_manager_on_focusable_hide(XfdashboardFocusManager *self,
 															gpointer inUserData)
 {
@@ -95,31 +155,31 @@ static void _xfdashboard_focus_manager_on_focusable_hide(XfdashboardFocusManager
 	priv=self->priv;
 	focusable=XFDASHBOARD_FOCUSABLE(inUserData);
 
-	/* Only move focus if hidden or unrealized focusable actor is the one
+	/* Only move focus if hidden or unrealized focusable widget is the one
 	 * which has the focus currently.
 	 */
 	if(priv->currentFocus!=focusable) return;
 
-	if(clutter_actor_is_mapped(CLUTTER_ACTOR(focusable)) &&
-		clutter_actor_is_realized(CLUTTER_ACTOR(focusable)) &&
-		clutter_actor_is_visible(CLUTTER_ACTOR(focusable)))
+	if(gtk_widget_get_mapped(GTK_WIDGET(focusable)) &&
+		gtk_widget_get_realized(GTK_WIDGET(focusable)) &&
+		gtk_widget_get_visible(GTK_WIDGET(focusable)))
 	{
 		return;
 	}
 
-	/* Move focus to next focusable actor if this actor which has the current focus
+	/* Move focus to next focusable widget if this actor which has the current focus
 	 * is going to be unrealized or hidden.
 	 */
 	nextFocusable=xfdashboard_focus_manager_get_next_focusable(self, priv->currentFocus);
 	if(nextFocusable && nextFocusable!=priv->currentFocus) xfdashboard_focus_manager_set_focus(self, nextFocusable);
 		else
 		{
-			xfdashboard_focusable_unset_focus(priv->currentFocus);
+			_xfdashboard_focus_manager_unset_focus_at_focusable(priv->currentFocus);
 			priv->currentFocus=NULL;
 		}
 }
 
-/* Build target list of registered focusable actors for requested binding but also check
+/* Build target list of registered focusable widgets for requested binding but also check
  * if this focus manager is a target.
  */
 static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFocusManager *self,
@@ -150,11 +210,11 @@ static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFoc
 	{
 		for(iter=targets; iter; iter=g_slist_next(iter))
 		{
-			/* Get focusable actor */
+			/* Get focusable widget */
 			if(!XFDASHBOARD_IS_FOCUSABLE(iter->data)) continue;
 			focusable=XFDASHBOARD_FOCUSABLE(iter->data);
 
-			/* Check if focusable actor can be focused as it may be disabled */
+			/* Check if focusable widget can be focused as it may be disabled */
 			if(!xfdashboard_focusable_can_focus(focusable))
 			{
 				/* Remove target from list as it cannot be focused */
@@ -165,7 +225,7 @@ static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFoc
 	}
 
 	/* Return list of targets found */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Target list for action '%s' and target class '%s' has %d entries",
 						xfdashboard_binding_get_action(inBinding),
 						xfdashboard_binding_get_target(inBinding),
@@ -173,28 +233,135 @@ static GSList* _xfdashboard_focus_manager_get_targets_for_binding(XfdashboardFoc
 	return(targets);
 }
 
-/* Action signal to move focus to first focusable actor was emitted */
+/* Determine list of target actors and the action to perform for key-press or
+ * key-release event.
+ */
+static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(XfdashboardFocusManager *self,
+																		XfdashboardFocusable *inFocusable,
+																		XfdashboardBinding *inBinding,
+																		GSList **outTargets,
+																		const gchar **outAction)
+{
+	XfdashboardFocusManagerPrivate	*priv;
+	const XfdashboardBinding		*binding;
+	const gchar						*action;
+	GSList							*targetFocusables;
+	gboolean						status;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_BINDING(inBinding), FALSE);
+	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(outTargets && *outTargets==NULL, FALSE);
+	g_return_val_if_fail(outAction && *outAction==NULL, FALSE);
+
+	priv=self->priv;
+	action=NULL;
+	targetFocusables=NULL;
+	status=FALSE;
+
+	/* If no focusable widget was specified then use current focused actor */
+	if(!inFocusable)
+	{
+		inFocusable=priv->currentFocus;
+
+		/* If still no focusable widget is available we cannot handle event
+		 * so let the others try it by propagating event.
+		 */
+		if(!inFocusable) return(FALSE);
+	}
+
+	/* Take reference on ourselve and the focusable widget to keep them alive
+	 * when handling event.
+	 */
+	g_object_ref(self);
+	g_object_ref(inFocusable);
+
+	/* Lookup action for event and emit action if a binding was found
+	 * for this event.
+	 */
+	binding=xfdashboard_bindings_pool_find(xfdashboard_core_get_bindings_pool(),
+											GTK_WIDGET(inFocusable),
+											inBinding);
+	if(binding)
+	{
+		const gchar					*target;
+
+		/* Get action of binding */
+		action=xfdashboard_binding_get_action(binding);
+
+		/* Build up list of targets which is either the requested focusable widget,
+		 * the current focused actor or focusable widgets of a specific type
+		 */
+		targetFocusables=NULL;
+		target=xfdashboard_binding_get_target(binding);
+		if(target)
+		{
+			/* Target class name is specified so build up a list of targets */
+			targetFocusables=_xfdashboard_focus_manager_get_targets_for_binding(self, binding);
+		}
+			else
+			{
+				/* No target class name was specified so add requested focusable
+				 * actor to list of target.
+				 */
+				targetFocusables=g_slist_append(targetFocusables, g_object_ref(inFocusable));
+			}
+
+		/* If target list is not empty then this event can be handled and status
+		 * can to set to TRUE to reflect this state. Otherwise release allocated
+		 * resources to prevent returning them to callee.
+		 */
+		if(g_slist_length(targetFocusables)>0) status=TRUE;
+			else
+			{
+				/* Release allocated resources */
+				if(targetFocusables)
+				{
+					g_slist_free_full(targetFocusables, g_object_unref);
+					targetFocusables=NULL;
+				}
+
+				if(action)
+				{
+					action=NULL;
+				}
+			}
+	}
+
+	/* Release reference on ourselve and the focusable widget to took to keep them alive  */
+	g_object_unref(inFocusable);
+	g_object_unref(self);
+
+	/* Store result at pointers if given otherwise release allocated resources */
+	if(outTargets) *outTargets=targetFocusables;
+		else g_slist_free_full(targetFocusables, g_object_unref);
+
+	if(outAction) *outAction=action;
+
+	/* Return status result */
+	return(status);
+}
+
+/* Action signal to move focus to first focusable widget was emitted */
 static gboolean _xfdashboard_focus_manager_move_focus_first(XfdashboardFocusManager *self,
 															XfdashboardFocusable *inSource,
-															const gchar *inAction,
-															ClutterEvent *inEvent)
+															const gchar *inAction)
 {
 	XfdashboardFocusManagerPrivate	*priv;
 	XfdashboardFocusable			*currentFocusable;
 	XfdashboardFocusable			*newFocusable;
 	GList							*iter;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
 	/* Get current focus */
 	currentFocusable=xfdashboard_focus_manager_get_focus(self);
 
-	/* Iterate through registered focusable actor and find the first focusable one.
+	/* Iterate through registered focusable widget and find the first focusable one.
 	 * We do not use xfdashboard_focus_manager_get_next_focusable(self, NULL) as
-	 * it could return a focusable actor which is beyond the current one in order.
+	 * it could return a focusable widget which is beyond the current one in order.
 	 * We do not want to change the focus if it is not "before" the current one.
 	 */
 	for(iter=priv->registeredFocusables; iter; iter=g_list_next(iter))
@@ -202,47 +369,45 @@ static gboolean _xfdashboard_focus_manager_move_focus_first(XfdashboardFocusMana
 		newFocusable=(XfdashboardFocusable*)iter->data;
 
 		/* If iterate reached the current focused actor then there it is no first
-		 * focusable actor and we do not need to change the focus and can return.
+		 * focusable widget and we do not need to change the focus and can return.
 		 */
-		if(currentFocusable && newFocusable==currentFocusable) return(CLUTTER_EVENT_STOP);
+		if(currentFocusable && newFocusable==currentFocusable) return(GDK_EVENT_STOP);
 
 		/* If focusable can be focused then focus it and return */
 		if(xfdashboard_focusable_can_focus(newFocusable))
 		{
 			xfdashboard_focus_manager_set_focus(self, newFocusable);
 
-			return(CLUTTER_EVENT_STOP);
+			return(GDK_EVENT_STOP);
 		}
 	}
 
-	/* If we get here we iterated through all registered focusable actors but
+	/* If we get here we iterated through all registered focusable widgets but
 	 * could not find a matching one to set focus to.
 	 */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
-/* Action signal to move focus to last focusable actor was emitted */
+/* Action signal to move focus to last focusable widget was emitted */
 static gboolean _xfdashboard_focus_manager_move_focus_last(XfdashboardFocusManager *self,
 															XfdashboardFocusable *inSource,
-															const gchar *inAction,
-															ClutterEvent *inEvent)
+															const gchar *inAction)
 {
 	XfdashboardFocusManagerPrivate	*priv;
 	XfdashboardFocusable			*currentFocusable;
 	XfdashboardFocusable			*newFocusable;
 	GList							*iter;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
 	/* Get current focus */
 	currentFocusable=xfdashboard_focus_manager_get_focus(self);
 
-	/* Iterate backwards through registered focusable actor and find the last focusable
+	/* Iterate backwards through registered focusable widget and find the last focusable
 	 * one. We do not use xfdashboard_focus_manager_get_previous_focusable(self, NULL)
-	 * as it could return a focusable actor which is before the current one in order.
+	 * as it could return a focusable widget which is before the current one in order.
 	 * We do not want to change the focus if it is not "after" the current one.
 	 */
 	for(iter=g_list_last(priv->registeredFocusables); iter; iter=g_list_previous(iter))
@@ -250,67 +415,63 @@ static gboolean _xfdashboard_focus_manager_move_focus_last(XfdashboardFocusManag
 		newFocusable=(XfdashboardFocusable*)iter->data;
 
 		/* If iterate reached the current focused actor then there it is no last
-		 * focusable actor and we do not need to change the focus and can return.
+		 * focusable widget and we do not need to change the focus and can return.
 		 */
-		if(currentFocusable && newFocusable==currentFocusable) return(CLUTTER_EVENT_STOP);
+		if(currentFocusable && newFocusable==currentFocusable) return(GDK_EVENT_STOP);
 
 		/* If focusable can be focused then focus it and return */
 		if(xfdashboard_focusable_can_focus(newFocusable))
 		{
 			xfdashboard_focus_manager_set_focus(self, newFocusable);
 
-			return(CLUTTER_EVENT_STOP);
+			return(GDK_EVENT_STOP);
 		}
 	}
 
-	/* If we get here we iterated through all registered focusable actors but
+	/* If we get here we iterated through all registered focusable widgets but
 	 * could not find a matching one to set focus to.
 	 */
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
-/* Action signal to move focus to next focusable actor was emitted */
+/* Action signal to move focus to next focusable widget was emitted */
 static gboolean _xfdashboard_focus_manager_move_focus_next(XfdashboardFocusManager *self,
 															XfdashboardFocusable *inSource,
-															const gchar *inAction,
-															ClutterEvent *inEvent)
+															const gchar *inAction)
 {
 	XfdashboardFocusable			*currentFocusable;
 	XfdashboardFocusable			*newFocusable;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 
 	/* Get current focus */
 	currentFocusable=xfdashboard_focus_manager_get_focus(self);
 
-	/* Get next focusable actor to focus */
+	/* Get next focusable widget to focus */
 	newFocusable=xfdashboard_focus_manager_get_next_focusable(self, currentFocusable);
 	if(newFocusable) xfdashboard_focus_manager_set_focus(self, newFocusable);
 
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
-/* Action signal to move focus to previous focusable actor was emitted */
+/* Action signal to move focus to previous focusable widget was emitted */
 static gboolean _xfdashboard_focus_manager_move_focus_previous(XfdashboardFocusManager *self,
 																XfdashboardFocusable *inSource,
-																const gchar *inAction,
-																ClutterEvent *inEvent)
+																const gchar *inAction)
 {
 	XfdashboardFocusable			*currentFocusable;
 	XfdashboardFocusable			*newFocusable;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
 
 	/* Get current focus */
 	currentFocusable=xfdashboard_focus_manager_get_focus(self);
 
-	/* Get next focusable actor to focus */
+	/* Get next focusable widget to focus */
 	newFocusable=xfdashboard_focus_manager_get_previous_focusable(self, currentFocusable);
 	if(newFocusable) xfdashboard_focus_manager_set_focus(self, newFocusable);
 
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
 /* IMPLEMENTATION: GObject */
@@ -327,7 +488,7 @@ static void _xfdashboard_focus_manager_dispose_unregister_focusable(gpointer inD
 	self=XFDASHBOARD_FOCUS_MANAGER(inUserData);
 	focusable=XFDASHBOARD_FOCUSABLE(inData);
 
-	/* Unregister focusable actor but do not call general unregister function
+	/* Unregister focusable widget but do not call general unregister function
 	 * to avoid spamming focus changes and to avoid modifying list of focusable
 	 * actor while iterating through it.
 	 */
@@ -376,6 +537,14 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 	klass->focus_move_previous=_xfdashboard_focus_manager_move_focus_previous;
 
 	/* Define signals */
+	/**
+	 * XfdashboardFocusManager::registered:
+	 * @self: The #XfdashboardFocusManager sending this signal
+	 * @inFocusable: The #XfdashboardFocusable registered
+	 *
+	 * This signal is emitted when a focusable widget was registered at @self.
+	 * The registered focusable widget is provided at @inFocusable.
+	 */
 	XfdashboardFocusManagerSignals[SIGNAL_REGISTERED]=
 		g_signal_new("registered",
 						G_TYPE_FROM_CLASS(klass),
@@ -388,6 +557,15 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						1,
 						XFDASHBOARD_TYPE_FOCUSABLE);
 
+	/**
+	 * XfdashboardFocusManager::unregistered:
+	 * @self: The #XfdashboardFocusManager sending this signal
+	 * @inFocusable: The #XfdashboardFocusable unregistered
+	 *
+	 * This signal is emitted when a registered focusable widget at @self was
+	 * unregistered. The focusable widget which was unregistered is provided at
+	 * @inFocusable.
+	 */
 	XfdashboardFocusManagerSignals[SIGNAL_UNREGISTERED]=
 		g_signal_new("unregistered",
 						G_TYPE_FROM_CLASS(klass),
@@ -400,6 +578,17 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						1,
 						XFDASHBOARD_TYPE_FOCUSABLE);
 
+	/**
+	 * XfdashboardFocusManager::changed:
+	 * @self: The #XfdashboardFocusManager sending this signal
+	 * @inOldFocusable: The #XfdashboardFocusable lost the focus
+	 * @inNewFocusable: The #XfdashboardFocusable gained the focus
+	 *
+	 * This signal is emitted whenever the focus was changed at @self. The
+	 * focusable widget which hold the focus is provided at @inOldFocusable or
+	 * %NULL if no widget was focused. The new focused wiget is provided at
+	 * @inNewFocusable or %NULL if no widget got the focus.
+	 */
 	XfdashboardFocusManagerSignals[SIGNAL_CHANGED]=
 		g_signal_new("changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -413,6 +602,19 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						XFDASHBOARD_TYPE_FOCUSABLE,
 						XFDASHBOARD_TYPE_FOCUSABLE);
 
+	/* Define actions */
+	/**
+	 * XfdashboardFocusManager::focus-move-first:
+	 * @self: A #XfdashboardStylable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::focus-move-first signal is an action and when emitted it causes the
+	 * focus manager at @self to move the focus to the first focusable widget
+	 * which can be focused.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardFocusManagerSignals[ACTION_FOCUS_MOVE_FIRST]=
 		g_signal_new("focus-move-first",
 						G_TYPE_FROM_CLASS(klass),
@@ -420,13 +622,24 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						G_STRUCT_OFFSET(XfdashboardFocusManagerClass, focus_move_first),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardFocusManager::focus-move-last:
+	 * @self: A #XfdashboardStylable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::focus-move-last signal is an action and when emitted it causes the
+	 * focus manager at @self to move the focus to the last focusable widget
+	 * which can be focused.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardFocusManagerSignals[ACTION_FOCUS_MOVE_LAST]=
 		g_signal_new("focus-move-last",
 						G_TYPE_FROM_CLASS(klass),
@@ -434,13 +647,24 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						G_STRUCT_OFFSET(XfdashboardFocusManagerClass, focus_move_last),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardFocusManager::focus-move-next:
+	 * @self: A #XfdashboardStylable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::focus-move-next signal is an action and when emitted it causes the
+	 * focus manager at @self to move the focus to the next focusable widget
+	 * after @inFocusable which can be focused.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardFocusManagerSignals[ACTION_FOCUS_MOVE_NEXT]=
 		g_signal_new("focus-move-next",
 						G_TYPE_FROM_CLASS(klass),
@@ -448,13 +672,24 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						G_STRUCT_OFFSET(XfdashboardFocusManagerClass, focus_move_next),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 
+	/**
+	 * XfdashboardFocusManager::focus-move-previous:
+	 * @self: A #XfdashboardStylable
+	 * @inFocusable: The source #XfdashboardFocusable which send this signal
+	 * @inAction: A string containing the action (that is this signal name)
+	 *
+	 * The ::focus-move-previous signal is an action and when emitted it causes
+	 * the focus manager at @self to move the focus to the previous focusable
+	 * widget before @inFocusable which can be focused.
+	 *
+	 * Note: This action can be used at key bindings.
+	 */
 	XfdashboardFocusManagerSignals[ACTION_FOCUS_MOVE_PREVIOUS]=
 		g_signal_new("focus-move-previous",
 						G_TYPE_FROM_CLASS(klass),
@@ -462,12 +697,11 @@ static void xfdashboard_focus_manager_class_init(XfdashboardFocusManagerClass *k
 						G_STRUCT_OFFSET(XfdashboardFocusManagerClass, focus_move_previous),
 						g_signal_accumulator_true_handled,
 						NULL,
-						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING_BOXED,
+						_xfdashboard_marshal_BOOLEAN__OBJECT_STRING,
 						G_TYPE_BOOLEAN,
-						3,
+						2,
 						XFDASHBOARD_TYPE_FOCUSABLE,
-						G_TYPE_STRING,
-						CLUTTER_TYPE_EVENT);
+						G_TYPE_STRING);
 }
 
 /* Object initialization
@@ -486,7 +720,14 @@ static void xfdashboard_focus_manager_init(XfdashboardFocusManager *self)
 
 /* IMPLEMENTATION: Public API */
 
-/* Register a focusable actor */
+/**
+ * xfdashboard_focus_manager_register:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to register
+ *
+ * Registers the focusable widget at @inFocusable at focus manager at @self.
+ * The widget at @inFocusable will be appended at the end of focusable widgets.
+ */
 void xfdashboard_focus_manager_register(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable)
 {
 	g_return_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self));
@@ -494,6 +735,17 @@ void xfdashboard_focus_manager_register(XfdashboardFocusManager *self, Xfdashboa
 	xfdashboard_focus_manager_register_after(self, inFocusable, NULL);
 }
 
+/**
+ * xfdashboard_focus_manager_register_after:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to register
+ * @inAfterFocusable: The focusable widget to insert the new widget after
+ *
+ * Registers the focusable widget at @inFocusable at focus manager at @self.
+ * The wdiget at @inFocusable will be appended directly after the widget at
+ * @inAfterFocusable. If widget at @inAfterFocusable is not registered to
+ * the focus manager, it will be appended at the end of focusable widgets.
+ */
 void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable, XfdashboardFocusable *inAfterFocusable)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -504,7 +756,7 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 
 	priv=self->priv;
 
-	/* Check if given focusable actor is really focusable and stylable */
+	/* Check if given focusable widget is really focusable and stylable */
 	if(!XFDASHBOARD_IS_FOCUSABLE(inFocusable))
 	{
 		g_warning("Object %s does not inherit %s and cannot be registered",
@@ -521,18 +773,18 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 		return;
 	}
 
-	/* Register focusable actor if not already registered */
-	if(g_list_find(priv->registeredFocusables, inFocusable)==NULL)
+	/* Register focusable widget if not already registered */
+	if(!g_list_find(priv->registeredFocusables, inFocusable))
 	{
 		gint						insertPosition;
 
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Registering focusable %s",
 							G_OBJECT_TYPE_NAME(inFocusable));
 
-		/* If requested find position of focusable actor to insert new focusable actor after.
-		 * Increase found position by one and add new focusable actor to list of registered
-		 * focusable actors at this position. Otherwise add new focusable actor to end of list.
+		/* If requested find position of focusable widget to insert new focusable widget after.
+		 * Increase found position by one and add new focusable widget to list of registered
+		 * focusable widgets at this position. Otherwise add new focusable widget to end of list.
 		 */
 		insertPosition=-1;
 		if(inAfterFocusable)
@@ -549,7 +801,7 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 		priv->registeredFocusables=g_list_insert(priv->registeredFocusables, inFocusable, insertPosition);
 
 		/* Connect to signals to get notified if actor is going to be destroy,
-		 * unrealized or hidden to remove it from list of focusable actors.
+		 * unrealized or hidden to remove it from list of focusable widgets.
 		 */
 		g_signal_connect_swapped(inFocusable,
 									"destroy",
@@ -569,7 +821,14 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 	}
 }
 
-/* Unregister a focusable actor */
+/**
+ * xfdashboard_focus_manager_unregister:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to unregister
+ *
+ * Removes the focusable widget at @inFocusable from the list of focusable
+ * widgets of focus manager at @self.
+ */
 void xfdashboard_focus_manager_unregister(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -585,15 +844,15 @@ void xfdashboard_focus_manager_unregister(XfdashboardFocusManager *self, Xfdashb
 	 */
 	if(g_list_find(priv->registeredFocusables, inFocusable)!=NULL)
 	{
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Unregistering focusable %s",
 							G_OBJECT_TYPE_NAME(inFocusable));
 
-		/* If we unregister the focusable actor which has the focus currently
-		 * move focus to next focusable actor first but check that we will not
-		 * reselect the focusable actor which should be unregistered. That can
+		/* If we unregister the focusable widget which has the focus currently
+		 * move focus to next focusable widget first but check that we will not
+		 * reselect the focusable widget which should be unregistered. That can
 		 * happen because this actor is not yet removed from list of registered
-		 * focusable actor and is the only selectable one. But it needs to be
+		 * focusable widget and is the only selectable one. But it needs to be
 		 * still in the list otherwise we could not find the next actor to
 		 * focus appropiately.
 		 */
@@ -605,12 +864,12 @@ void xfdashboard_focus_manager_unregister(XfdashboardFocusManager *self, Xfdashb
 			if(focusable && focusable!=priv->currentFocus) xfdashboard_focus_manager_set_focus(self, focusable);
 				else
 				{
-					xfdashboard_focusable_unset_focus(priv->currentFocus);
+					_xfdashboard_focus_manager_unset_focus_at_focusable(priv->currentFocus);
 					priv->currentFocus=NULL;
 				}
 		}
 
-		/* Remove focusable actor from list of registered focusable actors */
+		/* Remove focusable widget from list of registered focusable widgets */
 		priv->registeredFocusables=g_list_remove(priv->registeredFocusables, inFocusable);
 
 		/* Disconnect from signals because we are not interested in this actor anymore */
@@ -626,8 +885,18 @@ void xfdashboard_focus_manager_unregister(XfdashboardFocusManager *self, Xfdashb
 	}
 }
 
-/* Get list of registered views types.
- * Returned GList must be freed with g_list_free() by caller.
+/**
+ * xfdashboard_focus_manager_get_registered:
+ * @self: A #XfdashboardFocusManager
+ *
+ * Returns the list of all registered focusable widgets of focus manager at
+ * @self.
+ *
+ * The returned list must be freed with g_list_free(), but the elements in the
+ * list are owned by focus manager at @self and must not be freed.
+ *
+ * Returns: (transfer container) (element-type XfdashboardFocusable):
+ *   The list of registered focusable widgets of focus manager at @self
  */
 GList* xfdashboard_focus_manager_get_registered(XfdashboardFocusManager *self)
 {
@@ -643,7 +912,17 @@ GList* xfdashboard_focus_manager_get_registered(XfdashboardFocusManager *self)
 	return(copy);
 }
 
-/* Check if given focusable actor is registered */
+/**
+ * xfdashboard_focus_manager_is_registered:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to check
+ *
+ * Determines if the focusable widget at @inFocusable is registered at focus
+ * manager at @self.
+ *
+ * Returns: %TRUE if widget is registered at focus manager or %FALSE if it is
+ *   not registered
+ */
 gboolean xfdashboard_focus_manager_is_registered(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -653,15 +932,27 @@ gboolean xfdashboard_focus_manager_is_registered(XfdashboardFocusManager *self, 
 
 	priv=self->priv;
 
-	/* If given focusable actor is in list of registered ones return TRUE */
+	/* If given focusable widget is in list of registered ones return TRUE */
 	if(g_list_find(priv->registeredFocusables, inFocusable)!=NULL) return(TRUE);
 
-	/* If here get here the given focusable actor is not registered */
+	/* If here get here the given focusable widget is not registered */
 	return(FALSE);
 }
 
-/* Build target list of registered focusable actors for requested target class
- * but also check if this focus manager is a target.
+/**
+ * xfdashboard_focus_manager_get_registered:
+ * @self: A #XfdashboardFocusManager
+ *
+ * Builds the list of possible targets matching the object class name at
+ * @inTarget from all registered focusable widgets at focus manager at @self.
+ * The order of list begins at the currently focused widget. If the requested
+ * target object name is a class name derived from #XfdashboardCore it will be
+ * the first element in returned list.
+ *
+ * The returned list must be freed with g_slist_free_full(list, g_object_unref).
+ *
+ * Returns: (transfer full) (element-type XfdashboardFocusable):
+ *   The list of possible targets
  */
 GSList* xfdashboard_focus_manager_get_targets(XfdashboardFocusManager *self, const gchar *inTarget)
 {
@@ -676,6 +967,7 @@ GSList* xfdashboard_focus_manager_get_targets(XfdashboardFocusManager *self, con
 	g_return_val_if_fail(inTarget && *inTarget, NULL);
 
 	priv=self->priv;
+	targetType=G_TYPE_NONE;
 	targets=NULL;
 
 	/* Provide backward-compatibility by checking target for old application
@@ -691,15 +983,18 @@ GSList* xfdashboard_focus_manager_get_targets(XfdashboardFocusManager *self, con
 			warnedDeprecation=TRUE;
 		}
 
-		inTarget="XfdashboardCore";
+		targetType=XFDASHBOARD_TYPE_CORE;
 	}
 
 	/* Get type of target */
-	targetType=g_type_from_name(inTarget);
-	if(!targetType)
+	if(targetType==G_TYPE_NONE)
 	{
-		g_warning("Cannot build target list for unknown type %s", inTarget);
-		return(NULL);
+		targetType=g_type_from_name(inTarget);
+		if(targetType==G_TYPE_NONE)
+		{
+			g_warning("Cannot build target list for unknown type %s", inTarget);
+			return(NULL);
+		}
 	}
 
 	/* Check if class name of requested target points to ourselve */
@@ -759,15 +1054,24 @@ GSList* xfdashboard_focus_manager_get_targets(XfdashboardFocusManager *self, con
 	}
 
 	/* Return list of targets found */
-	XFDASHBOARD_DEBUG(self, MISC,
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Target list for target class '%s' has %d entries",
-						inTarget,
+						g_type_name(targetType),
 						g_slist_length(targets));
 
 	return(targets);
 }
 
-/* Determine if a specific actor has the focus */
+/**
+ * xfdashboard_focus_manager_has_focus:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to check
+ *
+ * Determines if the focusable widget at @inFocusable of focus manager at @self
+ * has currently the focus.
+ *
+ * Returns: %TRUE if widget has the focus or %FALSE if it has not the focus
+ */
 gboolean xfdashboard_focus_manager_has_focus(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -781,7 +1085,14 @@ gboolean xfdashboard_focus_manager_has_focus(XfdashboardFocusManager *self, Xfda
 	return(priv->currentFocus==inFocusable ? TRUE : FALSE);
 }
 
-/* Get focusable actor which has the focus currently */
+/**
+ * xfdashboard_focus_manager_get_focus:
+ * @self: A #XfdashboardFocusManager
+ *
+ * Get the focusable widget which has the focus from focus manager at @self.
+ *
+ * Returns: (transfer none): The focusable widget which has the focus
+ */
 XfdashboardFocusable* xfdashboard_focus_manager_get_focus(XfdashboardFocusManager *self)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -790,11 +1101,18 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_focus(XfdashboardFocusManage
 
 	priv=self->priv;
 
-	/* Return found focused focusable actor */
+	/* Return found focused focusable widget */
 	return(priv->currentFocus);
 }
 
-/* Set focus to a registered focusable actor */
+/**
+ * xfdashboard_focus_manager_set_focus:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget to give the focus
+ *
+ * Set the focus to the focusable widget at @inFocusable which has to be
+ * registered at focus manager at @self.
+ */
 void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable)
 {
 	XfdashboardFocusManagerPrivate	*priv;
@@ -806,15 +1124,15 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 	priv=self->priv;
 	oldFocusable=NULL;
 
-	/* Check if focusable actor is really registered */
+	/* Check if focusable widget is really registered */
 	if(g_list_find(priv->registeredFocusables, inFocusable)==NULL)
 	{
-		g_warning("Trying to focus an unregistered focusable actor");
+		g_warning("Trying to focus an unregistered focusable widget of type %s", G_OBJECT_TYPE_NAME(inFocusable));
 		return;
 	}
 
-	/* Check if new focusable actor can be focussed. If it cannot be focussed
-	 * move focus to next focusable actor. If no focusable actor can be found
+	/* Check if new focusable widget can be focussed. If it cannot be focussed
+	 * move focus to next focusable widget. If no focusable widget can be found
 	 * do not change focus at all.
 	 */
 	if(!xfdashboard_focusable_can_focus(inFocusable))
@@ -824,14 +1142,14 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 		newFocusable=xfdashboard_focus_manager_get_next_focusable(self, inFocusable);
 		if(!newFocusable)
 		{
-			XFDASHBOARD_DEBUG(self, MISC,
-								"Requested focusable actor '%s' cannot be focus but no other focusable actor was found",
+			XFDASHBOARD_DEBUG(self, FOCUS,
+								"Requested focusable widget '%s' cannot be focused but no other focusable widget was found",
 								G_OBJECT_TYPE_NAME(inFocusable));
 			return;
 		}
 
-		XFDASHBOARD_DEBUG(self, MISC,
-							"Requested focusable actor '%s' cannot be focused - moving focus to '%s'",
+		XFDASHBOARD_DEBUG(self, FOCUS,
+							"Requested focusable widget '%s' cannot be focused - moving focus to '%s'",
 							G_OBJECT_TYPE_NAME(inFocusable),
 							newFocusable ? G_OBJECT_TYPE_NAME(newFocusable) : "<nothing>");
 		inFocusable=newFocusable;
@@ -841,21 +1159,21 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 	oldFocusable=priv->currentFocus;
 	if(oldFocusable==inFocusable)
 	{
-		XFDASHBOARD_DEBUG(self, MISC, "Current focused actor and new one are the same so do nothing.");
+		XFDASHBOARD_DEBUG(self, FOCUS, "Current focused widget and new one are the same, so do nothing.");
 		return;
 	}
 
 	/* Unset focus at current focused actor */
 	if(priv->currentFocus)
 	{
-		xfdashboard_focusable_unset_focus(priv->currentFocus);
+		_xfdashboard_focus_manager_unset_focus_at_focusable(priv->currentFocus);
 		priv->currentFocus=NULL;
 	}
 
-	/* Set focus to new focusable actor */
+	/* Set focus to new focusable widget */
 	priv->currentFocus=inFocusable;
-	xfdashboard_focusable_set_focus(priv->currentFocus);
-	XFDASHBOARD_DEBUG(self, MISC,
+	_xfdashboard_focus_manager_set_focus_at_focusable(priv->currentFocus);
+	XFDASHBOARD_DEBUG(self, FOCUS,
 						"Moved focus from '%s' to '%s'",
 						oldFocusable ? G_OBJECT_TYPE_NAME(oldFocusable) : "<nothing>",
 						G_OBJECT_TYPE_NAME(priv->currentFocus));
@@ -864,7 +1182,18 @@ void xfdashboard_focus_manager_set_focus(XfdashboardFocusManager *self, Xfdashbo
 	g_signal_emit(self, XfdashboardFocusManagerSignals[SIGNAL_CHANGED], 0, oldFocusable, priv->currentFocus);
 }
 
-/* Find next focusable actor from given focusable actor */
+/**
+ * xfdashboard_focus_manager_get_next_focusable:
+ * @self: A #XfdashboardFocusManager
+ * @inBeginFocusable: The focusable widget to begin lookup at or %NULL
+ *
+ * Get the next focusable widget after @inBeginFocusable which can be focused
+ * from focus manager at @self. If @inBeginFocusable is %NULL it will lookup the
+ * first focusable widget in the list of registered focusable widgets which can
+ * be focused
+ *
+ * Returns: (transfer none): The next focusable widget which can be focused
+ */
 XfdashboardFocusable* xfdashboard_focus_manager_get_next_focusable(XfdashboardFocusManager *self,
 																	XfdashboardFocusable *inBeginFocusable)
 {
@@ -880,16 +1209,16 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_next_focusable(XfdashboardFo
 	startIteration=NULL;
 
 	/* Find starting point of iteration.
-	 * If starting focusable actor for search for next focusable actor is NULL
-	 * or if it is not registered start search at begin of list of focusable actors.
+	 * If starting focusable widget for search for next focusable widget is NULL
+	 * or if it is not registered start search at begin of list of focusable widgets.
 	 */
 	if(inBeginFocusable) startIteration=g_list_find(priv->registeredFocusables, inBeginFocusable);
 	if(startIteration) startIteration=g_list_next(startIteration);
 		else startIteration=priv->registeredFocusables;
 
-	/* Iterate through list of registered focusable actors beginning at
-	 * given focusable actor (might be begin of this list) and return
-	 * the first focusable actor which can be focused.
+	/* Iterate through list of registered focusable widgets beginning at
+	 * given focusable widget (might be begin of this list) and return
+	 * the first focusable widget which can be focused.
 	 */
 	for(iter=startIteration; iter; iter=g_list_next(iter))
 	{
@@ -900,9 +1229,9 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_next_focusable(XfdashboardFo
 	}
 
 	/* If we get here we have to continue search at the beginning of list
-	 * of registered focusable actors. Iterate through list of registered
-	 * focusable actors from the beginning of that list up to the given
-	 * focusable actor and return the first focusable actor which is focusable.
+	 * of registered focusable widgets. Iterate through list of registered
+	 * focusable widgets from the beginning of that list up to the given
+	 * focusable widget and return the first focusable widget which is focusable.
 	 */
 	for(iter=priv->registeredFocusables; iter!=startIteration; iter=g_list_next(iter))
 	{
@@ -912,11 +1241,22 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_next_focusable(XfdashboardFo
 		if(xfdashboard_focusable_can_focus(focusable)) return(focusable);
 	}
 
-	/* If we get here we could not find next focusable actor */
+	/* If we get here we could not find next focusable widget */
 	return(NULL);
 }
 
-/* Find previous focusable actor from given focusable actor */
+/**
+ * xfdashboard_focus_manager_get_previous_focusable:
+ * @self: A #XfdashboardFocusManager
+ * @inBeginFocusable: The focusable widget to begin lookup at or %NULL
+ *
+ * Get the previous focusable widget before @inBeginFocusable which can be
+ * focused from focus manager at @self. If @inBeginFocusable is %NULL it will
+ * lookup the last focusable widget in the list of registered focusable widgets
+ * which can be focused
+ *
+ * Returns: (transfer none): The previous focusable widget which can be focused
+ */
 XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(XfdashboardFocusManager *self,
 																		XfdashboardFocusable *inBeginFocusable)
 {
@@ -932,16 +1272,16 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(Xfdashboa
 	startIteration=NULL;
 
 	/* Find starting point of iteration.
-	 * If starting focusable actor for search for next focusable actor is NULL
-	 * or if it is not registered start search at begin of list of focusable actors.
+	 * If starting focusable widget for search for next focusable widget is NULL
+	 * or if it is not registered start search at begin of list of focusable widgets.
 	 */
 	if(inBeginFocusable) startIteration=g_list_find(priv->registeredFocusables, inBeginFocusable);
 	if(startIteration) startIteration=g_list_previous(startIteration);
 		else startIteration=priv->registeredFocusables;
 
-	/* Iterate reverse through list of registered focusable actors beginning
-	 * at given focusable actor (might be begin of this list) and return
-	 * the first focusable actor which can be focused.
+	/* Iterate reverse through list of registered focusable widgets beginning
+	 * at given focusable widget (might be begin of this list) and return
+	 * the first focusable widget which can be focused.
 	 */
 	for(iter=startIteration; iter; iter=g_list_previous(iter))
 	{
@@ -952,9 +1292,9 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(Xfdashboa
 	}
 
 	/* If we get here we have to continue search at the end of list
-	 * of registered focusable actors. Iterate reverse through list of
-	 * registered focusable actors from the beginning of that list up
-	 * to the given focusable actor and return the first focusable actor
+	 * of registered focusable widgets. Iterate reverse through list of
+	 * registered focusable widgets from the beginning of that list up
+	 * to the given focusable widget and return the first focusable widget
 	 * which is focusable.
 	 */
 	for(iter=g_list_last(priv->registeredFocusables); iter!=startIteration; iter=g_list_previous(iter))
@@ -965,154 +1305,84 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(Xfdashboa
 		if(xfdashboard_focusable_can_focus(focusable)) return(focusable);
 	}
 
-	/* If we get here we could not find next focusable actor */
+	/* If we get here we could not find next focusable widget */
 	return(NULL);
 }
 
-/* Determine list of target actors and the action to perform for key-press or
- * key-release event.
- */
-gboolean xfdashboard_focus_manager_get_event_targets_and_action(XfdashboardFocusManager *self,
-																const ClutterEvent *inEvent,
-																XfdashboardFocusable *inFocusable,
-																GSList **outTargets,
-																const gchar **outAction)
-{
-	XfdashboardFocusManagerPrivate	*priv;
-	XfdashboardBindingsPool			*bindingsPool;
-	const XfdashboardBinding		*binding;
-	const gchar						*action;
-	GSList							*targetFocusables;
-	gboolean						status;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), FALSE);
-	g_return_val_if_fail(inEvent, FALSE);
-	g_return_val_if_fail(clutter_event_type(inEvent)==CLUTTER_KEY_PRESS || clutter_event_type(inEvent)==CLUTTER_KEY_RELEASE, FALSE);
-	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	g_return_val_if_fail(outTargets && *outTargets==NULL, FALSE);
-	g_return_val_if_fail(outAction && *outAction==NULL, FALSE);
-
-	priv=self->priv;
-	action=NULL;
-	targetFocusables=NULL;
-	status=FALSE;
-
-	/* If no focusable actor was specified then use current focused actor */
-	if(!inFocusable)
-	{
-		inFocusable=priv->currentFocus;
-
-		/* If still no focusable actor is available we cannot handle event
-		 * so let the others try it by propagating event.
-		 */
-		if(!inFocusable) return(FALSE);
-	}
-
-	/* Take reference on ourselve and the focusable actor to keep them alive when handling event */
-	g_object_ref(self);
-	g_object_ref(inFocusable);
-
-	/* Lookup action for event and emit action if a binding was found
-	 * for this event.
-	 */
-	bindingsPool=xfdashboard_core_get_bindings_pool(NULL);
-	binding=xfdashboard_bindings_pool_find_for_event(bindingsPool, CLUTTER_ACTOR(inFocusable), inEvent);
-	if(binding)
-	{
-		const gchar					*target;
-
-		/* Get action of binding */
-		action=xfdashboard_binding_get_action(binding);
-
-		/* Build up list of targets which is either the requested focusable actor,
-		 * the current focused actor or focusable actors of a specific type
-		 */
-		targetFocusables=NULL;
-		target=xfdashboard_binding_get_target(binding);
-		if(target)
-		{
-			/* Target class name is specified so build up a list of targets */
-			targetFocusables=_xfdashboard_focus_manager_get_targets_for_binding(self, binding);
-		}
-			else
-			{
-				/* No target class name was specified so add requested focusable
-				 * actor to list of target.
-				 */
-				targetFocusables=g_slist_append(targetFocusables, g_object_ref(inFocusable));
-			}
-
-		/* If target list is not empty then this event can be handled and status
-		 * can to set to TRUE to reflect this state. Otherwise release allocated
-		 * resources to prevent returning them to callee.
-		 */
-		if(g_slist_length(targetFocusables)>0) status=TRUE;
-			else
-			{
-				/* Release allocated resources */
-				if(targetFocusables)
-				{
-					g_slist_free_full(targetFocusables, g_object_unref);
-					targetFocusables=NULL;
-				}
-
-				if(action)
-				{
-					action=NULL;
-				}
-			}
-	}
-	g_object_unref(bindingsPool);
-
-	/* Release reference on ourselve and the focusable actor to took to keep them alive  */
-	g_object_unref(inFocusable);
-	g_object_unref(self);
-
-	/* Store result at pointers if given otherwise release allocated resources */
-	if(outTargets) *outTargets=targetFocusables;
-		else g_slist_free_full(targetFocusables, g_object_unref);
-
-	if(outAction) *outAction=action;
-
-	/* Return status result */
-	return(status);
-}
-
-/* Handle key event (it is either key-press or key-release) by focusable actor
- * which has the focus or by specified actor.
+/**
+ * xfdashboard_focus_manager_handle_key_event:
+ * @self: A #XfdashboardFocusManager
+ * @inFocusable: The focusable widget which should handle the event or %NULL
+ * @inController: The #GtkEventControllerKey handling the current key event
+ *
+ * Determines the action to perform for the key event at @inController with
+ * registered source widget @inFocusable at focus manager at @self. If source
+ * widget at @inFocusable is %NULL, the widget which has the focus currently
+ * will be taken as source widget. The action and the target widget will be
+ * looked up from the bindings at #XfdashboardBindingsPool.
+ *
+ * If a binding could be found, the target widget from binding will be looked
+ * up, the action of binding performed at it and its result returned, which is
+ * either #GDK_EVENT_PROPAGATE (if it could handle the bound action) or
+ * #GDK_EVENT_STOP (if it could not handle the bound action).
+ *
+ * If no binding was found, the key event at @inController is send to the
+ * default event handler of the source widget at @inFocusable and its result is
+ * returned, which is either #GDK_EVENT_PROPAGATE (if it handled the key event)
+ * or #GDK_EVENT_STOP (if it did not handle the key event).
+ *
+ * Returns: #GDK_EVENT_STOP if event was handled or #GDK_EVENT_PROPAGATE if the
+ *   event was not handled
  */
 gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *self,
-													const ClutterEvent *inEvent,
-													XfdashboardFocusable *inFocusable)
+													XfdashboardFocusable *inFocusable,
+													GtkEventControllerKey *inController)
 {
 	XfdashboardFocusManagerPrivate	*priv;
+	GdkEvent						*event;
+	XfdashboardBinding				*lookupBinding;
 	GSList							*targetFocusables;
 	const gchar						*actionFullName;
+	gboolean						handled;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(clutter_event_type(inEvent)==CLUTTER_KEY_PRESS || clutter_event_type(inEvent)==CLUTTER_KEY_RELEASE, CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(!inFocusable || XFDASHBOARD_IS_FOCUSABLE(inFocusable), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inController), GDK_EVENT_PROPAGATE);
 
 	priv=self->priv;
 
-	/* If no focusable actor was specified then use current focused actor */
+	/* If no focusable widget was specified then use current focused actor */
 	if(!inFocusable)
 	{
 		inFocusable=priv->currentFocus;
 
-		/* If still no focusable actor is available we cannot handle event
+		/* If still no focusable widget is available we cannot handle event
 		 * so let the others try it by propagating event.
 		 */
-		if(!inFocusable) return(CLUTTER_EVENT_PROPAGATE);
+		if(!inFocusable) return(GDK_EVENT_PROPAGATE);
 	}
 
+	/* Get a binding instance for event of controller used to lookup registered
+	 * bindings.
+	 */
+	event=gtk_event_controller_get_current_event(GTK_EVENT_CONTROLLER(inController));
+	if(!event)
+	{
+		g_critical("Cannot build binding for key controller event at %s as no event is handled",
+					G_OBJECT_TYPE_NAME(self));
+
+		return(GDK_EVENT_PROPAGATE);
+	}
+
+	lookupBinding=xfdashboard_binding_new_for_event(event);
+	if(!lookupBinding) return(FALSE);
+
 	/* Get targets and action for this event and synthesize event for specified
-	 * focusable actor
+	 * focusable widget
 	 */
 	targetFocusables=NULL;
 	actionFullName=NULL;
-	if(xfdashboard_focus_manager_get_event_targets_and_action(self, inEvent, inFocusable, &targetFocusables, &actionFullName))
+	if(_xfdashboard_focus_manager_get_event_targets_and_action(self, inFocusable, lookupBinding, &targetFocusables, &actionFullName))
 	{
 		gboolean				eventStatus;
 		GSList					*iter;
@@ -1121,7 +1391,7 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 		const gchar				*action;
 		const gchar				*detail;
 
-		eventStatus=CLUTTER_EVENT_PROPAGATE;
+		eventStatus=GDK_EVENT_PROPAGATE;
 		action=NULL;
 		detail=NULL;
 
@@ -1141,12 +1411,12 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 		detail=splitAction[1];
 
 		/* Emit action of binding to each actor in target list just build up */
-		XFDASHBOARD_DEBUG(self, MISC,
+		XFDASHBOARD_DEBUG(self, FOCUS,
 							"Target list for action '%s' has %d actors",
 							action,
 							g_slist_length(targetFocusables));
 
-		for(iter=targetFocusables; iter; iter=g_slist_next(iter))
+		for(iter=targetFocusables; iter && eventStatus==GDK_EVENT_PROPAGATE; iter=g_slist_next(iter))
 		{
 			GObject				*targetObject;
 			guint				signalID;
@@ -1196,8 +1466,8 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 			if(signalID)
 			{
 				GType				returnValueType=G_TYPE_BOOLEAN;
-				GType				parameterTypesSimple[]={ XFDASHBOARD_TYPE_FOCUSABLE, G_TYPE_STRING, CLUTTER_TYPE_EVENT };
-				GType				parameterTypesDetail[]={ XFDASHBOARD_TYPE_FOCUSABLE, G_TYPE_STRING, G_TYPE_STRING, CLUTTER_TYPE_EVENT };
+				GType				parameterTypesSimple[]={ XFDASHBOARD_TYPE_FOCUSABLE, G_TYPE_STRING };
+				GType				parameterTypesDetail[]={ XFDASHBOARD_TYPE_FOCUSABLE, G_TYPE_STRING, G_TYPE_STRING };
 				guint				parameterCount;
 				guint				i;
 
@@ -1243,44 +1513,51 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 			if(detail)
 			{
 				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Emitting action signal '%s' with detail '%s' at focusable actor %s",
+									"Emitting action signal '%s' with detail '%s' at focusable widget %s",
 									action,
 									detail,
 									G_OBJECT_TYPE_NAME(targetObject));
 
-				g_signal_emit_by_name(targetObject, action, inFocusable, action, detail, inEvent, &eventStatus);
+				g_signal_emit_by_name(targetObject, action, inFocusable, action, detail, &eventStatus);
 
 				XFDASHBOARD_DEBUG(self, ACTOR,
-									"Action signal '%s' with detail '%s' was %s by focusable actor %s",
+									"Action signal '%s' with detail '%s' was %s by focusable widget %s",
 									action,
 									detail,
-									eventStatus==CLUTTER_EVENT_STOP ? "handled" : "not handled",
+									eventStatus==GDK_EVENT_STOP ? "handled" : "not handled",
 									G_OBJECT_TYPE_NAME(targetObject));
 			}
 				else
 				{
 					XFDASHBOARD_DEBUG(self, ACTOR,
-										"Emitting action signal '%s' at focusable actor %s",
+										"Emitting action signal '%s' at focusable widget %s",
 										action,
 										G_OBJECT_TYPE_NAME(targetObject));
 
-					g_signal_emit_by_name(targetObject, action, inFocusable, action, inEvent, &eventStatus);
+					g_signal_emit_by_name(targetObject, action, inFocusable, action, &eventStatus);
 
 					XFDASHBOARD_DEBUG(self, ACTOR,
-										"Action signal '%s' was %s by focusable actor %s",
+										"Action signal '%s' was %s by focusable widget %s",
 										action,
-										eventStatus==CLUTTER_EVENT_STOP ? "handled" : "not handled",
+										eventStatus==GDK_EVENT_STOP ? "handled" : "not handled",
 										G_OBJECT_TYPE_NAME(targetObject));
 				}
 		}
 
 		/* Release allocated resources */
+		g_object_unref(lookupBinding);
+		lookupBinding=NULL;
+
 		g_strfreev(splitAction);
 		g_slist_free_full(targetFocusables, g_object_unref);
 
-		if(eventStatus==CLUTTER_EVENT_STOP) return(CLUTTER_EVENT_STOP);
+		if(eventStatus==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 	}
 
-	/* Event was not handled so synthesize event to specified focusable actor */
-	return(clutter_actor_event(CLUTTER_ACTOR(inFocusable), inEvent, FALSE));
+	/* Release allocated resources */
+	if(lookupBinding) g_object_unref(lookupBinding);
+
+	/* Event was not handled so forward key event to focusable widget */
+	handled=(gtk_event_controller_key_forward(inController, GTK_WIDGET(inFocusable)));
+	return(handled);
 }

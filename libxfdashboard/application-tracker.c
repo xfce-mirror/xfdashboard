@@ -1,30 +1,42 @@
 /*
- * application-tracker: A singleton managing states of applications
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * application-tracker: A singleton managing and tracking states of applications
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
+
+/**
+ * SECTION:application-tracker
+ * @short_description: Manages and tracks states of applications
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * TODO: tbd
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
+#include <libxfdashboard/application-tracker.h>
 
 #include <glib/gi18n-lib.h>
 #include <stdlib.h>
-
-#include <libxfdashboard/application-tracker.h>
 
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/application-database.h>
@@ -44,8 +56,8 @@ struct _XfdashboardApplicationTrackerPrivate
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardApplicationTracker,
-				xfdashboard_application_tracker,
-				G_TYPE_OBJECT)
+							xfdashboard_application_tracker,
+							G_TYPE_OBJECT)
 
 /* Signals */
 enum
@@ -56,6 +68,7 @@ enum
 };
 
 static guint XfdashboardApplicationTrackerSignals[SIGNAL_LAST]={ 0, };
+
 
 /* IMPLEMENTATION: Private variables and methods */
 
@@ -176,9 +189,14 @@ static XfdashboardApplicationTrackerItem* _xfdashboard_application_tracker_find_
 	GList										*iter;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATION_TRACKER(self), NULL);
-	g_return_val_if_fail(inDesktopID && *inDesktopID, NULL);
+	g_return_val_if_fail(!inDesktopID || *inDesktopID, NULL);
 
 	priv=self->priv;
+
+	/* If no desktop ID was provided, return NULL here as we will not
+	 * find it ;)
+	 */
+	if(!inDesktopID) return(NULL);
 
 	/* Iterate through list of application tracker item and lookup the one
 	 * matching the requested desktop ID.
@@ -564,22 +582,13 @@ static void _xfdashboard_application_tracker_on_window_opened(XfdashboardApplica
 
 	/* Check if window is "visible" and we should try to find the application
 	 * it belongs to. To be "visible" means here that the window should not be
-	 * skipped in any tasklist or pager. But hidden or minimized window are
-	 * "visible" when looking up running application is meant.
+	 * skipped. But hidden or minimized window are "visible" when looking up
+	 * running application is meant.
 	 */
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_PAGER)
+	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP)
 	{
 		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Do not resolve window '%s' as it has skip-pager set.",
-							xfdashboard_window_tracker_window_get_name(inWindow));
-
-		return;
-	}
-
-	if(state & XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_SKIP_TASKLIST)
-	{
-		XFDASHBOARD_DEBUG(self, APPLICATIONS,
-							"Do not resolve window '%s' as it has skip-tasklist set.",
+							"Do not resolve window '%s' as it should be skipped.",
 							xfdashboard_window_tracker_window_get_name(inWindow));
 
 		return;
@@ -793,6 +802,17 @@ static void xfdashboard_application_tracker_class_init(XfdashboardApplicationTra
 	gobjectClass->dispose=_xfdashboard_application_tracker_dispose;
 
 	/* Define signals */
+	/**
+	 * XfdashboardApplicationTracker::state-changed:
+	 * @self: A #XfdashboardApplicationTracker
+	 * @inDesktopID: The desktop ID of application whose state changed
+	 * @inIsRunning: %TRUE if application is running or %FALSE if stopped
+	 * 
+	 * This signal is emitted when an application changed its state. An
+	 * application is identified by its desktop ID at @inDesktopID. If
+	 * @inIsRunning is set to %TRUE if the application was started or is
+	 * running already and if set to %FALSE it was stopped.
+	 */
 	XfdashboardApplicationTrackerSignals[SIGNAL_STATE_CHANGED]=
 		g_signal_new("state-changed",
 						G_TYPE_FROM_CLASS(klass),
@@ -818,8 +838,18 @@ static void xfdashboard_application_tracker_init(XfdashboardApplicationTracker *
 
 	/* Set default values */
 	priv->runningApps=NULL;
-	priv->appDatabase=xfdashboard_core_get_application_database(NULL);
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+
+	/* Get application database but take an extra reference because it is saved
+	 * as instance variable.
+	 */
+	priv->appDatabase=xfdashboard_core_get_application_database();
+	g_object_ref(priv->appDatabase);
+
+	/* Get window tracker but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	g_object_ref(priv->windowTracker);
 
 	/* Load application database if not done already */
 	if(!xfdashboard_application_database_is_loaded(priv->appDatabase))
@@ -842,9 +872,19 @@ static void xfdashboard_application_tracker_init(XfdashboardApplicationTracker *
 								self);
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/* Get running state of application */
+/**
+ * xfdashboard_application_tracker_is_running_by_desktop_id:
+ * @self: A #XfdashboardApplicationTracker
+ * @inDesktopID: The desktop ID of application
+ *
+ * Returns running state of application identified by its desktop ID at
+ * @inDesktopID from application tracker at @self.
+ *
+ * Returns: %TRUE if the application is running and %FALSE if not
+ */
 gboolean xfdashboard_application_tracker_is_running_by_desktop_id(XfdashboardApplicationTracker *self,
 																	const gchar *inDesktopID)
 {
@@ -854,6 +894,16 @@ gboolean xfdashboard_application_tracker_is_running_by_desktop_id(XfdashboardApp
 	return(_xfdashboard_application_tracker_find_item_by_desktop_id(self, inDesktopID) ? TRUE : FALSE);
 }
 
+/**
+ * xfdashboard_application_tracker_is_running_by_app_info:
+ * @self: A #XfdashboardApplicationTracker
+ * @inAppInfo: A #GAppInfo
+ *
+ * Returns running state of application identified by its #GAppInfo at
+ * @inAppInfo from application tracker at @self.
+ *
+ * Returns: %TRUE if the application is running and %FALSE if not
+ */
 gboolean xfdashboard_application_tracker_is_running_by_app_info(XfdashboardApplicationTracker *self,
 																GAppInfo *inAppInfo)
 {
@@ -863,8 +913,20 @@ gboolean xfdashboard_application_tracker_is_running_by_app_info(XfdashboardAppli
 	return(_xfdashboard_application_tracker_find_item_by_app_info(self, inAppInfo) ? TRUE : FALSE);
 }
 
-/* Get window list (sorted by last activation time) for an application.
- * The returned GList is owned by application and should not be modified or freed.
+/**
+ * xfdashboard_application_tracker_get_window_list_by_desktop_id:
+ * @self: A #XfdashboardApplicationTracker
+ * @inDesktopID: The desktop ID of application or %NULL
+ *
+ * Returns a list of windows of type #XfdashboardWindowTrackerWindow the
+ * application owns from application tracker at @self. The application is
+ * identified by its desktop ID at @inDesktopID. The returned window list is
+ * sorted by last activation time.
+ *
+ * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
+ *   A #GList containg a list of #XfdashboardWindowTrackerWindow for each window
+ *   the application owns or %NULL if no window list could be found. The list
+ *   should not be modified nor freed, as it is owned by Xfdashboard.
  */
 const GList* xfdashboard_application_tracker_get_window_list_by_desktop_id(XfdashboardApplicationTracker *self,
 																			const gchar *inDesktopID)
@@ -882,7 +944,22 @@ const GList* xfdashboard_application_tracker_get_window_list_by_desktop_id(Xfdas
 	return(item->windows);
 }
 
-const GList*  xfdashboard_application_tracker_get_window_list_by_app_info(XfdashboardApplicationTracker *self,
+/**
+ * xfdashboard_application_tracker_get_window_list_by_app_info:
+ * @self: A #XfdashboardApplicationTracker
+ * @inAppInfo: A #GAppInfo
+ *
+ * Returns a list of windows of type #XfdashboardWindowTrackerWindow the
+ * application owns from application tracker at @self. The application is
+ * identified by its #GAppInfo at @inAppInfo. The returned window list is
+ * sorted by last activation time.
+ *
+ * Returns: (element-type XfdashboardWindowTrackerWindow) (transfer none):
+ *   A #GList containg a list of #XfdashboardWindowTrackerWindow for each window
+ *   the application owns or %NULL if no window list could be found. The list
+ *   should not be modified nor freed, as it is owned by Xfdashboard.
+ */
+const GList* xfdashboard_application_tracker_get_window_list_by_app_info(XfdashboardApplicationTracker *self,
 																			GAppInfo *inAppInfo)
 {
 	XfdashboardApplicationTrackerItem	*item;

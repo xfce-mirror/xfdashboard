@@ -7,7 +7,7 @@
  *                           use #ifdefs in window tracker object and
  *                           nowhere else in the code.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,6 +34,10 @@
  *
  * This is the X11 backend of #XfdashboardWindowTrackerWorkspace
  */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include <libxfdashboard/x11/window-tracker-workspace-x11.h>
 
@@ -255,9 +259,8 @@ static gboolean _xfdashboard_window_tracker_workspace_x11_window_tracker_workspa
 	}
 
 	/* Get current active workspace */
-	windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	windowTracker=xfdashboard_core_get_window_tracker();
 	activeWorkspace=xfdashboard_window_tracker_get_active_workspace(windowTracker);
-	g_object_unref(windowTracker);
 
 	/* Return TRUE if current active workspace is this workspace */
 	return(xfdashboard_window_tracker_workspace_is_equal(inWorkspace, activeWorkspace));

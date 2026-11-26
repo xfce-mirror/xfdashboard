@@ -1,25 +1,25 @@
 /*
- * focus-manager: Single-instance managing focusable actors
- *                for keyboard navigation
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * focus-manager: Single-instance object managing focusable widgets for keyboard
+ *                navigation
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_FOCUS_MANAGER__
@@ -31,10 +31,12 @@
 
 #include <glib-object.h>
 
+#include <libxfdashboard/binding.h>
 #include <libxfdashboard/focusable.h>
 
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_FOCUS_MANAGER				(xfdashboard_focus_manager_get_type())
 #define XFDASHBOARD_FOCUS_MANAGER(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_FOCUS_MANAGER, XfdashboardFocusManager))
 #define XFDASHBOARD_IS_FOCUS_MANAGER(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_FOCUS_MANAGER))
@@ -46,52 +48,67 @@ typedef struct _XfdashboardFocusManager				XfdashboardFocusManager;
 typedef struct _XfdashboardFocusManagerClass		XfdashboardFocusManagerClass;
 typedef struct _XfdashboardFocusManagerPrivate		XfdashboardFocusManagerPrivate;
 
+/**
+ * XfdashboardFocusManager:
+ *
+ * The #XfdashboardFocusManager structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardFocusManager
 {
 	/*< private >*/
 	/* Parent instance */
-	GObject							parent_instance;
+	GObject								parent_instance;
 
 	/* Private structure */
-	XfdashboardFocusManagerPrivate	*priv;
+	XfdashboardFocusManagerPrivate		*priv;
 };
 
+/**
+ * XfdashboardFocusManagerClass:
+ * @registered: Class handler for the #XfdashboardFocusManagerClass::registered signal
+ * @unregistered: Class handler for the #XfdashboardFocusManagerClass::unregistered signal
+ * @changed: Class handler for the #XfdashboardFocusManagerClass::changed signal
+ * @focus_move_first: Class handler for the #XfdashboardFocusManagerClass::focus_move_first action signal
+ * @focus_move_last: Class handler for the #XfdashboardFocusManagerClass::focus_move_last action signal
+ * @focus_move_next: Class handler for the #XfdashboardFocusManagerClass::focus_move_next action signal
+ * @focus_move_previous: Class handler for the #XfdashboardFocusManagerClass::focus_move_previous action signal
+ *
+ * The #XfdashboardFocusManagerClass structure contains only private data
+ */
 struct _XfdashboardFocusManagerClass
 {
 	/*< private >*/
 	/* Parent class */
-	GObjectClass					parent_class;
+	GObjectClass						parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
-	void (*registered)(XfdashboardFocusManager *self, XfdashboardFocusable *inActor);
-	void (*unregistered)(XfdashboardFocusManager *self, XfdashboardFocusable *inActor);
+	/* Signals */
+	void (*registered)(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable);
+	void (*unregistered)(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable);
 
 	void (*changed)(XfdashboardFocusManager *self,
-						XfdashboardFocusable *oldActor,
-						XfdashboardFocusable *newActor);
+						XfdashboardFocusable *inOldFocusable,
+						XfdashboardFocusable *inNewFocusable);
 
 	/* Binding actions */
 	gboolean (*focus_move_first)(XfdashboardFocusManager *self,
 									XfdashboardFocusable *inSource,
-									const gchar *inAction,
-									ClutterEvent *inEvent);
+									const gchar *inAction);
 	gboolean (*focus_move_last)(XfdashboardFocusManager *self,
 								XfdashboardFocusable *inSource,
-								const gchar *inAction,
-								ClutterEvent *inEvent);
+								const gchar *inAction);
 	gboolean (*focus_move_next)(XfdashboardFocusManager *self,
 									XfdashboardFocusable *inSource,
-									const gchar *inAction,
-									ClutterEvent *inEvent);
+									const gchar *inAction);
 	gboolean (*focus_move_previous)(XfdashboardFocusManager *self,
 									XfdashboardFocusable *inSource,
-									const gchar *inAction,
-									ClutterEvent *inEvent);
+									const gchar *inAction);
 };
 
+
 /* Public API */
-GType xfdashboard_focus_manager_get_type(void);
+GType xfdashboard_focus_manager_get_type(void) G_GNUC_CONST;
 
 void xfdashboard_focus_manager_register(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable);
 void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, XfdashboardFocusable *inFocusable, XfdashboardFocusable *inAfterFocusable);
@@ -110,14 +127,9 @@ XfdashboardFocusable* xfdashboard_focus_manager_get_next_focusable(XfdashboardFo
 XfdashboardFocusable* xfdashboard_focus_manager_get_previous_focusable(XfdashboardFocusManager *self,
 																		XfdashboardFocusable *inBeginFocusable);
 
-gboolean xfdashboard_focus_manager_get_event_targets_and_action(XfdashboardFocusManager *self,
-																const ClutterEvent *inEvent,
-																XfdashboardFocusable *inFocusable,
-																GSList **outTargets,
-																const gchar **outAction);
 gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *self,
-													const ClutterEvent *inEvent,
-													XfdashboardFocusable *inFocusable);
+													XfdashboardFocusable *inFocusable,
+													GtkEventControllerKey *inEvent);
 
 G_END_DECLS
 

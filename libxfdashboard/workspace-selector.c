@@ -1,7 +1,7 @@
 /*
  * workspace-selector: Workspace selector box
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,23 +21,44 @@
  * 
  */
 
+/**
+ * SECTION:workspace-selector
+ * @short_description: A widget to choose between workspaces
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * The #XfdashboardWorkspaceSelector widget displays a #XfdashboardLiveWorkspace
+ * for each workspace determined by the #XfdashboardWindowTracker. It allows
+ * the selection of a workspace by clicking a #XfdashboardWindowTracker.
+ *
+ * The maximal size of each #XfdashboardLiveWorkspace can be set statically with
+ * xfdashboard_workspace_selector_set_maximum_size() or can be calculated
+ * dynamically by a fraction with
+ * xfdashboard_workspace_selector_set_maximum_fraction().
+ *
+ * A #XfdashboardWorkspaceSelector is usually created in the layout definition
+ * of a theme but it can also be created with xfdashboard_workspace_selector_new()
+ * followed by a call to xfdashboard_workspace_selector_set_orientation() or
+ * with xfdashboard_workspace_selector_new_with_orientation() for short.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/workspace-selector.h>
 
 #include <glib/gi18n-lib.h>
 #include <math.h>
 
-#include <libxfdashboard/enums.h>
-#include <libxfdashboard/window-tracker.h>
-#include <libxfdashboard/live-workspace.h>
+#include <libxfdashboard/application-button.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/drop-action.h>
-#include <libxfdashboard/windows-view.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/live-window.h>
-#include <libxfdashboard/application-button.h>
+#include <libxfdashboard/live-workspace.h>
+#include <libxfdashboard/window-tracker.h>
+#include <libxfdashboard/windows-view.h>
 #include <libxfdashboard/utils.h>
-#include <libxfdashboard/stylable.h>
-#include <libxfdashboard/focusable.h>
-#include <libxfdashboard/stage-interface.h>
 #include <libxfdashboard/debug.h>
 
 
@@ -47,9 +68,9 @@ static void _xfdashboard_workspace_selector_focusable_iface_init(XfdashboardFocu
 struct _XfdashboardWorkspaceSelectorPrivate
 {
 	/* Properties related */
-	gfloat								spacing;
-	ClutterOrientation					orientation;
-	gfloat								maxSize;
+	gint								spacing;
+	GtkOrientation						orientation;
+	gint								maxSize;
 	gfloat								maxFraction;
 	gboolean							usingFraction;
 	gboolean							showCurrentMonitorOnly;
@@ -57,11 +78,13 @@ struct _XfdashboardWorkspaceSelectorPrivate
 	/* Instance related */
 	XfdashboardWindowTracker			*windowTracker;
 	XfdashboardWindowTrackerWorkspace	*activeWorkspace;
+
+	GtkEventController					*scrollChangingWorkspaceController;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardWorkspaceSelector,
 						xfdashboard_workspace_selector,
-						XFDASHBOARD_TYPE_BACKGROUND,
+						XFDASHBOARD_TYPE_ACTOR,
 						G_ADD_PRIVATE(XfdashboardWorkspaceSelector)
 						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_FOCUSABLE, _xfdashboard_workspace_selector_focusable_iface_init))
 
@@ -85,41 +108,43 @@ enum
 
 static GParamSpec* XfdashboardWorkspaceSelectorProperties[PROP_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
-#define DEFAULT_MAX_SIZE			256.0f
+#define DEFAULT_MAX_SIZE			256
 #define DEFAULT_MAX_FRACTION		0.25f
 #define DEFAULT_USING_FRACTION		TRUE
-#define DEFAULT_ORIENTATION			CLUTTER_ORIENTATION_VERTICAL
+#define DEFAULT_ORIENTATION			GTK_ORIENTATION_VERTICAL
 
-/* Get maximum (horizontal or vertical) size either by static size or fraction */
-static gfloat _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardWorkspaceSelector *self)
+/* Get maximum horizontal or vertical size either by static size or fraction */
+static gint _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardWorkspaceSelector *self)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	XfdashboardStageInterface				*stageInterface;
-	gfloat									w, h;
-	gfloat									size, fraction;
+	XfdashboardScene						*scene;
+	GtkRequisition							stageSize;
+	gint									size;
+	gfloat									fraction;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0);
 
 	priv=self->priv;
 
-	/* Get size of monitor of stage interface where this actor is shown at
-	 * to determine maximum size by fraction or to update maximum size or
-	 * fraction and send notifications.
+	/* Get size of monitor of scene where this widget is shown at to determine
+	 * maximum size by fraction or to update maximum size or fraction and send
+	 * notifications.
 	 */
-	stageInterface=xfdashboard_get_stage_of_actor(CLUTTER_ACTOR(self));
-	if(!stageInterface) return(0.0f);
+	scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
+	if(!scene) return(0);
 
-	clutter_actor_get_size(CLUTTER_ACTOR(stageInterface), &w, &h);
+	gtk_widget_get_preferred_size(GTK_WIDGET(scene), NULL, &stageSize);
 
-	/* If fraction should be used to determine maximum size get width or height
+	/* If fraction should be used to determine maximum size, get width or height
 	 * of stage depending on orientation and calculate size by fraction
 	 */
 	if(priv->usingFraction)
 	{
 		/* Calculate size by fraction */
-		if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) size=h*priv->maxFraction;
-			else size=w*priv->maxFraction;
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) size=stageSize.height*priv->maxFraction;
+			else size=stageSize.width*priv->maxFraction;
 
 		/* Update maximum size if it has changed */
 		if(priv->maxSize!=size)
@@ -134,8 +159,8 @@ static gfloat _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardW
 	}
 
 	/* Calculate fraction from size */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) fraction=priv->maxSize/h;
-		else fraction=priv->maxSize/w;
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) fraction=priv->maxSize/stageSize.height;
+		else fraction=priv->maxSize/stageSize.width;
 
 	/* Update maximum fraction if it has changed */
 	if(priv->maxFraction!=fraction)
@@ -150,66 +175,66 @@ static gfloat _xfdashboard_workspace_selector_get_max_size_internal(XfdashboardW
 	return(priv->maxSize);
 }
 
-/* Find live workspace actor for native workspace */
-static XfdashboardLiveWorkspace* _xfdashboard_workspace_selector_find_actor_for_workspace(XfdashboardWorkspaceSelector *self,
+/* Find live workspace widget for native workspace */
+static XfdashboardLiveWorkspace* _xfdashboard_workspace_selector_find_widget_for_workspace(XfdashboardWorkspaceSelector *self,
 																							XfdashboardWindowTrackerWorkspace *inWorkspace)
 {
-	ClutterActorIter				iter;
-	ClutterActor					*child;
-	XfdashboardLiveWorkspace		*liveWorkspace;
+	GtkWidget							*child;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(inWorkspace), NULL);
 
-	/* Iterate through workspace actor and lookup the one handling requesting workspace */
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-	while(clutter_actor_iter_next(&iter, &child))
+	/* Iterate through list of current widgets and find the one for requested workspace */
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
-		if(XFDASHBOARD_IS_LIVE_WORKSPACE(child))
+		/* Only check live workspace widgets */
+		if(!XFDASHBOARD_IS_LIVE_WORKSPACE(child)) continue;
+
+		/* Check if currently iterated child is the one for requested workspace */
+		if(xfdashboard_live_workspace_get_workspace(XFDASHBOARD_LIVE_WORKSPACE(child))==inWorkspace)
 		{
-			liveWorkspace=XFDASHBOARD_LIVE_WORKSPACE(child);
-			if(xfdashboard_live_workspace_get_workspace(liveWorkspace)==inWorkspace)
-			{
-				return(liveWorkspace);
-			}
+			/* Return widget found */
+			return(XFDASHBOARD_LIVE_WORKSPACE(child));
 		}
 	}
 
+	/* If we get here we did not find the workspace and we return NULL */
 	return(NULL);
 }
 
-/* Get height of a child of this actor */
+/* Get height of a child of this widget */
 static void _xfdashboard_workspace_selector_get_preferred_height_for_child(XfdashboardWorkspaceSelector *self,
-																			ClutterActor *inChild,
-																			gfloat inForWidth,
-																			gfloat *outMinHeight,
-																			gfloat *outNaturalHeight)
+																			GtkWidget *inChild,
+																			gint inForWidth,
+																			gint *outMinHeight,
+																			gint *outNaturalHeight)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	gfloat									minHeight, naturalHeight;
-	gfloat									maxSize;
+	gint									minHeight, naturalHeight;
+	gint									maxSize;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
 	priv=self->priv;
 
 	/* Set up default values */
-	minHeight=naturalHeight=0.0f;
+	minHeight=naturalHeight=0;
 
 	/* Determine height for horizontal orientation ... */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
-		/* Get height of child */
-		clutter_actor_get_preferred_height(inChild, inForWidth, &minHeight, &naturalHeight);
+		/* Get preferred height of child */
+		gtk_widget_measure(inChild, GTK_ORIENTATION_VERTICAL, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
 
 		/* Adjust child's height to maximum height */
 		maxSize=_xfdashboard_workspace_selector_get_max_size_internal(self)-(2*priv->spacing);
-		if(maxSize>=0.0)
+		if(maxSize>=0)
 		{
-			/* Adjust minimum width if it exceed limit */
+			/* Adjust minimum height if it exceed limit */
 			if(minHeight>maxSize) minHeight=maxSize;
 
-			/* Adjust natural width if it exceed limit */
+			/* Adjust natural height if it exceed limit */
 			if(naturalHeight>maxSize) naturalHeight=maxSize;
 		}
 	}
@@ -218,10 +243,10 @@ static void _xfdashboard_workspace_selector_get_preferred_height_for_child(Xfdas
 		{
 			/* Adjust requested width to maximum width */
 			maxSize=_xfdashboard_workspace_selector_get_max_size_internal(self)-(2*priv->spacing);
-			if(maxSize>=0.0f && inForWidth>maxSize) inForWidth=maxSize;
+			if(maxSize>=0 && inForWidth>maxSize) inForWidth=maxSize;
 
 			/* Get height of child */
-			clutter_actor_get_preferred_height(inChild, inForWidth, &minHeight, &naturalHeight);
+			gtk_widget_measure(inChild, GTK_ORIENTATION_VERTICAL, inForWidth, &minHeight, &naturalHeight, NULL, NULL);
 		}
 
 	/* Store sizes computed */
@@ -229,43 +254,44 @@ static void _xfdashboard_workspace_selector_get_preferred_height_for_child(Xfdas
 	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
 }
 
-/* Get width of a child of this actor */
+/* Get width of a child of this widget */
 static void _xfdashboard_workspace_selector_get_preferred_width_for_child(XfdashboardWorkspaceSelector *self,
-																			ClutterActor *inChild,
-																			gfloat inForHeight,
-																			gfloat *outMinWidth,
-																			gfloat *outNaturalWidth)
+																			GtkWidget *inChild,
+																			gint inForHeight,
+																			gint *outMinWidth,
+																			gint *outNaturalWidth)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	gfloat									minWidth, naturalWidth;
-	gfloat									maxSize;
+	gint									minWidth, naturalWidth;
+	gint									maxSize;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
+	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
 	priv=self->priv;
 
 	/* Set up default values */
-	minWidth=naturalWidth=0.0f;
+	minWidth=naturalWidth=0;
 
 	/* Determine width for horizontal orientation ... */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
 		/* Adjust requested height to maximum height */
 		maxSize=_xfdashboard_workspace_selector_get_max_size_internal(self)-(2*priv->spacing);
-		if(maxSize>=0.0f && inForHeight>maxSize) inForHeight=maxSize;
+		if(maxSize>=0 && inForHeight>maxSize) inForHeight=maxSize;
 
 		/* Get width of child */
-		clutter_actor_get_preferred_width(inChild, inForHeight, &minWidth, &naturalWidth);
+		gtk_widget_measure(inChild, GTK_ORIENTATION_HORIZONTAL, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
 	}
 		/* ... otherwise determine height for vertical orientation */
 		else
 		{
 			/* Get width of child */
-			clutter_actor_get_preferred_width(inChild, inForHeight, &minWidth, &naturalWidth);
+			gtk_widget_measure(inChild, GTK_ORIENTATION_HORIZONTAL, inForHeight, &minWidth, &naturalWidth, NULL, NULL);
 
 			/* Adjust child's width to maximum width */
 			maxSize=_xfdashboard_workspace_selector_get_max_size_internal(self)-(2*priv->spacing);
-			if(maxSize>=0.0)
+			if(maxSize>=0)
 			{
 				/* Adjust minimum width if it exceed limit */
 				if(minWidth>maxSize) minWidth=maxSize;
@@ -280,13 +306,13 @@ static void _xfdashboard_workspace_selector_get_preferred_width_for_child(Xfdash
 	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
-/* Drag of an actor to this view as drop target begins */
+/* Drag of an widget to this widget as drop target begins */
 static gboolean _xfdashboard_workspace_selector_on_drop_begin(XfdashboardLiveWorkspace *self,
 																XfdashboardDragAction *inDragAction,
 																gpointer inUserData)
 {
-	ClutterActor					*dragSource;
-	ClutterActor					*draggedActor;
+	GtkWidget						*dragSource;
+	GtkWidget						*draggedWidget;
 	gboolean						canHandle;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self), FALSE);
@@ -295,77 +321,77 @@ static gboolean _xfdashboard_workspace_selector_on_drop_begin(XfdashboardLiveWor
 
 	canHandle=FALSE;
 
-	/* Get source where dragging started and actor being dragged */
+	/* Get source where dragging started and widget being dragged */
 	dragSource=xfdashboard_drag_action_get_source(inDragAction);
-	draggedActor=xfdashboard_drag_action_get_actor(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
-	/* We can handle dragged actor if it is a live window and its source
+	/* We can handle dragged widget if it is a live window and its source
 	 * is windows view.
 	 */
 	if(XFDASHBOARD_IS_WINDOWS_VIEW(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* We can handle dragged actor if it is a live window and its source
+	/* We can handle dragged widget if it is a live window and its source
 	 * is a live workspace
 	 */
 	if(XFDASHBOARD_IS_LIVE_WORKSPACE(dragSource) &&
-		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedActor))
+		XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* We can handle dragged actor if it is an application button */
-	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedActor))
+	/* We can handle dragged widget if it is an application button */
+	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
 	{
 		canHandle=TRUE;
 	}
 
-	/* Return TRUE if we can handle dragged actor in this drop target
+	/* Return TRUE if we can handle dragged widget in this drop target
 	 * otherwise FALSE
 	 */
 	return(canHandle);
 }
 
-/* Dragged actor was dropped on this drop target */
+/* Dragged widget was dropped on this drop target */
 static void _xfdashboard_workspace_selector_on_drop_drop(XfdashboardLiveWorkspace *self,
 															XfdashboardDragAction *inDragAction,
-															gfloat inX,
-															gfloat inY,
+															gint inX,
+															gint inY,
 															gpointer inUserData)
 {
-	ClutterActor						*draggedActor;
+	GtkWidget							*draggedWidget;
 
 	g_return_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(self));
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inDragAction));
 	g_return_if_fail(XFDASHBOARD_IS_DROP_ACTION(inUserData));
 
-	/* Get dragged actor */
-	draggedActor=xfdashboard_drag_action_get_actor(inDragAction);
+	/* Get dragged widget */
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
-	/* Check if dragged actor is a window so move window to workspace */
-	if(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedActor))
+	/* Check if dragged widget is a window so move window to workspace */
+	if(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(draggedWidget))
 	{
 		XfdashboardWindowTrackerWindow	*window;
 
 		/* Get window */
-		window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedActor));
+		window=xfdashboard_live_window_simple_get_window(XFDASHBOARD_LIVE_WINDOW_SIMPLE(draggedWidget));
 		g_return_if_fail(window);
 
 		/* Move window to workspace */
 		xfdashboard_window_tracker_window_move_to_workspace(window, xfdashboard_live_workspace_get_workspace(self));
 	}
 
-	/* Check if dragged actor is a application button so launch app at workspace */
-	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedActor))
+	/* Check if dragged widget is a application button so launch app at workspace */
+	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
 	{
 		XfdashboardApplicationButton	*button;
 		GAppLaunchContext				*context;
 
 		/* Get application button */
-		button=XFDASHBOARD_APPLICATION_BUTTON(draggedActor);
+		button=XFDASHBOARD_APPLICATION_BUTTON(draggedWidget);
 
 		/* Launch application at workspace where application button was dropped */
 		context=xfdashboard_create_app_context(xfdashboard_live_workspace_get_workspace(self));
@@ -403,8 +429,8 @@ static void _xfdashboard_workspace_selector_on_workspace_removed(XfdashboardWork
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(inWorkspace));
 
 	/* Iterate through children and find workspace to destroy */
-	liveWorkspace=_xfdashboard_workspace_selector_find_actor_for_workspace(self, inWorkspace);
-	if(liveWorkspace) xfdashboard_actor_destroy(CLUTTER_ACTOR(liveWorkspace));
+	liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, inWorkspace);
+	if(liveWorkspace) gtk_widget_unparent(GTK_WIDGET(liveWorkspace));
 }
 
 /* A workspace was created */
@@ -413,9 +439,9 @@ static void _xfdashboard_workspace_selector_on_workspace_added(XfdashboardWorksp
 																gpointer inUserData)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	ClutterActor							*actor;
+	GtkWidget								*widget;
 	gint									index;
-	ClutterAction							*action;
+	XfdashboardAction						*action;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WORKSPACE(inWorkspace));
@@ -425,35 +451,35 @@ static void _xfdashboard_workspace_selector_on_workspace_added(XfdashboardWorksp
 	/* Get index of workspace for insertion */
 	index=xfdashboard_window_tracker_workspace_get_number(inWorkspace);
 
-	/* Create new live workspace actor and insert at index */
-	actor=xfdashboard_live_workspace_new_for_workspace(inWorkspace);
+	/* Create new live workspace widget and insert at index */
+	widget=xfdashboard_live_workspace_new_for_workspace(inWorkspace);
 	if(priv->showCurrentMonitorOnly)
 	{
-		XfdashboardStageInterface			*stageInterface;
+		XfdashboardScene					*scene;
 		XfdashboardWindowTrackerMonitor		*monitor;
 
-		/* Get parent stage interface */
-		stageInterface=xfdashboard_get_stage_of_actor(CLUTTER_ACTOR(self));
+		/* Get parent scene */
+		scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
-		/* Get monitor of stage interface if available */
+		/* Get monitor of scene if available */
 		monitor=NULL;
-		if(stageInterface) monitor=xfdashboard_stage_interface_get_monitor(stageInterface);
+		if(scene) monitor=xfdashboard_scene_get_monitor(scene);
 
-		/* Set monitor at newly created live workspace actor */
-		xfdashboard_live_workspace_set_monitor(XFDASHBOARD_LIVE_WORKSPACE(actor), monitor);
+		/* Set monitor at newly created live workspace widget */
+		xfdashboard_live_workspace_set_monitor(XFDASHBOARD_LIVE_WORKSPACE(widget), monitor);
 	}
-	g_signal_connect_swapped(actor, "clicked", G_CALLBACK(_xfdashboard_workspace_selector_on_workspace_clicked), self);
-	clutter_actor_insert_child_at_index(CLUTTER_ACTOR(self), actor, index);
+	g_signal_connect_swapped(widget, "clicked", G_CALLBACK(_xfdashboard_workspace_selector_on_workspace_clicked), self);
+	xfdashboard_actor_insert_child_at_index(XFDASHBOARD_ACTOR(self), widget, index);
 
 	action=xfdashboard_drop_action_new();
-	clutter_actor_add_action(actor, action);
-	g_signal_connect_swapped(action, "begin", G_CALLBACK(_xfdashboard_workspace_selector_on_drop_begin), actor);
-	g_signal_connect_swapped(action, "drop", G_CALLBACK(_xfdashboard_workspace_selector_on_drop_drop), actor);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(widget), action);
+	g_signal_connect_swapped(action, "begin", G_CALLBACK(_xfdashboard_workspace_selector_on_drop_begin), widget);
+	g_signal_connect_swapped(action, "drop", G_CALLBACK(_xfdashboard_workspace_selector_on_drop_drop), widget);
 }
 
 /* The active workspace has changed */
 static void _xfdashboard_workspace_selector_on_active_workspace_changed(XfdashboardWorkspaceSelector *self,
-																		XfdashboardWindowTrackerWorkspace *inPrevWorkspace,
+																		XfdashboardWindowTrackerWorkspace *inPreviousWorkspace,
 																		gpointer inUserData)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
@@ -465,11 +491,16 @@ static void _xfdashboard_workspace_selector_on_active_workspace_changed(Xfdashbo
 	priv=self->priv;
 
 	/* Unmark previous workspace */
-	if(inPrevWorkspace)
+	if(inPreviousWorkspace)
 	{
-		liveWorkspace=_xfdashboard_workspace_selector_find_actor_for_workspace(self, inPrevWorkspace);
-		if(liveWorkspace) xfdashboard_stylable_remove_pseudo_class(XFDASHBOARD_STYLABLE(liveWorkspace), "active");
+		/* Remove style from previous workspace */
+		liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, inPreviousWorkspace);
+		if(liveWorkspace)
+		{
+			xfdashboard_stylable_remove_class(XFDASHBOARD_STYLABLE(liveWorkspace), "active-workspace");
+		}
 
+		/* Forget previous active workspace */
 		priv->activeWorkspace=NULL;
 	}
 
@@ -477,122 +508,127 @@ static void _xfdashboard_workspace_selector_on_active_workspace_changed(Xfdashbo
 	workspace=xfdashboard_window_tracker_get_active_workspace(priv->windowTracker);
 	if(workspace)
 	{
+		/* Remember new active workspace */
 		priv->activeWorkspace=workspace;
 
-		liveWorkspace=_xfdashboard_workspace_selector_find_actor_for_workspace(self, priv->activeWorkspace);
-		if(liveWorkspace) xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(liveWorkspace), "active");
+		/* Add style to new workspace */
+		liveWorkspace=_xfdashboard_workspace_selector_find_widget_for_workspace(self, priv->activeWorkspace);
+		if(liveWorkspace)
+		{
+			xfdashboard_stylable_add_class(XFDASHBOARD_STYLABLE(liveWorkspace), "active-workspace");
+		}
 	}
 }
 
 /* A scroll event occured in workspace selector (e.g. by mouse-wheel) */
-static gboolean _xfdashboard_workspace_selector_on_scroll_event(ClutterActor *inActor,
-																ClutterEvent *inEvent,
+static gboolean _xfdashboard_workspace_selector_on_scroll_event(XfdashboardWorkspaceSelector *self,
+																gdouble inDeltaX,
+																gdouble inDeltaY,
 																gpointer inUserData)
 {
-	XfdashboardWorkspaceSelector			*self;
 	XfdashboardWorkspaceSelectorPrivate		*priv;
+	GtkEventControllerScroll				*controller;
+	GdkScrollUnit							unit;
 	gint									direction;
 	gint									currentWorkspace;
 	gint									maxWorkspace;
 	XfdashboardWindowTrackerWorkspace		*workspace;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inActor), CLUTTER_EVENT_PROPAGATE);
-	g_return_val_if_fail(inEvent, CLUTTER_EVENT_PROPAGATE);
+	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_SCROLL(inUserData), GDK_EVENT_STOP);
 
-	self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
 	priv=self->priv;
+	controller=GTK_EVENT_CONTROLLER_SCROLL(inUserData);
 
-	/* Get direction of scroll event */
-	switch(clutter_event_get_scroll_direction(inEvent))
+	/* Get source of scroll event and check for mouse wheel as we can only
+	 * this kind of source. In this case propagate event to get it handled by
+	 * next widget in chain.
+	 */
+	unit=gtk_event_controller_scroll_get_unit(controller);
+	if(unit!=GDK_SCROLL_UNIT_WHEEL) return(GDK_EVENT_PROPAGATE);
+
+	/* Depending on scroll direction find the workspace to scroll to */
+	if(ABS(inDeltaX)>ABS(inDeltaY))
 	{
-		case CLUTTER_SCROLL_UP:
-		case CLUTTER_SCROLL_LEFT:
-			direction=-1;
-			break;
-
-		case CLUTTER_SCROLL_DOWN:
-		case CLUTTER_SCROLL_RIGHT:
-			direction=1;
-			break;
-
-		/* Unhandled directions */
-		default:
-			XFDASHBOARD_DEBUG(self, ACTOR,
-								"Cannot handle scroll direction %d in %s",
-								clutter_event_get_scroll_direction(inEvent),
-								G_OBJECT_TYPE_NAME(self));
-			return(CLUTTER_EVENT_PROPAGATE);
+		if(inDeltaX>0) direction=1;
+			else direction=-1;
 	}
+		else
+		{
+			if(inDeltaY>0) direction=1;
+				else direction=-1;
+		}
 
 	/* Get next workspace in scroll direction */
 	currentWorkspace=xfdashboard_window_tracker_workspace_get_number(priv->activeWorkspace);
 	maxWorkspace=xfdashboard_window_tracker_get_workspaces_count(priv->windowTracker);
 
 	currentWorkspace+=direction;
-	if(currentWorkspace<0 || currentWorkspace>=maxWorkspace) return(CLUTTER_EVENT_STOP);
+	if(currentWorkspace<0 || currentWorkspace>=maxWorkspace) return(GDK_EVENT_STOP);
 
 	/* Activate new workspace */
 	workspace=xfdashboard_window_tracker_get_workspace_by_number(priv->windowTracker, currentWorkspace);
 	xfdashboard_window_tracker_workspace_activate(workspace);
 
-	return(CLUTTER_EVENT_STOP);
+	return(GDK_EVENT_STOP);
 }
 
-/* IMPLEMENTATION: ClutterActor */
 
-/* Get preferred width/height */
-static void _xfdashboard_workspace_selector_get_preferred_height(ClutterActor *inActor,
-																	gfloat inForWidth,
-																	gfloat *outMinHeight,
-																	gfloat *outNaturalHeight)
+/* IMPLEMENTATION: XfdashboardActor */
+
+/* Get preferred height of widget */
+static void _xfdashboard_workspace_selector_get_preferred_height(XfdashboardActor *inActor,
+																	gint inWidth,
+																	gint *outMinimumHeight,
+																	gint *outNaturalHeight)
 {
-	XfdashboardWorkspaceSelector			*self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
-	XfdashboardWorkspaceSelectorPrivate		*priv=self->priv;
-	gfloat									minHeight, naturalHeight;
-	ClutterActor							*child;
-	ClutterActorIter						iter;
-	gfloat									childMinHeight, childNaturalHeight;
+	XfdashboardWorkspaceSelector			*self;
+	XfdashboardWorkspaceSelectorPrivate		*priv;
+	gint									minHeight, naturalHeight;
+	GtkWidget								*child;
+	gint									childMinHeight, childNaturalHeight;
 	gint									numberChildren;
-	gfloat									requestChildSize;
-	gfloat									maxSize;
+	gint									requestChildSize;
+	gint									maxSize;
 
-	/* Set up default values */
-	minHeight=naturalHeight=0.0f;
+	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inActor));
+
+	self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
+	priv=self->priv;
+	minHeight=naturalHeight=0;
 
 	/* Determine width for horizontal orientation ... */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
 		/* Determine maximum size */
 		maxSize=_xfdashboard_workspace_selector_get_max_size_internal(self)-(2*priv->spacing);
 
 		/* Count visible children */
 		numberChildren=0;
-		clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
-			/* Only check visible children */
-			if(clutter_actor_is_visible(child)) numberChildren++;
+			/* Only count visible children */
+			if(xfdashboard_actor_should_layout(GTK_WIDGET(child))) numberChildren++;
 		}
 
-		/* All workspace actors should have the same size because they
+		/* All workspace widgets should have the same size because they
 		 * reside on the same screen and share its size. That's why
 		 * we can devide the requested size (reduced by spacings) by
-		 * the number of visible actors to get the preferred size for
-		 * the "requested size" of each actor.
+		 * the number of visible widgets to get the preferred size for
+		 * the "requested size" of each widget.
 		 */
-		requestChildSize=-1.0f;
-		if(numberChildren>0 && inForWidth>=0.0f)
+		requestChildSize=-1;
+		if(numberChildren>0 && inWidth>=0)
 		{
-			requestChildSize=inForWidth;
+			requestChildSize=inWidth;
 			requestChildSize-=(numberChildren+1)*priv->spacing;
 			requestChildSize/=numberChildren;
 		}
 
-		clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only handle visible children */
-			if(!clutter_actor_is_visible(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get child's size */
 			_xfdashboard_workspace_selector_get_preferred_height_for_child(self,
@@ -621,20 +657,19 @@ static void _xfdashboard_workspace_selector_get_preferred_height(ClutterActor *i
 		else
 		{
 			/* Reduce requested width by spacing */
-			if(inForWidth>=0.0f) inForWidth-=2*priv->spacing;
+			if(inWidth>=0) inWidth-=2*priv->spacing;
 
 			/* Calculate children heights */
 			numberChildren=0;
-			clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-			while(clutter_actor_iter_next(&iter, &child))
+			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only handle visible children */
-				if(!clutter_actor_is_visible(child)) continue;
+				if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 				/* Get child's size */
 				_xfdashboard_workspace_selector_get_preferred_height_for_child(self,
 																				child,
-																				inForWidth,
+																				inWidth,
 																				&childMinHeight,
 																				&childNaturalHeight);
 
@@ -655,46 +690,48 @@ static void _xfdashboard_workspace_selector_get_preferred_height(ClutterActor *i
 		}
 
 	/* Store sizes computed */
-	if(outMinHeight) *outMinHeight=minHeight;
+	if(outMinimumHeight) *outMinimumHeight=minHeight;
 	if(outNaturalHeight) *outNaturalHeight=naturalHeight;
 }
 
-static void _xfdashboard_workspace_selector_get_preferred_width(ClutterActor *inActor,
-																gfloat inForHeight,
-																gfloat *outMinWidth,
-																gfloat *outNaturalWidth)
+/* Get preferred width of widget */
+static void _xfdashboard_workspace_selector_get_preferred_width(XfdashboardActor *inActor,
+																gint inHeight,
+																gint *outMinimumWidth,
+																gint *outNaturalWidth)
 {
-	XfdashboardWorkspaceSelector			*self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
-	XfdashboardWorkspaceSelectorPrivate		*priv=self->priv;
-	gfloat									minWidth, naturalWidth;
-	ClutterActor							*child;
-	ClutterActorIter						iter;
-	gfloat									childMinWidth, childNaturalWidth;
+	XfdashboardWorkspaceSelector			*self;
+	XfdashboardWorkspaceSelectorPrivate		*priv;
+	gint									minWidth, naturalWidth;
+	GtkWidget								*child;
+	gint									childMinWidth, childNaturalWidth;
 	gint									numberChildren;
-	gfloat									requestChildSize;
-	gfloat									maxSize;
+	gint									requestChildSize;
+	gint									maxSize;
 
-	/* Set up default values */
-	minWidth=naturalWidth=0.0f;
+	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inActor));
+
+	self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
+	priv=self->priv;
+	minWidth=naturalWidth=0;
 
 	/* Determine width for horizontal orientation ... */
-	if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 	{
 		/* Reduce requested height by spacing */
-		if(inForHeight>=0.0f) inForHeight-=2*priv->spacing;
+		if(inHeight>=0) inHeight-=2*priv->spacing;
 
 		/* Calculate children widths */
 		numberChildren=0;
-		clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-		while(clutter_actor_iter_next(&iter, &child))
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
 			/* Only handle visible children */
-			if(!clutter_actor_is_visible(child)) continue;
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 			/* Get child's size */
 			_xfdashboard_workspace_selector_get_preferred_width_for_child(self,
 																			child,
-																			inForHeight,
+																			inHeight,
 																			&childMinWidth,
 																			&childNaturalWidth);
 
@@ -721,32 +758,30 @@ static void _xfdashboard_workspace_selector_get_preferred_width(ClutterActor *in
 
 			/* Count visible children */
 			numberChildren=0;
-			clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-			while(clutter_actor_iter_next(&iter, &child))
+			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only check visible children */
-				if(clutter_actor_is_visible(child)) numberChildren++;
+				if(xfdashboard_actor_should_layout(GTK_WIDGET(child))) numberChildren++;
 			}
 
-			/* All workspace actors should have the same size because they
+			/* All workspace widgets should have the same size because they
 			 * reside on the same screen and share its size. That's why
 			 * we can devide the requested size (reduced by spacings) by
-			 * the number of visible actors to get the preferred size for
-			 * the "requested size" of each actor.
+			 * the number of visible widgets to get the preferred size for
+			 * the "requested size" of each widget.
 			 */
-			requestChildSize=-1.0f;
-			if(numberChildren>0 && inForHeight>=0.0f)
+			requestChildSize=-1;
+			if(numberChildren>0 && inHeight>=0)
 			{
-				requestChildSize=inForHeight;
+				requestChildSize=inHeight;
 				requestChildSize-=(numberChildren+1)*priv->spacing;
 				requestChildSize/=numberChildren;
 			}
 
-			clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-			while(clutter_actor_iter_next(&iter, &child))
+			for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 			{
 				/* Only handle visible children */
-				if(!clutter_actor_is_visible(child)) continue;
+				if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 				/* Get child's size */
 				_xfdashboard_workspace_selector_get_preferred_width_for_child(self,
@@ -773,108 +808,109 @@ static void _xfdashboard_workspace_selector_get_preferred_width(ClutterActor *in
 		}
 
 	/* Store sizes computed */
-	if(outMinWidth) *outMinWidth=minWidth;
+	if(outMinimumWidth) *outMinimumWidth=minWidth;
 	if(outNaturalWidth) *outNaturalWidth=naturalWidth;
 }
 
-/* Allocate position and size of actor and its children */
-static void _xfdashboard_workspace_selector_allocate(ClutterActor *inActor,
-														const ClutterActorBox *inBox,
-														ClutterAllocationFlags inFlags)
+/* Allocate position and size of container and its children */
+static void _xfdashboard_workspace_selector_allocate(XfdashboardActor *inActor,
+														const GtkAllocation *inAllocation,
+														gint inBaseline)
 {
-	XfdashboardWorkspaceSelector			*self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
-	XfdashboardWorkspaceSelectorPrivate		*priv=self->priv;
-	gfloat									availableWidth, availableHeight;
-	gfloat									childWidth, childHeight;
-	ClutterActor							*child;
-	ClutterActorIter						iter;
-	ClutterActorBox							childAllocation={ 0, };
+	XfdashboardWorkspaceSelector			*self;
+	XfdashboardWorkspaceSelectorPrivate		*priv;
+	gint									childWidth, childHeight;
+	GtkWidget								*child;
+	GtkAllocation							childAllocation;
+	gint									x, y;
 
-	/* Chain up to store the allocation of the actor */
-	CLUTTER_ACTOR_CLASS(xfdashboard_workspace_selector_parent_class)->allocate(inActor, inBox, inFlags);
+	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inActor));
+	g_return_if_fail(inAllocation);
 
-	/* Get available size */
-	clutter_actor_box_get_size(inBox, &availableWidth, &availableHeight);
+	self=XFDASHBOARD_WORKSPACE_SELECTOR(inActor);
+	priv=self->priv;
 
 	/* Calculate new position and size of visible children */
-	childAllocation.x1=childAllocation.y1=priv->spacing;
-	clutter_actor_iter_init(&iter, CLUTTER_ACTOR(inActor));
-	while(clutter_actor_iter_next(&iter, &child))
+	x=priv->spacing;
+	y=priv->spacing;
+
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Is child visible? */
-		if(!clutter_actor_is_visible(child)) continue;
+		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
 		/* Calculate new position and size of child */
-		if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 		{
-			childHeight=availableHeight-(2*priv->spacing);
-			clutter_actor_get_preferred_width(child, childHeight, NULL, &childWidth);
+			childHeight=inAllocation->height-(2*priv->spacing);
+			gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, childHeight, NULL, &childWidth, NULL, NULL);
 
-			childAllocation.y1=ceil(MAX(((availableHeight-childHeight))/2.0f, priv->spacing));
-			childAllocation.y2=floor(childAllocation.y1+childHeight);
-			childAllocation.x2=floor(childAllocation.x1+childWidth);
+			y=ceil(MAX(((inAllocation->height-childHeight))/2.0f, priv->spacing));
 		}
 			else
 			{
-				childWidth=availableWidth-(2*priv->spacing);
-				clutter_actor_get_preferred_height(child, childWidth, NULL, &childHeight);
+				childWidth=inAllocation->width-(2*priv->spacing);
+				gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childWidth, NULL, &childHeight, NULL, NULL);
 
-				childAllocation.x1=ceil(MAX(((availableWidth-childWidth))/2.0f, priv->spacing));
-				childAllocation.x2=floor(childAllocation.x1+childWidth);
-				childAllocation.y2=floor(childAllocation.y1+childHeight);
+				x=ceil(MAX(((inAllocation->width-childWidth))/2.0f, priv->spacing));
 			}
 
-		clutter_actor_allocate(child, &childAllocation, inFlags);
+		childAllocation.x=inAllocation->x+x;
+		childAllocation.y=inAllocation->y+y;
+		childAllocation.width=childWidth;
+		childAllocation.height=childHeight;
+		gtk_widget_size_allocate(child, &childAllocation, inBaseline);
 
 		/* Set up for next child */
-		if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL) childAllocation.x1=floor(childAllocation.x1+childWidth+priv->spacing);
-			else childAllocation.y1=floor(childAllocation.y1+childHeight+priv->spacing);
+		if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) x+=childWidth+priv->spacing;
+			else y+=childHeight+priv->spacing;
 	}
 }
 
+
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
-/* Determine if this actor supports selection */
+/* Determine if this widget supports selection */
 static gboolean _xfdashboard_workspace_selector_focusable_supports_selection(XfdashboardFocusable *inFocusable)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inFocusable), FALSE);
 
-	/* This actor supports selection */
+	/* This widget supports selection */
 	return(TRUE);
 }
 
 /* Get current selection */
-static ClutterActor* _xfdashboard_workspace_selector_focusable_get_selection(XfdashboardFocusable *inFocusable)
+static GtkWidget* _xfdashboard_workspace_selector_focusable_get_selection(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardWorkspaceSelector			*self;
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	XfdashboardLiveWorkspace				*actor;
+	XfdashboardLiveWorkspace				*widget;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(inFocusable), NULL);
 
 	self=XFDASHBOARD_WORKSPACE_SELECTOR(inFocusable);
 	priv=self->priv;
-	actor=NULL;
+	widget=NULL;
 
-	/* Find actor for current active workspace which is also the current selection */
+	/* Find widget for current active workspace which is also the current selection */
 	if(priv->activeWorkspace)
 	{
-		actor=_xfdashboard_workspace_selector_find_actor_for_workspace(self, priv->activeWorkspace);
+		widget=_xfdashboard_workspace_selector_find_widget_for_workspace(self, priv->activeWorkspace);
 	}
-	if(!actor) return(NULL);
+	if(!widget) return(NULL);
 
 	/* Return current selection */
-	return(CLUTTER_ACTOR(actor));
+	return(GTK_WIDGET(widget));
 }
 
 /* Set new selection */
 static gboolean _xfdashboard_workspace_selector_focusable_set_selection(XfdashboardFocusable *inFocusable,
-																		ClutterActor *inSelection)
+																		GtkWidget *inSelection)
 {
 	XfdashboardWorkspaceSelector			*self;
-	XfdashboardLiveWorkspace				*actor;
+	XfdashboardLiveWorkspace				*widget;
 	XfdashboardWindowTrackerWorkspace		*workspace;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
@@ -882,15 +918,15 @@ static gboolean _xfdashboard_workspace_selector_focusable_set_selection(Xfdashbo
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(inSelection), FALSE);
 
 	self=XFDASHBOARD_WORKSPACE_SELECTOR(inFocusable);
-	actor=XFDASHBOARD_LIVE_WORKSPACE(inSelection);
+	widget=XFDASHBOARD_LIVE_WORKSPACE(inSelection);
 	workspace=NULL;
 
-	/* Check that selection is a child of this actor */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	/* Check that selection is a child of this widget */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget							*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("%s is a child of %s and cannot be selected at %s",
 					G_OBJECT_TYPE_NAME(inSelection),
 					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
@@ -898,7 +934,7 @@ static gboolean _xfdashboard_workspace_selector_focusable_set_selection(Xfdashbo
 	}
 
 	/* Get workspace of new selection and set new selection*/
-	workspace=xfdashboard_live_workspace_get_workspace(actor);
+	workspace=xfdashboard_live_workspace_get_workspace(widget);
 	if(workspace)
 	{
 		/* Setting new selection means also to set selected workspace active */
@@ -910,21 +946,21 @@ static gboolean _xfdashboard_workspace_selector_focusable_set_selection(Xfdashbo
 
 	/* Setting new selection was unsuccessful if we get here */
 	g_warning("Could not determine workspace of %s to set selection at %s",
-				G_OBJECT_TYPE_NAME(actor),
+				G_OBJECT_TYPE_NAME(widget),
 				G_OBJECT_TYPE_NAME(self));
 
 	return(FALSE);
 }
 
 /* Find requested selection target depending of current selection */
-static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(XfdashboardFocusable *inFocusable,
-																				ClutterActor *inSelection,
-																				XfdashboardSelectionTarget inDirection)
+static GtkWidget* _xfdashboard_workspace_selector_focusable_find_selection(XfdashboardFocusable *inFocusable,
+																			GtkWidget *inSelection,
+																			XfdashboardSelectionTarget inDirection)
 {
 	XfdashboardWorkspaceSelector			*self;
 	XfdashboardWorkspaceSelectorPrivate		*priv;
 	XfdashboardLiveWorkspace				*selection;
-	ClutterActor							*newSelection;
+	GtkWidget								*newSelection;
 	gchar									*valueName;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
@@ -936,14 +972,14 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 	newSelection=NULL;
 	selection=NULL;
 
-	/* Find actor for current active workspace which is also the current selection */
+	/* Find widget for current active workspace which is also the current selection */
 	if(priv->activeWorkspace)
 	{
-		selection=_xfdashboard_workspace_selector_find_actor_for_workspace(self, priv->activeWorkspace);
+		selection=_xfdashboard_workspace_selector_find_widget_for_workspace(self, priv->activeWorkspace);
 	}
 	if(!selection) return(NULL);
 
-	/* If there is nothing selected return currently determined actor which is
+	/* If there is nothing selected return currently determined widget which is
 	 * the current active workspace.
 	 */
 	if(!inSelection)
@@ -956,15 +992,15 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 							valueName);
 		g_free(valueName);
 
-		return(CLUTTER_ACTOR(selection));
+		return(GTK_WIDGET(selection));
 	}
 
-	/* Check that selection is a child of this actor otherwise return NULL */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	/* Check that selection is a child of this widget otherwise return NULL */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget							*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("Cannot lookup selection target at %s because %s is a child of %s",
 					G_OBJECT_TYPE_NAME(self),
 					G_OBJECT_TYPE_NAME(inSelection),
@@ -977,30 +1013,30 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 	switch(inDirection)
 	{
 		case XFDASHBOARD_SELECTION_TARGET_LEFT:
-			if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+			if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 			{
-				newSelection=clutter_actor_get_previous_sibling(CLUTTER_ACTOR(selection));
+				newSelection=gtk_widget_get_prev_sibling(GTK_WIDGET(selection));
 			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_UP:
-			if(priv->orientation==CLUTTER_ORIENTATION_VERTICAL)
+			if(priv->orientation==GTK_ORIENTATION_VERTICAL)
 			{
-				newSelection=clutter_actor_get_previous_sibling(CLUTTER_ACTOR(selection));
+				newSelection=gtk_widget_get_prev_sibling(GTK_WIDGET(selection));
 			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_RIGHT:
-			if(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL)
+			if(priv->orientation==GTK_ORIENTATION_HORIZONTAL)
 			{
-				newSelection=clutter_actor_get_next_sibling(CLUTTER_ACTOR(selection));
+				newSelection=gtk_widget_get_next_sibling(GTK_WIDGET(selection));
 			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
-			if(priv->orientation==CLUTTER_ORIENTATION_VERTICAL)
+			if(priv->orientation==GTK_ORIENTATION_VERTICAL)
 			{
-				newSelection=clutter_actor_get_next_sibling(CLUTTER_ACTOR(selection));
+				newSelection=gtk_widget_get_next_sibling(GTK_WIDGET(selection));
 			}
 			break;
 
@@ -1008,10 +1044,10 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT:
 			if(inDirection==XFDASHBOARD_SELECTION_TARGET_FIRST ||
-				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP && priv->orientation==CLUTTER_ORIENTATION_VERTICAL) ||
-				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT && priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL))
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_LEFT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
 			{
-				newSelection=clutter_actor_get_first_child(CLUTTER_ACTOR(self));
+				newSelection=gtk_widget_get_first_child(GTK_WIDGET(self));
 			}
 			break;
 
@@ -1019,16 +1055,16 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN:
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT:
 			if(inDirection==XFDASHBOARD_SELECTION_TARGET_LAST ||
-				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN && priv->orientation==CLUTTER_ORIENTATION_VERTICAL) ||
-				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT && priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL))
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_DOWN && priv->orientation==GTK_ORIENTATION_VERTICAL) ||
+				(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_RIGHT && priv->orientation==GTK_ORIENTATION_HORIZONTAL))
 			{
-				newSelection=clutter_actor_get_last_child(CLUTTER_ACTOR(self));
+				newSelection=gtk_widget_get_last_child(GTK_WIDGET(self));
 			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_NEXT:
-			newSelection=clutter_actor_get_next_sibling(CLUTTER_ACTOR(selection));
-			if(!newSelection) newSelection=clutter_actor_get_previous_sibling(CLUTTER_ACTOR(selection));
+			newSelection=gtk_widget_get_next_sibling(GTK_WIDGET(selection));
+			if(!newSelection) newSelection=gtk_widget_get_prev_sibling(GTK_WIDGET(selection));
 			break;
 
 		default:
@@ -1056,15 +1092,15 @@ static ClutterActor* _xfdashboard_workspace_selector_focusable_find_selection(Xf
 						inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>",
 						inDirection);
 
-	return(CLUTTER_ACTOR(selection));
+	return(GTK_WIDGET(selection));
 }
 
 /* Activate selection */
 static gboolean _xfdashboard_workspace_selector_focusable_activate_selection(XfdashboardFocusable *inFocusable,
-																				ClutterActor *inSelection)
+																				GtkWidget *inSelection)
 {
 	XfdashboardWorkspaceSelector			*self;
-	XfdashboardLiveWorkspace				*actor;
+	XfdashboardLiveWorkspace				*widget;
 	XfdashboardWindowTrackerWorkspace		*workspace;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
@@ -1072,15 +1108,15 @@ static gboolean _xfdashboard_workspace_selector_focusable_activate_selection(Xfd
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WORKSPACE(inSelection), FALSE);
 
 	self=XFDASHBOARD_WORKSPACE_SELECTOR(inFocusable);
-	actor=XFDASHBOARD_LIVE_WORKSPACE(inSelection);
+	widget=XFDASHBOARD_LIVE_WORKSPACE(inSelection);
 	workspace=NULL;
 
-	/* Check that selection is a child of this actor */
-	if(!clutter_actor_contains(CLUTTER_ACTOR(self), inSelection))
+	/* Check that selection is a child of this widget */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), inSelection))
 	{
-		ClutterActor						*parent;
+		GtkWidget							*parent;
 
-		parent=clutter_actor_get_parent(inSelection);
+		parent=gtk_widget_get_parent(inSelection);
 		g_warning("%s is a child of %s and cannot be selected at %s",
 					G_OBJECT_TYPE_NAME(inSelection),
 					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>",
@@ -1088,7 +1124,7 @@ static gboolean _xfdashboard_workspace_selector_focusable_activate_selection(Xfd
 	}
 
 	/* Get workspace of new selection and set new selection*/
-	workspace=xfdashboard_live_workspace_get_workspace(actor);
+	workspace=xfdashboard_live_workspace_get_workspace(widget);
 	if(workspace)
 	{
 		/* Activate workspace */
@@ -1103,7 +1139,7 @@ static gboolean _xfdashboard_workspace_selector_focusable_activate_selection(Xfd
 
 	/* Activation was unsuccessful if we get here */
 	g_warning("Could not determine workspace of %s to set selection at %s",
-				G_OBJECT_TYPE_NAME(actor),
+				G_OBJECT_TYPE_NAME(widget),
 				G_OBJECT_TYPE_NAME(self));
 	return(FALSE);
 }
@@ -1120,6 +1156,7 @@ void _xfdashboard_workspace_selector_focusable_iface_init(XfdashboardFocusableIn
 	iface->activate_selection=_xfdashboard_workspace_selector_focusable_activate_selection;
 }
 
+
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
@@ -1129,6 +1166,12 @@ static void _xfdashboard_workspace_selector_dispose(GObject *inObject)
 	XfdashboardWorkspaceSelectorPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->scrollChangingWorkspaceController)
+	{
+		gtk_widget_remove_controller(GTK_WIDGET(self), priv->scrollChangingWorkspaceController);
+		priv->scrollChangingWorkspaceController=NULL;
+	}
+
 	if(priv->activeWorkspace)
 	{
 		_xfdashboard_workspace_selector_on_active_workspace_changed(self, NULL, priv->activeWorkspace);
@@ -1146,7 +1189,7 @@ static void _xfdashboard_workspace_selector_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_workspace_selector_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_workspace_selector_set_property(GObject *inObject,
 															guint inPropID,
 															const GValue *inValue,
@@ -1157,7 +1200,7 @@ static void _xfdashboard_workspace_selector_set_property(GObject *inObject,
 	switch(inPropID)
 	{
 		case PROP_SPACING:
-			xfdashboard_workspace_selector_set_spacing(self, g_value_get_float(inValue));
+			xfdashboard_workspace_selector_set_spacing(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_ORIENTATION:
@@ -1165,7 +1208,7 @@ static void _xfdashboard_workspace_selector_set_property(GObject *inObject,
 			break;
 
 		case PROP_MAX_SIZE:
-			xfdashboard_workspace_selector_set_maximum_size(self, g_value_get_float(inValue));
+			xfdashboard_workspace_selector_set_maximum_size(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_MAX_FRACTION:
@@ -1182,6 +1225,7 @@ static void _xfdashboard_workspace_selector_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_workspace_selector_get_property(GObject *inObject,
 															guint inPropID,
 															GValue *outValue,
@@ -1193,7 +1237,7 @@ static void _xfdashboard_workspace_selector_get_property(GObject *inObject,
 	switch(inPropID)
 	{
 		case PROP_SPACING:
-			g_value_set_float(outValue, priv->spacing);
+			g_value_set_int(outValue, priv->spacing);
 			break;
 
 		case PROP_ORIENTATION:
@@ -1201,7 +1245,7 @@ static void _xfdashboard_workspace_selector_get_property(GObject *inObject,
 			break;
 
 		case PROP_MAX_SIZE:
-			g_value_set_float(outValue, priv->maxSize);
+			g_value_set_int(outValue, priv->maxSize);
 			break;
 
 		case PROP_MAX_FRACTION:
@@ -1228,52 +1272,84 @@ static void _xfdashboard_workspace_selector_get_property(GObject *inObject,
  */
 static void xfdashboard_workspace_selector_class_init(XfdashboardWorkspaceSelectorClass *klass)
 {
-	XfdashboardActorClass	*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
-	ClutterActorClass		*clutterActorClass=CLUTTER_ACTOR_CLASS(klass);
-	GObjectClass			*gobjectClass=G_OBJECT_CLASS(klass);
+	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
+	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
+	actorClass->get_preferred_width=_xfdashboard_workspace_selector_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_workspace_selector_get_preferred_height;
+	actorClass->allocate=_xfdashboard_workspace_selector_allocate;
+
 	gobjectClass->dispose=_xfdashboard_workspace_selector_dispose;
 	gobjectClass->set_property=_xfdashboard_workspace_selector_set_property;
 	gobjectClass->get_property=_xfdashboard_workspace_selector_get_property;
 
-	clutterActorClass->get_preferred_width=_xfdashboard_workspace_selector_get_preferred_width;
-	clutterActorClass->get_preferred_height=_xfdashboard_workspace_selector_get_preferred_height;
-	clutterActorClass->allocate=_xfdashboard_workspace_selector_allocate;
-
 	/* Define properties */
+	/**
+	 * XfdashboardWorkspaceSelector:spacing:
+	 *
+	 * The spacing in pixels between children.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_SPACING]=
-		g_param_spec_float("spacing",
-								"Spacing",
-								"The spacing between children",
-								0.0, G_MAXFLOAT,
-								0.0,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		g_param_spec_int("spacing",
+							"Spacing",
+							"The spacing between children",
+							0, G_MAXINT,
+							0,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWorkspaceSelector:orientation:
+	 *
+	 * The orientation of the #XfdashboardWorkspaceSelector. It is either
+	 * #GTK_ORIENTATION_HORIZONTAL for a horizontal layout of the children or
+	 * #GTK_ORIENTATION_VERTICAL for a vertical layout.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_ORIENTATION]=
 		g_param_spec_enum("orientation",
 							"Orientation",
 							"The orientation to layout children",
-							CLUTTER_TYPE_ORIENTATION,
+							GTK_TYPE_ORIENTATION,
 							DEFAULT_ORIENTATION,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWorkspaceSelector:max-size:
+	 *
+	 * The maximum size in pixels a child of #XfdashboardWorkspaceSelector can
+	 * allocate in the opposite direction of orientation, i.e. maximum width if
+	 * orientation is vertical and maximum height if orientation is horizontal.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_MAX_SIZE]=
-		g_param_spec_float("max-size",
-								"Maximum size",
-								"The maximum size of this actor for opposite direction of orientation",
-								0.0, G_MAXFLOAT,
-								DEFAULT_MAX_SIZE,
-								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+		g_param_spec_int("max-size",
+							"Maximum size",
+							"The maximum size of this widget for opposite direction of orientation",
+							0, G_MAXINT,
+							DEFAULT_MAX_SIZE,
+							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWorkspaceSelector:max-fraction:
+	 *
+	 * The maximum size as fraction between 0.0 and 1.0 a child of
+	 * #XfdashboardWorkspaceSelector can allocate in the opposite direction of
+	 * orientation, i.e. maximum width if orientation is vertical and maximum
+	 * height if orientation is horizontal.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_MAX_FRACTION]=
 		g_param_spec_float("max-fraction",
 								"Maximum fraction",
-								"The maximum size of this actor for opposite direction of orientation defined by fraction between 0.0 and 1.0",
+								"The maximum size of this widget for opposite direction of orientation defined by fraction between 0.0 and 1.0",
 								0.0, G_MAXFLOAT,
 								DEFAULT_MAX_FRACTION,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWorkspaceSelector:using-fraction:
+	 *
+	 * A flag indicating if the maximum size is static in pixels or defined as
+	 * fraction between 0.0 and 1.0.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_USING_FRACTION]=
 		g_param_spec_boolean("using-fraction",
 								"Using fraction",
@@ -1281,20 +1357,27 @@ static void xfdashboard_workspace_selector_class_init(XfdashboardWorkspaceSelect
 								DEFAULT_USING_FRACTION,
 								G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
+	/**
+	 * XfdashboardWorkspaceSelector:show-current-monitor-only:
+	 *
+	 * A flag indicating if only windows of the monitor where this widget is
+	 * placed at should be shown.
+	 */
 	XfdashboardWorkspaceSelectorProperties[PROP_SHOW_CURRENT_MONITOR_ONLY]=
 		g_param_spec_boolean("show-current-monitor-only",
 								"Show current monitor only",
-								"Show only windows of the monitor where this actor is placed",
+								"Show only windows of the monitor where this widget is placed",
 								FALSE,
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardWorkspaceSelectorProperties);
 
 	/* Define stylable properties */
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWorkspaceSelectorProperties[PROP_SPACING]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWorkspaceSelectorProperties[PROP_ORIENTATION]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWorkspaceSelectorProperties[PROP_MAX_SIZE]);
-	xfdashboard_actor_install_stylable_property(actorClass, XfdashboardWorkspaceSelectorProperties[PROP_MAX_FRACTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWorkspaceSelectorProperties[PROP_SPACING]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWorkspaceSelectorProperties[PROP_ORIENTATION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWorkspaceSelectorProperties[PROP_MAX_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWorkspaceSelectorProperties[PROP_MAX_FRACTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardWorkspaceSelectorProperties[PROP_SHOW_CURRENT_MONITOR_ONLY]);
 }
 
 /* Object initialization
@@ -1303,31 +1386,38 @@ static void xfdashboard_workspace_selector_class_init(XfdashboardWorkspaceSelect
 static void xfdashboard_workspace_selector_init(XfdashboardWorkspaceSelector *self)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	ClutterRequestMode						requestMode;
+	GtkSizeRequestMode						requestMode;
 	GList									*workspaces;
 	XfdashboardWindowTrackerWorkspace		*workspace;
 
 	priv=self->priv=xfdashboard_workspace_selector_get_instance_private(self);
 
 	/* Set up default values */
-	priv->windowTracker=xfdashboard_core_get_window_tracker(NULL);
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
 	priv->activeWorkspace=NULL;
-	priv->spacing=0.0f;
+	priv->spacing=0;
 	priv->orientation=DEFAULT_ORIENTATION;
 	priv->maxSize=DEFAULT_MAX_SIZE;
 	priv->maxFraction=DEFAULT_MAX_FRACTION;
 	priv->usingFraction=DEFAULT_USING_FRACTION;
 	priv->showCurrentMonitorOnly=FALSE;
 
-	/* Set up this actor */
-	clutter_actor_set_reactive(CLUTTER_ACTOR(self), TRUE);
+	/* Set up this widget */
+	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
 
-	requestMode=(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL ? CLUTTER_REQUEST_HEIGHT_FOR_WIDTH : CLUTTER_REQUEST_WIDTH_FOR_HEIGHT);
-	clutter_actor_set_request_mode(CLUTTER_ACTOR(self), requestMode);
+	/* Set container's request mode */
+	requestMode=(priv->orientation==GTK_ORIENTATION_HORIZONTAL ? GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH : GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT);
+	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), requestMode);
+
+	/* Add scroll event controller to change workspace on scroll event */
+	priv->scrollChangingWorkspaceController=gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_BOTH_AXES);
+	g_signal_connect_swapped(priv->scrollChangingWorkspaceController,
+								"scroll",
+								G_CALLBACK(_xfdashboard_workspace_selector_on_scroll_event),
+								self);
+	gtk_widget_add_controller(GTK_WIDGET(self), priv->scrollChangingWorkspaceController);
 
 	/* Connect signals */
-	g_signal_connect(self, "scroll-event", G_CALLBACK(_xfdashboard_workspace_selector_on_scroll_event), NULL);
-
 	g_signal_connect_swapped(priv->windowTracker,
 								"workspace-added",
 								G_CALLBACK(_xfdashboard_workspace_selector_on_workspace_added),
@@ -1343,7 +1433,7 @@ static void xfdashboard_workspace_selector_init(XfdashboardWorkspaceSelector *se
 								G_CALLBACK(_xfdashboard_workspace_selector_on_active_workspace_changed),
 								self);
 
-	/* If we there are already workspace known add them to this actor */
+	/* If there are already workspaces known, add them to this widget */
 	workspaces=xfdashboard_window_tracker_get_workspaces(priv->windowTracker);
 	if(workspaces)
 	{
@@ -1355,7 +1445,7 @@ static void xfdashboard_workspace_selector_init(XfdashboardWorkspaceSelector *se
 		}
 	}
 
-	/* If active workspace is already available then set it in this actor */
+	/* If active workspace is already available, set it in this widget */
 	workspace=xfdashboard_window_tracker_get_active_workspace(priv->windowTracker);
 	if(workspace)
 	{
@@ -1363,37 +1453,68 @@ static void xfdashboard_workspace_selector_init(XfdashboardWorkspaceSelector *se
 	}
 }
 
+
 /* IMPLEMENTATION: Public API */
 
-/* Create new actor */
-ClutterActor* xfdashboard_workspace_selector_new(void)
+/**
+ * xfdashboard_workspace_selector_new:
+ *
+ * Creates a new widget to display workspaces with live updates with default
+ * orientation (vertical).
+ *
+ * Returns: (transfer full): A newly #XfdashboardWorkspaceSelector widget
+ */
+GtkWidget* xfdashboard_workspace_selector_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_WORKSPACE_SELECTOR, NULL));
 }
 
-ClutterActor* xfdashboard_workspace_selector_new_with_orientation(ClutterOrientation inOrientation)
+/**
+ * xfdashboard_workspace_selector_new:
+ * @inOrientation: The orientation
+ *
+ * Creates a new widget to display workspaces with live updates with orientation
+ * @inOrientation.
+ *
+ * Returns: (transfer full): A newly #XfdashboardWorkspaceSelector widget
+ */
+GtkWidget* xfdashboard_workspace_selector_new_with_orientation(GtkOrientation inOrientation)
 {
-	g_return_val_if_fail(inOrientation==CLUTTER_ORIENTATION_HORIZONTAL || inOrientation==CLUTTER_ORIENTATION_VERTICAL, NULL);
+	g_return_val_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL || inOrientation==GTK_ORIENTATION_VERTICAL, NULL);
 
 	return(g_object_new(XFDASHBOARD_TYPE_WORKSPACE_SELECTOR,
 						"orientation", inOrientation,
 						NULL));
 }
 
-/* Get/set spacing between children */
-gfloat xfdashboard_workspace_selector_get_spacing(XfdashboardWorkspaceSelector *self)
+/**
+ * xfdashboard_workspace_selector_get_spacing:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Gets the spacing in pixels at @self between children.
+ *
+ * Returns: The spacing between children
+ */
+gint xfdashboard_workspace_selector_get_spacing(XfdashboardWorkspaceSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0.0f);
 
 	return(self->priv->spacing);
 }
 
-void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *self, const gfloat inSpacing)
+/**
+ * xfdashboard_workspace_selector_set_spacing:
+ * @self: A #XfdashboardWorkspaceSelector
+ * @inSpacing: The spacing between children in pixels
+ *
+ * Sets the spacing @inSpacing in pixels at @self used between children.
+ */
+void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *self, const gint inSpacing)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
-	g_return_if_fail(inSpacing>=0.0f);
+	g_return_if_fail(inSpacing>=0);
 
 	priv=self->priv;
 
@@ -1402,31 +1523,43 @@ void xfdashboard_workspace_selector_set_spacing(XfdashboardWorkspaceSelector *se
 	{
 		/* Set value */
 		priv->spacing=inSpacing;
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
-
-		xfdashboard_background_set_corner_radius(XFDASHBOARD_BACKGROUND(self), priv->spacing);
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWorkspaceSelectorProperties[PROP_SPACING]);
 	}
 }
 
-/* Get/set orientation */
-ClutterOrientation xfdashboard_workspace_selector_get_orientation(XfdashboardWorkspaceSelector *self)
+/**
+ * xfdashboard_workspace_selector_get_orientation:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Retrieves the orientation of @self.
+ *
+ * Returns: the orientation
+ */
+GtkOrientation xfdashboard_workspace_selector_get_orientation(XfdashboardWorkspaceSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), DEFAULT_ORIENTATION);
 
 	return(self->priv->orientation);
 }
 
-void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector *self, ClutterOrientation inOrientation)
+/**
+ * xfdashboard_workspace_selector_set_orientation:
+ * @self: A #XfdashboardWorkspaceSelector
+ * @inOrientation: The new orientation
+ *
+ * Sets the orientation to @inOrientation at @self.
+ */
+void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector *self, GtkOrientation inOrientation)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	ClutterRequestMode						requestMode;
+	GtkSizeRequestMode						requestMode;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
-	g_return_if_fail(inOrientation==CLUTTER_ORIENTATION_HORIZONTAL ||
-						inOrientation==CLUTTER_ORIENTATION_VERTICAL);
+	g_return_if_fail(inOrientation==GTK_ORIENTATION_HORIZONTAL ||
+						inOrientation==GTK_ORIENTATION_VERTICAL);
 
 	priv=self->priv;
 
@@ -1436,31 +1569,49 @@ void xfdashboard_workspace_selector_set_orientation(XfdashboardWorkspaceSelector
 		/* Set value */
 		priv->orientation=inOrientation;
 
-		requestMode=(priv->orientation==CLUTTER_ORIENTATION_HORIZONTAL ? CLUTTER_REQUEST_HEIGHT_FOR_WIDTH : CLUTTER_REQUEST_WIDTH_FOR_HEIGHT);
-		clutter_actor_set_request_mode(CLUTTER_ACTOR(self), requestMode);
+		/* Set container's request mode */
+		requestMode=(priv->orientation==GTK_ORIENTATION_HORIZONTAL ? GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH : GTK_SIZE_REQUEST_WIDTH_FOR_HEIGHT);
+		xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), requestMode);
 
-		clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+		/* Queue a relayout */
+		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
 		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardWorkspaceSelectorProperties[PROP_ORIENTATION]);
 	}
 }
 
-/* Get/set static maximum size of children */
-gfloat xfdashboard_workspace_selector_get_maximum_size(XfdashboardWorkspaceSelector *self)
+/**
+ * xfdashboard_workspace_selector_get_maximum_size:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Retrieves the static maximum size in pixels of any child at @self.
+ *
+ * Returns: the static maximum size of any child in pixels
+ */
+gint xfdashboard_workspace_selector_get_maximum_size(XfdashboardWorkspaceSelector *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0.0f);
+	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0);
 
 	return(self->priv->maxSize);
 }
 
-void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelector *self, const gfloat inSize)
+/**
+ * xfdashboard_workspace_selector_set_maximum_size:
+ * @self: A #XfdashboardWorkspaceSelector
+ * @inSize: The new static maximum size of any child in pixels
+ *
+ * Sets the static maximum size to @inSize at @self in pixels which any child
+ * will use as maximum width or maximum height depending on orientation and if
+ * maximum size by fraction is not used. 
+ */
+void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelector *self, const gint inSize)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
 	gboolean								needRelayout;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
-	g_return_if_fail(inSize>=0.0f);
+	g_return_if_fail(inSize>=0);
 
 	priv=self->priv;
 	needRelayout=FALSE;
@@ -1490,13 +1641,21 @@ void xfdashboard_workspace_selector_set_maximum_size(XfdashboardWorkspaceSelecto
 	}
 
 	/* Queue a relayout if needed */
-	if(needRelayout) clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+	if(needRelayout) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
 }
 
-/* Get/set maximum size of children by fraction */
+/**
+ * xfdashboard_workspace_selector_get_maximum_fraction:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Retrieves the static maximum size as fraction between 0 and 1 of any child
+ * at @self.
+ *
+ * Returns: the static maximum size of any child as fraction
+ */
 gfloat xfdashboard_workspace_selector_get_maximum_fraction(XfdashboardWorkspaceSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), 0.0f);
@@ -1504,6 +1663,16 @@ gfloat xfdashboard_workspace_selector_get_maximum_fraction(XfdashboardWorkspaceS
 	return(self->priv->maxFraction);
 }
 
+/**
+ * xfdashboard_workspace_selector_set_maximum_fraction:
+ * @self: A #XfdashboardWorkspaceSelector
+ * @inFraction: The new static maximum size of any child as fraction
+ *
+ * Sets the static maximum size to @inFraction at @self as fraction which any
+ * child will use as maximum width or maximum height depending on orientation
+ * and if maximum size by fraction is used. The fraction must be between 0 and
+ * 1 and refers to size of this workspace selection widget at @self.
+ */
 void xfdashboard_workspace_selector_set_maximum_fraction(XfdashboardWorkspaceSelector *self, const gfloat inFraction)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
@@ -1540,13 +1709,24 @@ void xfdashboard_workspace_selector_set_maximum_fraction(XfdashboardWorkspaceSel
 	}
 
 	/* Queue a relayout if needed */
-	if(needRelayout) clutter_actor_queue_relayout(CLUTTER_ACTOR(self));
+	if(needRelayout) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 	/* Thaw notification */
 	g_object_thaw_notify(G_OBJECT(self));
 }
 
-/* Get state if maximum size is static or calculated by fraction dynamically */
+/**
+ * xfdashboard_workspace_selector_is_using_fraction:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Determines if maximum size of children of @self is static or calculated by
+ * fraction dynamically, i.e. the last maximum size was set in pixels with
+ * xfdashboard_workspace_selector_set_maximum_size() or by fraction with
+ * xfdashboard_workspace_selector_set_maximum_fraction().
+ *
+ * Returns: %TRUE if maximum size of children is calculated dynamically by
+ *   fraction or %FALSE if maximum size is static in pixels
+ */
 gboolean xfdashboard_workspace_selector_is_using_fraction(XfdashboardWorkspaceSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), FALSE);
@@ -1554,7 +1734,16 @@ gboolean xfdashboard_workspace_selector_is_using_fraction(XfdashboardWorkspaceSe
 	return(self->priv->usingFraction);
 }
 
-/* Get/set orientation */
+/**
+ * xfdashboard_workspace_selector_get_show_current_monitor_only:
+ * @self: A #XfdashboardWorkspaceSelector
+ *
+ * Determines if only workspaces of the monitor the widget at @self is located
+ * at will be shown or if the workspaces of all monitors should be shown.
+ *
+ * Returns: %TRUE if only the workspaces of current monitor should be shown or
+ *   %FALSE if all workspaces.
+ */
 gboolean xfdashboard_workspace_selector_get_show_current_monitor_only(XfdashboardWorkspaceSelector *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self), FALSE);
@@ -1562,12 +1751,21 @@ gboolean xfdashboard_workspace_selector_get_show_current_monitor_only(Xfdashboar
 	return(self->priv->showCurrentMonitorOnly);
 }
 
+/**
+ * xfdashboard_workspace_selector_set_show_current_monitor_only:
+ * @self: A #XfdashboardWorkspaceSelector
+ * @inShowCurrentMonitorOnly: %TRUE if only workspaces of current monitor should
+ *   be shown or %FALSE if all workspaces should be shown
+ *
+ * Sets if only workspaces of the monitor the widget at @self is located
+ * at will be shown if @inShowCurrentMonitorOnly is %TRUE or if the workspaces
+ * of all monitors should be shown if @inShowCurrentMonitorOnly is %FALSE.
+ */
 void xfdashboard_workspace_selector_set_show_current_monitor_only(XfdashboardWorkspaceSelector *self, gboolean inShowCurrentMonitorOnly)
 {
 	XfdashboardWorkspaceSelectorPrivate		*priv;
-	ClutterActorIter						iter;
-	ClutterActor							*child;
-	XfdashboardStageInterface				*stageInterface;
+	GtkWidget								*child;
+	XfdashboardScene						*scene;
 	XfdashboardWindowTrackerMonitor			*monitor;
 
 	g_return_if_fail(XFDASHBOARD_IS_WORKSPACE_SELECTOR(self));
@@ -1580,19 +1778,19 @@ void xfdashboard_workspace_selector_set_show_current_monitor_only(XfdashboardWor
 		/* Set value */
 		priv->showCurrentMonitorOnly=inShowCurrentMonitorOnly;
 
-		/* Get parent stage interface */
-		stageInterface=xfdashboard_get_stage_of_actor(CLUTTER_ACTOR(self));
+		/* Get parent scene */
+		scene=xfdashboard_get_scene_of_widget(GTK_WIDGET(self));
 
-		/* Get monitor of stage interface if available and if only windows
-		 * of current monitor should be shown.
+		/* Get monitor of scene, if available, and if only windows of current
+		 * monitor should be shown.
 		 */
 		monitor=NULL;
-		if(stageInterface && priv->showCurrentMonitorOnly) monitor=xfdashboard_stage_interface_get_monitor(stageInterface);
+		if(scene && priv->showCurrentMonitorOnly) monitor=xfdashboard_scene_get_monitor(scene);
 
-		/* Iterate through workspace actors and update monitor */
-		clutter_actor_iter_init(&iter, CLUTTER_ACTOR(self));
-		while(clutter_actor_iter_next(&iter, &child))
+		/* Iterate through workspace widgets and update monitor */
+		for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 		{
+			/* Update monitor if widget is a live workspace */
 			if(XFDASHBOARD_IS_LIVE_WORKSPACE(child))
 			{
 				xfdashboard_live_workspace_set_monitor(XFDASHBOARD_LIVE_WORKSPACE(child), monitor);

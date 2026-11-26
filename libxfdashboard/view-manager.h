@@ -1,24 +1,24 @@
 /*
  * view-manager: Single-instance managing views
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_VIEW_MANAGER__
@@ -30,8 +30,11 @@
 
 #include <glib-object.h>
 
+#include <libxfdashboard/view.h>
+
 G_BEGIN_DECLS
 
+/* Object declaration */
 #define XFDASHBOARD_TYPE_VIEW_MANAGER				(xfdashboard_view_manager_get_type())
 #define XFDASHBOARD_VIEW_MANAGER(obj)				(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_VIEW_MANAGER, XfdashboardViewManager))
 #define XFDASHBOARD_IS_VIEW_MANAGER(obj)			(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_VIEW_MANAGER))
@@ -43,6 +46,12 @@ typedef struct _XfdashboardViewManager				XfdashboardViewManager;
 typedef struct _XfdashboardViewManagerClass			XfdashboardViewManagerClass;
 typedef struct _XfdashboardViewManagerPrivate		XfdashboardViewManagerPrivate;
 
+/**
+ * XfdashboardViewManager:
+ *
+ * The #XfdashboardViewManager structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardViewManager
 {
 	/*< private >*/
@@ -53,6 +62,13 @@ struct _XfdashboardViewManager
 	XfdashboardViewManagerPrivate	*priv;
 };
 
+/**
+ * XfdashboardViewManagerClass:
+ * @registered: Class handler for the #XfdashboardViewManagerClass::registered signal
+ * @unregistered: Class handler for the #XfdashboardViewManagerClass::unregistered signal
+ *
+ * The #XfdashboardViewManagerClass structure contains only private data
+ */
 struct _XfdashboardViewManagerClass
 {
 	/*< private >*/
@@ -60,20 +76,21 @@ struct _XfdashboardViewManagerClass
 	GObjectClass					parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
-	void (*registered)(XfdashboardViewManager *self, const gchar *inID);
-	void (*unregistered)(XfdashboardViewManager *self, const gchar *inID);
+	/* Signals */
+	void (*registered)(XfdashboardViewManager *self, const gchar *inID, GType inTypeID);
+	void (*unregistered)(XfdashboardViewManager *self, const gchar *inID, GType inTypeID);
 };
 
+
 /* Public API */
-GType xfdashboard_view_manager_get_type(void);
+GType xfdashboard_view_manager_get_type(void) G_GNUC_CONST;
 
 gboolean xfdashboard_view_manager_register(XfdashboardViewManager *self, const gchar *inID, GType inViewType);
 gboolean xfdashboard_view_manager_unregister(XfdashboardViewManager *self, const gchar *inID);
 GList* xfdashboard_view_manager_get_registered(XfdashboardViewManager *self);
 gboolean xfdashboard_view_manager_has_registered_id(XfdashboardViewManager *self, const gchar *inID);
 
-GObject* xfdashboard_view_manager_create_view(XfdashboardViewManager *self, const gchar *inID);
+XfdashboardView* xfdashboard_view_manager_create_view(XfdashboardViewManager *self, const gchar *inID);
 
 G_END_DECLS
 

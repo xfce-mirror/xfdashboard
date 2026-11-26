@@ -21,6 +21,22 @@
  * 
  */
 
+/**
+ * SECTION:image-content
+ * @short_description: A content to display icons and images
+ * @include: libxfdashboard/libxfdashboard.h
+ *
+ * #XfdashboardImageContent is a #XfdashboardContent to delegate painting
+ * the content of an icon or an image.
+ *
+ * Multiple widgets can use the same #XfdashboardImageContent instance,
+ * in order to share resources.
+ */
+
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
+
 #include <libxfdashboard/image-content.h>
 
 #include <glib/gi18n-lib.h>
@@ -28,63 +44,48 @@
 #include <math.h>
 
 #include <libxfdashboard/core.h>
+#include <libxfdashboard/enums.h>
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/debug.h>
 
 
-#undef USE_GTK_BUILTIN_ICONS
-
-
-/* Local definitions */
-typedef enum /*< skip,prefix=XFDASHBOARD_IMAGE_TYPE >*/
-{
-	XFDASHBOARD_IMAGE_TYPE_NONE=0,
-	XFDASHBOARD_IMAGE_TYPE_FILE,
-	XFDASHBOARD_IMAGE_TYPE_ICON_NAME,
-	XFDASHBOARD_IMAGE_TYPE_GICON,
-} XfdashboardImageType;
+/* Forward declaration */
+static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUserData);
+static void _xfdashboard_image_content_on_reap_toggle_ref_changed(gpointer inUserData,
+																	GObject *inObject,
+																	gboolean isLastRef);
 
 /* Define this class in GObject system */
-static void _xfdashboard_image_content_stylable_iface_init(XfdashboardStylableInterface *iface);
+static void _xfdashboard_image_content_content_iface_init(XfdashboardContentInterface *iface);
 
 struct _XfdashboardImageContentPrivate
 {
 	/* Properties related */
-	gchar								*key;
-	gchar								*missingIconName;
+	XfdashboardImageContentLoadingState		loadState;
 
 	/* Instance related */
-	XfdashboardImageType				type;
-	XfdashboardImageContentLoadingState	loadState;
-	GtkIconTheme						*iconTheme;
-	gchar								*iconName;
-	GIcon								*gicon;
-	gint								iconSize;
+	XfdashboardImageInfo					*imageInfo;
 
-	GList								*actors;
+	GdkTexture								*texture;
+	GSList									*sizedTextures;
 
-	guint								contentAttachedSignalID;
-	guint								contentDetachedSignalID;
-	guint								iconThemeChangedSignalID;
+	guint									coreShutdownID;
+	guint									reapTimeoutID;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardImageContent,
 						xfdashboard_image_content,
-						CLUTTER_TYPE_IMAGE,
+						G_TYPE_OBJECT,
 						G_ADD_PRIVATE(XfdashboardImageContent)
-						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_STYLABLE, _xfdashboard_image_content_stylable_iface_init))
+						G_IMPLEMENT_INTERFACE(XFDASHBOARD_TYPE_CONTENT, _xfdashboard_image_content_content_iface_init))
 
 /* Properties */
 enum
 {
 	PROP_0,
 
-	PROP_KEY,
-	PROP_MISSING_ICON_NAME,
-
-	/* From interface: XfdashboardStylable */
-	PROP_STYLE_CLASSES,
-	PROP_STYLE_PSEUDO_CLASSES,
+	PROP_IMAGE_INFO,
+	PROP_LOADING_STATE,
 
 	PROP_LAST
 };
@@ -94,58 +95,234 @@ static GParamSpec* XfdashboardImageContentProperties[PROP_LAST]={ 0, };
 /* Signals */
 enum
 {
-	SIGNAL_LOADED,
-	SIGNAL_LOADING_FAILED,
+	SIGNAL_LOADING_STATE_CHANGED,
 
 	SIGNAL_LAST
 };
 
 static guint XfdashboardImageContentSignals[SIGNAL_LAST]={ 0, };
 
+
 /* IMPLEMENTATION: Private variables and methods */
-static GHashTable*	_xfdashboard_image_content_cache=NULL;
-static guint		_xfdashboard_image_content_cache_shutdownSignalID=0;
 
-#define XFDASHBOARD_IMAGE_CONTENT_DEFAULT_FALLBACK_ICON_NAME		"image-missing"
+/* The default key used when no key of image info object is available */
+#define XFDASHBOARD_IMAGE_CONTENT_EMPTY_IMAGE_KEY				"empty:none"
 
-/* Get image from cache if available */
-static ClutterImage* _xfdashboard_image_content_get_cached_image(const gchar *inKey)
+/* The default size of themed icon to load if no size was specified, e.g. when
+ * calling _xfdashboard_image_content_load_texture directly for themed icons.
+ */
+#define XFDASHBOARD_IMAGE_CONTENT_DEFAULT_THEMED_ICON_SIZE		(32)
+
+/* Data about textures of icons with scaled sizes */
+typedef struct _XfdashboardImageContentSizedTexture		XfdashboardImageContentSizedTexture;
+
+struct _XfdashboardImageContentSizedTexture
 {
-	ClutterImage		*image;
+	gint			size;
+	GdkTexture		*texture;
+};
 
-	/* If no key is given the image is not stored */
-	if(!inKey || *inKey==0) return(NULL);
+/* Loading data of themed icon textures used in async callback */
+typedef struct _XfdashboardImageContentThemedIconAsyncCallbackData		XfdashboardImageContentThemedIconAsyncCallbackData;
 
-	/* If we have no hash table no image is cached */
-	if(!_xfdashboard_image_content_cache) return(NULL);
+struct _XfdashboardImageContentThemedIconAsyncCallbackData
+{
+	XfdashboardImageContent					*self;
+	gboolean								isDefault;
+	XfdashboardImageContentSizedTexture		*requestedSizeEntry;
+	XfdashboardImageContentSizedTexture		*loadingSizeEntry;
+};
 
-	/* Lookup key in cache and return image if found */
-	if(!g_hash_table_contains(_xfdashboard_image_content_cache, inKey)) return(NULL);
+/* The global cache for image contents and the core 'shutdown' signal handler ID
+ * to clean up cache.
+ */
+static GHashTable*	_xfdashboard_image_content_cache=NULL;
+static guint		_xfdashboard_image_content_core_shutdown_signalID=0;
 
-	/* Get loaded image and reference it */
-	image=CLUTTER_IMAGE(g_hash_table_lookup(_xfdashboard_image_content_cache, inKey));
-	g_object_ref(image);
-	XFDASHBOARD_DEBUG(image, IMAGES,
-						"Using cached image '%s' - ref-count is now %d" ,
-						inKey,
-						G_OBJECT(image)->ref_count);
+/* The global list of file extensions indicating scalable images */
+static GSList*		_xfdashboard_image_content_scalable_extensions=NULL;
 
-	return(image);
+/* Collect scalable file extensions supported by GdkPixbuf */
+static void _xfdashboard_image_content_collect_scalable_formats(void)
+{
+	GSList					*formats;
+	GSList					*iter;
+
+	/* Do not collect scalable file extensions if we have already a list */
+	if(_xfdashboard_image_content_scalable_extensions) return;
+
+	/* Get all formats supported by GdkPixbuf, iterate through all formats and
+	 * check if format is scalable. If it is, collect all file extenstion of
+	 * this format in global list of scalable file extension for later checks
+	 * when loading images.
+	 */
+	formats=gdk_pixbuf_get_formats();
+
+	for(iter=formats; iter; iter=g_slist_next(iter))
+	{
+		GdkPixbufFormat		*format;
+		gchar				*formatName;
+		gchar				**extensions;
+		gchar				**iterExtensions;
+
+		/* Get currently iterated format and its name */
+		format=(GdkPixbufFormat*)iter->data;
+
+		/* If currently iterated format handles scalable images, collect all
+		 * supported file extensions.
+		 */
+		if(gdk_pixbuf_format_is_scalable(format))
+		{
+			/* Get all file extensions of currently iterated format and add a
+			 * copy of each extension in global list. Get format name for debug.
+			 */
+			formatName=gdk_pixbuf_format_get_name(format);
+			extensions=gdk_pixbuf_format_get_extensions(format);
+
+			for(iterExtensions=extensions; *iterExtensions; iterExtensions++)
+			{
+				/* Add a copy of currently iterated extension to global list */
+				_xfdashboard_image_content_scalable_extensions=g_slist_prepend(_xfdashboard_image_content_scalable_extensions, g_strdup(*iterExtensions));
+
+				XFDASHBOARD_DEBUG(NULL, IMAGES,
+									"Found file extension '%s' for scalable format '%s'",
+									*iterExtensions,
+									formatName);
+			}
+
+			g_strfreev(extensions);
+			g_free(formatName);
+		}
+	}
+
+	g_slist_free(formats);
+}
+
+/* Check if given filename has extension of scalable images */
+static gboolean _xfdashboard_image_content_is_scalable_file(const gchar *inFilename)
+{
+	gchar							*extensionPosition;
+	gchar							*extension;
+	GSList							*iter;
+	gboolean						isScalable;
+
+	g_return_val_if_fail(inFilename && *inFilename, FALSE);
+
+	/* Collect file extensions of scalable image formats */
+	_xfdashboard_image_content_collect_scalable_formats();
+
+	/* Get position of extension in filename and move found position after dot.
+	 * If no extension was found, return FALSE.
+	 */
+	extensionPosition=g_strrstr(inFilename, ".");
+	if(!extensionPosition) return(FALSE);
+
+	extensionPosition++;
+	if(!*extensionPosition) return(FALSE);
+
+	/* Extract extension from filename */
+	extension=g_utf8_casefold(extensionPosition, -1);
+
+	/* Iterate through global list of scalable image extensions and check if
+	 * extracted extension matches any of them. As soon as a match was found
+	 * and the flag was set, stop further iteration.
+	 */
+	isScalable=FALSE;
+	for(iter=_xfdashboard_image_content_scalable_extensions; iter && !isScalable; iter=g_slist_next(iter))
+	{
+		/* Check if extracted file extension matches currently iterated
+		 * extension from global list.
+		 */
+		if(g_strcmp0(extension, iter->data)==0)
+		{
+			/* Match found and this filename indicates a scalable image, so set
+			 * flag that a scalable image was found.
+			 */
+			isScalable=TRUE;
+		}
+	}
+
+	/* Release allocated resources */
+	if(extension) g_free(extension);
+
+	/* Return state of flag if extension matches any scalable image extension */
+	return(isScalable);
+}
+
+
+/* Free sized texture */
+static void _xfdashboard_image_content_free_sized_texture(XfdashboardImageContentSizedTexture *inData)
+{
+	g_return_if_fail(inData);
+
+	/* Free allocated resources of sized texture */
+	if(inData->texture) g_object_unref(inData->texture);
+
+	/* Free sized texture entry */
+	g_slice_free(XfdashboardImageContentSizedTexture, inData);
+}
+
+/* Find a sized texture in list for requested size or create one if missing */
+static XfdashboardImageContentSizedTexture* _xfdashboard_image_content_get_sized_texture(XfdashboardImageContent *self,
+																							gint inSize)
+{
+	XfdashboardImageContentPrivate		*priv;
+	GSList								*iter;
+	XfdashboardImageContentSizedTexture	*entry;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), NULL);
+	g_return_val_if_fail(inSize>0, NULL);
+
+	priv=self->priv;
+
+	/* Check if image type is icon as only icons are supported to be loaded in
+	 * different sizes.
+	 */
+	if(xfdashboard_image_info_get_image_type(priv->imageInfo)==XFDASHBOARD_IMAGE_INFO_TYPE_ICON)
+	{
+		/* Find sized texture in list */
+		for(iter=priv->sizedTextures; iter; iter=g_slist_next(iter))
+		{
+			/* Check if currently iterated entry is of requested size. If it
+			 * matches, return the entry
+			 */
+			entry=(XfdashboardImageContentSizedTexture*)iter->data;
+			if(entry && entry->size==inSize) return(entry);
+		}
+	}
+
+	/* If we get here, no entry matches the requested size or image type is not
+	 * icon, so return NULL.
+	 */
+	return(NULL);
+}
+
+/* Convenient function to retrieve key from image info and setting static
+ * "emtpy" key for image infos without a key, i.e. empty images.
+ */
+static const gchar* _xfdashboard_image_content_get_key_from_info(XfdashboardImageInfo *inImageInfo)
+{
+	const gchar							*key;
+
+	g_return_val_if_fail(inImageInfo, NULL);
+
+	/* Get key from image info but use a static "emtpy" key for image infos
+	 * without a key, i.e. empty images.
+	 */
+	key=xfdashboard_image_info_get_key(inImageInfo);
+	if(!key) key=XFDASHBOARD_IMAGE_CONTENT_EMPTY_IMAGE_KEY;
+
+	/* Return key */
+	return(key);
 }
 
 /* Destroy cache hashtable */
 static void _xfdashboard_image_content_destroy_cache(void)
 {
-	XfdashboardCore				*core;
 	gint						cacheSize;
 
 	/* Only an existing cache can be destroyed */
 	if(!_xfdashboard_image_content_cache) return;
-
-	/* Disconnect application "shutdown" signal handler */
-	core=xfdashboard_core_get_default();
-	g_signal_handler_disconnect(core, _xfdashboard_image_content_cache_shutdownSignalID);
-	_xfdashboard_image_content_cache_shutdownSignalID=0;
 
 	/* Destroy cache hashtable */
 	cacheSize=g_hash_table_size(_xfdashboard_image_content_cache);
@@ -163,10 +340,9 @@ static void _xfdashboard_image_content_destroy_cache(void)
 		{
 			key=(const gchar*)hashKey;
 			content=XFDASHBOARD_IMAGE_CONTENT(hashValue);
-			g_print("Image content in cache: Item %s@%p for key '%s' (used by %d actors)\n",
+			g_print("Image content in cache while destroying: Item %s@%p for key '%s'\n",
 						G_OBJECT_TYPE_NAME(content), content,
-						key,
-						g_list_length(content->priv->actors));
+						key);
 		}
 	}
 #endif
@@ -179,185 +355,244 @@ static void _xfdashboard_image_content_destroy_cache(void)
 /* Create cache hashtable if not already set up */
 static void _xfdashboard_image_content_create_cache(void)
 {
-	XfdashboardCore				*core;
-
-	/* Cache was already set up */
+	/* Check if cache was already set up and return */
 	if(_xfdashboard_image_content_cache) return;
 
 	/* Create create hashtable */
 	_xfdashboard_image_content_cache=g_hash_table_new(g_str_hash, g_str_equal);
 	XFDASHBOARD_DEBUG(NULL, IMAGES, "Created image cache hashtable");
+}
 
-	/* Connect to "shutdown" signal of application to
-	 * clean up hashtable
-	 */
-	core=xfdashboard_core_get_default();
-	_xfdashboard_image_content_cache_shutdownSignalID=
-		g_signal_connect(core,
-							"shutdown",
-							G_CALLBACK(_xfdashboard_image_content_destroy_cache),
-							NULL);
+/* Get image from cache if available and take extra reference */
+static XfdashboardImageContent* _xfdashboard_image_content_get_cached_image(const gchar *inKey)
+{
+	XfdashboardImageContent		*image;
+
+	/* If no key is given the image is not stored */
+	if(!inKey || *inKey==0) return(NULL);
+
+	/* If we have no hash table, no image is cached */
+	if(!_xfdashboard_image_content_cache) return(NULL);
+
+	/* Lookup key in cache and return image if found */
+	if(!g_hash_table_contains(_xfdashboard_image_content_cache, inKey)) return(NULL);
+
+	/* Get loaded image and reference it */
+	image=XFDASHBOARD_IMAGE_CONTENT(g_hash_table_lookup(_xfdashboard_image_content_cache, inKey));
+	g_object_ref(image);
+	XFDASHBOARD_DEBUG(image, IMAGES,
+						"Using cached image with key '%s' for '%s' - ref-count is now %d" ,
+						_xfdashboard_image_content_get_key_from_info(image->priv->imageInfo),
+						inKey,
+						G_OBJECT(image)->ref_count);
+
+	return(image);
+}
+
+/* Add image to cache */
+static void _xfdashboard_image_content_add_to_cache(XfdashboardImageContent *self)
+{
+	XfdashboardImageContentPrivate		*priv;
+	const gchar							*key;
+
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
+
+	priv=self->priv;
+
+	/* An image info must exist */
+	if(!priv->imageInfo)
+	{
+		g_critical("Image content has no image info, cannot add to cache");
+		return;
+	}
+
+	/* Create cache hashtable, if not available */
+	if(!_xfdashboard_image_content_cache) _xfdashboard_image_content_create_cache();
+
+	/* Get key from image info */
+	key=_xfdashboard_image_content_get_key_from_info(priv->imageInfo);
+
+	/* Store image in cache */
+	if(g_hash_table_contains(_xfdashboard_image_content_cache, key))
+	{
+		XfdashboardContent				*content;
+
+		g_critical("An image with key '%s' is already cache and will be replaced.", key);
+
+		/* Unreference current cached image */
+		content=XFDASHBOARD_CONTENT(g_hash_table_lookup(_xfdashboard_image_content_cache, key));
+		if(content)
+		{
+			g_object_unref(content);
+			XFDASHBOARD_DEBUG(self, IMAGES,
+								"Replacing image with key '%s' which had ref-count %u",
+								key,
+								G_OBJECT(content)->ref_count);
+		}
+	}
+
+	/* Store new image in cache */
+	g_hash_table_insert(_xfdashboard_image_content_cache, (gpointer)key, self);
+	XFDASHBOARD_DEBUG(self, IMAGES,
+						"Added image with key '%s' with ref-count %d",
+						key,
+						G_OBJECT(self)->ref_count);
 }
 
 /* Remove image from cache */
 static void _xfdashboard_image_content_remove_from_cache(XfdashboardImageContent *self)
 {
 	XfdashboardImageContentPrivate		*priv;
+	const gchar							*key;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
 
 	priv=self->priv;
 
-	/* Cannot remove image if cache was not set up yet */
+	/* Cannot remove image, if cache was not set up yet */
 	if(!_xfdashboard_image_content_cache) return;
+
+	/* Get key from image info */
+	key=_xfdashboard_image_content_get_key_from_info(priv->imageInfo);
 
 	/* Remove from cache */
 	XFDASHBOARD_DEBUG(self, IMAGES,
-						"Removing image '%s' with ref-count %d",
-						priv->key,
+						"Removing image with key '%s' with ref-count %d",
+						key,
 						G_OBJECT(self)->ref_count);
-	g_hash_table_remove(_xfdashboard_image_content_cache, priv->key);
+	g_hash_table_remove(_xfdashboard_image_content_cache, key);
 }
 
-/* Store image in cache */
-static void _xfdashboard_image_content_store_in_cache(XfdashboardImageContent *self, const gchar *inKey)
+/* Set texture at image content (but do not take a reference on the texture,
+ * just set it) and release any old texture set at image content currently.
+ */
+static void _xfdashboard_image_content_set_texture(XfdashboardImageContent *self,
+													GdkTexture *inTexture)
 {
-	XfdashboardImageContentPrivate		*priv;
+	XfdashboardImageContentPrivate			*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-	g_return_if_fail(inKey && *inKey!=0);
+	g_return_if_fail(GDK_IS_TEXTURE(inTexture));
 
 	priv=self->priv;
 
-	/* Create cache hashtable */
-	if(!_xfdashboard_image_content_cache) _xfdashboard_image_content_create_cache();
-
-	/* Set key */
-	if(priv->key)
+	/* Release any texture set currently at this image content */
+	if(priv->texture)
 	{
-		g_critical("Image has already key '%s' set and will be replaced with '%s'",
-					priv->key,
-					inKey);
-		g_free(priv->key);
-		priv->key=NULL;
-	}
-	priv->key=g_strdup(inKey);
-
-	/* Store image in cache */
-	if(g_hash_table_contains(_xfdashboard_image_content_cache, priv->key))
-	{
-		ClutterContent		*content;
-
-		g_critical("An image with key '%s' is already cache and will be replaced.", priv->key);
-
-		/* Unreference current cached image */
-		content=CLUTTER_CONTENT(g_hash_table_lookup(_xfdashboard_image_content_cache, inKey));
-		if(content)
-		{
-			g_object_unref(content);
-			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Replacing image '%s' which had ref-count %u",
-								priv->key,
-								G_OBJECT(content)->ref_count);
-		}
+		g_object_unref(priv->texture);
+		priv->texture=NULL;
 	}
 
-	/* Store new image in cache */
-	g_hash_table_insert(_xfdashboard_image_content_cache, priv->key, self);
-	XFDASHBOARD_DEBUG(self, IMAGES,
-						"Added image '%s' with ref-count %d",
-						priv->key,
-						G_OBJECT(self)->ref_count);
+	/* Set new texture if provided but do not take any reference on it */
+	if(inTexture)
+	{
+		priv->texture=inTexture;
+	}
 }
 
-/* Set an empty image of size 1x1 pixels (e.g. when loading asynchronously) */
-static void _xfdashboard_image_content_set_empty_image(XfdashboardImageContent *self)
+/* Set loading state and emit signal on load success or load failure (but not
+ * for 'loading')
+ */
+static void _xfdashboard_image_content_set_loading_state(XfdashboardImageContent *self,
+														XfdashboardImageContentLoadingState inState)
 {
-	static guchar		empty[]={ 0, 0, 0, 0xff };
+	XfdashboardImageContentPrivate			*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
 
-	clutter_image_set_data(CLUTTER_IMAGE(self),
-							empty,
-							COGL_PIXEL_FORMAT_RGBA_8888,
-							1, /* width */
-							1, /* height */
-							1, /* row-stride */
-							NULL);
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->loadState!=inState)
+	{
+		/* Set loading state and notify about property change */
+		priv->loadState=inState;
+
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardImageContentProperties[PROP_LOADING_STATE]);
+
+		/* Emit "loading-state-changed" signal if loading the content was
+		 * successful or has failed.
+		 */
+		if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS ||
+			priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED)
+		{
+			g_signal_emit(self, XfdashboardImageContentSignals[SIGNAL_LOADING_STATE_CHANGED], 0);
+
+			XFDASHBOARD_DEBUG(self, IMAGES,
+								"Loading image with key '%s' asynchronously %s",
+								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+								priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS ? "succeeded" : "failed");
+		}
+	}
 }
 
-/* Callback when loading icon asynchronously has finished */
-static void _xfdashboard_image_content_loading_async_callback(GObject *inSource, GAsyncResult *inResult, gpointer inUserData)
+/* Callback when loading texture asynchronously has finished */
+static void _xfdashboard_image_content_load_texture_async_callback(GObject *inSource,
+																	GAsyncResult *inResult,
+																	gpointer inUserData)
 {
-	XfdashboardImageContent				*self=XFDASHBOARD_IMAGE_CONTENT(inUserData);
-	XfdashboardImageContentPrivate		*priv=self->priv;
+	XfdashboardImageContent				*self;
+	XfdashboardImageContentPrivate		*priv;
 	GdkPixbuf							*pixbuf;
-	GError								*error=NULL;
+	GdkTexture							*texture;
+	GError								*error;
+	XfdashboardImageContentLoadingState	loadingState;
 
-	priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY;
+	self=XFDASHBOARD_IMAGE_CONTENT(inUserData);
+	priv=self->priv;
+	error=NULL;
+
+	/* Assume loading was successful. If not, this value will be changed before
+	 * property changed notification is sent.
+	 */
+	loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS;
 
 	/* Get pixbuf loaded */
 	pixbuf=gdk_pixbuf_new_from_stream_finish(inResult, &error);
-	if(pixbuf)
+	if(!pixbuf || error)
 	{
-		/* Set image data into content */
-		if(!clutter_image_set_data(CLUTTER_IMAGE(self),
-									gdk_pixbuf_get_pixels(pixbuf),
-									gdk_pixbuf_get_has_alpha(pixbuf) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-									gdk_pixbuf_get_width(pixbuf),
-									gdk_pixbuf_get_height(pixbuf),
-									gdk_pixbuf_get_rowstride(pixbuf),
-									&error))
+		g_warning("Failed to load pixbuf for image with key '%s': %s",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+					error ? error->message : "Unknown error");
+		if(error)
 		{
-			g_warning("Failed to load image data into content for key '%s': %s",
-						priv->key ? priv->key : "<nil>",
-						error ? error->message : "Unknown error");
-			if(error)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
-
-			/* Set failed state and empty image */
-			_xfdashboard_image_content_set_empty_image(self);
-			priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED;
+			g_error_free(error);
+			error=NULL;
 		}
+
+		/* Set failed state first and empty image based on load state last */
+		loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
 	}
 		else
 		{
-			g_warning("Failed to load image for key '%s': %s",
-						priv->key ? priv->key : "<nil>",
-						error ? error->message : "Unknown error");
-			if(error)
+			/* Get texture from pixbuf loaded */
+			texture=gdk_texture_new_for_pixbuf(pixbuf);
+			if(texture)
 			{
-				g_error_free(error);
-				error=NULL;
+				/* Set new texture */
+				_xfdashboard_image_content_set_texture(self, texture);
 			}
+				else
+				{
+					g_critical("Could not create texture from pixbuf for image with key '%s': %s",
+								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+								error ? error->message : "Unknown error");
 
-			/* Set failed state and empty image */
-			_xfdashboard_image_content_set_empty_image(self);
-			priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED;
+					/* Set failed state first and empty image based on load state last */
+					loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
+				}
 		}
 
 	/* Release allocated resources */
 	if(pixbuf) g_object_unref(pixbuf);
 
-	/* Emit "loaded" signal if loading was successful ... */
-	if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY)
-	{
-		g_signal_emit(self, XfdashboardImageContentSignals[SIGNAL_LOADED], 0);
-		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Successfully loaded image for key '%s' asynchronously",
-							priv->key ? priv->key : "<nil>");
-	}
-		/* ... or emit "loading-failed" signal if loading has failed. */
-		else
-		{
-			g_signal_emit(self, XfdashboardImageContentSignals[SIGNAL_LOADING_FAILED], 0);
-			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Failed to load image for key '%s' asynchronously",
-								priv->key ? priv->key : "<nil>");
-		}
+	/* Set loading state */
+	_xfdashboard_image_content_set_loading_state(self, loadingState);
+
+	/* Any texture (loaded or empty) is available now, so invalidate content to
+	 * notify all signal handler that it this image changed and should be drawn.
+	 */
+	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
 
 	/* Now release the extra reference we took to keep this instance alive
 	 * while loading asynchronously.
@@ -365,956 +600,861 @@ static void _xfdashboard_image_content_loading_async_callback(GObject *inSource,
 	g_object_unref(self);
 }
 
-/* Load image from file */
-static void _xfdashboard_image_content_load_from_file(XfdashboardImageContent *self)
+/* Callback when loading texture of a themed icon asynchronously has finished */
+static void _xfdashboard_image_content_load_texture_async_callback_themed_icon(GObject *inSource,
+																				GAsyncResult *inResult,
+																				gpointer inUserData)
 {
-	XfdashboardImageContentPrivate		*priv;
-	gchar								*lookupFilename;
-	gchar								*filename;
+	XfdashboardImageContentPrivate						*priv;
+	GdkPixbuf											*pixbuf;
+	GdkTexture											*texture;
+	GError												*error;
+	XfdashboardImageContentLoadingState					loadingState;
+	XfdashboardImageContentThemedIconAsyncCallbackData	*asyncData;
 
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
+	asyncData=(XfdashboardImageContentThemedIconAsyncCallbackData*)inUserData;
+	priv=asyncData->self->priv;
+	error=NULL;
+	texture=NULL;
 
-	priv=self->priv;
-	filename=NULL;
-
-	/* Check if type of image is valid and all needed parameters are set */
-	g_return_if_fail(priv->type==XFDASHBOARD_IMAGE_TYPE_FILE);
-	g_return_if_fail(priv->iconName);
-	g_return_if_fail(priv->iconSize>0);
-
-	/* If path of icon filename is relative build absolute path by prefixing theme path ... */
-	if(!g_path_is_absolute(priv->iconName))
-	{
-		XfdashboardTheme				*theme;
-		const gchar						*themePath;
-
-		/* Get theme path */
-		theme=xfdashboard_core_get_theme(NULL);
-		g_object_ref(theme);
-
-		themePath=xfdashboard_theme_get_path(theme);
-
-		/* Build absolute path from theme path and given relative path to icon */
-		lookupFilename=g_build_filename(themePath, priv->iconName, NULL);
-
-		/* Release allocated resources */
-		g_object_unref(theme);
-	}
-		/* ... otherwise it is an absolute path already so just copy it */
-		else lookupFilename=g_strdup(priv->iconName);
-
-	/* If file does not exists then load fallback icon */
-	if(!g_file_test(lookupFilename, G_FILE_TEST_EXISTS))
-	{
-		GtkIconInfo						*iconInfo;
-
-		g_warning("Icon file '%s' does not exist - trying fallback icon '%s'",
-					priv->iconName,
-					priv->missingIconName);
-
-		iconInfo=gtk_icon_theme_lookup_icon(priv->iconTheme,
-											priv->missingIconName,
-											priv->iconSize,
-#ifdef USE_GTK_BUILTIN_ICONS
-											GTK_ICON_LOOKUP_USE_BUILTIN);
-#else
-											0);
-#endif
-
-		if(!iconInfo)
-		{
-			g_error("Could not load fallback icon for file '%s'", priv->iconName);
-			_xfdashboard_image_content_set_empty_image(self);
-			g_free(lookupFilename);
-			return;
-		}
-
-		/* Check if have to use built-in GdkPixbuf for icon ... */
-		filename=g_strdup(gtk_icon_info_get_filename(iconInfo));
-#ifdef USE_GTK_BUILTIN_ICONS
-		if(!filename)
-		{
-			GdkPixbuf					*iconPixbuf;
-			GError						*error=NULL;
-
-			iconPixbuf=gtk_icon_info_get_builtin_pixbuf(iconInfo);
-			if(!clutter_image_set_data(CLUTTER_IMAGE(self),
-										gdk_pixbuf_get_pixels(iconPixbuf),
-										gdk_pixbuf_get_has_alpha(iconPixbuf) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-										gdk_pixbuf_get_width(iconPixbuf),
-										gdk_pixbuf_get_height(iconPixbuf),
-										gdk_pixbuf_get_rowstride(iconPixbuf),
-										&error))
-			{
-				g_warning("Failed to load image data into content for icon '%s': %s",
-							priv->iconName,
-							error ? error->message : "Unknown error");
-				if(error)
-				{
-					g_error_free(error);
-					error=NULL;
-				}
-			}
-				else
-				{
-					XFDASHBOARD_DEBUG(self, IMAGES,
-										"Loaded fallback icon for file '%s' from built-in pixbuf",
-										priv->iconName);
-				}
-
-			g_object_unref(iconPixbuf);
-		}
-#endif
-
-		/* Release allocated resources */
-		g_object_unref(iconInfo);
-	}
-		/* ... otherwise set up to load icon async */
-		else filename=g_strdup(lookupFilename);
-
-	/* Load image asynchronously if filename is given */
-	if(filename)
-	{
-		GFile						*file;
-		GInputStream				*stream;
-		GError						*error=NULL;
-
-		/* Create stream for loading async */
-		file=g_file_new_for_path(filename);
-		stream=G_INPUT_STREAM(g_file_read(file, NULL, &error));
-		if(!stream)
-		{
-			g_warning("Could not create stream for file '%s' of icon '%s': %s",
-						filename,
-						priv->iconName,
-						error ? error->message : "Unknown error");
-
-			if(error!=NULL)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
-
-			/* Release allocated resources */
-			g_object_unref(file);
-			g_free(lookupFilename);
-			g_free(filename);
-
-			return;
-		}
-
-		/* We are going to load the icon asynchronously. To keep this
-		 * image instance alive until async loading finishs and calls
-		 * the callback function we take an extra reference on this
-		 * instance. It will be release in callback function.
-		 */
-		gdk_pixbuf_new_from_stream_at_scale_async(stream,
-													priv->iconSize,
-													priv->iconSize,
-													TRUE,
-													NULL,
-													(GAsyncReadyCallback)_xfdashboard_image_content_loading_async_callback,
-													g_object_ref(self));
-
-		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Loading icon '%s' from file %s",
-							priv->iconName,
-							filename);
-
-		/* Release allocated resources */
-		g_object_unref(stream);
-		g_object_unref(file);
-		g_free(filename);
-	}
-
-	/* Release allocated resources */
-	g_free(lookupFilename);
-}
-
-/* Load image from icon theme */
-static gboolean _xfdashboard_image_content_load_from_icon_name_is_supported_suffix(GdkPixbufFormat *inFormat,
-																					const gchar *inExtension)
-{
-	gchar			**extensions, **entry;
-	gboolean		isSupported;
-
-	g_return_val_if_fail(inFormat, FALSE);
-	g_return_val_if_fail(inExtension && *inExtension=='.' && *(inExtension+1), FALSE);
-
-	/* Get extensions supported by gdk-pixbuf format */
-	extensions=gdk_pixbuf_format_get_extensions(inFormat);
-
-	/* Iterate through list of extensions supported by format and check
-	 * if any of them matches given extension.
+	/* Assume loading was successful. If not, this value will be changed before
+	 * property changed notification is sent.
 	 */
-	isSupported=FALSE;
-	for(entry=extensions; *entry && !isSupported; entry++)
+	loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS;
+
+	/* Get pixbuf loaded */
+	pixbuf=gdk_pixbuf_new_from_stream_finish(inResult, &error);
+	if(!pixbuf || error)
 	{
-		if(g_strcmp0(inExtension+1, *entry)==0)
+		g_warning("Failed to load pixbuf of themed icon of size %d for image with key '%s': %s",
+					asyncData->loadingSizeEntry ? asyncData->loadingSizeEntry->size : 0,
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+					error ? error->message : "Unknown error");
+		if(error)
 		{
-			isSupported=TRUE;
-			XFDASHBOARD_DEBUG(NULL, IMAGES,
-								"Extension '%s' is supported by '%s'",
-								inExtension+1,
-								gdk_pixbuf_format_get_description(inFormat));
+			g_error_free(error);
+			error=NULL;
 		}
+
+		/* Set failed state and empty image */
+		loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
 	}
-
-	/* Free allocated resources */
-	g_strfreev(extensions);
-
-	/* Return status if extension is known and supported */
-	return(isSupported);
-}
-
-static void _xfdashboard_image_content_load_from_icon_name(XfdashboardImageContent *self)
-{
-	XfdashboardImageContentPrivate		*priv;
-	GtkIconInfo							*iconInfo;
-	const gchar							*filename;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-
-	priv=self->priv;
-
-	/* Check if type of image is valid and all needed parameters are set */
-	g_return_if_fail(priv->type==XFDASHBOARD_IMAGE_TYPE_ICON_NAME);
-	g_return_if_fail(priv->iconName);
-	g_return_if_fail(priv->iconSize>0);
-
-	/* Get icon info for icon name */
-	iconInfo=gtk_icon_theme_lookup_icon(priv->iconTheme,
-										priv->iconName,
-										priv->iconSize,
-#ifdef USE_GTK_BUILTIN_ICONS
-										GTK_ICON_LOOKUP_USE_BUILTIN);
-#else
-										0);
-#endif
-
-	/* If we got no icon info but a filename (icon name with suffix like
-	 * .png etc.) was given, retry without file extension/suffix.
-	 */
-	if(!iconInfo)
-	{
-		gchar							*extensionPosition;
-
-		extensionPosition=g_strrstr(priv->iconName, ".");
-		if(extensionPosition)
+		else
 		{
-			gchar						*extension;
-			GSList						*supportedFormats, *entry;
-			GdkPixbufFormat				*format;
-			gboolean					isSupported;
-
-			/* Get suffix - the file extension */
-			extension=g_utf8_casefold(extensionPosition, -1);
-			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Checking if icon filename '%s' with suffix '%s' is supported by gdk-pixbuf",
-								priv->iconName,
-								extensionPosition);
-
-			/* Get all formats supported by gdk-pixbuf and check if
-			 * suffix matches any of them.
-			 */
-			isSupported=FALSE;
-			supportedFormats=gdk_pixbuf_get_formats();
-			for(entry=supportedFormats; entry && !isSupported; entry=g_slist_next(entry))
+			/* Get texture from pixbuf loaded */
+			texture=gdk_texture_new_for_pixbuf(pixbuf);
+			if(texture)
 			{
-				format=(GdkPixbufFormat*)entry->data;
-
-				if(_xfdashboard_image_content_load_from_icon_name_is_supported_suffix(format, extension))
+				/* Set new texture if no default texture was set yet as it is
+				 * used as fallback texture but it is of  default size.
+				 */
+				if(!priv->texture || asyncData->isDefault)
 				{
-					isSupported=TRUE;
+					/* Take reference on default texture to avoid getting it
+					 * release at end of this function.
+					 */
+					g_object_ref(texture);
+
+					/* Set new texture as default texture */
+					_xfdashboard_image_content_set_texture(asyncData->self, texture);
 				}
-			}
-			g_slist_free(supportedFormats);
 
-			/* If extension is supported truncate filename by extension
-			 * and try again to retrieve icon info.
-			 */
-			if(isSupported)
-			{
-				gchar					*iconName;
-
-				/* Get icon name from icon filename without extension */
-				iconName=g_strndup(priv->iconName, extensionPosition-priv->iconName);
-
-				/* Try to get icon info for this icon name */
-				iconInfo=gtk_icon_theme_lookup_icon(priv->iconTheme,
-													iconName,
-													priv->iconSize,
-#ifdef USE_GTK_BUILTIN_ICONS
-													GTK_ICON_LOOKUP_USE_BUILTIN);
-#else
-													0);
-#endif
-
-				if(!iconInfo)
+				/* Set new texture at sized texture of loaded size */
+				if(asyncData->loadingSizeEntry)
 				{
-					g_warning("Could not lookup icon name '%s' for icon '%s'",
-								iconName,
-								priv->iconName);
-				}
-					else
+					/* Release extra reference we took on default texture */
+					if(asyncData->loadingSizeEntry->texture)
 					{
-						XFDASHBOARD_DEBUG(self, IMAGES,
-											"Extension '%s' is supported and loaded icon name '%s' for icon '%s'",
-											extension,
-											iconName,
-											priv->iconName);
+						g_object_unref(asyncData->loadingSizeEntry->texture);
 					}
 
-				/* Release allocated resources */
-				g_free(iconName);
+					/* Set new texture */
+					asyncData->loadingSizeEntry->texture=g_object_ref(texture);
+				}
+
+				/* Set new texture at sized texture of requested size */
+				if(asyncData->requestedSizeEntry)
+				{
+					/* Release extra reference we took on default texture */
+					if(asyncData->requestedSizeEntry->texture)
+					{
+						g_object_unref(asyncData->requestedSizeEntry->texture);
+					}
+
+					/* Set new texture */
+					asyncData->requestedSizeEntry->texture=g_object_ref(texture);
+				}
 			}
 				else
 				{
-					XFDASHBOARD_DEBUG(self, IMAGES,
-										"Extension '%s' is not supported by gdk-pixbuf",
-										extension);
+					g_critical("Could not create texture from pixbuf of themed icon of size %d for image with key '%s': %s",
+								asyncData->loadingSizeEntry ? asyncData->loadingSizeEntry->size : 0,
+								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+								error ? error->message : "Unknown error");
+
+					/* Set failed state and ensure empty image */
+					loadingState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED;
 				}
-
-			/* Release allocated resources */
-			g_free(extension);
-		}
-	}
-
-	/* If we got no icon info we try to fallback icon next */
-	if(!iconInfo)
-	{
-		g_warning("Could not lookup themed icon '%s' - trying fallback icon '%s'",
-					priv->iconName,
-					priv->missingIconName);
-
-		iconInfo=gtk_icon_theme_lookup_icon(priv->iconTheme,
-											priv->missingIconName,
-											priv->iconSize,
-											GTK_ICON_LOOKUP_USE_BUILTIN);
-	}
-
-	/* If we still got no icon info then we cannot load icon at all */
-	if(!iconInfo)
-	{
-		g_warning("Could not lookup fallback icon '%s' for icon '%s'",
-					priv->missingIconName,
-					priv->iconName);
-		return;
-	}
-
-	/* Check if have to use built-in GdkPixbuf for icon ... */
-	filename=gtk_icon_info_get_filename(iconInfo);
-#ifdef USE_GTK_BUILTIN_ICONS
-	if(!filename)
-	{
-		GdkPixbuf						*iconPixbuf;
-		GError							*error=NULL;
-
-		iconPixbuf=gtk_icon_info_get_builtin_pixbuf(iconInfo);
-		if(!clutter_image_set_data(CLUTTER_IMAGE(self),
-									gdk_pixbuf_get_pixels(iconPixbuf),
-									gdk_pixbuf_get_has_alpha(iconPixbuf) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-									gdk_pixbuf_get_width(iconPixbuf),
-									gdk_pixbuf_get_height(iconPixbuf),
-									gdk_pixbuf_get_rowstride(iconPixbuf),
-									&error))
-		{
-			g_warning("Failed to load image data into content for icon '%s': %s",
-						priv->iconName,
-						error ? error->message : "Unknown error");
-			if(error)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
-		}
-			else
-			{
-				XFDASHBOARD_DEBUG(self, IMAGES,
-									"Loaded image data into content for icon '%s' from built-in pixbuf",
-									priv->iconName);
-			}
-
-		g_object_unref(iconPixbuf);
-	}
-		/* ... otherwise set up to load icon async */
-		else
-#endif
-		{
-			GFile						*file;
-			GInputStream				*stream;
-			GError						*error=NULL;
-
-			/* Create stream for loading async */
-			file=g_file_new_for_path(filename);
-			stream=G_INPUT_STREAM(g_file_read(file, NULL, &error));
-			if(!stream)
-			{
-				g_warning("Could not create stream for icon file %s of icon '%s': %s",
-							filename,
-							priv->iconName,
-							error ? error->message : "Unknown error");
-
-				if(error!=NULL)
-				{
-					g_error_free(error);
-					error=NULL;
-				}
-
-				/* Release allocated resources */
-				g_object_unref(file);
-
-				return;
-			}
-
-			/* We are going to load the icon asynchronously. To keep this
-			 * image instance alive until async loading finishs and calls
-			 * the callback function we take an extra reference on this
-			 * instance. It will be release in callback function.
-			 */
-			gdk_pixbuf_new_from_stream_at_scale_async(stream,
-														priv->iconSize,
-														priv->iconSize,
-														TRUE,
-														NULL,
-														(GAsyncReadyCallback)_xfdashboard_image_content_loading_async_callback,
-														g_object_ref(self));
-
-			/* Release allocated resources */
-			g_object_unref(stream);
-			g_object_unref(file);
-
-			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Loading icon '%s' from icon file %s",
-								priv->iconName,
-								filename);
 		}
 
 	/* Release allocated resources */
-	g_object_unref(iconInfo);
+	if(texture) g_object_unref(texture);
+	if(pixbuf) g_object_unref(pixbuf);
+
+	/* Only set loading state if this texture is the default one */
+	if(asyncData->isDefault)
+	{
+		_xfdashboard_image_content_set_loading_state(asyncData->self, loadingState);
+	}
+	XFDASHBOARD_DEBUG(asyncData->self, IMAGES,
+						"Loading image of themed icon of size %d (requested size %d) for image with key '%s' asynchronously %s",
+						asyncData->loadingSizeEntry ? asyncData->loadingSizeEntry->size : 0,
+						asyncData->requestedSizeEntry ? asyncData->requestedSizeEntry->size : 0,
+						_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+						loadingState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS ? "succeeded" : "failed");
+
+	/* Any texture (loaded or empty) is available now, so invalidate content to
+	 * notify all signal handler that it this image changed and should be drawn.
+	 */
+	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(asyncData->self));
+
+	/* Now release the user data containing information aboud this object
+	 * instance and the sizes. Do not forget to release the extra reference we
+	 * took to keep this instance alive while loading asynchronously.
+	 */
+	g_object_unref(asyncData->self);
+	g_slice_free(XfdashboardImageContentThemedIconAsyncCallbackData, asyncData);
 }
 
-/* Load image from GIcon */
-static void _xfdashboard_image_content_load_from_gicon(XfdashboardImageContent *self)
+/* Callback when loading texture of a pixbuf asynchronously has finished */
+static void _xfdashboard_image_content_load_texture_async_callback_pixbuf(GObject *inSourceObject,
+																			GAsyncResult *inAsyncResult,
+																			gpointer inUserData)
 {
-	XfdashboardImageContentPrivate		*priv;
-	GtkIconInfo							*iconInfo;
-	const gchar							*filename;
+	XfdashboardImageContent					*self;
 
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inSourceObject));
+
+	self=XFDASHBOARD_IMAGE_CONTENT(inSourceObject);
+
+	/* As the texture could be set up directly, we can set loading state to
+	 * 'loaded' directly which will emit the 'loaded' signal. And we can and
+	 * should also invalidate the content now to notify all signal handlers that
+	 * this image changed and should be drawn because maybe no other invalidate
+	 * signals for this image may be emitted.
+	 */
+	_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS);
+	xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
+}
+
+/* Load image texture from pixbuf */
+static void _xfdashboard_image_content_load_texture_from_pixbuf_thread(GTask *inTask,
+																		gpointer inSourceObject,
+																		gpointer inTaskData,
+																		GCancellable *inCancellable)
+{
+	XfdashboardImageContent					*self;
+	GdkTexture								*texture;
+	GdkPixbuf								*pixbuf;
+
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inSourceObject));
+	g_return_if_fail(GDK_IS_PIXBUF(inTaskData));
+
+	self=XFDASHBOARD_IMAGE_CONTENT(inSourceObject);
+	pixbuf=GDK_PIXBUF(inTaskData);
+
+	/* Pixbufs are already loaded usually, so create the texture directly */
+	texture=gdk_texture_new_for_pixbuf(pixbuf);
+	_xfdashboard_image_content_set_texture(self, texture);
+}
+
+static gboolean _xfdashboard_image_content_load_texture_from_pixbuf(XfdashboardImageContent *self,
+																	GdkPixbuf *inPixbuf)
+{
+	GTask									*task;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), FALSE);
+	g_return_val_if_fail(GDK_IS_PIXBUF(inPixbuf), FALSE);
+
+	/* Although pixbufs are already loaded, create the texture asynchronously,
+	 * because it may be big and needs longer to create the texture and the
+	 * signals for loading and invalidation may be emitted only once while this
+	 * image content is drawn. Then the texture was not available and is not
+	 * drawn and the signals are not emitted (again) to redraw this content when
+	 * the texture is available. When loading asynchronously the signals are
+	 * emitted later, after drawing this image content when the texture was not
+	 * available, and then (if connected to the signals) the texture is created
+	 * to draw it again.
+	 */
+	task=g_task_new(self, NULL, (GAsyncReadyCallback)_xfdashboard_image_content_load_texture_async_callback_pixbuf, NULL);
+	g_task_set_task_data(task, g_object_ref(inPixbuf), g_object_unref);
+	g_task_run_in_thread(task, (GTaskThreadFunc)_xfdashboard_image_content_load_texture_from_pixbuf_thread);
+	g_object_unref(task);
+
+	/* Set up done successfully, so return TRUE */
+	return(TRUE);
+}
+
+/* Load image texture from themed icon */
+static gboolean _xfdashboard_image_content_load_texture_from_themed_icon(XfdashboardImageContent *self,
+																			GThemedIcon *inIcon,
+																			gint inRequestedSize)
+{
+	XfdashboardImageContentPrivate						*priv;
+	GtkIconTheme										*iconTheme;
+	GtkIconPaintable									*iconPaintable;
+	GFile												*iconFile;
+	gchar												*filename;
+	GInputStream										*stream;
+	GError												*error;
+	gint												loadingSize;
+	XfdashboardImageContentThemedIconAsyncCallbackData	*asyncData;
+	XfdashboardImageContentSizedTexture					*loadingSizeEntry;
+	XfdashboardImageContentSizedTexture					*requestedSizeEntry;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), FALSE);
+	g_return_val_if_fail(G_IS_THEMED_ICON(inIcon), FALSE);
+	g_return_val_if_fail(inRequestedSize>0, FALSE);
 
 	priv=self->priv;
+	error=NULL;
+	asyncData=NULL;
+	loadingSizeEntry=NULL;
+	requestedSizeEntry=NULL;
 
-	/* Check if type of image is valid and all needed parameters are set */
-	g_return_if_fail(priv->type==XFDASHBOARD_IMAGE_TYPE_GICON);
-	g_return_if_fail(priv->gicon);
-	g_return_if_fail(priv->iconSize>0);
+	/* Get current icon theme */
+	iconTheme=gtk_icon_theme_get_for_display(gdk_display_get_default());
 
-	/* Get icon info for icon name */
-	iconInfo=gtk_icon_theme_lookup_by_gicon(priv->iconTheme,
-											priv->gicon,
-											priv->iconSize,
-#ifdef USE_GTK_BUILTIN_ICONS
-											GTK_ICON_LOOKUP_USE_BUILTIN);
-#else
-											0);
-#endif
-
-	/* If we got no icon info we try to fallback icon next */
-	if(!iconInfo)
+	/* Check if icon theme has the themed icon to load */
+	if(!gtk_icon_theme_has_gicon(iconTheme, G_ICON(inIcon)))
 	{
-		g_warning("Could not lookup gicon '%s'", g_icon_to_string(priv->gicon));
+		g_warning("Icon theme has no themed icon for image with key '%s'",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
 
-		iconInfo=gtk_icon_theme_lookup_icon(priv->iconTheme,
-											priv->missingIconName,
-											priv->iconSize,
-											GTK_ICON_LOOKUP_USE_BUILTIN);
+		return(FALSE);
 	}
 
-	/* If we still got no icon info then we cannot load icon at all */
-	if(!iconInfo)
+	/* Get icon file to load for themed icon by lookup in icon theme and
+	 * determine its size.
+	 */
+	iconTheme=gtk_icon_theme_get_for_display(gdk_display_get_default());
+	iconPaintable=gtk_icon_theme_lookup_by_gicon(iconTheme,
+													G_ICON(inIcon),
+													inRequestedSize,
+													gtk_widget_get_default_direction(),
+													1,
+													0);
+	if(!iconPaintable)
 	{
-		g_error("Could not lookup fallback icon for gicon '%s'", g_icon_to_string(priv->gicon));
-		return;
+		g_warning("Could not lookup theme icon for image with key '%s'",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
+
+		return(FALSE);
 	}
 
-	/* Check if have to use built-in GdkPixbuf for icon ... */
-	filename=gtk_icon_info_get_filename(iconInfo);
-#ifdef USE_GTK_BUILTIN_ICONS
-	if(!filename)
+	iconFile=gtk_icon_paintable_get_file(iconPaintable);
+	if(!iconFile)
 	{
-		GdkPixbuf						*iconPixbuf;
-		GError							*error=NULL;
+		g_critical("Could not get file for theme icon of image with key '%s'",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
 
-		iconPixbuf=gtk_icon_info_get_builtin_pixbuf(iconInfo);
-		if(!clutter_image_set_data(CLUTTER_IMAGE(self),
-									gdk_pixbuf_get_pixels(iconPixbuf),
-									gdk_pixbuf_get_has_alpha(iconPixbuf) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-									gdk_pixbuf_get_width(iconPixbuf),
-									gdk_pixbuf_get_height(iconPixbuf),
-									gdk_pixbuf_get_rowstride(iconPixbuf),
-									&error))
+		/* Release allocated resources */
+		if(iconPaintable) g_object_unref(iconPaintable);
+
+		return(FALSE);
+	}
+
+	/* Determine size of texture to load. Check if we have loaded the texture
+	 * at this size already, then we do not need to load this texture again and
+	 * we can just reference this loaded texture for the requested size.
+	 */
+	loadingSize=gdk_paintable_get_intrinsic_width(GDK_PAINTABLE(iconPaintable));
+	loadingSize=MAX(loadingSize, gdk_paintable_get_intrinsic_height(GDK_PAINTABLE(iconPaintable)));
+
+	loadingSizeEntry=_xfdashboard_image_content_get_sized_texture(self, loadingSize);
+	if(loadingSizeEntry)
+	{
+		/* If loading size and requested size are equal, do not add a new sized
+		 * texture entry and also do not invalidate content as all was
+		 * done already, just return TRUE.
+		 */
+		if(loadingSizeEntry->size==inRequestedSize)
 		{
-			g_warning("Failed to load image data into content for gicon '%s': %s",
-						g_icon_to_string(priv->gicon),
-						error ? error->message : "Unknown error");
-			if(error)
-			{
-				g_error_free(error);
-				error=NULL;
-			}
+			/* Release allocated resources */
+			if(iconPaintable) g_object_unref(iconPaintable);
+			if(iconFile) g_object_unref(iconFile);
+
+			return(TRUE);
 		}
-			else
-			{
-				XFDASHBOARD_DEBUG(self, IMAGES,
-									"Loaded image data into content for gicon '%s' from built-in pixbuf",
-									g_icon_to_string(priv->gicon));
-			}
 
-		g_object_unref(iconPixbuf);
+		/* Create and add sized texture for requested size and reference already
+		 * loaded texture at loading size.
+		 */
+		requestedSizeEntry=g_slice_new0(XfdashboardImageContentSizedTexture);
+		requestedSizeEntry->size=inRequestedSize;
+		requestedSizeEntry->texture=g_object_ref(loadingSizeEntry->texture);
+
+		priv->sizedTextures=g_slist_prepend(priv->sizedTextures, requestedSizeEntry);
+
+		/* Release allocated resources */
+		if(iconPaintable) g_object_unref(iconPaintable);
+		if(iconFile) g_object_unref(iconFile);
+
+		XFDASHBOARD_DEBUG(self, IMAGES,
+							"Referencing image with key '%s' of type 'icon' with size %d for requested size %d",
+							_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+							loadingSizeEntry->size,
+							inRequestedSize);
+
+		/* We could reference an available texture directly, so the texture in
+		 * requested size is available now and we can invalidate content to
+		 * notify all signal handler that it has changed and should be drawn.
+		 */
+		xfdashboard_content_invalidate(XFDASHBOARD_CONTENT(self));
+
+		/* Set up done successfully, so return TRUE */
+		return(TRUE);
 	}
-		/* ... otherwise set up to load icon async */
+
+	/* Get stream of image to load from */
+	stream=G_INPUT_STREAM(g_file_read(iconFile, NULL, &error));
+	if(!stream || error)
+	{
+		g_critical("Could not open stream for themed icon of image with key '%s': %s",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+					error ? error->message : "Unknown error");
+
+		/* Release allocated resources */
+		if(iconPaintable) g_object_unref(iconPaintable);
+		if(iconFile) g_object_unref(iconFile);
+		if(stream) g_object_unref(stream);
+		if(error) g_error_free(error);
+
+		return(FALSE);
+	}
+
+	filename=g_file_get_path(iconFile);
+
+	/* Create and add a sized texture entry for texture to be loaded at the size
+	 * it is loaded. Until texture is loaded, take a reference on the default
+	 * texture if it is available.
+	 */
+	loadingSizeEntry=g_slice_new0(XfdashboardImageContentSizedTexture);
+	loadingSizeEntry->size=loadingSize;
+	if(priv->texture) loadingSizeEntry->texture=g_object_ref(priv->texture);
+
+	priv->sizedTextures=g_slist_prepend(priv->sizedTextures, loadingSizeEntry);
+
+	/* Create and add a sized texture entry for texture to be loaded at the size
+	 * it is requested. Until texture is loaded, take a reference on the default
+	 * texture if it is available.
+	 */
+	if(inRequestedSize!=loadingSize)
+	{
+		requestedSizeEntry=g_slice_new0(XfdashboardImageContentSizedTexture);
+		requestedSizeEntry->size=inRequestedSize;
+		if(priv->texture) requestedSizeEntry->texture=g_object_ref(priv->texture);
+
+		priv->sizedTextures=g_slist_prepend(priv->sizedTextures, requestedSizeEntry);
+	}
+
+	/* Begin loading pixbuf asynchronously. Set up user data with information
+	 * about this image content, the requested size and the size being loaded.
+	 * If the sized texture entry for loading size is the first one in list,
+	 * set the default texture flag for this icon image content. But remember to
+	 * take extra reference on our image content instance to keep it alive
+	 * until loaded and callback is called.
+	 */
+	asyncData=g_slice_new0(XfdashboardImageContentThemedIconAsyncCallbackData);
+	asyncData->self=g_object_ref(self);
+	asyncData->requestedSizeEntry=requestedSizeEntry;
+	asyncData->loadingSizeEntry=loadingSizeEntry;
+	asyncData->isDefault=(priv->sizedTextures->data==loadingSizeEntry ? TRUE : FALSE);
+
+	if(_xfdashboard_image_content_is_scalable_file(filename))
+	{
+		gdk_pixbuf_new_from_stream_at_scale_async(stream,
+													loadingSizeEntry->size,
+													loadingSizeEntry->size,
+													TRUE,
+													NULL,
+													_xfdashboard_image_content_load_texture_async_callback_themed_icon,
+													asyncData);
+
+		XFDASHBOARD_DEBUG(self, IMAGES,
+							"Loading and scaling image with key '%s' of type 'icon' with size %d for requested size %d from file '%s'",
+							_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+							asyncData->loadingSizeEntry->size,
+							inRequestedSize,
+							filename);
+	}
 		else
-#endif
 		{
-			GFile						*file;
-			GInputStream				*stream;
-			GError						*error=NULL;
-
-			/* Create stream for loading async */
-			file=g_file_new_for_path(filename);
-			stream=G_INPUT_STREAM(g_file_read(file, NULL, &error));
-			if(!stream)
-			{
-				g_warning("Could not create stream for file %s of gicon '%s': %s",
-							filename,
-							g_icon_to_string(priv->gicon),
-							error ? error->message : "Unknown error");
-
-				if(error!=NULL)
-				{
-					g_error_free(error);
-					error=NULL;
-				}
-
-				/* Release allocated resources */
-				g_object_unref(file);
-
-				return;
-			}
-
-			/* We are going to load the icon asynchronously. To keep this
-			 * image instance alive until async loading finishs and calls
-			 * the callback function we take an extra reference on this
-			 * instance. It will be release in callback function.
-			 */
 			gdk_pixbuf_new_from_stream_async(stream,
 												NULL,
-												(GAsyncReadyCallback)_xfdashboard_image_content_loading_async_callback,
-												g_object_ref(self));
-
-			/* Release allocated resources */
-			g_object_unref(stream);
-			g_object_unref(file);
+												_xfdashboard_image_content_load_texture_async_callback_themed_icon,
+												asyncData);
 
 			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Loading gicon '%s' from file %s",
-								g_icon_to_string(priv->gicon),
+								"Loading image with key '%s' of type 'icon' with size %d for requested size %d from file '%s'",
+								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+								asyncData->loadingSizeEntry->size,
+								inRequestedSize,
 								filename);
 		}
 
 	/* Release allocated resources */
-	g_object_unref(iconInfo);
+	if(filename) g_free(filename);
+	if(iconPaintable) g_object_unref(iconPaintable);
+	if(iconFile) g_object_unref(iconFile);
+	if(stream) g_object_unref(stream);
+
+	/* Set up done successfully, so return TRUE */
+	return(TRUE);
 }
 
-/* Icon theme has changed */
-static void _xfdashboard_image_content_on_icon_theme_changed(XfdashboardImageContent *self,
-																gpointer inUserData)
+/* Load image texture from loadable icon */
+static gboolean _xfdashboard_image_content_load_texture_from_loadable_icon(XfdashboardImageContent *self,
+																			GLoadableIcon *inIcon)
 {
-	XfdashboardImageContentPrivate		*priv;
+	XfdashboardImageContentPrivate			*priv;
+	GInputStream							*stream;
+	GError									*error;
 
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), FALSE);
+	g_return_val_if_fail(G_IS_LOADABLE_ICON(inIcon), FALSE);
 
 	priv=self->priv;
+	error=NULL;
 
-	/* If icon has not been loaded yet then there is no need to do it now */
-	if(priv->loadState!=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY &&
-		priv->loadState!=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED) return;
-
-	/* Set empty image - just for the case loading failed at any point */
-	_xfdashboard_image_content_set_empty_image(self);
-
-	/* Reload image */
-	switch(priv->type)
+	/* Get stream of image to load from */
+	stream=g_loadable_icon_load(inIcon,
+								-1,
+								NULL,
+								NULL,
+								&error);
+	if(!stream || error)
 	{
-		case XFDASHBOARD_IMAGE_TYPE_NONE:
-			g_warning("Cannot load image '%s' without type", priv->key);
-			break;
+		g_critical("Could not open stream for image with key '%s': %s",
+					_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+					error ? error->message : "Unknown error");
 
-		case XFDASHBOARD_IMAGE_TYPE_FILE:
-			_xfdashboard_image_content_load_from_file(self);
-			break;
+		/* Release allocated resources */
+		if(stream) g_object_unref(stream);
+		if(error) g_error_free(error);
 
-		case XFDASHBOARD_IMAGE_TYPE_ICON_NAME:
-			_xfdashboard_image_content_load_from_icon_name(self);
-			break;
-
-		case XFDASHBOARD_IMAGE_TYPE_GICON:
-			_xfdashboard_image_content_load_from_gicon(self);
-			break;
-
-		default:
-			g_warning("Cannot load image '%s' of unknown type %d", priv->key, priv->type);
-			break;
+		return(FALSE);
 	}
+
+	/* Begin loading pixbuf asynchronously but remember to take extra reference
+	 * on our image content instance to keep it alive until loaded and
+	 * callback is called.
+	 */
+	gdk_pixbuf_new_from_stream_async(stream,
+										NULL,
+										_xfdashboard_image_content_load_texture_async_callback,
+										g_object_ref(self));
+	XFDASHBOARD_DEBUG(self, IMAGES,
+						"Loading image with key '%s' of type 'file'",
+						_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
+
+	/* Release allocated resources */
+	if(stream) g_object_unref(stream);
+
+	/* Set up done successfully, so return TRUE */
+	return(TRUE);
 }
 
-/* Setup image for loading icon from icon theme by name or absolute file name */
-static void _xfdashboard_image_content_setup_for_icon(XfdashboardImageContent *self,
-														const gchar *inIconName,
-														guint inSize)
+/* Load image texture */
+static void _xfdashboard_image_content_load_texture(XfdashboardImageContent *self)
 {
-	XfdashboardImageContentPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-	g_return_if_fail(inIconName && *inIconName);
-	g_return_if_fail(inSize>0);
-
-	priv=self->priv;
-
-	/* Image must not be setup already */
-	g_return_if_fail(priv->type==XFDASHBOARD_IMAGE_TYPE_NONE);
-
-	/* Determine type of image to load icon from absolute path or theme or file */
-	if(g_path_is_absolute(inIconName)) priv->type=XFDASHBOARD_IMAGE_TYPE_FILE;
-		else
-		{
-			XfdashboardTheme			*theme;
-			gchar						*iconFilename;
-
-			/* Build absolute path from theme path and given relative path to icon */
-			theme=xfdashboard_core_get_theme(NULL);
-			g_object_ref(theme);
-
-			iconFilename=g_build_filename(xfdashboard_theme_get_path(theme),
-											inIconName,
-											NULL);
-
-			/* Check if image at absolute path build from theme path and relative path exists */
-			if(g_file_test(iconFilename, G_FILE_TEST_EXISTS)) priv->type=XFDASHBOARD_IMAGE_TYPE_FILE;
-				else priv->type=XFDASHBOARD_IMAGE_TYPE_ICON_NAME;
-
-			/* Release allocated resources */
-			g_free(iconFilename);
-			g_object_unref(theme);
-		}
-
-	/* Set up image */
-	priv->iconName=g_strdup(inIconName);
-	priv->iconSize=inSize;
-}
-
-/* Setup image for loading icon from GIcon */
-static void _xfdashboard_image_content_setup_for_gicon(XfdashboardImageContent *self,
-														GIcon *inIcon,
-														guint inSize)
-{
-	XfdashboardImageContentPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-	g_return_if_fail(G_IS_ICON(inIcon));
-	g_return_if_fail(inSize>0);
-
-	priv=self->priv;
-
-	/* Image must not be setup already */
-	g_return_if_fail(priv->type==XFDASHBOARD_IMAGE_TYPE_NONE);
-
-	/* Set up image */
-	priv->type=XFDASHBOARD_IMAGE_TYPE_GICON;
-	priv->gicon=G_ICON(g_object_ref(inIcon));
-	priv->iconSize=inSize;
-}
-
-/* Load image */
-static void _xfdashboard_image_content_load(XfdashboardImageContent *self)
-{
-	XfdashboardImageContentPrivate		*priv;
+	XfdashboardImageContentPrivate			*priv;
+	GIcon									*icon;
+	gboolean 								setupSuccess;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
 
 	priv=self->priv;
 
-	/* If image is in state of getting loaded or finished loading then do nothing */
+	/* If image is in state of getting loaded or finished loading, do nothing */
 	if(priv->loadState!=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE) return;
+
+	/* Mark image being loaded and notify about property change */
+	_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADING);
 
 	XFDASHBOARD_DEBUG(self, IMAGES,
 						"Begin loading image with key '%s'",
-						priv->key);
+						_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
 
-	/* Mark image being loaded */
-	priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADING;
+	/* Load texture (order in if-else statements is important, e.g. a pixbuf
+	 * is also a loadable icon so we have to check for pixbufs first etc.)
+	 */
+	icon=xfdashboard_image_info_get_icon(priv->imageInfo);
+	setupSuccess=FALSE;
 
-	/* Set empty image - just for the case loading failed at any point */
-	_xfdashboard_image_content_set_empty_image(self);
-
-	/* Load icon */
-	switch(priv->type)
+	if(!icon)
 	{
-		case XFDASHBOARD_IMAGE_TYPE_NONE:
-			g_warning("Cannot load image '%s' without type", priv->key);
-			break;
+		/* Image info has no icon, so setting up this image content will be
+		 * successful (with an empty image) and we can also emit the 'loaded'
+		 * signal.
+		 */
+		setupSuccess=TRUE;
 
-		case XFDASHBOARD_IMAGE_TYPE_FILE:
-			_xfdashboard_image_content_load_from_file(self);
-			break;
+		_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS);
+	}
+		else if(GDK_IS_PIXBUF(icon))
+		{
+			setupSuccess=_xfdashboard_image_content_load_texture_from_pixbuf(self, GDK_PIXBUF(icon));
+		}
+		else if(G_IS_LOADABLE_ICON(icon))
+		{
+			setupSuccess=_xfdashboard_image_content_load_texture_from_loadable_icon(self, G_LOADABLE_ICON(icon));
+		}
+		else if(G_IS_THEMED_ICON(icon))
+		{
+			setupSuccess=_xfdashboard_image_content_load_texture_from_themed_icon(self,
+																					G_THEMED_ICON(icon),
+																					XFDASHBOARD_IMAGE_CONTENT_DEFAULT_THEMED_ICON_SIZE);
+		}
+		else
+		{
+			/* Show warning for unsupported icon/image types */
+			g_warning("Could not load image with key '%s': Unsupported image type %s",
+						_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+						G_OBJECT_TYPE_NAME(icon));
 
-		case XFDASHBOARD_IMAGE_TYPE_ICON_NAME:
-			_xfdashboard_image_content_load_from_icon_name(self);
-			break;
+			/* Ensure flag is set to failed setup state */
+			setupSuccess=FALSE;
+		}
 
-		case XFDASHBOARD_IMAGE_TYPE_GICON:
-			_xfdashboard_image_content_load_from_gicon(self);
-			break;
-
-		default:
-			g_warning("Cannot load image '%s' of unknown type %d", priv->key, priv->type);
-			break;
+	/* If setting up loading texture for image content failed, set loading
+	 * state to failed and keep the empty image we set up.
+	 */
+	if(!setupSuccess)
+	{
+		/* Set failed state and empty image */
+		_xfdashboard_image_content_set_loading_state(self, XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED);
 	}
 }
 
-/* Callback function for g_list_foreach() at list of known actors using this
- * image content. This callback function will only disconnect all signal handlers
- * connected by this image content.
- */
-static void _xfdashboard_image_content_disconnect_signals_handlers_from_actor(gpointer inData,
-																				gpointer inUserData)
+/* Set image info (can only be done once) */
+static void  _xfdashboard_image_content_set_image_info(XfdashboardImageContent *self,
+														XfdashboardImageInfo *inImageInfo)
 {
-	XfdashboardImageContent				*self;
-	ClutterActor						*actor;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inUserData));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inData));
-
-	self=XFDASHBOARD_IMAGE_CONTENT(inUserData);
-	actor=CLUTTER_ACTOR(inData);
-
-	/* Disconnect signal handlers */
-	g_signal_handlers_disconnect_by_data(actor, self);
-}
-
-/* An actor using this image as content was mapped or unmapped */
-static void _xfdashboard_image_content_on_actor_mapped(XfdashboardImageContent *self,
-														GParamSpec *inSpec,
-														gpointer inUserData)
-{
-	XfdashboardImageContentPrivate		*priv;
-	ClutterActor						*actor;
+	XfdashboardImageContentPrivate			*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-	g_return_if_fail(CLUTTER_IS_ACTOR(inUserData));
+	g_return_if_fail(inImageInfo);
 
 	priv=self->priv;
-	actor=CLUTTER_ACTOR(inUserData);
 
-	/* If actor was mapped then load image now and disconnect signal handlers
-	 * from all known actors using this image content.
-	 */
-	if(clutter_actor_is_mapped(actor))
+	/* This value can only be set once */
+	if(priv->imageInfo)
 	{
-		/* Remove signal handlers from all known actors using this image content */
-		g_list_foreach(priv->actors, _xfdashboard_image_content_disconnect_signals_handlers_from_actor, self);
-
-		/* Load image now */
-		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Image with key '%s' will be loaded now because actor %s@%p is mapped now",
-							priv->key,
-							actor ? G_OBJECT_TYPE_NAME(actor) : "<nil>",
-							actor);
-
-		_xfdashboard_image_content_load(self);
-	}
-}
-
-
-/* IMPLEMENTATION: ClutterContent */
-
-/* Image was attached to an actor */
-static void _xfdashboard_image_content_on_attached(ClutterContent *inContent,
-													ClutterActor *inActor,
-													gpointer inUserData)
-{
-	XfdashboardImageContent				*self;
-	XfdashboardImageContentPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inContent));
-	g_return_if_fail(!inActor || CLUTTER_IS_ACTOR(inActor));
-
-	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
-	priv=self->priv;
-
-	/* If we got an actor then add it to list of actors known to have this image
-	 * attached.
-	 */
-	if(inActor &&
-		CLUTTER_IS_ACTOR(inActor))
-	{
-		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Attached image with key '%s' to %s actor %s@%p",
-							priv->key,
-							(inActor && clutter_actor_is_mapped(inActor)) ? "mapped" : "unmapped",
-							inActor ? G_OBJECT_TYPE_NAME(inActor) : "<nil>",
-							inActor);
-
-		/* Add actor to list of known actors using this image content. Avoid
-		 * duplicates in this list although it should never happen.
-		 */
-		if(!g_list_find(priv->actors, inActor))
-		{
-			priv->actors=g_list_prepend(priv->actors, inActor);
-		}
-	}
-
-	/* If image is being loaded then do nothing */
-	if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADING) return;
-
-	/* Check if image was already loaded then emit signal
-	 * appropiate for last load status.
-	 */
-	if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY ||
-		priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED)
-	{
-		/* Emit "loaded" signal if loading was successful ... */
-		if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_SUCCESSFULLY)
-		{
-			g_signal_emit(self, XfdashboardImageContentSignals[SIGNAL_LOADED], 0);
-		}
-			/* ... or emit "loading-failed" signal if loading has failed. */
-			else
-			{
-				g_signal_emit(self, XfdashboardImageContentSignals[SIGNAL_LOADING_FAILED], 0);
-			}
-
+		g_critical("Cannot set image info with key '%s' because image content was already set up for key '%s'",
+					xfdashboard_image_info_get_key(inImageInfo),
+					xfdashboard_image_info_get_key(priv->imageInfo));
 		return;
 	}
 
-	/* If we got an actor then check if it is mapped. If it is not mapped then
-	 * connect a signal handler to get notified when the actor is mapped. If the
-	 * actor is mapped then call the signal handler directly. The signal handler
-	 * called, either when the actor is mapped or called directly, will load the
-	 * image.
-	 */
-	if(inActor &&
-		CLUTTER_IS_ACTOR(inActor))
-	{
-		/* If actor is not mapped then connect signal handler and return here
-		 * as the signal handler will load the image once the actor was mapped.
-		 */
-		if(!clutter_actor_is_mapped(inActor))
-		{
-			g_signal_connect_swapped(inActor,
-										"notify::mapped",
-										G_CALLBACK(_xfdashboard_image_content_on_actor_mapped),
-										self);
+	/* Set image info */
+	priv->imageInfo=xfdashboard_image_info_ref(inImageInfo);
 
-			return;
-		}
-	}
-
-	/* If we get here then either the actor is mapped or we got not an actor at
-	 * all, so start loading image now. Otherwise it will never get loaded.
-	 */
-	XFDASHBOARD_DEBUG(self, IMAGES,
-						"Attached image with key '%s' need to get loaded immediately",
-						priv->key);
-	_xfdashboard_image_content_load(self);
+	/* Add this image content to cache */
+	_xfdashboard_image_content_add_to_cache(self);
 }
 
-/* Image was detached from an actor */
-static void _xfdashboard_image_content_on_detached(ClutterContent *inContent,
-													ClutterActor *inActor,
-													gpointer inUserData)
+/* Callback called (preferred as last signal handler) when core shuts down to
+ * destroy cache, clean up global allocated resources, etc.
+ */
+static void _xfdashboard_image_content_on_core_shutdown_final(XfdashboardCore *inCore, gpointer inUserData)
+{
+	/* Disconnect application "shutdown" signal handler */
+	g_signal_handler_disconnect(inCore, _xfdashboard_image_content_core_shutdown_signalID);
+	_xfdashboard_image_content_core_shutdown_signalID=0;
+
+	/* Destroy cache */
+	_xfdashboard_image_content_destroy_cache();
+
+	/* Clean up global list with scalable file extensions */
+	if(_xfdashboard_image_content_scalable_extensions)
+	{
+		g_slist_free_full(_xfdashboard_image_content_scalable_extensions, (GDestroyNotify)g_free);
+		_xfdashboard_image_content_scalable_extensions=NULL;
+	}
+}
+
+/* Callback called on this image content when core shuts down to prepare this
+ * object instance for disposal.
+ */
+static void _xfdashboard_image_content_on_core_shutdown(XfdashboardImageContent *self, gpointer inUserData)
+{
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
+
+	/* Remove toggle ref which causes disposal of object immediately usually */
+	g_object_remove_toggle_ref(G_OBJECT(self),
+								_xfdashboard_image_content_on_reap_toggle_ref_changed,
+								self);
+}
+
+/* Callback called when last reference (except the reference took by toggle ref)
+ * was removed.
+ */
+static void _xfdashboard_image_content_on_reap_toggle_ref_changed(gpointer inUserData,
+																	GObject *inObject,
+																	gboolean isLastRef)
 {
 	XfdashboardImageContent				*self;
 	XfdashboardImageContentPrivate		*priv;
+	XfdashboardCore						*core;
 
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inContent));
-	g_return_if_fail(!inActor || CLUTTER_IS_ACTOR(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inObject));
+
+	self=XFDASHBOARD_IMAGE_CONTENT(inObject);
+	priv=self->priv;
+
+	/* If this is the last reference to this image content, then set up timeout
+	 * source to destroy this object instance finally if not re-used and core
+	 * is not shutting down.
+	 */
+	if(isLastRef)
+	{
+		/* Get core instance */
+		core=xfdashboard_core_get_default();
+
+		/* If core is shutting down, do not add reap timeout but remove toggle
+		 * ref which causes this object instance to be disposed immediately.
+		 */
+		if(xfdashboard_core_is_quitting(core))
+		{
+			/* Remove toggle ref which causes disposal of object immediately */
+			g_object_remove_toggle_ref(G_OBJECT(self),
+										_xfdashboard_image_content_on_reap_toggle_ref_changed,
+										self);
+		}
+			/* But if core is still running, add a reap timeout which will
+			 * remove the toggle ref if not removed before it reaches timeout.
+			 */
+			else if(!priv->reapTimeoutID)
+			{
+				priv->reapTimeoutID=g_timeout_add_seconds_full(G_PRIORITY_HIGH_IDLE,
+																	5 /* XFDASHBOARD_IMAGE_CONTENT_DESTROY_TIMEOUT */,
+																	_xfdashboard_image_content_on_reap_timeout_reached,
+																	self,
+																	NULL);
+			}
+	}
+		/* If this is not the last reference, then this image content was
+		 * re-used before the reap timeout was reached, remove timeout source.
+		 */
+		else
+		{
+			/* Remove reap timeout to keep toggle ref and this image content
+			 * alive.
+			 */
+			if(priv->reapTimeoutID)
+			{
+				g_source_remove(priv->reapTimeoutID);
+				priv->reapTimeoutID=0;
+			}
+		}
+}
+
+/* Callback called when timeout of reap timeout source was reached */
+static gboolean _xfdashboard_image_content_on_reap_timeout_reached(gpointer inUserData)
+{
+	XfdashboardImageContent				*self;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inUserData), G_SOURCE_REMOVE);
+
+	self=XFDASHBOARD_IMAGE_CONTENT(inUserData);
+
+	/* Remove toggle ref to detect destruction of this object instance which
+	 * will cause this object instance to be disposed finally.
+	 */
+	g_object_remove_toggle_ref(G_OBJECT(self), _xfdashboard_image_content_on_reap_toggle_ref_changed, self);
+
+	/* Remove this source as all was done */
+	return(G_SOURCE_REMOVE);
+}
+
+
+/* IMPLEMENTATION: XfdashboardContent */
+
+/* Get preferred size of content */
+static gboolean _xfdashboard_image_content_content_iface_get_preferred_size(XfdashboardContent *inContent,
+																			gint inWidth,
+																			gint inHeight,
+																			gint *outPreferredWidth,
+																			gint *outPreferredHeight)
+{
+	XfdashboardImageContent					*self;
+	XfdashboardImageContentPrivate			*priv;
+	gint									iconSize;
+	XfdashboardImageContentSizedTexture		*entry;
+	gint									w, h;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_CONTENT(inContent), FALSE);
 
 	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
 	priv=self->priv;
 
+	/* We return at least an image size of 1x1 pixels if we have no texture */
+	w=h=1;
 
-	/* Remove actor from list of actors known to have this image attached and
-	 * disconnect signal handlers.
+	/* If image type is icon, then we have to check if a sized texture for
+	 * icon size (determined from requested width and height) exists and get
+	 * the size of its texture. If no sized texture exists, we guess the icon
+	 * size from requested width and height.
 	 */
-	if(inActor &&
-		CLUTTER_IS_ACTOR(inActor))
+	if(xfdashboard_image_info_get_image_type(priv->imageInfo)==XFDASHBOARD_IMAGE_INFO_TYPE_ICON &&
+		inWidth>0 &&
+		inHeight>0)
 	{
-		GList							*iter;
+		/* Get sized texture for icon size and get the size of its texture,
+		 * if an icon size was requested and a sized texture was found.
+		 */
+		iconSize=MAX(inWidth, inHeight);
 
-		/* Remove actor from list of known actors using this image content */
-		iter=g_list_find(priv->actors, inActor);
-		if(iter) priv->actors=g_list_delete_link(priv->actors, iter);
-
-		/* Disconnect signal handler */
-		g_signal_handlers_disconnect_by_data(inActor, self);
-
-		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Detached image with key '%s' from actor %s@%p",
-							priv->key,
-							inActor ? G_OBJECT_TYPE_NAME(inActor) : "<nil>",
-							inActor);
+		entry=_xfdashboard_image_content_get_sized_texture(self, iconSize);
+		if(entry &&
+			entry->texture)
+		{
+			/* We got the sized texture, so get its size */
+			w=gdk_texture_get_width(entry->texture);
+			h=gdk_texture_get_height(entry->texture);
+		}
+			else
+			{
+				/* No sized texture for requested icon size was created yet,
+				 * so assume a square icon of requested icon size.
+				 */
+				w=iconSize;
+				h=iconSize;
+			}
 	}
+		/* For all other image types and if no requested size was provided,
+		 * just check if a texture is available and get its size.
+		 */
+		else if(priv->texture)
+		{
+			w=gdk_texture_get_width(priv->texture);
+			h=gdk_texture_get_height(priv->texture);
+		}
+
+	/* Set result values */
+	if(outPreferredWidth) *outPreferredWidth=w;
+	if(outPreferredHeight) *outPreferredHeight=h;
+
+	return(TRUE);
 }
 
-/* IMPLEMENTATION: Interface XfdashboardStylable */
-
-/* Get stylable properties of stage */
-static void _xfdashboard_image_content_stylable_get_stylable_properties(XfdashboardStylable *inStylable,
-																			GHashTable *ioStylableProperties)
+/* Draw content */
+static void _xfdashboard_image_content_content_iface_draw(XfdashboardContent *inContent,
+															gint inWidth,
+															gint inHeight,
+															GtkSnapshot *inSnapshot)
 {
-	g_return_if_fail(XFDASHBOARD_IS_STYLABLE(inStylable));
+	XfdashboardImageContent					*self;
+	XfdashboardImageContentPrivate			*priv;
+	gint									iconSize;
+	GdkTexture								*texture;
+	XfdashboardImageContentSizedTexture		*entry;
 
-	/* Add stylable properties to hashtable */
-	xfdashboard_stylable_add_stylable_property(inStylable, ioStylableProperties, "missing-icon-name");
-}
+	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(inContent));
+	g_return_if_fail(inWidth>0);
+	g_return_if_fail(inHeight>0);
+	g_return_if_fail(GTK_IS_SNAPSHOT(inSnapshot));
 
-/* Get/set style classes of stage */
-static const gchar* _xfdashboard_image_content_stylable_get_classes(XfdashboardStylable *inStylable)
-{
-	/* Not implemented */
-	return(NULL);
-}
+	self=XFDASHBOARD_IMAGE_CONTENT(inContent);
+	priv=self->priv;
+	texture=NULL;
 
-static void _xfdashboard_image_content_stylable_set_classes(XfdashboardStylable *inStylable, const gchar *inStyleClasses)
-{
-	/* Not implemented */
-}
+	/* If image type is icon, then we have to handle it special as it depends on
+	 * the allocated size of widget where it has to fit in. We have to get the
+	 * sized texture entry for the icon size to draw. If no such entry exists,
+	 * we have to load this icon at needed size but we will draw the fallback
+	 * texture until it is loaded if available.
+	 */
+	if(xfdashboard_image_info_get_image_type(priv->imageInfo)==XFDASHBOARD_IMAGE_INFO_TYPE_ICON)
+	{
+		/* Get sized texture for width or height and use its texture if found */
+		iconSize=MAX(inWidth, inHeight);
 
-/* Get/set style pseudo-classes of stage */
-static const gchar* _xfdashboard_image_content_stylable_get_pseudo_classes(XfdashboardStylable *inStylable)
-{
-	/* Not implemented */
-	return(NULL);
-}
+		entry=_xfdashboard_image_content_get_sized_texture(self, iconSize);
+		if(!entry)
+		{
+			/* Load icon at needed size */
+			XFDASHBOARD_DEBUG(self, IMAGES,
+								"Need to load icon with key '%s' with size %d for snapshot with size %dx%d",
+								_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+								iconSize,
+								inWidth, inHeight);
 
-static void _xfdashboard_image_content_stylable_set_pseudo_classes(XfdashboardStylable *inStylable, const gchar *inStylePseudoClasses)
-{
-	/* Not implemented */
+			_xfdashboard_image_content_load_texture_from_themed_icon(self,
+																		G_THEMED_ICON(xfdashboard_image_info_get_icon(priv->imageInfo)),
+																		iconSize);
+
+			/* Use fallback texture until icon is loaded. It may be NULL if none
+			 * is available which prevents any texture rendered to snapshot.
+			 */
+			texture=priv->texture;
+		}
+			else
+			{
+				/* Use texture of sized texture entry. It may be NULL if none
+				 * is available which prevents any texture rendered to snapshot.
+				 */
+				texture=entry->texture;
+
+				/* If texture is not available, load it */
+				if(!texture)
+				{
+					_xfdashboard_image_content_load_texture(self);
+				}
+			}
+	}
+		/* For all other image types check if a texture is available and use it
+		 * to render it to snaphost. If no texture is available, just load it.
+		 */
+		else
+		{
+			texture=priv->texture;
+
+			/* If texture is not available, load it */
+			if(!texture)
+			{
+				XFDASHBOARD_DEBUG(self, IMAGES,
+									"Need to load image with key '%s' for snapshot with size %dx%d",
+									_xfdashboard_image_content_get_key_from_info(priv->imageInfo),
+									inWidth, inHeight);
+
+				_xfdashboard_image_content_load_texture(self);
+			}
+		}
+
+	/* If any texture was selected, render selecteed texture for widget to
+	 * snaphot but fit the texture into the allocation of widget, i.e. upscale
+	 * or downscale the texture.
+	 */
+	if(texture)
+	{
+		/* Snapshot texture */
+		gtk_snapshot_append_texture(inSnapshot,
+									texture,
+									&GRAPHENE_RECT_INIT(0, 0, inWidth, inHeight));
+	}
 }
 
 /* Interface initialization
  * Set up default functions
  */
-void _xfdashboard_image_content_stylable_iface_init(XfdashboardStylableInterface *iface)
+static void _xfdashboard_image_content_content_iface_init(XfdashboardContentInterface *iface)
 {
-	iface->get_stylable_properties=_xfdashboard_image_content_stylable_get_stylable_properties;
-	iface->get_classes=_xfdashboard_image_content_stylable_get_classes;
-	iface->set_classes=_xfdashboard_image_content_stylable_set_classes;
-	iface->get_pseudo_classes=_xfdashboard_image_content_stylable_get_pseudo_classes;
-	iface->set_pseudo_classes=_xfdashboard_image_content_stylable_set_pseudo_classes;
+	iface->get_preferred_size=_xfdashboard_image_content_content_iface_get_preferred_size;
+	iface->draw=_xfdashboard_image_content_content_iface_draw;
 }
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -1324,64 +1464,45 @@ static void _xfdashboard_image_content_dispose(GObject *inObject)
 	XfdashboardImageContent				*self=XFDASHBOARD_IMAGE_CONTENT(inObject);
 	XfdashboardImageContentPrivate		*priv=self->priv;
 
+	/* First remove this image content from cache as it will be destroyed */
+	_xfdashboard_image_content_remove_from_cache(self);
+
 	/* Release allocated resources */
-	priv->type=XFDASHBOARD_IMAGE_TYPE_NONE;
-
-	if(priv->actors)
+	if(priv->reapTimeoutID)
 	{
-		g_list_foreach(priv->actors, _xfdashboard_image_content_disconnect_signals_handlers_from_actor, self);
-		g_list_free(priv->actors);
-		priv->actors=NULL;
+		g_source_remove(priv->reapTimeoutID);
+		priv->reapTimeoutID=0;
 	}
 
-	if(priv->contentAttachedSignalID)
+	if(priv->coreShutdownID)
 	{
-		g_signal_handler_disconnect(self, priv->contentAttachedSignalID);
-		priv->contentAttachedSignalID=0;
+		g_signal_handler_disconnect(xfdashboard_core_get_default(), priv->coreShutdownID);
+		priv->coreShutdownID=0;
 	}
 
-	if(priv->contentDetachedSignalID)
+	if(priv->sizedTextures)
 	{
-		g_signal_handler_disconnect(self, priv->contentDetachedSignalID);
-		priv->contentDetachedSignalID=0;
+		g_slist_free_full(priv->sizedTextures, (GDestroyNotify)_xfdashboard_image_content_free_sized_texture);
+		priv->sizedTextures=NULL;
 	}
 
-	if(priv->iconThemeChangedSignalID)
+	if(priv->texture)
 	{
-		g_signal_handler_disconnect(priv->iconTheme, priv->iconThemeChangedSignalID);
-		priv->iconThemeChangedSignalID=0;
+		g_object_unref(priv->texture);
+		priv->texture=NULL;
 	}
 
-	if(priv->key)
+	if(priv->imageInfo)
 	{
-		_xfdashboard_image_content_remove_from_cache(self);
-		g_free(priv->key);
-		priv->key=NULL;
-	}
-
-	if(priv->iconName)
-	{
-		g_free(priv->iconName);
-		priv->iconName=NULL;
-	}
-
-	if(priv->gicon)
-	{
-		g_object_unref(priv->gicon);
-		priv->gicon=NULL;
-	}
-
-	if(priv->missingIconName)
-	{
-		g_free(priv->missingIconName);
-		priv->missingIconName=NULL;
+		xfdashboard_image_info_unref(priv->imageInfo);
+		priv->imageInfo=NULL;
 	}
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_image_content_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_image_content_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
@@ -1391,12 +1512,8 @@ static void _xfdashboard_image_content_set_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_KEY:
-			_xfdashboard_image_content_store_in_cache(self, g_value_get_string(inValue));
-			break;
-
-		case PROP_MISSING_ICON_NAME:
-			xfdashboard_image_content_set_missing_icon_name(self, g_value_get_string(inValue));
+		case PROP_IMAGE_INFO:
+			_xfdashboard_image_content_set_image_info(self, xfdashboard_value_get_image_info(inValue));
 			break;
 
 		default:
@@ -1405,6 +1522,7 @@ static void _xfdashboard_image_content_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_image_content_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
@@ -1415,8 +1533,8 @@ static void _xfdashboard_image_content_get_property(GObject *inObject,
 
 	switch(inPropID)
 	{
-		case PROP_MISSING_ICON_NAME:
-			g_value_set_string(outValue, priv->missingIconName);
+		case PROP_LOADING_STATE:
+			g_value_set_enum(outValue, priv->loadState);
 			break;
 
 		default:
@@ -1433,57 +1551,56 @@ void xfdashboard_image_content_class_init(XfdashboardImageContentClass *klass)
 {
 	GObjectClass					*gobjectClass=G_OBJECT_CLASS(klass);
 	XfdashboardStylableInterface	*stylableIface;
-	GParamSpec						*paramSpec;
 
 	/* Override functions */
 	gobjectClass->dispose=_xfdashboard_image_content_dispose;
 	gobjectClass->set_property=_xfdashboard_image_content_set_property;
 	gobjectClass->get_property=_xfdashboard_image_content_get_property;
 
+	/* Get interface class of XfdashboardStylable */
 	stylableIface=g_type_default_interface_ref(XFDASHBOARD_TYPE_STYLABLE);
 
 	/* Define properties */
-	XfdashboardImageContentProperties[PROP_KEY]=
-		g_param_spec_string("key",
-							"Key",
-							"The hash key for caching this image",
-							"",
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT_ONLY);
+	/**
+	 * XfdashboardImageContent:image-info:
+	 *
+	 * The image info used to set up image content.
+	 */
+	XfdashboardImageContentProperties[PROP_IMAGE_INFO]=
+		xfdashboard_param_spec_image_info("image-info",
+											"Image info",
+											"The image info used for this image content",
+											G_PARAM_WRITABLE | G_PARAM_CONSTRUCT_ONLY | G_PARAM_STATIC_STRINGS);
 
-	XfdashboardImageContentProperties[PROP_MISSING_ICON_NAME]=
-		g_param_spec_string("missing-icon-name",
-							"Missing icon name",
-							"The icon's name to use when requested image cannot be loaded",
-							XFDASHBOARD_IMAGE_CONTENT_DEFAULT_FALLBACK_ICON_NAME,
-							G_PARAM_WRITABLE | G_PARAM_STATIC_STRINGS);
-
-	paramSpec=g_object_interface_find_property(stylableIface, "style-classes");
-	XfdashboardImageContentProperties[PROP_STYLE_CLASSES]=
-		g_param_spec_override("style-classes", paramSpec);
-
-	paramSpec=g_object_interface_find_property(stylableIface, "style-pseudo-classes");
-	XfdashboardImageContentProperties[PROP_STYLE_PSEUDO_CLASSES]=
-		g_param_spec_override("style-pseudo-classes", paramSpec);
+	/**
+	 * XfdashboardImageContent:loading-state:
+	 *
+	 * The loading state of this image content.
+	 */
+	XfdashboardImageContentProperties[PROP_LOADING_STATE]=
+		g_param_spec_enum("loading-state",
+							"Loading state",
+							"The loading state of this image",
+							XFDASHBOARD_TYPE_IMAGE_CONTENT_LOADING_STATE,
+							XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE,
+							G_PARAM_READABLE | G_PARAM_STATIC_STRINGS);
 
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardImageContentProperties);
 
 	/* Define signals */
-	XfdashboardImageContentSignals[SIGNAL_LOADED]=
-		g_signal_new("loaded",
+	/**
+	 * XfdashboardImageContent::loading-state-changed:
+	 * @self: The #XfdashboardImageContent sending this signal
+	 *
+	 * Emitted when loading state of the contents of @self changed to either
+	 * %XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_SUCCESS or
+	 * %XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_FAILED.
+	 */
+	XfdashboardImageContentSignals[SIGNAL_LOADING_STATE_CHANGED]=
+		g_signal_new("loading-state-changed",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardImageContentClass, loaded),
-						NULL,
-						NULL,
-						g_cclosure_marshal_VOID__VOID,
-						G_TYPE_NONE,
-						0);
-
-	XfdashboardImageContentSignals[SIGNAL_LOADING_FAILED]=
-		g_signal_new("loading-failed",
-						G_TYPE_FROM_CLASS(klass),
-						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardImageContentClass, loading_failed),
+						G_STRUCT_OFFSET(XfdashboardImageContentClass, loading_state_changed),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__VOID,
@@ -1500,280 +1617,115 @@ void xfdashboard_image_content_class_init(XfdashboardImageContentClass *klass)
 void xfdashboard_image_content_init(XfdashboardImageContent *self)
 {
 	XfdashboardImageContentPrivate		*priv;
+	XfdashboardCore						*core;
 
 	priv=self->priv=xfdashboard_image_content_get_instance_private(self);
 
+	/* Get core instance */
+	core=xfdashboard_core_get_default();
+
 	/* Set up default values */
-	priv->key=NULL;
-	priv->type=XFDASHBOARD_IMAGE_TYPE_NONE;
-	priv->iconName=NULL;
-	priv->gicon=NULL;
-	priv->iconSize=0;
 	priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE;
-	priv->iconTheme=gtk_icon_theme_get_default();
-	priv->missingIconName=g_strdup(XFDASHBOARD_IMAGE_CONTENT_DEFAULT_FALLBACK_ICON_NAME);
-	priv->actors=NULL;
+	priv->imageInfo=NULL;
+	priv->texture=NULL;
+	priv->sizedTextures=NULL;
+	priv->reapTimeoutID=0;
 
-	/* Style content */
-	xfdashboard_stylable_invalidate(XFDASHBOARD_STYLABLE(self));
+	/* Set up toggle ref to detect destruction of this object instance */
+	g_object_add_toggle_ref(G_OBJECT(self),
+							_xfdashboard_image_content_on_reap_toggle_ref_changed,
+							self);
 
-	/* Connect to "attached" and "detached" signal of ClutterContent to get
-	 * notified when this image is used or released. We will check if the actor
-	 * using this image is mapped and load image or we wait until any actor having
-	 * this image attached is mapped and then load the image.
+	/* Connect this image content to "shutdown" signal of core to prepare for
+	 * clean up.
 	 */
-	priv->contentAttachedSignalID=g_signal_connect(self,
-													"attached",
-													G_CALLBACK(_xfdashboard_image_content_on_attached),
-													NULL);
+	priv->coreShutdownID=
+		g_signal_connect_swapped(core,
+									"shutdown",
+									G_CALLBACK(_xfdashboard_image_content_on_core_shutdown),
+									self);
 
-	priv->contentDetachedSignalID=g_signal_connect(self,
-													"detached",
-													G_CALLBACK(_xfdashboard_image_content_on_detached),
-													NULL);
-
-	/* Connect to "changed" signal of GtkIconTheme to get notified
-	 * when icon theme has changed to reload loaded images.
+	/* Connect to "shutdown" signal of core to clean up as last handler and
+	 * without dependency on this image content object, if not done yet.
 	 */
-	priv->iconThemeChangedSignalID=g_signal_connect_swapped(priv->iconTheme,
-															"changed",
-															G_CALLBACK(_xfdashboard_image_content_on_icon_theme_changed),
-															self);
+	if(_xfdashboard_image_content_core_shutdown_signalID!=0)
+	{
+		_xfdashboard_image_content_core_shutdown_signalID=
+			g_signal_connect_after(core,
+									"shutdown",
+									G_CALLBACK(_xfdashboard_image_content_on_core_shutdown_final),
+									NULL);
+	}
 }
+
 
 /* IMPLEMENTATION: Public API */
 
-/* Create new instance or use cached one for themed icon name or absolute icon filename.
- * If icon does not exists a themed fallback icon will be used.
- * If even the themed fallback icon cannot be found we set an empty image.
- * In all cases a valid ClutterImage object is returned and must be unreffed with
- * g_object_unref().
+/**
+ * xfdashboard_image_content_new:
+ * @inImageInfo: A #XfdashboardImageInfo
+ *
+ * Creates a new instance of image content or uses a cached one for provided
+ * image info at @inImageInfo.
+ *
+ * If the image does not exists or cannot be loaded a themed fallback icon will
+ * be used as defined at property #XfdashboardImageContent:missing-icon-name.
+ * If even the themed fallback icon cannot be found or loaded, an empty image is
+ * used.
+ *
+ * Returns: (transfer full): A newly created #XfdashboardContent
  */
-ClutterContent* xfdashboard_image_content_new_for_icon_name(const gchar *inIconName, gint inSize)
+XfdashboardContent* xfdashboard_image_content_new(XfdashboardImageInfo *inImageInfo)
 {
-	ClutterImage			*image;
-	gchar					*key;
+	XfdashboardImageContent		*content;
+	const gchar					*key;
 
-	g_return_val_if_fail(inIconName!=NULL, NULL);
-	g_return_val_if_fail(inSize>0, NULL);
+	g_return_val_if_fail(inImageInfo, NULL);
 
-	/* Check if we have a cache image for icon otherwise create image instance */
-	key=g_strdup_printf("icon-name:%s,%d", inIconName, inSize);
-	if(!key)
+	/* Get key of image info to lookup if an image content for this image info
+	 * was already created. If image info has no key, it has image type "none"
+	 * (i.e. empty) and use a static "emtpy" key for these image infos.
+	 */
+	key=_xfdashboard_image_content_get_key_from_info(inImageInfo);
+
+	/* Check if we have a cache image for the key, otherwise create an image
+	 * content instance for the key.
+	 */
+	content=_xfdashboard_image_content_get_cached_image(key);
+	if(!content)
 	{
-		g_warning("Could not create key for icon name '%s' at size %u", inIconName, inSize);
-		return(NULL);
+		/* Create image content */
+		content=XFDASHBOARD_IMAGE_CONTENT(g_object_new(XFDASHBOARD_TYPE_IMAGE_CONTENT, 
+														"image-info", inImageInfo,
+														NULL));
 	}
 
-	image=_xfdashboard_image_content_get_cached_image(key);
-	if(!image)
-	{
-		image=CLUTTER_IMAGE(g_object_new(XFDASHBOARD_TYPE_IMAGE_CONTENT,
-											"key", key,
-											NULL));
-		_xfdashboard_image_content_setup_for_icon(XFDASHBOARD_IMAGE_CONTENT(image), inIconName, inSize);
-	}
-
-	g_free(key);
-
-	/* Return ClutterImage */
-	return(CLUTTER_CONTENT(image));
+	/* Return image content */
+	return(XFDASHBOARD_CONTENT(content));
 }
 
-/* Create new instance or use cached one for GIcon object.
- * If icon does not exists a themed fallback icon will be used.
- * If even the themed fallback icon cannot be found we set an empty image.
- * In all cases a valid ClutterImage object is returned and must be unreffed with
- * g_object_unref().
+/**
+ * xfdashboard_image_content_get_loading_state:
+ * @self: A #XfdashboardImageContent
+ *
+ * Retrieve the loading state of the image content at @self.
+ *
+ * Returns: The loading state of type #XfdashboardImageContentLoadingState
  */
-ClutterContent* xfdashboard_image_content_new_for_gicon(GIcon *inIcon, gint inSize)
-{
-	ClutterImage			*image;
-	gchar					*key;
-
-	g_return_val_if_fail(G_IS_ICON(inIcon), NULL);
-	g_return_val_if_fail(inSize>0, NULL);
-
-	image=NULL;
-
-	/* If GIcon is a file icon get filename and redirect to create function for
-	 * icon-names/file-names to share images created with this function. If we
-	 * have problems in getting the filename fallthrough to default behaviour.
-	 */
-	if(G_IS_FILE_ICON(inIcon))
-	{
-		GFile				*iconFile;
-		gchar				*iconFilename;
-
-		/* Get file object of icon*/
-		iconFile=g_file_icon_get_file(G_FILE_ICON(inIcon));
-		if(iconFile)
-		{
-			iconFilename=g_file_get_path(iconFile);
-			if(iconFilename)
-			{
-				/* Redirect to create function for icon-names/file-names */
-				image=CLUTTER_IMAGE(xfdashboard_image_content_new_for_icon_name(iconFilename, inSize));
-
-				/* Release allocated resources */
-				g_free(iconFilename);
-
-				/* Return image */
-				return(CLUTTER_CONTENT(image));
-			}
-		}
-	}
-
-	/* If GIcon is a themed icon with exactly one name associated, get name
-	 * and redirect to create function for icon-names/file-names to share
-	 * images created with this function. If we have problems in getting
-	 * the icon-name fallthrough to default behaviour.
-	 */
-	if(G_IS_THEMED_ICON(inIcon))
-	{
-		const gchar* const	*iconNames;
-
-		iconNames=g_themed_icon_get_names(G_THEMED_ICON(inIcon));
-		if(g_strv_length((gchar**)iconNames)==1)
-		{
-			/* Redirect to create function for icon-names/file-names */
-			image=CLUTTER_IMAGE(xfdashboard_image_content_new_for_icon_name(*iconNames, inSize));
-
-			/* Return image */
-			return(CLUTTER_CONTENT(image));
-		}
-	}
-
-	/* Check if we have a cache image for icon otherwise create image instance */
-	key=g_strdup_printf("gicon:%s-%u,%d", G_OBJECT_TYPE_NAME(inIcon), g_icon_hash(inIcon), inSize);
-	if(!key)
-	{
-		g_warning("Could not create key for gicon '%s' at size %u", g_icon_to_string(inIcon), inSize);
-		return(NULL);
-	}
-
-	image=_xfdashboard_image_content_get_cached_image(key);
-	if(!image)
-	{
-		image=CLUTTER_IMAGE(g_object_new(XFDASHBOARD_TYPE_IMAGE_CONTENT, 
-											"key", key,
-											NULL));
-		_xfdashboard_image_content_setup_for_gicon(XFDASHBOARD_IMAGE_CONTENT(image), inIcon, inSize);
-	}
-
-	g_free(key);
-
-	/* Return ClutterImage */
-	return(CLUTTER_CONTENT(image));
-}
-
-/* Create a new instance for GdkPixbuf object.
- * An image of GdkPixbuf will never be cached as the pixbuf at given
- * pointer may change and we do not get notified. The pointer may also
- * be re-used for a completely new and difference instance of GdkPixbuf.
- * The return ClutterImage object (if not NULL) must be unreffed with
- * g_object_unref().
- */
-ClutterContent* xfdashboard_image_content_new_for_pixbuf(GdkPixbuf *inPixbuf)
-{
-	ClutterContent			*image;
-	GError					*error;
-
-	g_return_val_if_fail(GDK_IS_PIXBUF(inPixbuf), NULL);
-
-	error=NULL;
-
-	/* Create ClutterImage for pixbuf directly because images
-	 * from GdkPixbuf will not be cached
-	 */
-	image=clutter_image_new();
-	if(!clutter_image_set_data(CLUTTER_IMAGE(image),
-								gdk_pixbuf_get_pixels(inPixbuf),
-								gdk_pixbuf_get_has_alpha(inPixbuf) ? COGL_PIXEL_FORMAT_RGBA_8888 : COGL_PIXEL_FORMAT_RGB_888,
-								gdk_pixbuf_get_width(inPixbuf),
-								gdk_pixbuf_get_height(inPixbuf),
-								gdk_pixbuf_get_rowstride(inPixbuf),
-								&error))
-	{
-		g_warning("Failed to load image data from pixbuf into content: %s",
-					error ? error->message : "Unknown error");
-
-		if(error)
-		{
-			g_error_free(error);
-			error=NULL;
-		}
-
-		/* Set empty image */
-		_xfdashboard_image_content_set_empty_image(XFDASHBOARD_IMAGE_CONTENT(image));
-	}
-
-	/* Return ClutterImage */
-	return(CLUTTER_CONTENT(image));
-}
-
-/* Get/set icon name to use when requested icon cannot be loaded */
-const gchar* xfdashboard_image_content_get_missing_icon_name(XfdashboardImageContent *self)
-{
-	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), NULL);
-
-	return(self->priv->missingIconName);
-}
-
-void xfdashboard_image_content_set_missing_icon_name(XfdashboardImageContent *self, const gchar *inMissingIconName)
-{
-	XfdashboardImageContentPrivate		*priv;
-
-	g_return_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self));
-	g_return_if_fail(inMissingIconName && *inMissingIconName);
-
-	priv=self->priv;
-
-	/* Set value if changed */
-	if(g_strcmp0(priv->missingIconName, inMissingIconName)!=0)
-	{
-		/* Set value */
-		if(priv->missingIconName)
-		{
-			g_free(priv->missingIconName);
-			priv->missingIconName=NULL;
-		}
-
-		if(inMissingIconName) priv->missingIconName=g_strdup(inMissingIconName);
-
-		/* If this image content is a failed one then reload it */
-		if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_LOADED_FAILED)
-		{
-			/* Set state of image to "not-loaded" */
-			priv->loadState=XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE;
-
-			/* Try to load image again. It will set up an empty image first and
-			 * then try to load the image.  It is likely that it will fail again
-			 * but then it will show the new missing icon instead of the old one.
-			 */
-			XFDASHBOARD_DEBUG(self, IMAGES,
-								"Reload failed  image with key '%s' because of changed missing-icon property",
-								priv->key);
-			_xfdashboard_image_content_load(self);
-		}
-
-		/* Invalidate ourselve to get us redrawn */
-		clutter_content_invalidate(CLUTTER_CONTENT(self));
-
-		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardImageContentProperties[PROP_MISSING_ICON_NAME]);
-	}
-}
-
-/* Get loading state of image */
-XfdashboardImageContentLoadingState xfdashboard_image_content_get_state(XfdashboardImageContent *self)
+XfdashboardImageContentLoadingState xfdashboard_image_content_get_loading_state(XfdashboardImageContent *self)
 {
 	g_return_val_if_fail(XFDASHBOARD_IS_IMAGE_CONTENT(self), XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE);
 
 	return(self->priv->loadState);
 }
 
-/* Force loading image if not available */
+/**
+ * xfdashboard_image_content_force_load:
+ * @self: A #XfdashboardImageContent
+ *
+ * Forces loading the image content at @self if not done yet, i.e. loading state
+ * is %XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE.
+ */
 void xfdashboard_image_content_force_load(XfdashboardImageContent *self)
 {
 	XfdashboardImageContentPrivate		*priv;
@@ -1788,8 +1740,8 @@ void xfdashboard_image_content_force_load(XfdashboardImageContent *self)
 	if(priv->loadState==XFDASHBOARD_IMAGE_CONTENT_LOADING_STATE_NONE)
 	{
 		XFDASHBOARD_DEBUG(self, IMAGES,
-							"Need to enforce loading image with key '%s'",
-							priv->key);
-		_xfdashboard_image_content_load(self);
+							"Got request to enforce loading image with key '%s'",
+							_xfdashboard_image_content_get_key_from_info(priv->imageInfo));
+		_xfdashboard_image_content_load_texture(self);
 	}
 }

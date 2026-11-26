@@ -2,7 +2,7 @@
 /*
  * enums: Definitions of enumerations and flags used in GObject objects
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -22,7 +22,11 @@
  * 
  */
 
-/* HAVE_CONFIG_H */
+/**
+ * SECTION:enums
+ * @short_description: Enumerations
+ * @include: libxfdashboard/libxfdashboard.h
+ */
 
 #include "enums.h"
 
@@ -31,10 +35,10 @@
 
 /* enumerations from "@filename@" */
 #include "@filename@"
-
 /*** END file-production ***/
 
 /*** BEGIN value-header ***/
+
 GType @enum_name@_get_type(void)
 {
 	static gsize	static_g_define_type_id=0;
@@ -59,7 +63,6 @@ GType @enum_name@_get_type(void)
 
 	return(static_g_define_type_id);
 }
-
 /*** END value-tail ***/
 
 /*** BEGIN file-tail ***/

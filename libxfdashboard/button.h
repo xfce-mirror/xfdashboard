@@ -1,24 +1,24 @@
 /*
- * button: A label actor which can react on click actions
- * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
- * 
+ * button: A label widget which can react on click actions
+ *
+ * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation; either version 2 of the License, or
  * (at your option) any later version.
- * 
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
- * 
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston,
  * MA 02110-1301, USA.
- * 
- * 
+ *
+ *
  */
 
 #ifndef __LIBXFDASHBOARD_BUTTON__
@@ -27,8 +27,6 @@
 #if !defined(__LIBXFDASHBOARD_H_INSIDE__) && !defined(LIBXFDASHBOARD_COMPILATION)
 #error "Only <libxfdashboard/libxfdashboard.h> can be included directly."
 #endif
-
-#include <clutter/clutter.h>
 
 #include <libxfdashboard/label.h>
 
@@ -46,6 +44,12 @@ typedef struct _XfdashboardButton				XfdashboardButton;
 typedef struct _XfdashboardButtonClass			XfdashboardButtonClass;
 typedef struct _XfdashboardButtonPrivate		XfdashboardButtonPrivate;
 
+/**
+ * XfdashboardButton:
+ *
+ * The #XfdashboardButton structure contains only private data and
+ * should be accessed using the provided API
+ */
 struct _XfdashboardButton
 {
 	/*< private >*/
@@ -56,6 +60,12 @@ struct _XfdashboardButton
 	XfdashboardButtonPrivate	*priv;
 };
 
+/**
+ * XfdashboardButtonClass:
+ * @clicked: Class handler for the #XfdashboardButtonClass::clicked signal
+ *
+ * The #XfdashboardButtonClass structure contains only private data
+ */
 struct _XfdashboardButtonClass
 {
 	/*< private >*/
@@ -63,19 +73,17 @@ struct _XfdashboardButtonClass
 	XfdashboardLabelClass		parent_class;
 
 	/*< public >*/
-	/* Virtual functions */
+	/* Signals */
 	void (*clicked)(XfdashboardButton *self);
 };
 
 /* Public API */
-GType xfdashboard_button_get_type(void);
+GType xfdashboard_button_get_type(void) G_GNUC_CONST;
 
-ClutterActor* xfdashboard_button_new(void);
-ClutterActor* xfdashboard_button_new_with_text(const gchar *inText);
-ClutterActor* xfdashboard_button_new_with_icon_name(const gchar *inIconName);
-ClutterActor* xfdashboard_button_new_with_gicon(GIcon *inIcon);
-ClutterActor* xfdashboard_button_new_full_with_icon_name(const gchar *inIconName, const gchar *inText);
-ClutterActor* xfdashboard_button_new_full_with_gicon(GIcon *inIcon, const gchar *inText);
+GtkWidget* xfdashboard_button_new(void);
+GtkWidget* xfdashboard_button_new_with_text(const gchar *inText);
+GtkWidget* xfdashboard_button_new_with_icon(XfdashboardImageInfo *inImageInfo);
+GtkWidget* xfdashboard_button_new_full(const gchar *inText, XfdashboardImageInfo *inImageInfo);
 
 G_END_DECLS
 
