@@ -23,8 +23,6 @@
 
 #undef WNCK_DISABLE_DEPRECATED
 
-#include <config.h>
-
 #include <glib/gi18n-lib.h>
 #include "screen.h"
 #include "window.h"

@@ -156,7 +156,7 @@ static GParamSpec* XfdashboardThemeProperties[PROP_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
-#define XFDASHBOARD_THEME_SUBPATH						"xfdashboard-1.0"
+#define XFDASHBOARD_THEME_SUBPATH						"xfdashboard-2.0"
 #define XFDASHBOARD_THEME_FILE							"xfdashboard.theme"
 #define XFDASHBOARD_USER_GLOBAL_CSS_FILE				"global.css"
 

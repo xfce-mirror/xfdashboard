@@ -119,8 +119,19 @@ XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_create(void)
 	backend=NULL;
 	for(iter=_xfdashboard_window_tracker_backend_map; !backend && iter->backendID; iter++)
 	{
+		XFDASHBOARD_DEBUG(NULL, WINDOWS,
+							"Testing window tracker backend ID '%s' for windowing system",
+							iter->backendID);
+
 		/* If this entry does not match the type of display, try next one */
-		if(!(iter->test_backend)()) continue;
+		if(!(iter->test_backend)())
+		{
+			XFDASHBOARD_DEBUG(NULL, WINDOWS,
+								"Window tracker backend ID '%s' cannot be used as windowing system",
+								iter->backendID);
+
+			continue;
+		}
 
 		/* The entry matches so try to create our backend */
 		XFDASHBOARD_DEBUG(NULL, WINDOWS,

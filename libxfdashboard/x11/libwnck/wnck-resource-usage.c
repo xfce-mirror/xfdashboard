@@ -16,7 +16,6 @@
  * License along with this library; if not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "config.h"
 #include "wnck-resource-usage-private.h"
 
 #include <gdk/x11/gdkx.h>

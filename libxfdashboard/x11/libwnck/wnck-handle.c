@@ -26,7 +26,6 @@
  * This is the main entry point into the libwnck library.
  */
 
-#include "config.h"
 #include "wnck-handle-private.h"
 
 #include "private.h"
@@ -35,7 +34,6 @@
 #include "wnck-enum-types.h"
 #include "xutils.h"
 
-// TODO: #include <gdk/gdk.h>
 #include <gdk/x11/gdkx.h>
 
 struct _WnckHandle
