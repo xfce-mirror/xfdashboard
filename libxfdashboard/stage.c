@@ -23,10 +23,18 @@
 
 /**
  * SECTION:stage
- * @short_description: Stage widget of xfdashboard
+ * @short_description: Global stage of application
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardStage is the global stage of the application and is derived
+ * from #GtkWidget so that it can be embedded into the user interface of a
+ * program. Only one instance may exist. It is provided by the core via
+ * xfdashboard_core_get_stage().
+ *
+ * The stage widget will contain a #XfdashboardScene for each monitor if
+ * multi-monitor is supported, see
+ * xfdashboard_window_tracker_supports_multiple_monitors(). Otherwise, exactly
+ * one #XfdashboardScene exists for the whole display is created.
  */
 
 #ifdef HAVE_CONFIG_H

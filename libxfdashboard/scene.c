@@ -26,7 +26,11 @@
  * @short_description: A top-level actor for a monitor on stage
  * @include: libxfdashboard/libxfdashboard.h
  *
- * TODO: tbd
+ * #XfdashboardScene is a top-level actor for a monitor on the
+ * #XfdashboardStage. One scene is created for each monitor if multi-monitor
+ * is supported, see
+ * xfdashboard_window_tracker_supports_multiple_monitors(). Otherwise, exactly
+ * one scene exists for the whole display.
  */
 
 #ifdef HAVE_CONFIG_H
