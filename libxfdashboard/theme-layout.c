@@ -1,7 +1,7 @@
 /*
  * theme-layout: A theme used for build and layout objects by XML files
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -233,10 +233,6 @@
  *   </para>
  * </warning>
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/theme-layout.h>
 

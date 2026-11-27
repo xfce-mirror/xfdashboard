@@ -7,7 +7,7 @@
  *                           use #ifdefs in window tracker object and
  *                           nowhere else in the code.
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,10 +34,6 @@
  *
  * This is the X11 backend of #XfdashboardWindowTrackerWorkspace
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/x11/window-tracker-workspace-x11.h>
 

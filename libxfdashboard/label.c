@@ -1,7 +1,7 @@
 /*
  * label: A widget representing a label and an icon (both optional)
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,10 +31,6 @@
  * show an icon at any position with the xfdashboard_label_set_icon_*()
  * function family.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/label.h>
 

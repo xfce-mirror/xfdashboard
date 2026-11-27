@@ -2,7 +2,7 @@
  * view-modable: An interface which can be inherited by views to support
  *               selectable view modes
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -65,10 +65,6 @@
  * each view mode to implement the view mode specific find algorithm, see
  * XfdashboardViewMode::find-child.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/view-modable.h>
 

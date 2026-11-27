@@ -1,7 +1,7 @@
 /*
  * image-info: A special purpose boxed type to specify an icon or image
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -41,10 +41,6 @@
  * The icon string representation can be obtained with
  * xfdashboard_image_info_to_string(). 
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/image-info.h>
 

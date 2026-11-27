@@ -1,7 +1,7 @@
 /*
  * popup-menu-item-window: A pop-up menu item for a window
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,10 +37,6 @@
  * If no window is set, no window name and icon will be shown and the pop-up
  * menu item will be disabled.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/popup-menu-item-window.h>
 

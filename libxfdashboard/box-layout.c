@@ -1,7 +1,7 @@
 /*
  * box-layout: A layout manager for arranging children in a single row or column
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,10 +30,6 @@
  * The #XfdashboardBoxLayout layout manager is a layout manager arranging
  * children on a single row or column.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/box-layout.h>
 

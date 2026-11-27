@@ -1,7 +1,7 @@
 /*
  * view-manager: Single-instance managing views
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -34,10 +34,6 @@
  * with xfdashboard_view_manager_get_registered() and create an object instance
  * of a requested view by its ID with xfdashboard_view_manager_create_view().
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/view-manager.h>
 

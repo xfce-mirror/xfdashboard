@@ -2,7 +2,7 @@
  * edit-box: A widget representing an editable or read-only text-box
  *           with optinal icons
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -39,10 +39,6 @@
  * The widget can be registered to gain focus as it implements the
  * #XfdashboardFocusable interface.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/edit-box.h>
 

@@ -1,7 +1,7 @@
 /*
  * popup-menu: A pop-up menu with menu items
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,10 +31,6 @@
  * menu items which can be navigated and activated by the user to perform the
  * associated action of the selected menu item.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/popup-menu.h>
 

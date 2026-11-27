@@ -1,7 +1,7 @@
 /*
  * toggle-button: A button which can toggle its state between on and off
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -43,10 +43,6 @@
  * xfdashboard_toggle_button_set_auto_toggle() and retrieved using
  * xfdashboard_toggle_button_get_auto_toggle().
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/toggle-button.h>
 

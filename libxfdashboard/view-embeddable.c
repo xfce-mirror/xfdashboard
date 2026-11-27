@@ -1,7 +1,7 @@
 /*
  * view-embeddable: A view embedding interface 
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,10 +30,6 @@
  * displaying and managing views of type #XfdashboardView like the provided
  * actor of type #XfdashboardViewpad.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/view-embeddable.h>
 

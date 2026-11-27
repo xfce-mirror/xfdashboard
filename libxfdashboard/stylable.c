@@ -2,7 +2,7 @@
  * stylable: An interface which can be inherited by widgets and objects
  *           to get styled by a theme
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,10 +30,6 @@
  * #XfdashboardStylable is an interface to enable an object to be stylable by
  * themes, see also #XfdashboardThemeCSS.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/stylable.h>
 

@@ -1,7 +1,7 @@
 /*
  * drag-action: An action handling dragging a widget
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -64,10 +64,6 @@
  *
  * Remember that no drag handle will be drawn with this simple code above.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/drag-action.h>
 

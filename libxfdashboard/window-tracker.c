@@ -3,7 +3,7 @@
  *                 listens for changes. It also bundles windowing system
  *                 dependent functionality and singals into one class.
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,10 +35,6 @@
  * all common windowing system related signals, e.g. a window was created or
  * closed etc.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/window-tracker.h>
 

@@ -1,7 +1,7 @@
 /*
  * search-view: A view showing result items matching search criteria
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -39,10 +39,6 @@
  * not register an additional instance of this view at #XfdashboardViewManager.
  * </para></note>
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/search-view.h>
 

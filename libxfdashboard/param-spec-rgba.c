@@ -2,7 +2,7 @@
  * param-spec-rgba: A special purpose GParamSpec holding a GdkRGBA color with
  *                  a default value
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -32,10 +32,6 @@
  * properties that take a #GdkRGBA as color. In contrasts to a #GParamSpecBoxed
  * specifying a %GDK_TYPE_RGBA, a default value can be set at this one.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/param-spec-rgba.h>
 

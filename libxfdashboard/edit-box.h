@@ -2,7 +2,7 @@
  * edit-box: A widget representing an editable or read-only text-box
  *           with optinal icons
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by

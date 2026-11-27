@@ -1,7 +1,7 @@
 /*
  * window-tracker-workspace: A workspace tracked by window tracker.
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,10 +31,6 @@
  * It provides a generic and common way to access all information about a
  * workspace needed in Xfdashboard.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/window-tracker-workspace.h>
 

@@ -3,7 +3,7 @@
  *                      columns are inserted and deleted automatically depending
  *                      on the number of children.
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -35,10 +35,6 @@
  * of visible children. All cells in the rows and columns will get the same size
  * determined dynamically by the largest of their minimum sizes.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/dynamic-grid-layout.h>
 

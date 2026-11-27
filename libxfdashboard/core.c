@@ -2,7 +2,7 @@
  * core: Single-instance core library object managing the library and
  *       single-instance objects like window manager and so on.
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,10 +31,6 @@
  * and start-up the library and also to manage other (mainly single instance)
  * objects.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/core.h>
 

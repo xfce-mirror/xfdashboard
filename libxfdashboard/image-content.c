@@ -1,7 +1,7 @@
 /*
  * image-content: An asynchronous loaded and cached image content
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -32,10 +32,6 @@
  * Multiple widgets can use the same #XfdashboardImageContent instance,
  * in order to share resources.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/image-content.h>
 

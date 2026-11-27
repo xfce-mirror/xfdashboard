@@ -1,7 +1,7 @@
 /*
  * search-result-actor: A fallback actor used to show a search result item
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -42,10 +42,6 @@
  * xfdashboard_search_result_actor_set_format_title_description(), if both the
  * title and description of result item should be displayed.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/search-result-actor.h>
 

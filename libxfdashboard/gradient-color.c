@@ -2,7 +2,7 @@
  * gradient-color: A special purpose boxed color type for solid colors
  *                 or gradients
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -41,10 +41,6 @@
  * since they are mostly used behind the scenes at theme CSS styles and
  * by widgets.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/gradient-color.h>
 

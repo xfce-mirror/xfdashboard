@@ -1,7 +1,7 @@
 /*
  * search-result-set: Contains and manages a set of unique identifiers
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -64,10 +64,6 @@
  * xfdashboard_search_result_set_set_sort_func() or
  * xfdashboard_search_result_set_set_sort_func_full().
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/search-result-set.h>
 

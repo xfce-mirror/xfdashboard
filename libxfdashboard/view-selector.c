@@ -1,7 +1,7 @@
 /*
  * view-selector: A selector for registered views
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -36,10 +36,6 @@
  * of a theme but it can also be created with xfdashboard_view_selector_new()
  * followed by setting the #XfdashboardViewSelector::view-embedder property.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/view-selector.h>
 

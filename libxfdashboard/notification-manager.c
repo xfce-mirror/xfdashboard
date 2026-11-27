@@ -1,7 +1,7 @@
 /*
  * notification-manager: Single-instance notification proxy
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -70,10 +70,6 @@
  *   g_signal_connect(xfdashboard_core_get_notification_manager(), "send", on_send, NULL);
  * ]|
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/notification-manager.h>
 

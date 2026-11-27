@@ -1,7 +1,7 @@
 /*
  * xfconf-settings: A class storing settings in xfconf permanently
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,10 +29,6 @@
  * This class #XfdashboardXfconfSettings contains all settings for this
  * library and stores them at xfconf permanently.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <common/xfconf-settings.h>
 

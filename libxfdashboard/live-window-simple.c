@@ -2,7 +2,7 @@
  * live-window-simple: An actor showing the content of a window which will
  *                     be updated if changed and visible on active workspace.
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -30,10 +30,6 @@
  * #XfdashboardLiveWindowSimple is actor to display live window previews using
  * #XfdashboardWindowContent.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/live-window-simple.h>
 

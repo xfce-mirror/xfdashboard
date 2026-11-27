@@ -1,7 +1,7 @@
 /*
  * button: A label widget which can react on click actions
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,10 +29,6 @@
  * The #XfdashboardButton is a widget that displays custom text and optionally
  * it can show an icon. It emits a signal when the button is pressed.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/button.h>
 

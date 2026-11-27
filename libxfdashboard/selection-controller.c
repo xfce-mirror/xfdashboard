@@ -2,7 +2,7 @@
  * selection-controller: Selection management helper for focusable object
  *                       supporting selections
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -38,10 +38,6 @@
  * xfdashboard_selection_controller_set_selection() whenever the selection was
  * changed in its virtual method XfdashboardFocusable::set_selection().
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/selection-controller.h>
 

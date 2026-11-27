@@ -1,7 +1,7 @@
 /*
  * popup-menu-item-separator: A separator pop-up menu item
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -38,10 +38,6 @@
  * corner radius or line width of an border or background if any of them is
  * set.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/popup-menu-item-separator.h>
 

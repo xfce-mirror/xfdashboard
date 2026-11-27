@@ -1,7 +1,7 @@
 /*
  * bindings: Customizable keyboard bindings for focusable widgets
  * 
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -56,10 +56,6 @@
  * To find the bound action for an event at a widget use
  * xfdashboard_bindings_pool_find_for_event().
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/bindings-pool.h>
 

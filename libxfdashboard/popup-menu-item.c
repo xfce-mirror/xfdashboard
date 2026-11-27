@@ -1,7 +1,7 @@
 /*
  * popup-menu-item: An interface implemented by actors used as pop-up menu item
  * 
- * Copyright 2012-2021 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  * 
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -37,10 +37,6 @@
  * xfdashboard_popup_menu_item_get_disabled().
  * associated action of the selected menu item.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <libxfdashboard/popup-menu-item.h>
 

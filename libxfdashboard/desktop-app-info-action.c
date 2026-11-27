@@ -1,7 +1,7 @@
 /*
  * desktop-app-info-action: An application action defined at desktop entry
  *
- * Copyright 2012-2022 Stephan Haller <nomad@froevel.de>
+ * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -31,10 +31,6 @@
  * The information can be used to build so called "Jumplists" or "Quicklists"
  * for an application.
  */
-
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#endif
 
 #include <glib/gi18n-lib.h>
 
