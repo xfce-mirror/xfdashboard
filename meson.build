@@ -1,10 +1,16 @@
+# Use "-git" suffix in version for development and automatic debug builds
+# For release version, remove any suffix from version
 project(
   'xfdashboard',
   'c',
-version : '1.89.0-dev',
+  version : '1.89.0-git',
   license : 'GPL-2.0-or-later',
   meson_version : '>= 0.54.0',
-  default_options : ['c_std=gnu11', 'buildtype=debugoptimized', 'warning_level=2']
+  default_options : [
+    'c_std=gnu11',
+    'buildtype=debugoptimized',
+    'warning_level=2'
+  ]
 )
 
 project_namespace = 'apps'
@@ -24,6 +30,7 @@ dependency_versions = {
   'xcomposite': '>= 0.2',
   'xdamage': '>= 1.1.5',
   'xinerama': '>= 1.1.4',
+  'xext': '>= 1.0.0',
 }
 
 glib = dependency('glib-2.0', version: dependency_versions['glib'])
@@ -38,6 +45,7 @@ x11 = dependency('x11', version: dependency_versions['x11'])
 xcomposite = dependency('xcomposite', version: dependency_versions['xcomposite'], required: get_option('xcomposite'))
 xdamage = dependency('xdamage', version: dependency_versions['xdamage'], required: get_option('xdamage'))
 xinerama = dependency('xinerama', version: dependency_versions['xinerama'], required: get_option('xinerama'))
+xext = dependency('xext', version: dependency_versions['xext'], required: get_option('xshm'))
 
 libm = cc.find_library('m', required: true)
 
@@ -51,6 +59,12 @@ if xdamage.found()
 endif
 if xinerama.found()
   feature_cflags += '-DHAVE_XINERAMA=1'
+endif
+if xext.found()
+  if not cc.has_header('X11/extensions/XShm.h', dependencies: [ x11, xext ])
+    error('Missing XShm header')
+  endif
+  feature_cflags += '-DHAVE_XSHM=1'
 endif
 
 extra_cflags = []
@@ -76,8 +90,9 @@ extra_cflags_check = [
   '-Wno-error=deprecated-declarations',
 ]
 
+is_dev_build = meson.project_version().to_lower().endswith('-git')
 optimization = get_option('optimization')
-if get_option('debug') and optimization in ['0', 'g']
+if (get_option('debug') and optimization in ['0', 'g']) or is_dev_build
   extra_cflags_check += '-fstack-protector-strong'
   extra_cflags += [
     '-DDEBUG=1',

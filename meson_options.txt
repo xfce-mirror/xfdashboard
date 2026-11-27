@@ -18,3 +18,9 @@ option(
   value: 'auto',
   description: 'Build with X11 extension Xinerama',
 )
+option(
+  'xshm',
+  type: 'feature',
+  value: 'auto',
+  description: 'Build with X11 extension XShm (shared memory)',
+)

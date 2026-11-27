@@ -229,6 +229,7 @@ libxfdashboard_deps = [
   xcomposite,
   xdamage,
   xinerama,
+  xext,
   libm,
 ]
 
