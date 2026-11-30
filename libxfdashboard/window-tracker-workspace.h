@@ -75,7 +75,7 @@ struct _XfdashboardWindowTrackerWorkspaceInterface
 
 
 /* Public API */
-GType xfdashboard_window_tracker_workspace_get_type(void) G_GNUC_CONST;
+GType xfdashboard_window_tracker_workspace_get_type(void);
 
 gboolean xfdashboard_window_tracker_workspace_is_equal(XfdashboardWindowTrackerWorkspace *inLeft,
 														XfdashboardWindowTrackerWorkspace *inRight);

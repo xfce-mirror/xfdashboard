@@ -100,7 +100,7 @@ typedef struct _XfdashboardNotificationAction		XfdashboardNotificationAction;
 
 
 /* Public API (XfdashboardNotification) */
-GType xfdashboard_notification_get_type(void) G_GNUC_CONST;
+GType xfdashboard_notification_get_type(void);
 
 XfdashboardNotification* xfdashboard_notification_new(void);
 

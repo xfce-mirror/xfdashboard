@@ -119,7 +119,7 @@ struct _XfdashboardContentInterface
 
 
 /* Public API */
-GType xfdashboard_content_get_type(void) G_GNUC_CONST;
+GType xfdashboard_content_get_type(void);
 
 gboolean xfdashboard_content_get_preferred_size(XfdashboardContent *self,
 												gint inWidth,

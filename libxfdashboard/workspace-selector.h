@@ -78,7 +78,7 @@ struct _XfdashboardWorkspaceSelectorClass
 };
 
 /* Public API */
-GType xfdashboard_workspace_selector_get_type(void) G_GNUC_CONST;
+GType xfdashboard_workspace_selector_get_type(void);
 
 GtkWidget* xfdashboard_workspace_selector_new(void);
 GtkWidget* xfdashboard_workspace_selector_new_with_orientation(GtkOrientation inOrientation);

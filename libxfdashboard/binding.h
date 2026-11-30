@@ -95,7 +95,7 @@ struct _XfdashboardBindingClass
 
 
 /* Public API */
-GType xfdashboard_binding_get_type(void) G_GNUC_CONST;
+GType xfdashboard_binding_get_type(void);
 
 XfdashboardBinding* xfdashboard_binding_new(void);
 XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent);

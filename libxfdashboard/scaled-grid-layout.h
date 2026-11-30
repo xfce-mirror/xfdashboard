@@ -77,7 +77,7 @@ struct _XfdashboardScaledGridLayoutClass
 
 
 /* Public API */
-GType xfdashboard_scaled_grid_layout_get_type(void) G_GNUC_CONST;
+GType xfdashboard_scaled_grid_layout_get_type(void);
 
 XfdashboardLayoutManager* xfdashboard_scaled_grid_layout_new(void);
 

@@ -77,7 +77,7 @@ struct _XfdashboardSceneClass
 
 
 /* Public API */
-GType xfdashboard_scene_get_type(void) G_GNUC_CONST;
+GType xfdashboard_scene_get_type(void);
 
 GtkWidget* xfdashboard_scene_new(void);
 

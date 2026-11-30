@@ -59,7 +59,7 @@ typedef struct _XfdashboardImageInfo					XfdashboardImageInfo;
 
 
 /* Public API (XfdashboardImageInfo) */
-GType xfdashboard_image_info_get_type(void) G_GNUC_CONST;
+GType xfdashboard_image_info_get_type(void);
 
 /* Creation functions */
 XfdashboardImageInfo* xfdashboard_image_info_new(const gchar *inIconString);

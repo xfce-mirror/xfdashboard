@@ -87,7 +87,7 @@ struct _XfdashboardDragActionClass
 };
 
 /* Public API */
-GType xfdashboard_drag_action_get_type(void) G_GNUC_CONST;
+GType xfdashboard_drag_action_get_type(void);
 
 XfdashboardAction* xfdashboard_drag_action_new(void);
 XfdashboardAction* xfdashboard_drag_action_new_with_source(GtkWidget *inSource);

@@ -77,7 +77,7 @@ struct _XfdashboardPopupMenuItemAppActionClass
 };
 
 /* Public API */
-GType xfdashboard_popup_menu_item_app_action_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_menu_item_app_action_get_type(void);
 
 GtkWidget* xfdashboard_popup_menu_item_app_action_new(GAppInfo *inAppInfo, const gchar *inAction);
 

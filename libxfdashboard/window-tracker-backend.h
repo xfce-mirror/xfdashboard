@@ -72,7 +72,7 @@ struct _XfdashboardWindowTrackerBackendInterface
 
 
 /* Public API */
-GType xfdashboard_window_tracker_backend_get_type(void) G_GNUC_CONST;
+GType xfdashboard_window_tracker_backend_get_type(void);
 
 XfdashboardWindowTrackerBackend* xfdashboard_window_tracker_backend_create(void);
 

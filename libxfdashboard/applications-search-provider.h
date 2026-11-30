@@ -66,7 +66,7 @@ struct _XfdashboardApplicationsSearchProviderClass
 
 
 /* Public API */
-GType xfdashboard_applications_search_provider_get_type(void) G_GNUC_CONST;
+GType xfdashboard_applications_search_provider_get_type(void);
 
 G_END_DECLS
 

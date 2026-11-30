@@ -121,7 +121,7 @@ typedef enum /*< prefix=XFDASHBOARD_THEME_LAYOUT_ERROR >*/
 
 
 /* Public API */
-GType xfdashboard_theme_layout_get_type(void) G_GNUC_CONST;
+GType xfdashboard_theme_layout_get_type(void);
 
 XfdashboardThemeLayout* xfdashboard_theme_layout_new(void);
 

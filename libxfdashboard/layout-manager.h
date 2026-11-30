@@ -108,7 +108,7 @@ struct _XfdashboardLayoutManagerClass
 };
 
 /* Public API */
-GType xfdashboard_layout_manager_get_type(void) G_GNUC_CONST;
+GType xfdashboard_layout_manager_get_type(void);
 
 void xfdashboard_layout_manager_set_widget(XfdashboardLayoutManager *self,
 											GtkWidget *inWidget);

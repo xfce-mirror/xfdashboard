@@ -67,7 +67,7 @@ struct _XfdashboardPopupMenuItemInterface
 
 
 /* Public API */
-GType xfdashboard_popup_menu_item_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_menu_item_get_type(void);
 
 GtkWidget* xfdashboard_popup_menu_item_get_menu(XfdashboardPopupMenuItem *self);
 GtkWidget* xfdashboard_popup_menu_item_get_source(XfdashboardPopupMenuItem *self);

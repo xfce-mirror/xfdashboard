@@ -71,7 +71,7 @@ struct _XfdashboardOverlayLayoutClass
 };
 
 /* Public API */
-GType xfdashboard_overlay_layout_get_type(void) G_GNUC_CONST;
+GType xfdashboard_overlay_layout_get_type(void);
 
 XfdashboardLayoutManager* xfdashboard_overlay_layout_new(void);
 

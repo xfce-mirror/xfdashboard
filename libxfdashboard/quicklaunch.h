@@ -112,7 +112,7 @@ struct _XfdashboardQuicklaunchClass
 
 
 /* Public API */
-GType xfdashboard_quicklaunch_get_type(void) G_GNUC_CONST;
+GType xfdashboard_quicklaunch_get_type(void);
 
 GtkWidget* xfdashboard_quicklaunch_new(void);
 GtkWidget* xfdashboard_quicklaunch_new_with_orientation(GtkOrientation inOrientation);

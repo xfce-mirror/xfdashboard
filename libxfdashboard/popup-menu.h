@@ -80,7 +80,7 @@ struct _XfdashboardPopupMenuClass
 };
 
 /* Public API */
-GType xfdashboard_popup_menu_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_menu_get_type(void);
 
 GtkWidget* xfdashboard_popup_menu_new(GtkWidget *inSource);
 

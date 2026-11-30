@@ -84,7 +84,7 @@ struct _XfdashboardViewModableInterface
 
 
 /* Public API */
-GType xfdashboard_view_modable_get_type(void) G_GNUC_CONST;
+GType xfdashboard_view_modable_get_type(void);
 
 GList* xfdashboard_view_modable_get_view_modes(XfdashboardViewModable *self);
 XfdashboardViewMode* xfdashboard_view_modable_get_view_mode_by_id(XfdashboardViewModable *self,

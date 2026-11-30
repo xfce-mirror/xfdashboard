@@ -92,7 +92,7 @@ struct _XfdashboardStageClass
 
 
 /* Public API */
-GType xfdashboard_stage_get_type(void) G_GNUC_CONST;
+GType xfdashboard_stage_get_type(void);
 
 XfdashboardStageBackgroundImageType xfdashboard_stage_get_background_image_type(XfdashboardStage *self);
 void xfdashboard_stage_set_background_image_type(XfdashboardStage *self, XfdashboardStageBackgroundImageType inType);

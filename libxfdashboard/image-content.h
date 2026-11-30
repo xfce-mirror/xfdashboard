@@ -98,7 +98,7 @@ struct _XfdashboardImageContentClass
 };
 
 /* Public API */
-GType xfdashboard_image_content_get_type(void) G_GNUC_CONST;
+GType xfdashboard_image_content_get_type(void);
 
 XfdashboardContent* xfdashboard_image_content_new(XfdashboardImageInfo *inImageInfo);
 

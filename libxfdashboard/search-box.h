@@ -79,7 +79,7 @@ struct _XfdashboardSearchBoxClass
 
 
 /* Public API */
-GType xfdashboard_search_box_get_type(void) G_GNUC_CONST;
+GType xfdashboard_search_box_get_type(void);
 
 GtkWidget* xfdashboard_search_box_new(void);
 

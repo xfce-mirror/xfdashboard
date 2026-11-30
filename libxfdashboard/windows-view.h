@@ -96,7 +96,7 @@ struct _XfdashboardWindowsViewClass
 };
 
 /* Public API */
-GType xfdashboard_windows_view_get_type(void) G_GNUC_CONST;
+GType xfdashboard_windows_view_get_type(void);
 
 gint xfdashboard_windows_view_get_spacing(XfdashboardWindowsView *self);
 void xfdashboard_windows_view_set_spacing(XfdashboardWindowsView *self, const gint inSpacing);

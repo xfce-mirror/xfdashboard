@@ -69,7 +69,7 @@ struct _XfdashboardSearchContainerClass
 };
 
 /* Public API */
-GType xfdashboard_search_container_get_type(void) G_GNUC_CONST;
+GType xfdashboard_search_container_get_type(void);
 
 GtkWidget* xfdashboard_search_container_new(XfdashboardSearchContext *inContext,
 												XfdashboardSearchProvider *inProvider);

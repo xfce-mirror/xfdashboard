@@ -74,7 +74,7 @@ struct _XfdashboardNotificationAreaClass
 };
 
 /* Public API */
-GType xfdashboard_notification_area_get_type(void) G_GNUC_CONST;
+GType xfdashboard_notification_area_get_type(void);
 
 GtkWidget* xfdashboard_notification_area_new(void);
 

@@ -164,7 +164,7 @@ struct _XfdashboardWindowTrackerInterface
 
 
 /* Public API */
-GType xfdashboard_window_tracker_get_type(void) G_GNUC_CONST;
+GType xfdashboard_window_tracker_get_type(void);
 
 GList* xfdashboard_window_tracker_get_windows(XfdashboardWindowTracker *self);
 XfdashboardWindowTrackerWindow* xfdashboard_window_tracker_get_active_window(XfdashboardWindowTracker *self);

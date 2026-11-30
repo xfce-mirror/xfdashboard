@@ -83,7 +83,7 @@ struct _XfdashboardPopupActionClass
 };
 
 /* Public API */
-GType xfdashboard_popup_action_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_action_get_type(void);
 
 XfdashboardAction* xfdashboard_popup_action_new(void);
 

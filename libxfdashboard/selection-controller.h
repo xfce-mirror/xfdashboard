@@ -83,7 +83,7 @@ struct _XfdashboardSelectionControllerClass
 
 
 /* Public API */
-GType xfdashboard_selection_controller_get_type(void) G_GNUC_CONST;
+GType xfdashboard_selection_controller_get_type(void);
 
 XfdashboardSelectionController* xfdashboard_selection_controller_new(XfdashboardFocusable *inController);
 

@@ -76,7 +76,7 @@ struct _XfdashboardPopupMenuItemLabelClass
 };
 
 /* Public API */
-GType xfdashboard_popup_menu_item_label_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_menu_item_label_get_type(void);
 
 GtkWidget* xfdashboard_popup_menu_item_label_new(void);
 GtkWidget* xfdashboard_popup_menu_item_label_new_with_text(const gchar *inText);

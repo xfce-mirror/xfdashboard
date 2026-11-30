@@ -79,7 +79,7 @@ struct _XfdashboardBorderContentClass
 };
 
 /* Public API */
-GType xfdashboard_border_content_get_type(void) G_GNUC_CONST;
+GType xfdashboard_border_content_get_type(void);
 
 XfdashboardContent* xfdashboard_border_content_new(void);
 

@@ -81,7 +81,7 @@ struct _XfdashboardViewModeSelectorClass
 };
 
 /* Public API */
-GType xfdashboard_view_mode_selector_get_type(void) G_GNUC_CONST;
+GType xfdashboard_view_mode_selector_get_type(void);
 
 GtkWidget* xfdashboard_view_mode_selector_new(void);
 

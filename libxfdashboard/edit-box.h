@@ -103,7 +103,7 @@ struct _XfdashboardEditBoxClass
 
 
 /* Public API */
-GType xfdashboard_edit_box_get_type(void) G_GNUC_CONST;
+GType xfdashboard_edit_box_get_type(void);
 
 GtkWidget* xfdashboard_edit_box_new(void);
 

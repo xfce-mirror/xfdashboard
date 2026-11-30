@@ -82,7 +82,7 @@ struct _XfdashboardApplicationTrackerClass
 
 
 /* Public API */
-GType xfdashboard_application_tracker_get_type(void) G_GNUC_CONST;
+GType xfdashboard_application_tracker_get_type(void);
 
 gboolean xfdashboard_application_tracker_is_running_by_desktop_id(XfdashboardApplicationTracker *self,
 																	const gchar *inDesktopID);

@@ -40,7 +40,7 @@ typedef struct _XfdashboardSearchTerms					XfdashboardSearchTerms;
 
 
 /* Public API (XfdashboardSearchTerms) */
-GType xfdashboard_search_terms_get_type(void) G_GNUC_CONST;
+GType xfdashboard_search_terms_get_type(void);
 
 /* Creation functions */
 XfdashboardSearchTerms* xfdashboard_search_terms_new(const gchar *inSearchText);

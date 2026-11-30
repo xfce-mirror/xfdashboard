@@ -77,7 +77,7 @@ struct _XfdashboardPopupMenuItemWindowClass
 };
 
 /* Public API */
-GType xfdashboard_popup_menu_item_window_get_type(void) G_GNUC_CONST;
+GType xfdashboard_popup_menu_item_window_get_type(void);
 
 GtkWidget* xfdashboard_popup_menu_item_window_new(XfdashboardWindowTrackerWindow *inWindow);
 

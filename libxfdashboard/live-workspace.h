@@ -84,7 +84,7 @@ struct _XfdashboardLiveWorkspaceClass
 };
 
 /* Public API */
-GType xfdashboard_live_workspace_get_type(void) G_GNUC_CONST;
+GType xfdashboard_live_workspace_get_type(void);
 
 GtkWidget* xfdashboard_live_workspace_new(void);
 GtkWidget* xfdashboard_live_workspace_new_for_workspace(XfdashboardWindowTrackerWorkspace *inWorkspace);

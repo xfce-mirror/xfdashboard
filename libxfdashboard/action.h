@@ -99,7 +99,7 @@ struct _XfdashboardActionClass
 };
 
 /* Public API */
-GType xfdashboard_action_get_type(void) G_GNUC_CONST;
+GType xfdashboard_action_get_type(void);
 
 GtkWidget* xfdashboard_action_get_widget(XfdashboardAction *self);
 

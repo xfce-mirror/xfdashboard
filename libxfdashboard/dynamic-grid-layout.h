@@ -64,7 +64,7 @@ struct _XfdashboardDynamicGridLayoutClass
 };
 
 /* Public API */
-GType xfdashboard_dynamic_grid_layout_get_type(void) G_GNUC_CONST;
+GType xfdashboard_dynamic_grid_layout_get_type(void);
 
 XfdashboardLayoutManager* xfdashboard_dynamic_grid_layout_new(void);
 

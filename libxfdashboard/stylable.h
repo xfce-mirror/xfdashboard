@@ -114,7 +114,7 @@ struct _XfdashboardStylableInterface
 
 
 /* Public API */
-GType xfdashboard_stylable_get_type(void) G_GNUC_CONST;
+GType xfdashboard_stylable_get_type(void);
 
 GHashTable* xfdashboard_stylable_get_properties(XfdashboardStylable *self);
 void xfdashboard_stylable_install_property(GObjectClass *klass,

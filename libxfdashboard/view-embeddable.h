@@ -91,7 +91,7 @@ struct _XfdashboardViewEmbeddableInterface
 
 
 /* Public API */
-GType xfdashboard_view_embeddable_get_type(void) G_GNUC_CONST;
+GType xfdashboard_view_embeddable_get_type(void);
 
 GList* xfdashboard_view_embeddable_get_views(XfdashboardViewEmbeddable *self);
 gboolean xfdashboard_view_embeddable_has_view(XfdashboardViewEmbeddable *self, XfdashboardView *inView);

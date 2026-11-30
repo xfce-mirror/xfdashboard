@@ -77,7 +77,7 @@ struct _XfdashboardViewModeClass
 
 
 /* Public API */
-GType xfdashboard_view_mode_get_type(void) G_GNUC_CONST;
+GType xfdashboard_view_mode_get_type(void);
 
 const gchar* xfdashboard_view_mode_get_id(const XfdashboardViewMode *self);
 const gchar* xfdashboard_view_mode_get_name(const XfdashboardViewMode *self);

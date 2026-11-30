@@ -113,7 +113,7 @@ struct _XfdashboardSearchContextClass
 
 
 /* Public API */
-GType xfdashboard_search_context_get_type(void) G_GNUC_CONST;
+GType xfdashboard_search_context_get_type(void);
 
 GList* xfdashboard_search_context_get_providers(XfdashboardSearchContext *self);
 

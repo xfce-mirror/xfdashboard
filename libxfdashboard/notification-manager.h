@@ -76,7 +76,7 @@ struct _XfdashboardNotificationManagerClass
 
 
 /* Public API */
-GType xfdashboard_notification_manager_get_type(void) G_GNUC_CONST;
+GType xfdashboard_notification_manager_get_type(void);
 
 G_END_DECLS
 

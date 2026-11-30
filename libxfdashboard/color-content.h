@@ -79,7 +79,7 @@ struct _XfdashboardColorContentClass
 };
 
 /* Public API */
-GType xfdashboard_color_content_get_type(void) G_GNUC_CONST;
+GType xfdashboard_color_content_get_type(void);
 
 XfdashboardContent* xfdashboard_color_content_new(void);
 

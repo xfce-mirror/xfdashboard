@@ -81,7 +81,7 @@ struct _XfdashboardCanvasContentClass
 };
 
 /* Public API */
-GType xfdashboard_canvas_content_get_type(void) G_GNUC_CONST;
+GType xfdashboard_canvas_content_get_type(void);
 
 XfdashboardContent* xfdashboard_canvas_content_new(void);
 
