@@ -111,7 +111,7 @@ typedef struct _XfdashboardWindowTrackerWindowInterface		XfdashboardWindowTracke
  * @move_to_workspace: Move this window to requested workspace
  * @activate: Activate and bring this window to front
  * @close: Close this window to front
- * @contains_stage: Determines where this window contains the stage actor
+ * @contains_stage: Determines whether this window contains the stage actor
  * @get_pid: Get the process ID of the process of this window
  * @get_appinfo: Get application information of the application running by the
  *   process of this window

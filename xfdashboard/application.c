@@ -40,9 +40,8 @@ struct _XfdashboardApplicationPrivate
 	gboolean							forcedNewInstance;
 
 	XfdashboardCore						*core;
+	XfdashboardWindowTracker			*windowTracker;
 	GtkWidget							*window;
-
-	// TODO: XfceSMClient						*sessionManagementClient;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardApplication,
@@ -94,15 +93,6 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 	 */
 	if(shouldQuit==TRUE)
 	{
-		/* If application is told to quit, set the restart style to something
-		 * when it won't restart itself.
-		 */
-		// TODO: if(priv->sessionManagementClient &&
-			// TODO: XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		// TODO: {
-			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		// TODO: }
-
 		/* Really quit application here and now */
 		if(priv->initialized)
 		{
@@ -123,18 +113,6 @@ static void _xfdashboard_application_quit_intern(XfdashboardApplication *self, g
 			}
 		}
 }
-
-/* The session is going to quit */
-// TODO: static void _xfdashboard_application_on_session_quit(XfdashboardApplication *self,
-														// TODO: gpointer inUserData)
-// TODO: {
-	// TODO: g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-	// TODO: g_return_if_fail(XFCE_IS_SM_CLIENT(inUserData));
-
-	// TODO: /* Force application to quit */
-	// TODO: XFDASHBOARD_DEBUG(self, MISC, "Received 'quit' from session management client - initiating shutdown");
-	// TODO: _xfdashboard_application_quit_intern(self, TRUE);
-// TODO: }
 
 /* The core instance asks for suspend/resume support */
 static gboolean _xfdashboard_application_on_core_can_suspend(XfdashboardApplication *self, gpointer inUserData)
@@ -167,12 +145,66 @@ static void _xfdashboard_application_on_simple_action_quit(XfdashboardApplicatio
 	_xfdashboard_application_quit_intern(self, TRUE);
 }
 
-/* The application was closed */
-static void _xfdashboard_application_on_window_closed(XfdashboardApplication *self,
-														gpointer inUserData)
+/* The stage window was mapped */
+static void _xfdashboard_application_on_stage_window_opened(XfdashboardApplication *self,
+															XfdashboardWindowTrackerWindow *inWindow,
+															gpointer inUserData)
 {
+	XfdashboardApplicationPrivate		*priv;
+	GdkSurface							*surface;
+
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow));
+	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER(inUserData));
+
+	priv=self->priv;
+
+	/* If window opened is not a stage window, do nothing */
+	if(!xfdashboard_window_tracker_window_contains_stage(inWindow)) return;
+
+	/* Set up stage window */
+	xfdashboard_window_tracker_window_set_state(inWindow,
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MAXIMIZED |
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED);
+
+	/* TODO: As long as X11 is the only backend supported, we can assume that
+	 * the GDK surface of GTK window is X11-related and setting the fullscreen
+	 * mode to "on-all-monitors" with requesting GTK to fullscreen the window
+	 * will work.
+	 */
+	surface=gtk_native_get_surface(GTK_NATIVE(priv->window));
+	if(surface)
+	{
+		g_object_set(surface, "fullscreen-mode", GDK_FULLSCREEN_ON_ALL_MONITORS, NULL);
+		gtk_window_fullscreen(GTK_WINDOW(priv->window));
+	}
+		else
+		{
+			g_critical("Could not fullscreen window because no X11 surface was found");
+		}
+}
+
+/* The application window was closed */
+static void _xfdashboard_application_on_stage_window_closed(XfdashboardApplication *self,
+															gpointer inUserData)
+{
+	XfdashboardApplicationPrivate		*priv;
+
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
 	g_return_if_fail(GTK_IS_WINDOW(inUserData));
+
+	priv=self->priv;
+
+	/* The window is closed and will be destroyed but our dispose function may
+	 * be called later when our pointer to the widget is invalid. So release
+	 * only the reference to the window widget now but do not destroy it as it
+	 * is already going to be destroyed.
+	 */
+	if(priv->window)
+	{
+		g_signal_handlers_disconnect_by_data(priv->window, self);
+		priv->window=NULL;
+	}
 
 	/* Quit application */
 	_xfdashboard_application_quit_intern(self, FALSE);
@@ -370,7 +402,6 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 {
 	XfdashboardApplicationPrivate	*priv;
 	GError							*error;
-	// TODO: XfceSMClientRestartStyle		sessionManagementRestartStyle;
 	XfdashboardSettings				*settings;
 	XfdashboardStage				*stage;
 	GtkRequisition					naturalSize;
@@ -382,24 +413,6 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 
 	priv=self->priv;
 	error=NULL;
-
-	/* Set up the session management */
-	// TODO: g_assert(priv->sessionManagementClient==NULL);
-
-	// TODO: sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_IMMEDIATELY;
-	// TODO: if(priv->forcedNewInstance) sessionManagementRestartStyle=XFCE_SM_CLIENT_RESTART_NORMAL;
-
-	// TODO: priv->sessionManagementClient=xfce_sm_client_get();
-	// TODO: xfce_sm_client_set_priority(priv->sessionManagementClient, XFCE_SM_CLIENT_PRIORITY_DEFAULT);
-	// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, sessionManagementRestartStyle);
-	// TODO: g_signal_connect_swapped(priv->sessionManagementClient, "quit", G_CALLBACK(_xfdashboard_application_on_session_quit), self);
-
-	// TODO: if(!xfce_sm_client_connect(priv->sessionManagementClient, &error))
-	// TODO: {
-		// TODO: g_warning("Failed to connect to session manager: %s",
-					// TODO: (error && error->message) ? error->message : "unknown error");
-		// TODO: g_clear_error(&error);
-	// TODO: }
 
 	/* Set up core instance */
 	g_assert(priv->core==NULL);
@@ -448,7 +461,15 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 
 	g_signal_connect_swapped(priv->window,
 								"destroy",
-								G_CALLBACK(_xfdashboard_application_on_window_closed),
+								G_CALLBACK(_xfdashboard_application_on_stage_window_closed),
+								self);
+
+	/* Connect to window tracker to get notified when stage window is shown */
+	priv->windowTracker=xfdashboard_core_get_window_tracker();
+	g_object_ref(priv->windowTracker);
+	g_signal_connect_swapped(priv->windowTracker,
+								"window-opened",
+								G_CALLBACK(_xfdashboard_application_on_stage_window_opened),
 								self);
 
 	return(TRUE);
@@ -527,7 +548,6 @@ static gint _xfdashboard_application_handle_command_line_arguments(XfdashboardAp
 	context=g_option_context_new(N_(""));
 	g_option_context_set_summary(context, N_("A Gnome Shell like dashboard for Xfce4 - version " PACKAGE_VERSION));
 	g_option_context_set_translation_domain(context, GETTEXT_PACKAGE);
-	// TODO: g_option_context_add_group(context, xfce_sm_client_get_option_group(inArgc, inArgv));
 	g_option_context_add_main_entries(context, entries, GETTEXT_PACKAGE);
 
 #ifdef DEBUG
@@ -917,6 +937,13 @@ static void _xfdashboard_application_dispose(GObject *inObject)
 	XfdashboardApplicationPrivate	*priv=self->priv;
 
 	/* Release allocated resources */
+	if(priv->windowTracker)
+	{
+		g_signal_handlers_disconnect_by_data(priv->windowTracker, self);
+		g_object_unref(priv->windowTracker);
+		priv->windowTracker=NULL;
+	}
+
 	if(priv->window)
 	{
 		g_signal_handlers_disconnect_by_data(priv->window, self);
@@ -930,21 +957,6 @@ static void _xfdashboard_application_dispose(GObject *inObject)
 		g_object_unref(priv->core);
 		priv->core=NULL;
 	}
-
-	/* Shutdown session management */
-	// TODO: if(priv->sessionManagementClient)
-	// TODO: {
-		// TODO: /* This instance looks like to be disposed normally and not like a crash
-		 // TODO: * so set the restart style at session management to something that it
-		 // TODO: * will not restart itself but shutting down.
-		 // TODO: */
-		// TODO: if(XFCE_IS_SM_CLIENT(priv->sessionManagementClient))
-		// TODO: {
-			// TODO: xfce_sm_client_set_restart_style(priv->sessionManagementClient, XFCE_SM_CLIENT_RESTART_NORMAL);
-		// TODO: }
-
-		// TODO: priv->sessionManagementClient=NULL;
-	// TODO: }
 
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_application_parent_class)->dispose(inObject);
@@ -1016,7 +1028,6 @@ static void xfdashboard_application_init(XfdashboardApplication *self)
 	/* Set default values */
 	priv->isDaemon=FALSE;
 	priv->initialized=FALSE;
-	// TODO: priv->sessionManagementClient=NULL;
 	priv->forcedNewInstance=FALSE;
 	priv->core=NULL;
 	priv->window=NULL;
