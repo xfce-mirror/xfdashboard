@@ -884,39 +884,48 @@ static GtkWidget* _xfdashboard_search_view_focusable_find_selection(XfdashboardF
 	return(selection);
 }
 
-// TODO: /* Activate selection */
-// TODO: static gboolean _xfdashboard_search_view_focusable_activate_selection(XfdashboardFocusable *inFocusable,
-																		// TODO: ClutterActor *inSelection)
-// TODO: {
-	// TODO: XfdashboardSearchView					*self;
-	// TODO: XfdashboardSearchViewProviderData		*providerData;
+/* Activate selection */
+static gboolean _xfdashboard_search_view_focusable_activate_selection(XfdashboardFocusable *inFocusable,
+																		GtkWidget *inSelection)
+{
+	XfdashboardSearchView				*self;
+	XfdashboardSearchContainer			*container;
+	gboolean							result;
 
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(inFocusable), FALSE);
-	// TODO: g_return_val_if_fail(CLUTTER_IS_ACTOR(inSelection), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(inFocusable), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
 
-	// TODO: self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
+	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
 
-	// TODO: /* Find data of provider for requested selected actor */
-	// TODO: providerData=_xfdashboard_search_view_get_provider_data_by_actor(self, inSelection);
-	// TODO: if(!providerData)
-	// TODO: {
-		// TODO: g_warning("%s is not a child of any provider at %s and cannot be activated",
-					// TODO: G_OBJECT_TYPE_NAME(inSelection),
-					// TODO: G_OBJECT_TYPE_NAME(self));
+	/* Lookup search container containing the current selection */
+	container=_xfdashboard_search_view_get_container_for_child(self, inSelection);
+	if(!container)
+	{
+		GtkWidget							*parent;
 
-		// TODO: return(FALSE);
-	// TODO: }
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("Cannot activate selection at %s because %s is a child of %s but not of any search container",
+					G_OBJECT_TYPE_NAME(self),
+					G_OBJECT_TYPE_NAME(inSelection),
+					parent ? G_OBJECT_TYPE_NAME(parent) : "<nil>");
 
-	// TODO: /* Activate selection */
-	// TODO: xfdashboard_search_result_container_activate_selection(XFDASHBOARD_SEARCH_RESULT_CONTAINER(providerData->container),
-															// TODO: inSelection);
+		return(FALSE);
+	}
 
-	// TODO: /* Release allocated resources */
-	// TODO: _xfdashboard_search_view_provider_data_unref(providerData);
+	/* Activate selection */
+	result=xfdashboard_focusable_activate_selection(XFDASHBOARD_FOCUSABLE(container),
+													inSelection);
 
-	// TODO: return(TRUE);
-// TODO: }
+	/* Return activation result */
+	XFDASHBOARD_DEBUG(self, ACTOR,
+						"Activating %s at %s %s",
+						inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>",
+						G_OBJECT_TYPE_NAME(self),
+						result ? "succeeded" : "failed");
+
+	return(result);
+}
 
 /* Interface initialization
  * Set up default functions
@@ -931,7 +940,7 @@ void _xfdashboard_search_view_focusable_iface_init(XfdashboardFocusableInterface
 	iface->get_selection=_xfdashboard_search_view_focusable_get_selection;
 	iface->set_selection=_xfdashboard_search_view_focusable_set_selection;
 	iface->find_selection=_xfdashboard_search_view_focusable_find_selection;
-	// TODO: iface->activate_selection=_xfdashboard_search_view_focusable_activate_selection;
+	iface->activate_selection=_xfdashboard_search_view_focusable_activate_selection;
 }
 
 /* IMPLEMENTATION: GObject */

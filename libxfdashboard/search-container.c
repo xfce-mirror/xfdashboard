@@ -1317,6 +1317,41 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 	return(selection);
 }
 
+/* Activate result item by actor, e.g. actor was clicked */
+static gboolean _xfdashboard_search_container_focusable_activate_selection(XfdashboardFocusable *inFocusable,
+																			GtkWidget *inSelection)
+{
+	XfdashboardSearchContainer			*self;
+	XfdashboardSearchContainerPrivate	*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inFocusable), FALSE);
+	g_return_val_if_fail(GTK_IS_WIDGET(inSelection), FALSE);
+
+	self=XFDASHBOARD_SEARCH_CONTAINER(inFocusable);
+	priv=self->priv;
+
+	/* Check that selection is a child of this actor */
+	/* Check that selection is a child of this actor otherwise return NULL */
+	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(priv->itemsContainer), inSelection))
+	{
+		GtkWidget							*parent;
+
+		parent=gtk_widget_get_parent(inSelection);
+		g_warning("%s is not a child of %s and cannot be activated",
+					G_OBJECT_TYPE_NAME(inSelection),
+					G_OBJECT_TYPE_NAME(self));
+
+		return(FALSE);
+	}
+
+	/* Activate selection */
+	g_signal_emit_by_name(inSelection, "clicked");
+
+	return(TRUE);
+}
+
+
 /* Interface initialization
  * Set up default functions
  */
@@ -1328,7 +1363,7 @@ void _xfdashboard_search_container_focusable_iface_init(XfdashboardFocusableInte
 	iface->get_selection=_xfdashboard_search_container_focusable_get_selection;
 	iface->set_selection=_xfdashboard_search_container_focusable_set_selection;
 	iface->find_selection=_xfdashboard_search_container_focusable_find_selection;
-	// TODO: iface->activate_selection=_xfdashboard_search_container_focusable_activate_selection;
+	iface->activate_selection=_xfdashboard_search_container_focusable_activate_selection;
 }
 
 
