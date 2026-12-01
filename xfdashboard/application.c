@@ -145,43 +145,55 @@ static void _xfdashboard_application_on_simple_action_quit(XfdashboardApplicatio
 	_xfdashboard_application_quit_intern(self, TRUE);
 }
 
-/* The stage window was mapped */
-static void _xfdashboard_application_on_stage_window_opened(XfdashboardApplication *self,
-															XfdashboardWindowTrackerWindow *inWindow,
-															gpointer inUserData)
+/* The stage window was realized, i.e. a surface created for window */
+static void _xfdashboard_application_on_stage_window_realized(XfdashboardApplication *self,
+																gpointer inUserData)
 {
-	XfdashboardApplicationPrivate		*priv;
+	GtkWindow							*window;
 	GdkSurface							*surface;
 
 	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
-	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow));
-	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER(inUserData));
+	g_return_if_fail(GTK_WINDOW(inUserData));
 
-	priv=self->priv;
-
-	/* If window opened is not a stage window, do nothing */
-	if(!xfdashboard_window_tracker_window_contains_stage(inWindow)) return;
-
-	/* Set up stage window */
-	xfdashboard_window_tracker_window_set_state(inWindow,
-													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MAXIMIZED |
-													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED);
+	window=GTK_WINDOW(inUserData);
 
 	/* TODO: As long as X11 is the only backend supported, we can assume that
 	 * the GDK surface of GTK window is X11-related and setting the fullscreen
 	 * mode to "on-all-monitors" with requesting GTK to fullscreen the window
 	 * will work.
 	 */
-	surface=gtk_native_get_surface(GTK_NATIVE(priv->window));
+	surface=gtk_native_get_surface(GTK_NATIVE(window));
 	if(surface)
 	{
 		g_object_set(surface, "fullscreen-mode", GDK_FULLSCREEN_ON_ALL_MONITORS, NULL);
-		gtk_window_fullscreen(GTK_WINDOW(priv->window));
+		gtk_window_fullscreen(GTK_WINDOW(window));
 	}
 		else
 		{
 			g_critical("Could not fullscreen window because no X11 surface was found");
 		}
+}
+
+/* The stage window was mapped */
+static void _xfdashboard_application_on_stage_window_opened(XfdashboardApplication *self,
+															XfdashboardWindowTrackerWindow *inWindow,
+															gpointer inUserData)
+{
+	XfdashboardWindowTrackerWindowState		state;
+
+	g_return_if_fail(XFDASHBOARD_IS_APPLICATION(self));
+	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER_WINDOW(inWindow));
+	g_return_if_fail(XFDASHBOARD_WINDOW_TRACKER(inUserData));
+
+	/* If window opened is not a stage window, do nothing */
+	if(!xfdashboard_window_tracker_window_contains_stage(inWindow)) return;
+
+	/* Set up stage window but also keep current state */
+	state=xfdashboard_window_tracker_window_get_state(inWindow);
+	xfdashboard_window_tracker_window_set_state(inWindow,
+													state |
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_MAXIMIZED |
+													XFDASHBOARD_WINDOW_TRACKER_WINDOW_STATE_PINNED);
 }
 
 /* The application window was closed */
@@ -458,6 +470,11 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 #endif
 	gtk_window_set_child(GTK_WINDOW(priv->window), GTK_WIDGET(stage));
 	gtk_window_set_resizable(GTK_WINDOW(priv->window), TRUE);
+
+	g_signal_connect_swapped(priv->window,
+								"realize",
+								G_CALLBACK(_xfdashboard_application_on_stage_window_realized),
+								self);
 
 	g_signal_connect_swapped(priv->window,
 								"destroy",
