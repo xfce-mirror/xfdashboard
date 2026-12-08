@@ -90,6 +90,9 @@ XfdashboardAction* xfdashboard_click_action_new(void);
 guint xfdashboard_click_action_get_press_count(XfdashboardClickAction *self);
 void xfdashboard_click_action_get_coords(XfdashboardClickAction *self, gint *outX, gint *outY);
 
+gboolean xfdashboard_click_action_get_capture(XfdashboardClickAction *self);
+void xfdashboard_click_action_set_capture(XfdashboardClickAction *self, gboolean inCapture);
+
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_CLICK_ACTION__ */

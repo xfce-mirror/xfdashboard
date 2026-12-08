@@ -1288,6 +1288,10 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 		// TODO: /* Create scene for monitor */
 		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
 	// TODO: }
+
+	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
+	gtk_widget_set_focusable(GTK_WIDGET(self), TRUE);
+	gtk_widget_grab_focus(GTK_WIDGET(self));
 }
 
 /**

@@ -936,8 +936,9 @@ gboolean xfdashboard_focus_manager_is_registered(XfdashboardFocusManager *self, 
 }
 
 /**
- * xfdashboard_focus_manager_get_registered:
+ * xfdashboard_focus_manager_get_targets:
  * @self: A #XfdashboardFocusManager
+ * @inTarget: The class name the targets must match
  *
  * Builds the list of possible targets matching the object class name at
  * @inTarget from all registered focusable widgets at focus manager at @self.
@@ -1371,7 +1372,7 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 	}
 
 	lookupBinding=xfdashboard_binding_new_for_event(event);
-	if(!lookupBinding) return(FALSE);
+	if(!lookupBinding) return(GDK_EVENT_PROPAGATE);
 
 	/* Get targets and action for this event and synthesize event for specified
 	 * focusable widget

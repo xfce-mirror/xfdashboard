@@ -171,6 +171,33 @@ static void _xfdashboard_edit_box_perform_action(XfdashboardEditBox *self,
 	}
 }
 
+/* The text box was clicked and should get the focus, so move focus */
+static void _xfdashboard_edit_box_on_entry_clicked(XfdashboardEditBox *self,
+													gpointer inUserData)
+{
+	XfdashboardClickAction			*action;
+	XfdashboardFocusManager			*focusManager;
+
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(inUserData));
+
+	action=XFDASHBOARD_CLICK_ACTION(inUserData);
+
+	/* Only handle this signal on firsr click and if click was performed with
+	 * primary button or is a short touchscreen touch event.
+	 */
+	if(xfdashboard_click_action_get_press_count(action)==1)
+	{
+		/* The text box of this actor was clicked and should get the focus, so
+		 * tell focus manager to move the focus to this actor. If we succeeds,
+		 * it will "re-focus" the text box again and if it fails, it moves the
+		 * focus to the next focusable actor.
+		 */
+		focusManager=xfdashboard_core_get_focus_manager();
+		if(focusManager) xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(self));
+	}
+}
+
 /* Primary icon was clicked */
 static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *self,
 															gpointer inUserData)
@@ -184,7 +211,7 @@ static void _xfdashboard_edit_box_on_primary_icon_clicked(XfdashboardEditBox *se
 	priv=self->priv;
 	action=XFDASHBOARD_CLICK_ACTION(inUserData);
 
-	/* Only emit any of these signals if click was perform with primary button 
+	/* Only emit any of these signals if click was performed with primary button 
 	 * or is a short touchscreen touch event.
 	 */
 	if(xfdashboard_click_action_get_press_count(action)==1)
@@ -220,26 +247,6 @@ static void _xfdashboard_edit_box_on_secondary_icon_clicked(XfdashboardEditBox *
 
 		/* Emit 'secondary-icon-clicked' signal */
 		g_signal_emit(self, XfdashboardEditBoxSignals[SIGNAL_SECONDARY_ICON_CLICKED], 0);
-	}
-}
-
-/* The text box got the focus, so move focus to this actor at focus manager */
-static void _xfdashboard_edit_box_on_entry_focus_enter(XfdashboardEditBox *self,
-														gpointer inUserData)
-{
-	XfdashboardFocusManager		*focusManager;
-
-	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(self));
-	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_FOCUS(inUserData));
-
-	/* The text box of this actor got the focus, so tell focus manager to move
-	 * the focus to this actor. If we succeeds, it will "re-focus" the text box
-	 * again and if it fails, it moves the focus to the next focusable actor.
-	 */
-	focusManager=xfdashboard_core_get_focus_manager();
-	if(focusManager)
-	{
-		xfdashboard_focus_manager_set_focus(focusManager, XFDASHBOARD_FOCUSABLE(self));
 	}
 }
 
@@ -295,12 +302,11 @@ static PangoAttrList* _xfdashboard_edit_box_merge_pango_attr_list(PangoAttrList 
 		attr->start_index=start;
 		attr->end_index=end;
 
-		/* Add modified copy of attribute to target attribute list. We use
-		 * pango_attr_list_insert() here instead of pango_attr_list_change()
+		/* Add modified copy of attribute to target attribute list. We would
+		 * usally use pango_attr_list_insert() instead of pango_attr_list_change()
 		 * for better performance as the ranges defined by start and end index
 		 * should never overlap.
 		 */
-		// TODO: pango_attr_list_insert(inAttrList, attr);
 		pango_attr_list_change(inAttrList, attr);
 	}
 
@@ -879,16 +885,32 @@ static void _xfdashboard_edit_box_focusable_set_focus(XfdashboardFocusable *inFo
 {
 	XfdashboardEditBox				*self;
 	XfdashboardEditBoxPrivate		*priv;
+	GtkRoot							*root;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable));
 
 	self=XFDASHBOARD_EDIT_BOX(inFocusable);
 	priv=self->priv;
 
-	/* Move input focus to text box */
-	gtk_widget_grab_focus(priv->entry);
+	/* Move input focus to GTK text box */
+	root=gtk_widget_get_root(GTK_WIDGET(self));
+	if(root) gtk_root_set_focus(root, priv->entry);
 }
 
+/* Actor lost focus */
+static void _xfdashboard_edit_box_focusable_unset_focus(XfdashboardFocusable *inFocusable)
+{
+	XfdashboardEditBox				*self;
+	GtkRoot							*root;
+
+	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable));
+
+	self=XFDASHBOARD_EDIT_BOX(inFocusable);
+
+	/* Move input focus away from GTK text box */
+	root=gtk_widget_get_root(GTK_WIDGET(self));
+	if(root) gtk_root_set_focus(root, NULL);
+}
 
 /* Interface initialization
  * Set up default functions
@@ -897,6 +919,7 @@ void _xfdashboard_edit_box_focusable_iface_init(XfdashboardFocusableInterface *i
 {
 	iface->can_focus=_xfdashboard_edit_box_focusable_can_focus;
 	iface->set_focus=_xfdashboard_edit_box_focusable_set_focus;
+	iface->unset_focus=_xfdashboard_edit_box_focusable_unset_focus;
 }
 
 
@@ -1410,7 +1433,6 @@ static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 {
 	XfdashboardEditBoxPrivate	*priv;
-	GtkEventController			*controller;
 	XfdashboardAction			*action;
 
 	priv=self->priv=xfdashboard_edit_box_get_instance_private(self);
@@ -1434,10 +1456,27 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 	/* Set up this widget */
 	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
+	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
+	gtk_widget_set_focusable(GTK_WIDGET(self), TRUE);
 
-	/* Set up entry widget */
+	action=xfdashboard_click_action_new();
+	xfdashboard_click_action_set_capture(XFDASHBOARD_CLICK_ACTION(action), TRUE);
+	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(self), action);
+	g_signal_connect_swapped(action,
+								"clicked",
+								G_CALLBACK(_xfdashboard_edit_box_on_entry_clicked),
+								self);
+
+	/* Set up entry widget. Usually all widgets cannot be focused and are not
+	 * focusable. But it is important that the entry (text box) at least can be
+	 * focused and is focusable to get a blinking cursor in the entry if clicked
+	 * or if it gained the focus.
+	 */
 	priv->entry=gtk_text_new();
 	gtk_widget_set_sensitive(priv->entry, TRUE);
+	gtk_widget_set_can_focus(priv->entry, TRUE);
+	gtk_widget_set_focusable(priv->entry, TRUE);
+	gtk_widget_set_focus_on_click(priv->entry, FALSE);
 	gtk_editable_set_editable(GTK_EDITABLE(priv->entry), priv->isEditable);
 	gtk_text_set_input_hints(GTK_TEXT(priv->entry), GTK_INPUT_HINT_NO_EMOJI);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->entry);
@@ -1452,13 +1491,6 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 	g_signal_connect_swapped(priv->entry,
 								"notify::cursor-position",
 								G_CALLBACK(_xfdashboard_edit_box_on_cursor_position_changed),
-								self);
-
-	controller=gtk_event_controller_focus_new();
-	gtk_widget_add_controller(priv->entry, controller);
-	g_signal_connect_swapped(controller,
-								"enter",
-								G_CALLBACK(_xfdashboard_edit_box_on_entry_focus_enter),
 								self);
 
 	/* Set up primary icon widget */
@@ -1524,7 +1556,7 @@ gboolean xfdashboard_edit_box_get_editable(XfdashboardEditBox *self)
  * @isEditable: %TRUE if contents should be editable or %FALSE if not
  *
  * If @isEditable is %TRUE, the contents of text box at @self will be editable.
- * If @isEditable is %FALSE, the conetents will be read-only.
+ * If @isEditable is %FALSE, the contents will be read-only.
  */
 void xfdashboard_edit_box_set_editable(XfdashboardEditBox *self, gboolean isEditable)
 {

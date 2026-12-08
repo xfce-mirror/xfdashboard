@@ -89,16 +89,6 @@ XfdashboardNotificationArea .notification .action-area .action.close
 	border-width: 2.0;
 }
 
-/* Tooltip */
-#tooltip
-{
-	background-type: fill border;
-	background-color: @overlay-background;
-	border-color: @overlay-border;
-	border-width: 1.0;
-	text-color: #ffffffe0;
-}
-
 /* Quicklaunch */
 XfdashboardQuicklaunch
 {
@@ -425,7 +415,7 @@ XfdashboardViewModeSelector XfdashboardToggleButton:checked
 }
 
 /* Viewpad */
-#viewpad
+XfdashboardViewpad
 {
 	spacing: 4;
 	horizontal-scrollbar-policy: automatic;
@@ -613,29 +603,29 @@ XfdashboardWindowsView
 }
 
 /* Focus */
-XfdashboardSearchBox.focus,
-XfdashboardViewSelector.focus,
-XfdashboardViewModeSelector.focus,
-XfdashboardQuicklaunch.focus,
-#workspace-selector.focus
+XfdashboardEditBox:focus,
+XfdashboardViewSelector:focus,
+XfdashboardViewModeSelector:focus,
+XfdashboardQuicklaunch:focus,
+XfdashboardWorkspaceSelector:focus
 {
 	border-color: path #3d71ffff #3dffffff;
 	border-width: 3.0;
 }
 
-XfdashboardSearchBox.placeholder.focus
+XfdashboardEditBox.placeholder:focus
 {
 	background-color: #93c1ff50;
 	text-color: #e0e0e0ff;
 }
 
-XfdashboardViewSelector.focus,
-XfdashboardViewModeSelector.focus
+XfdashboardViewSelector:focus,
+XfdashboardViewModeSelector:focus
 {
 	background-type: border;
 }
 
-#workspace-selector.focus
+XfdashboardWorkspaceSelector:focus
 {
 	background-color: #93c1ff80;
 }

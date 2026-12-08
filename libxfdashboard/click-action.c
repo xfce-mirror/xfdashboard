@@ -67,6 +67,9 @@
 /* Define this class in GObject system */
 struct _XfdashboardClickActionPrivate
 {
+	/* Properties related */
+	gboolean				clickOnCapture;
+
 	/* Instance related */
 	GtkGesture				*clickAction;
 	gboolean				clickActive;
@@ -84,6 +87,18 @@ struct _XfdashboardClickActionPrivate
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardClickAction,
 							xfdashboard_click_action,
 							XFDASHBOARD_TYPE_ACTION)
+
+/* Properties */
+enum
+{
+	PROP_0,
+
+	PROP_CAPTURE,
+
+	PROP_LAST
+};
+
+static GParamSpec* XfdashboardClickActionProperties[PROP_LAST]={ 0, };
 
 /* Signals */
 enum
@@ -109,7 +124,6 @@ static void _xfdashboard_click_action_click_emit_signal(XfdashboardClickAction *
 	priv=self->priv;
 
 	/* Emit signal if we can emit it */
-
 	if(priv->clickCanEmitSignal)
 	{
 		g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_FINAL_CLICKED], 0);
@@ -188,7 +202,16 @@ static void _xfdashboard_click_action_on_click_pressed(XfdashboardClickAction *s
 		priv->clickReleaseCount=0;
 		priv->clickInitialX=priv->clickLastX=inX;
 		priv->clickInitialY=priv->clickLastY=inY;
-		_xfdashboard_click_action_click_could_emit_signal(self, TRUE);
+
+		/* Emit "clicked" signal for each button pressed, if in capture mode */
+		if(_xfdashboard_click_action_click_could_emit_signal(self, TRUE) &&
+			priv->clickOnCapture)
+		{
+			priv->clickReleaseCount=inPressCount;
+			priv->clickLastSignalEmissionX=inX;
+			priv->clickLastSignalEmissionY=inY;
+			g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_CLICKED], 0);
+		}
 	}
 
 	/* Remember press-count */
@@ -215,13 +238,15 @@ static void _xfdashboard_click_action_on_click_released(XfdashboardClickAction *
 		/* Remember release-count */
 		priv->clickReleaseCount=inPressCount;
 
-		/* Emit "clicked" signal for each button release */
+		/* Emit "clicked" signal for each button release, if in normal
+		 * non-capture mode.
+		 */
 		priv->clickLastSignalEmissionX=inX;
 		priv->clickLastSignalEmissionY=inY;
-		g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_CLICKED], 0);
+		if(!priv->clickOnCapture) g_signal_emit(self, XfdashboardClickActionSignals[SIGNAL_CLICKED], 0);
 
-		/* Once the first "clicked" signal was emitted, we claim the event sequence
-		 * to stop other gestures to react to this event sequences anymore.
+		/* Once the first "clicked" signal was emitted, we claim the event
+		 * sequence to stop other gestures to react to this event sequences.
 		 */
 		if(inPressCount==1)
 		{
@@ -367,7 +392,10 @@ static void _xfdashboard_click_action_attached(XfdashboardAction *inAction)
 		/* Depending on if action is enabled or disabled set phase when to
 		 * deliver events from gesture whereby GTK_PHASE_NONE means at no time.
 		 */
-		if(xfdashboard_action_get_enabled(inAction)) phase=GTK_PHASE_BUBBLE;
+		if(xfdashboard_action_get_enabled(inAction))
+		{
+			phase=(priv->clickOnCapture ? GTK_PHASE_CAPTURE : GTK_PHASE_BUBBLE);
+		}
 			else phase=GTK_PHASE_NONE;
 		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction), phase);
 
@@ -403,7 +431,8 @@ static void _xfdashboard_click_action_enable(XfdashboardAction *inAction)
 	 */
 	if(priv->clickAction)
 	{
-		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction), GTK_PHASE_BUBBLE);
+		gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction),
+													priv->clickOnCapture ? GTK_PHASE_CAPTURE : GTK_PHASE_BUBBLE);
 	}
 }
 
@@ -455,6 +484,47 @@ static void _xfdashboard_click_action_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_click_action_parent_class)->dispose(inObject);
 }
 
+/* Set properties */
+static void _xfdashboard_click_action_set_property(GObject *inObject,
+													guint inPropID,
+													const GValue *inValue,
+													GParamSpec *inSpec)
+{
+	XfdashboardClickAction			*self=XFDASHBOARD_CLICK_ACTION(inObject);
+
+	switch(inPropID)
+	{
+		case PROP_CAPTURE:
+			xfdashboard_click_action_set_capture(self, g_value_get_boolean(inValue));
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
+/* Get properties */
+static void _xfdashboard_click_action_get_property(GObject *inObject,
+													guint inPropID,
+													GValue *outValue,
+													GParamSpec *inSpec)
+{
+	XfdashboardClickAction			*self=XFDASHBOARD_CLICK_ACTION(inObject);
+	XfdashboardClickActionPrivate	*priv=self->priv;
+
+	switch(inPropID)
+	{
+		case PROP_CAPTURE:
+			g_value_set_boolean(outValue, priv->clickOnCapture);
+			break;
+
+		default:
+			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
+			break;
+	}
+}
+
 /* Class initialization
  * Override functions in parent classes and define properties
  * and signals
@@ -471,6 +541,23 @@ static void xfdashboard_click_action_class_init(XfdashboardClickActionClass *kla
 	actionClass->disable=_xfdashboard_click_action_disable;
 
 	gobjectClass->dispose=_xfdashboard_click_action_dispose;
+	gobjectClass->set_property=_xfdashboard_click_action_set_property;
+	gobjectClass->get_property=_xfdashboard_click_action_get_property;
+
+	/* Define properties */
+	/**
+	 * XfdashboardClickAction:editable:
+	 *
+	 * Whether to react on click events in capture phase.
+	 */
+	XfdashboardClickActionProperties[PROP_CAPTURE]=
+		g_param_spec_boolean("capture",
+								"Capture",
+								"Whether to react on click events in capture phase",
+								FALSE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
+
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardClickActionProperties);
 
 	/* Define signals */
 	/**
@@ -526,6 +613,7 @@ static void xfdashboard_click_action_init(XfdashboardClickAction *self)
 
 	/* Set up default values */
 	priv->clickAction=NULL;
+	priv->clickOnCapture=FALSE;
 	priv->clickActive=FALSE;
 	priv->clickCanEmitSignal=FALSE;
 	priv->clickPressCount=0;
@@ -595,4 +683,69 @@ void xfdashboard_click_action_get_coords(XfdashboardClickAction *self, gint *out
 	/* Set result values */
 	if(outX) *outX=priv->clickLastSignalEmissionX;
 	if(outY) *outY=priv->clickLastSignalEmissionY;
+}
+
+/**
+ * xfdashboard_click_action_get_capture:
+ * @self: A #XfdashboardClickAction
+ *
+ * Retrieves whether the action should react to click event in capture phase.
+ * If set to %TRUE, the ::clicked signal is emitted as soon as a button is
+ * pressed and not when button is released.
+ *
+ * Returns: %TRUE if action reacts to click events in capture phase, otherwise
+ *   %FALSE
+ */
+gboolean xfdashboard_click_action_get_capture(XfdashboardClickAction *self)
+{
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self), FALSE);
+
+	priv=self->priv;
+
+	/* Return capture mode */
+	return(priv->clickOnCapture);
+}
+
+/**
+ * xfdashboard_click_action_set_capture:
+ * @self: A #xfdashboard_click_action_set_capture
+ * @inCapture: %TRUE if action should reacts to events in capture phase or
+ *   %FALSE if not
+ *
+ * If @inCapture is %TRUE, the action will react to click events in capture
+ * phase and will also emit the ::clicked signal as soon as a button is pressed.
+ *
+ * If @inCapture is %FALSE (the default), the action will react to click events
+ * in bubble phase and will emit the ::clicked signals when buttons are
+ * released.
+ */
+void xfdashboard_click_action_set_capture(XfdashboardClickAction *self, gboolean inCapture)
+{
+	XfdashboardClickActionPrivate	*priv;
+
+	g_return_if_fail(XFDASHBOARD_IS_CLICK_ACTION(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->clickOnCapture!=inCapture)
+	{
+		/* Set value */
+		priv->clickOnCapture=inCapture;
+
+		/* If click gesture was set up then depending on if action is enabled or
+		 * disabled set phase when to deliver events from gesture.
+		 */
+		if(priv->clickAction &&
+			xfdashboard_action_get_enabled(XFDASHBOARD_ACTION(self)))
+		{
+			gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(priv->clickAction),
+														priv->clickOnCapture ? GTK_PHASE_CAPTURE : GTK_PHASE_BUBBLE);
+		}
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardClickActionProperties[PROP_CAPTURE]);
+	}
 }

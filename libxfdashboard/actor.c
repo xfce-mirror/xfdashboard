@@ -368,12 +368,8 @@ static void _xfdashboard_actor_on_motion_enter(XfdashboardActor *self,
 												gdouble inPointerY,
 												gpointer inUserData)
 {
-	XfdashboardActorPrivate		*priv;
-
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(self));
 	g_return_if_fail(GTK_IS_EVENT_CONTROLLER_MOTION(inUserData));
-
-	priv=self->priv;
 
 	/* Add pseudo-class ":hover" because pointer entered actor */
 	xfdashboard_stylable_add_pseudo_class(XFDASHBOARD_STYLABLE(self), "hover");
@@ -2440,6 +2436,8 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 							G_CALLBACK(_xfdashboard_actor_on_layout_manager_property_changed),
 							NULL);
 
+gtk_widget_set_can_focus(GTK_WIDGET(self), FALSE);
+gtk_widget_set_focusable(GTK_WIDGET(self), FALSE);
 }
 
 

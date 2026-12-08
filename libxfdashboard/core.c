@@ -1123,6 +1123,7 @@ gboolean xfdashboard_core_initialize(XfdashboardCore *self, GError **outError)
 										{ "plugins", XFDASHBOARD_DEBUG_PLUGINS },
 										{ "action", XFDASHBOARD_DEBUG_ACTION },
 										{ "actions", XFDASHBOARD_DEBUG_ACTION },
+										{ "focus", XFDASHBOARD_DEBUG_FOCUS },
 									};
 
 		/* Parse debug flags */
