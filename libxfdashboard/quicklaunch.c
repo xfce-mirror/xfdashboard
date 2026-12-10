@@ -102,8 +102,6 @@ struct _XfdashboardQuicklaunchPrivate
 	guint							dragMode;
 	GtkWidget						*dragPreviewIcon;
 
-	GtkWidget						*selectedItem;
-
 	GtkWidget						*separatorFavouritesToDynamic;
 
 	XfdashboardApplicationDatabase	*appDB;
@@ -1634,6 +1632,7 @@ static void _xfdashboard_quicklaunch_update_icons_from_property(XfdashboardQuick
 	GAppInfo						*currentSelectionAppInfo;
 	const gchar						*desktopFilename;
 	GAppInfo						*appInfo;
+	GtkWidget						*selectedItem;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
 
@@ -1643,15 +1642,16 @@ static void _xfdashboard_quicklaunch_update_icons_from_property(XfdashboardQuick
 	/* If current selection is an application button then remember it
 	 * to reselect it after favourites are re-setup.
 	 */
-	if(priv->selectedItem &&
-		XFDASHBOARD_IS_APPLICATION_BUTTON(priv->selectedItem))
+	selectedItem=xfdashboard_focusable_get_selection(XFDASHBOARD_FOCUSABLE(self));
+	if(selectedItem &&
+		XFDASHBOARD_IS_APPLICATION_BUTTON(selectedItem))
 	{
-		currentSelectionAppInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(priv->selectedItem));
+		currentSelectionAppInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(selectedItem));
 
 		XFDASHBOARD_DEBUG(self, ACTOR,
 							"Going to destroy current selection %p (%s) for desktop ID '%s'",
-							priv->selectedItem, G_OBJECT_TYPE_NAME(priv->selectedItem),
-							g_app_info_get_id(xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(priv->selectedItem))));
+							selectedItem, G_OBJECT_TYPE_NAME(selectedItem),
+							g_app_info_get_id(xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(selectedItem))));
 	}
 
 	/* Remove all application buttons. It is safe to destroy the currently
@@ -3071,33 +3071,16 @@ static gboolean _xfdashboard_quicklaunch_focusable_supports_selection(Xfdashboar
 	return(TRUE);
 }
 
-/* Get current selection */
-static GtkWidget* _xfdashboard_quicklaunch_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardQuicklaunch				*self;
-	XfdashboardQuicklaunchPrivate		*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), NULL);
-
-	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
-	priv=self->priv;
-
-	/* Return current selection */
-	return(priv->selectedItem);
-}
-
 /* Set new selection */
 static gboolean _xfdashboard_quicklaunch_focusable_set_selection(XfdashboardFocusable *inFocusable,
 																	GtkWidget *inSelection)
 {
 	XfdashboardQuicklaunch				*self;
-	XfdashboardQuicklaunchPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(inFocusable), FALSE);
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_QUICKLAUNCH(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a child of this widget */
 	if(inSelection &&
@@ -3112,8 +3095,8 @@ static gboolean _xfdashboard_quicklaunch_focusable_set_selection(XfdashboardFocu
 					G_OBJECT_TYPE_NAME(self));
 	}
 
-	/* Set new selection */
-	priv->selectedItem=inSelection;
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);
@@ -3289,7 +3272,6 @@ static gboolean _xfdashboard_quicklaunch_focusable_activate_selection(Xfdashboar
 void _xfdashboard_quicklaunch_focusable_iface_init(XfdashboardFocusableInterface *iface)
 {
 	iface->supports_selection=_xfdashboard_quicklaunch_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_quicklaunch_focusable_get_selection;
 	iface->set_selection=_xfdashboard_quicklaunch_focusable_set_selection;
 	iface->find_selection=_xfdashboard_quicklaunch_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_quicklaunch_focusable_activate_selection;
@@ -3900,7 +3882,6 @@ static void xfdashboard_quicklaunch_init(XfdashboardQuicklaunch *self)
 	priv->searchViewID=NULL;
 	priv->dragMode=DRAG_MODE_NONE;
 	priv->dragPreviewIcon=NULL;
-	priv->selectedItem=NULL;
 	priv->appsButtonActiveViewChangedID=0;
 	priv->searchContext=NULL;
 	priv->searchContextID=NULL;

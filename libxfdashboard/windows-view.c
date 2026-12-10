@@ -1332,7 +1332,7 @@ static gboolean _xfdashboard_windows_view_focusable_can_focus(XfdashboardFocusab
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 
-	/* Call parent class interface function */
+	/* Chain up to determine if widget can be focused at all */
 	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled it is not focusable */
@@ -1346,22 +1346,14 @@ static gboolean _xfdashboard_windows_view_focusable_can_focus(XfdashboardFocusab
 static void _xfdashboard_windows_view_focusable_unset_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardWindowsView			*self;
-	XfdashboardFocusableInterface	*selfIface;
-	XfdashboardFocusableInterface	*parentIface;
 
 	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable));
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable));
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 
-	/* Call parent class interface function */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->unset_focus)
-	{
-		parentIface->unset_focus(inFocusable);
-	}
+	/* Chain up to unset focus */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
 
 	/* Widget lost focus so ensure window numbers are hidden again */
 	_xfdashboard_windows_view_windows_hide_numbers(self, XFDASHBOARD_FOCUSABLE(self), NULL);

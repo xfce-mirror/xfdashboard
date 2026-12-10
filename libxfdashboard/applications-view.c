@@ -1551,7 +1551,7 @@ static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFo
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
 
-	/* Call parent class interface function */
+	/* Chain up to determine if widget can be focused at all */
 	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled, it is not focusable */
