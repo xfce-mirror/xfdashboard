@@ -1485,24 +1485,11 @@ static GtkWidget* _xfdashboard_windows_view_focusable_find_selection(Xfdashboard
 	currentSelectionIndex=0;
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child && child!=inSelection; child=gtk_widget_get_next_sibling(child))
 	{
-		// TODO: if(gtk_widget_get_visible(child)) currentSelectionIndex++;
-		currentSelectionIndex++;
-g_print("--- %s[FIND]: iterate-child=%s@%p -> index=%d\n",
-			__FUNCTION__,
-			child ? G_OBJECT_TYPE_NAME(child) : "<nil>", child,
-			currentSelectionIndex);
+		if(gtk_widget_get_visible(child)) currentSelectionIndex++;
 	}
 
 	currentSelectionRow=(currentSelectionIndex / columns);
 	currentSelectionColumn=(currentSelectionIndex % columns);
-
-g_print("--- %s[FIND]: in-selection=%s@%p, direction=%u -> index=%d, row=%d (of %d), column=%d (of %d)\n",
-			__FUNCTION__,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
-			inDirection,
-			currentSelectionIndex,
-			currentSelectionRow, rows,
-			currentSelectionColumn, columns);
 
 	/* Find target selection */
 	switch(inDirection)
@@ -1637,15 +1624,6 @@ g_print("--- %s[FIND]: in-selection=%s@%p, direction=%u -> index=%d, row=%d (of 
 
 	/* If new selection could be found override current selection with it */
 	if(newSelection) selection=newSelection;
-
-g_print("--- %s[FIND]: in-selection=%s@%p, direction=%u -> index=%d, row=%d (of %d), column=%d (of %d) => new-selection=%s@%p\n",
-			__FUNCTION__,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
-			inDirection,
-			currentSelectionIndex,
-			currentSelectionRow, rows,
-			currentSelectionColumn, columns,
-			selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);
 
 	/* Return new selection found */
 	XFDASHBOARD_DEBUG(self, ACTOR,
