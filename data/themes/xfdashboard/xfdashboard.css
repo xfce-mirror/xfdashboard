@@ -20,9 +20,14 @@ XfdashboardLabel
 }
 
 /* Stage */
+XfdashboardStage
+{
+	background-type: fill;
+	background-color: black;
+}
+
 XfdashboardScene
 {
-	background-color: #000000d0;
 /*
 	background-image-type: desktop;
 */

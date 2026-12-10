@@ -560,7 +560,7 @@ GtkWidget* xfdashboard_selection_controller_get_selection(XfdashboardSelectionCo
  * current selection is cleared only.
  *
  * If the old current selected widget or the new one implements the interface
- * #XfdashboardStylable, this function takes care of add and remove the
+ * #XfdashboardStylable, this function takes care to add and remove the
  * appropiate classes and pseudo-classes to mark them as the current selection.
  *
  * In addition this selection controller connect to various signal to get

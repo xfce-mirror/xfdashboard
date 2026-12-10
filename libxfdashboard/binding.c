@@ -164,7 +164,7 @@ static void _xfdashboard_binding_dispose(GObject *inObject)
 	G_OBJECT_CLASS(xfdashboard_binding_parent_class)->dispose(inObject);
 }
 
-/* Set/get properties */
+/* Set properties */
 static void _xfdashboard_binding_set_property(GObject *inObject,
 												guint inPropID,
 												const GValue *inValue,
@@ -208,6 +208,7 @@ static void _xfdashboard_binding_set_property(GObject *inObject,
 	}
 }
 
+/* Get properties */
 static void _xfdashboard_binding_get_property(GObject *inObject,
 												guint inPropID,
 												GValue *outValue,
@@ -375,6 +376,7 @@ static void xfdashboard_binding_init(XfdashboardBinding *self)
 	priv->action=NULL;
 }
 
+
 /* IMPLEMENTATION: Public API */
 
 /**
@@ -462,10 +464,11 @@ XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent)
 			break;
 
 		case GDK_KEY_RELEASE:
-			/* We assume that a key event with a key value and a modifier state but no unicode
-			 * value is the release of a single key which is a modifier. In this case do not
-			 * set the modifier state in this binding which is created for this event.
-			 * This means: Only set modifier state in this binding if key valule, modifier state
+			/* We assume that a key event with a key value and a modifier state
+			 * but no unicode value is the release of a single key which is a
+			 * modifier. In this case do not set the modifier state in this
+			 * binding which is created for this event. This means: Only set
+			 * modifier state in this binding if key valule, modifier state
 			 * and a unicode value is set.
 			 */
 			xfdashboard_binding_set_event_type(binding, eventType);
@@ -481,6 +484,39 @@ XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent)
 	}
 
 	/* Return create binding instance */
+	return(binding);
+}
+
+/**
+ * xfdashboard_binding_copy:
+ * @inBinding: A #XfdashboardBinding
+ *
+ * Creates a new binding from @inBinding.
+ *
+ * Returns: (transfer full): A newly #XfdashboardBinding
+ */
+XfdashboardBinding* xfdashboard_binding_copy(const XfdashboardBinding *inBinding)
+{
+	XfdashboardBinding		*binding;
+
+	/* Create new empty and uninitialized binding */
+	binding=xfdashboard_binding_new();
+	if(!binding)
+	{
+		g_critical("Failed to create empty binding for copy operation");
+		return(NULL);
+	}
+
+	/* Copy values */
+	binding->priv->eventType=inBinding->priv->eventType;
+	if(inBinding->priv->className) binding->priv->className=g_strdup(inBinding->priv->className);
+	binding->priv->key=inBinding->priv->key;
+	binding->priv->modifiers=inBinding->priv->modifiers;
+	if(inBinding->priv->target) binding->priv->target=g_strdup(inBinding->priv->target);
+	if(inBinding->priv->action) binding->priv->action=g_strdup(inBinding->priv->action);
+	binding->priv->flags=inBinding->priv->flags;
+
+	/* Return new copied binding */
 	return(binding);
 }
 
@@ -522,7 +558,7 @@ guint xfdashboard_binding_hash(gconstpointer inValue)
 }
 
 /**
- * xfdashboard_binding_compare:
+ * xfdashboard_binding_equal:
  * @inLeft: A #XfdashboardBinding
  * @inRight: Another #XfdashboardBinding
  *
@@ -531,7 +567,7 @@ guint xfdashboard_binding_hash(gconstpointer inValue)
  *
  * Returns: %TRUE if both #XfdashboardBinding are the same or %FALSE if not
  */
-gboolean xfdashboard_binding_compare(gconstpointer inLeft, gconstpointer inRight)
+gboolean xfdashboard_binding_equal(gconstpointer inLeft, gconstpointer inRight)
 {
 	XfdashboardBindingPrivate		*leftPriv;
 	XfdashboardBindingPrivate		*rightPriv;

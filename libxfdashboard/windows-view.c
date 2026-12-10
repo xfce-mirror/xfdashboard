@@ -74,7 +74,6 @@ struct _XfdashboardWindowsViewPrivate
 	/* Instance related */
 	XfdashboardWindowTracker			*windowTracker;
 	XfdashboardLayoutManager			*layout;
-	gpointer							selectedItem;
 
 	GBinding							*settingsScrollEventChangingWorkspaceBinding;
 	GtkEventController					*scrollChangingWorkspaceController;
@@ -325,13 +324,6 @@ static void _xfdashboard_windows_view_recreate_window_widgets(XfdashboardWindows
 	g_return_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self));
 
 	priv=self->priv;
-
-	/* Remove weak reference at current selection and unset selection */
-	if(priv->selectedItem)
-	{
-		g_object_remove_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-		priv->selectedItem=NULL;
-	}
 
 	/* Destroy all widgets */
 	xfdashboard_actor_remove_all_children(XFDASHBOARD_ACTOR(self));
@@ -1156,22 +1148,21 @@ static gboolean _xfdashboard_windows_view_window_close(XfdashboardWindowsView *s
 														XfdashboardFocusable *inSource,
 														const gchar *inAction)
 {
-	XfdashboardWindowsViewPrivate			*priv;
+	GtkWidget								*selectedItem;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), GDK_EVENT_PROPAGATE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inSource), GDK_EVENT_PROPAGATE);
 
-	priv=self->priv;
-
 	/* Check if a window is currenly selected */
-	if(!priv->selectedItem)
+	selectedItem=xfdashboard_focusable_get_selection(XFDASHBOARD_FOCUSABLE(self));
+	if(!selectedItem)
 	{
 		XFDASHBOARD_DEBUG(self, ACTOR, "No window to close is selected.");
 		return(GDK_EVENT_STOP);
 	}
 
 	/* Close selected window */
-	_xfdashboard_windows_view_on_window_close_clicked(self, XFDASHBOARD_LIVE_WINDOW(priv->selectedItem));
+	_xfdashboard_windows_view_on_window_close_clicked(self, XFDASHBOARD_LIVE_WINDOW(selectedItem));
 
 	/* We handled this event */
 	return(GDK_EVENT_STOP);
@@ -1298,7 +1289,7 @@ static GtkWidget* _xfdashboard_windows_view_get_child_at_index(XfdashboardWindow
 	GtkWidget								*child;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(self), NULL);
-	g_return_val_if_fail(inSelectionIndex<0, NULL);
+	g_return_val_if_fail(inSelectionIndex>=0, NULL);
 
 	/* Iterate through visible child widgets and return the one at requested
 	 * selection index.
@@ -1317,6 +1308,9 @@ static GtkWidget* _xfdashboard_windows_view_get_child_at_index(XfdashboardWindow
 			/* If index counter drops below zero, return it */
 			if(inSelectionIndex<0) return(child);
 		}
+
+		/* Get next child */
+		child=gtk_widget_get_next_sibling(child);
 	}
 
 	/* If we get here, we could not find the child at requested index, so return
@@ -1391,35 +1385,17 @@ static gboolean _xfdashboard_windows_view_focusable_supports_selection(Xfdashboa
 	return(TRUE);
 }
 
-/* Get current selection */
-static GtkWidget* _xfdashboard_windows_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardWindowsView					*self;
-	XfdashboardWindowsViewPrivate			*priv;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), NULL);
-
-	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
-	priv=self->priv;
-
-	/* Return current selection */
-	return(priv->selectedItem);
-}
-
 /* Set new selection */
 static gboolean _xfdashboard_windows_view_focusable_set_selection(XfdashboardFocusable *inFocusable,
 																	GtkWidget *inSelection)
 {
 	XfdashboardWindowsView					*self;
-	XfdashboardWindowsViewPrivate			*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOWS_VIEW(inFocusable), FALSE);
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a child of this widget */
 	if(inSelection &&
@@ -1432,17 +1408,8 @@ static gboolean _xfdashboard_windows_view_focusable_set_selection(XfdashboardFoc
 		return(FALSE);
 	}
 
-	/* Remove weak reference at current selection */
-	if(priv->selectedItem)
-	{
-		g_object_remove_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-	}
-
-	/* Set new selection */
-	priv->selectedItem=inSelection;
-
-	/* Add weak reference at new selection */
-	if(priv->selectedItem) g_object_add_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);
@@ -1516,13 +1483,26 @@ static GtkWidget* _xfdashboard_windows_view_focusable_find_selection(Xfdashboard
 
 	/* Get index of current selection */
 	currentSelectionIndex=0;
-	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
+	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child && child!=inSelection; child=gtk_widget_get_next_sibling(child))
 	{
-		if(gtk_widget_is_visible(child)) currentSelectionIndex++;
+		// TODO: if(gtk_widget_get_visible(child)) currentSelectionIndex++;
+		currentSelectionIndex++;
+g_print("--- %s[FIND]: iterate-child=%s@%p -> index=%d\n",
+			__FUNCTION__,
+			child ? G_OBJECT_TYPE_NAME(child) : "<nil>", child,
+			currentSelectionIndex);
 	}
 
 	currentSelectionRow=(currentSelectionIndex / columns);
 	currentSelectionColumn=(currentSelectionIndex % columns);
+
+g_print("--- %s[FIND]: in-selection=%s@%p, direction=%u -> index=%d, row=%d (of %d), column=%d (of %d)\n",
+			__FUNCTION__,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
+			inDirection,
+			currentSelectionIndex,
+			currentSelectionRow, rows,
+			currentSelectionColumn, columns);
 
 	/* Find target selection */
 	switch(inDirection)
@@ -1658,6 +1638,15 @@ static GtkWidget* _xfdashboard_windows_view_focusable_find_selection(Xfdashboard
 	/* If new selection could be found override current selection with it */
 	if(newSelection) selection=newSelection;
 
+g_print("--- %s[FIND]: in-selection=%s@%p, direction=%u -> index=%d, row=%d (of %d), column=%d (of %d) => new-selection=%s@%p\n",
+			__FUNCTION__,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
+			inDirection,
+			currentSelectionIndex,
+			currentSelectionRow, rows,
+			currentSelectionColumn, columns,
+			selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>", selection);
+
 	/* Return new selection found */
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Selecting %s at %s for current selection %s in direction %u",
@@ -1721,7 +1710,6 @@ void _xfdashboard_windows_view_focusable_iface_init(XfdashboardFocusableInterfac
 	iface->unset_focus=_xfdashboard_windows_view_focusable_unset_focus;
 
 	iface->supports_selection=_xfdashboard_windows_view_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_windows_view_focusable_get_selection;
 	iface->set_selection=_xfdashboard_windows_view_focusable_set_selection;
 	iface->find_selection=_xfdashboard_windows_view_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_windows_view_focusable_activate_selection;
@@ -1737,12 +1725,6 @@ static void _xfdashboard_windows_view_dispose(GObject *inObject)
 	XfdashboardWindowsViewPrivate	*priv=XFDASHBOARD_WINDOWS_VIEW(self)->priv;
 
 	/* Release allocated resources */
-	if(priv->selectedItem)
-	{
-		g_object_remove_weak_pointer(G_OBJECT(priv->selectedItem), &priv->selectedItem);
-		priv->selectedItem=NULL;
-	}
-
 	if(priv->scrollChangingWorkspaceController)
 	{
 		gtk_widget_remove_controller(GTK_WIDGET(self), priv->scrollChangingWorkspaceController);
@@ -2096,7 +2078,6 @@ static void xfdashboard_windows_view_init(XfdashboardWindowsView *self)
 	priv->workspace=NULL;
 	priv->spacing=0;
 	priv->allowUpscaling=FALSE;
-	priv->selectedItem=NULL;
 	priv->isWindowsNumberShown=FALSE;
 	priv->isScrollEventChangingWorkspace=FALSE;
 	priv->filterMonitorWindows=FALSE;

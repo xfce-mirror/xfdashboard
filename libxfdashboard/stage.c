@@ -272,14 +272,29 @@ static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 	/* Ask focus manager to handle this event if available */
 	if(priv->focusManager)
 	{
+		{
+			XfdashboardFocusable *w=xfdashboard_focus_manager_get_focus(priv->focusManager);
+			g_message("%s: [focus-manager#BEGIN] focused=%s@%p => keyval=%u, keycode=%u, mods=%d",
+						__FUNCTION__,
+						w ? G_OBJECT_TYPE_NAME(w) : "<nil>", w,
+						inKeyval,
+						inKeycode,
+						inModifierState);
+		}
+
 		handled=xfdashboard_focus_manager_handle_key_event(priv->focusManager, NULL, controller);
-		g_message("%s: [focus-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
-					__FUNCTION__,
-					G_OBJECT_TYPE_NAME(self), self,
-					inKeyval,
-					inKeycode,
-					inModifierState,
-					handled==GDK_EVENT_STOP ? "stop" : "propagate");
+
+		{
+			XfdashboardFocusable *w=xfdashboard_focus_manager_get_focus(priv->focusManager);
+			g_message("%s: [focus-manager#END] focused=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
+						__FUNCTION__,
+						w ? G_OBJECT_TYPE_NAME(w) : "<nil>", w,
+						inKeyval,
+						inKeycode,
+						inModifierState,
+						handled==GDK_EVENT_STOP ? "stop" : "propagate");
+		}
+
 		if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 	}
 
@@ -1008,6 +1023,21 @@ static void _xfdashboard_stage_get_preferred_width(XfdashboardActor *inActor,
 
 /* IMPLEMENTATION: GtkWidget */
 
+/* The widget got a new root */
+static void _xfdashboard_stage_root(GtkWidget *inWidget)
+{
+	GtkRoot			*root;
+
+	g_return_if_fail(XFDASHBOARD_IS_STAGE(inWidget));
+
+	/* Chain up to set root for widget */
+	GTK_WIDGET_CLASS(xfdashboard_stage_parent_class)->root(inWidget);
+
+	/* Set focus of root to this actor */
+	root=gtk_widget_get_root(inWidget);
+	gtk_root_set_focus(root, inWidget);
+}
+
 /* The widget will be mapped */
 static void _xfdashboard_stage_map(GtkWidget *inWidget)
 {
@@ -1123,6 +1153,7 @@ static void xfdashboard_stage_class_init(XfdashboardStageClass *klass)
 	// TODO: actorClass->show=_xfdashboard_stage_show;
 
 	widgetClass->map=_xfdashboard_stage_map;
+	widgetClass->root=_xfdashboard_stage_root;
 
 	gobjectClass->dispose=_xfdashboard_stage_dispose;
 	gobjectClass->set_property=_xfdashboard_stage_set_property;
@@ -1191,6 +1222,15 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	priv->backgroundType=XFDASHBOARD_STAGE_BACKGROUND_IMAGE_TYPE_NONE;
 	priv->primaryScene=NULL;
 	priv->focusActorOnShow=NULL;
+
+	/* Set up this actor to be one of the very few widgets which can be focused
+	 * by Gtk. Also try to grab the focus although it must be impossible because
+	 * this widget is initialized and no parent was set yet. Therefore the
+	 * virtual function GtkWidget.root() is overidden.
+	 */
+	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
+	gtk_widget_set_focusable(GTK_WIDGET(self), TRUE);
+	gtk_widget_grab_focus(GTK_WIDGET(self));
 
 	/* Create background actors but order of adding background children is important */
 	priv->backgroundImageLayer=xfdashboard_live_window_simple_new();
@@ -1288,10 +1328,6 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 		// TODO: /* Create scene for monitor */
 		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
 	// TODO: }
-
-	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
-	gtk_widget_set_focusable(GTK_WIDGET(self), TRUE);
-	gtk_widget_grab_focus(GTK_WIDGET(self));
 }
 
 /**

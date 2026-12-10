@@ -2398,6 +2398,13 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 	priv->contentAlignX=0.5f;
 	priv->contentAlignY=0.5f;
 
+	/* Set up actors to be not focusable by Gtk in general because the focus
+	 * handling is done by our focus manager.
+	 */
+	gtk_widget_set_can_focus(GTK_WIDGET(self), FALSE);
+	gtk_widget_set_focusable(GTK_WIDGET(self), FALSE);
+	gtk_widget_set_focus_on_click(GTK_WIDGET(self), FALSE);
+
 	/* Set up background color content and attach to widget */
 	priv->background=xfdashboard_color_content_new();
 	g_signal_connect_swapped(priv->background,
@@ -2435,9 +2442,6 @@ void xfdashboard_actor_init(XfdashboardActor *self)
 							"notify::layout-manager",
 							G_CALLBACK(_xfdashboard_actor_on_layout_manager_property_changed),
 							NULL);
-
-gtk_widget_set_can_focus(GTK_WIDGET(self), FALSE);
-gtk_widget_set_focusable(GTK_WIDGET(self), FALSE);
 }
 
 

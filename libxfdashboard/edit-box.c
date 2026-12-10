@@ -77,6 +77,7 @@ struct _XfdashboardEditBoxPrivate
 
 	/* Instance related */
 	GtkWidget					*entry;
+	GtkWidget					*oldGtkFocus;
 
 	GtkWidget					*primaryIcon;
 	GtkWidget					*secondaryIcon;
@@ -892,24 +893,44 @@ static void _xfdashboard_edit_box_focusable_set_focus(XfdashboardFocusable *inFo
 	self=XFDASHBOARD_EDIT_BOX(inFocusable);
 	priv=self->priv;
 
-	/* Move input focus to GTK text box */
+	/* Chain up to set focus to this actor */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_focus(inFocusable);
+
+	/* Move input focus to GTK text box but remember which widget has the focus
+	 * currently.
+	 */
+	priv->oldGtkFocus=NULL;
+
 	root=gtk_widget_get_root(GTK_WIDGET(self));
-	if(root) gtk_root_set_focus(root, priv->entry);
+	if(root)
+	{
+		priv->oldGtkFocus=gtk_root_get_focus(root);
+		gtk_root_set_focus(root, priv->entry);
+	}
 }
 
 /* Actor lost focus */
 static void _xfdashboard_edit_box_focusable_unset_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardEditBox				*self;
+	XfdashboardEditBoxPrivate		*priv;
 	GtkRoot							*root;
 
 	g_return_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable));
 
 	self=XFDASHBOARD_EDIT_BOX(inFocusable);
+	priv=self->priv;
+
+	/* Chain up to unset focus from this actor */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
 
 	/* Move input focus away from GTK text box */
 	root=gtk_widget_get_root(GTK_WIDGET(self));
-	if(root) gtk_root_set_focus(root, NULL);
+	if(root)
+	{
+		gtk_root_set_focus(root, priv->oldGtkFocus);
+		priv->oldGtkFocus=NULL;
+	}
 }
 
 /* Interface initialization
@@ -1452,12 +1473,11 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 	priv->selectionBackgroundColor=gdk_rgba_copy(&_xfdashboard_edit_box_default_selection_background_color);
 	priv->textColorAttrs=_xfdashboard_edit_box_create_pango_color_attrs(priv->textColor, priv->textBackgroundColor);
 	priv->selectionColorAttrs=_xfdashboard_edit_box_create_pango_color_attrs(priv->selectionColor, priv->selectionBackgroundColor);
+	priv->oldGtkFocus=NULL;
 
 	/* Set up this widget */
 	xfdashboard_actor_set_request_mode(XFDASHBOARD_ACTOR(self), GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH);
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
-	gtk_widget_set_can_focus(GTK_WIDGET(self), TRUE);
-	gtk_widget_set_focusable(GTK_WIDGET(self), TRUE);
 
 	action=xfdashboard_click_action_new();
 	xfdashboard_click_action_set_capture(XFDASHBOARD_CLICK_ACTION(action), TRUE);
@@ -1468,15 +1488,11 @@ static void xfdashboard_edit_box_init(XfdashboardEditBox *self)
 								self);
 
 	/* Set up entry widget. Usually all widgets cannot be focused and are not
-	 * focusable. But it is important that the entry (text box) at least can be
-	 * focused and is focusable to get a blinking cursor in the entry if clicked
-	 * or if it gained the focus.
+	 * focusable. But it is important that the entry (text box) at also not
+	 * focuable by a click because this is catched by our action above.
 	 */
 	priv->entry=gtk_text_new();
 	gtk_widget_set_sensitive(priv->entry, TRUE);
-	gtk_widget_set_can_focus(priv->entry, TRUE);
-	gtk_widget_set_focusable(priv->entry, TRUE);
-	gtk_widget_set_focus_on_click(priv->entry, FALSE);
 	gtk_editable_set_editable(GTK_EDITABLE(priv->entry), priv->isEditable);
 	gtk_text_set_input_hints(GTK_TEXT(priv->entry), GTK_INPUT_HINT_NO_EMOJI);
 	xfdashboard_actor_add_child(XFDASHBOARD_ACTOR(self), priv->entry);

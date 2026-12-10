@@ -103,7 +103,7 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 
 const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
 															GtkWidget *inWidget,
-															XfdashboardBinding *inBinding);
+															const XfdashboardBinding *inBinding);
 
 G_END_DECLS
 

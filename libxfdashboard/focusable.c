@@ -56,11 +56,18 @@
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/focus-manager.h>
 #include <libxfdashboard/marshal.h>
+#include <libxfdashboard/selection-controller.h>
 #include <libxfdashboard/stylable.h>
 #include <libxfdashboard/debug.h>
 
 
 /* Define this interface in GObject system */
+typedef struct _XfdashboardFocusablePrivate		XfdashboardFocusablePrivate;
+struct _XfdashboardFocusablePrivate
+{
+	XfdashboardSelectionController			*selectionController;
+};
+
 G_DEFINE_INTERFACE(XfdashboardFocusable,
 					xfdashboard_focusable,
 					G_TYPE_OBJECT)
@@ -102,6 +109,59 @@ static guint XfdashboardFocusableSignals[SIGNAL_LAST]={ 0, };
 	g_warning("Object of type %s does not implement required virtual function XfdashboardFocusable::%s",\
 				G_OBJECT_TYPE_NAME(self), \
 				vfunc);
+
+/* Quark declarations */
+#define XFDASHBOARD_FOCUSABLE_PRIVATE_QUARK		(_xfdashboard_focusable_private_ref_quark())
+
+static GQuark _xfdashboard_focusable_private_ref_quark(void)
+{
+	return(g_quark_from_static_string("xfdashboard-focusable-private-quark"));
+}
+
+/* Destroy private data of view modable object */
+static void _xfdashboard_focusable_destroy_private(XfdashboardFocusablePrivate *inData)
+{
+	/* Do nothing if no private data was passed */
+	if(!inData) return;
+
+	/* Free data in private data */
+	if(inData->selectionController)
+	{
+		g_object_unref(inData->selectionController);
+		inData->selectionController=NULL;
+	}
+
+	/* Free private data structure */
+	g_free(inData);
+}
+
+/* Get private data of view modable object */
+static XfdashboardFocusablePrivate* _xfdashboard_focusable_get_private(XfdashboardFocusable *self)
+{
+	XfdashboardFocusablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), NULL);
+
+	/* Get private data of view modable object */
+	priv=g_object_get_qdata(G_OBJECT(self), XFDASHBOARD_FOCUSABLE_PRIVATE_QUARK);
+
+	/* Create private data if none was set at object yet */
+	if(!priv)
+	{
+		/* Create and initialize private data structure */
+		priv=g_new0(XfdashboardFocusablePrivate, 1);
+		priv->selectionController=xfdashboard_selection_controller_new(self);
+
+		/* Store created private data structute at object */
+		g_object_set_qdata_full(G_OBJECT(self),
+								XFDASHBOARD_FOCUSABLE_PRIVATE_QUARK,
+								priv,
+								(GDestroyNotify)_xfdashboard_focusable_destroy_private);
+	}
+
+	/* Return private data of stylable object */
+	return(priv);
+}
 
 /* Default implementation of virtual function "can_focus" */
 static gboolean _xfdashboard_focusable_real_can_focus(XfdashboardFocusable *self)
@@ -203,6 +263,52 @@ static gboolean _xfdashboard_focusable_real_supports_selection(XfdashboardFocusa
 
 	/* By default (if not overidden) this widget does not support selection */
 	return(FALSE);
+}
+
+/* Default implementation of virtual function "get_selection" */
+static GtkWidget* _xfdashboard_focusable_real_get_selection(XfdashboardFocusable *self)
+{
+	XfdashboardFocusablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), NULL);
+
+	priv=_xfdashboard_focusable_get_private(self);
+
+	/* By default return the current selection from selection controller */
+	{
+		GtkWidget *c=xfdashboard_selection_controller_get_selection(priv->selectionController);
+		g_print("### %s[GET-SEL]: self=%s@%p, controller=%s@%p => current-selection=%s@%p\n",
+				__FUNCTION__,
+				G_OBJECT_TYPE_NAME(self), self,
+				G_OBJECT_TYPE_NAME(priv->selectionController), priv->selectionController,
+				c ? G_OBJECT_TYPE_NAME(c) : "<nil>", c);
+		return(c);
+	}
+	return(xfdashboard_selection_controller_get_selection(priv->selectionController));
+}
+
+/* Default implementation of virtual function "set_selection" */
+static gboolean _xfdashboard_focusable_real_set_selection(XfdashboardFocusable *self, GtkWidget *inSelection)
+{
+	XfdashboardFocusablePrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
+	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
+
+	priv=_xfdashboard_focusable_get_private(self);
+
+	/* By default set the current selection at selection controller */
+	{
+		GtkWidget *c=xfdashboard_selection_controller_get_selection(priv->selectionController);
+		g_print("### %s[SET-SEL]: self=%s@%p, controller=%s@%p (current=%s@%p) => new-selection=%s@%p\n",
+				__FUNCTION__,
+				G_OBJECT_TYPE_NAME(self), self,
+				G_OBJECT_TYPE_NAME(priv->selectionController), priv->selectionController,
+				c ? G_OBJECT_TYPE_NAME(c) : "<nil>", c,
+				inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
+	}
+	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
+	return(TRUE);
 }
 
 /* Default implementation of virtual function "activate_selection" */
@@ -411,6 +517,8 @@ void xfdashboard_focusable_default_init(XfdashboardFocusableInterface *iface)
 	iface->unset_focus=_xfdashboard_focusable_real_unset_focus;
 
 	iface->supports_selection=_xfdashboard_focusable_real_supports_selection;
+	iface->get_selection=_xfdashboard_focusable_real_get_selection;
+	iface->set_selection=_xfdashboard_focusable_real_set_selection;
 	iface->activate_selection=_xfdashboard_focusable_real_activate_selection;
 
 	iface->selection_move_left=_xfdashboard_focusable_selection_move_left;
@@ -882,13 +990,11 @@ gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
 
 	hasFocus=FALSE;
 
-	/* Ask focus manager which widget has the current focus and check if it is
-	 * this focusable widget.
-	 */
+	/* Ask focus manager if this widget has the current focus */
 	hasFocus=xfdashboard_focus_manager_has_focus(xfdashboard_core_get_focus_manager(), self);
 
-	/* If focus manager says this focusable has not the focus then it might a
-	 * proxy who has the focus (as seen by focus manager) but in real this
+	/* If focus manager says this focusable has not the focus then it might be
+	 * a proxy which has the focus (as seen by focus manager) but in real this
 	 * focusable widget is the destination of the proxy, so check for style
 	 * class "focus" being set.
 	 */
@@ -1002,8 +1108,8 @@ gboolean xfdashboard_focusable_set_selection(XfdashboardFocusable *self, GtkWidg
 
 	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(self);
 
-	/* If this focusable actor does not support selection return FALSE
-	 * to indicate failure in setting selection.
+	/* If this focusable actor does not support selection, return FALSE to
+	 * indicate failure in setting selection.
 	 */
 	if(!xfdashboard_focusable_supports_selection(self)) return(FALSE);
 
@@ -1027,11 +1133,23 @@ gboolean xfdashboard_focusable_set_selection(XfdashboardFocusable *self, GtkWidg
 		}
 
 		/* Return result of calling virtual function */
+g_print("--- %s[SET-SELECTION]: actor=%s@%p -> supports-selection=%s, old-selection=%s@%p => new-selection=%s@%p, result=%s\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			oldSelection ? G_OBJECT_TYPE_NAME(oldSelection) : "<nil>", oldSelection,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
+			success ? "SUCCESS" : "FAILED");
 		return(success);
 	}
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "set_selection");
+g_print("--- %s[SET-SELECTION]: actor=%s@%p -> supports-selection=%s, old-selection=%s@%p => NOT-IMPLEMENTED\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			oldSelection ? G_OBJECT_TYPE_NAME(oldSelection) : "<nil>", oldSelection);
 	return(FALSE);
 }
 
@@ -1066,19 +1184,50 @@ GtkWidget* xfdashboard_focusable_find_selection(XfdashboardFocusable *self,
 
 	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(self);
 
+g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			inDirection,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
+
 	/* If this focusable actor does not support selection return NULL
 	 * to indicate that no selection cannot be found.
 	 */
-	if(!xfdashboard_focusable_supports_selection(self)) return(NULL);
+	if(!xfdashboard_focusable_supports_selection(self))
+	{
+g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> NO-SELECTION-SUPPORT\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			inDirection,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
+		return(NULL);
+	}
 
 	/* Call virtual function */
 	if(iface->find_selection)
 	{
-		return(iface->find_selection(self, inSelection, inDirection));
+		// TODO: return(iface->find_selection(self, inSelection, inDirection));
+		GtkWidget *result=(iface->find_selection(self, inSelection, inDirection));
+g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> %s@%p\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			inDirection,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
+			result ? G_OBJECT_TYPE_NAME(result) : "<nil>", result);
+		return(result);
 	}
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "find_selection");
+g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> NOT-IMPLEMENTED\n",
+			__FUNCTION__,
+			G_OBJECT_TYPE_NAME(self), self,
+			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
+			inDirection,
+			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
 	return(NULL);
 }
 

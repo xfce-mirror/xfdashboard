@@ -910,7 +910,7 @@ static gboolean _xfdashboard_bindings_pool_load_bindings_from_file(XfdashboardBi
 	data->currentLine=1;
 	data->currentPostition=1;
 	data->bindings=g_hash_table_new_full(xfdashboard_binding_hash,
-											xfdashboard_binding_compare,
+											xfdashboard_binding_equal,
 											(GDestroyNotify)g_object_unref,
 											NULL);
 	if(!data->bindings)
@@ -1078,7 +1078,7 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
 
 	/* Create hash-table to store bindings at */
 	priv->bindings=g_hash_table_new_full(xfdashboard_binding_hash,
-											xfdashboard_binding_compare,
+											xfdashboard_binding_equal,
 											(GDestroyNotify)g_object_unref,
 											NULL);
 	if(!priv->bindings)
@@ -1157,9 +1157,10 @@ gboolean xfdashboard_bindings_pool_load(XfdashboardBindingsPool *self, GError **
  */
 const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool *self,
 															GtkWidget *inWidget,
-															XfdashboardBinding *inBinding)
+															const XfdashboardBinding *inBinding)
 {
 	XfdashboardBindingsPoolPrivate		*priv;
+	XfdashboardBinding					*lookupBinding;
 	const XfdashboardBinding			*foundBinding;
 	GType								classType;
 	GSList								*interfaces;
@@ -1174,6 +1175,9 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 
 	/* If no bindings was set then we do not need to check this event */
 	if(!priv->bindings) return(NULL);
+
+	/* Create a copy of binding to look up */
+	lookupBinding=xfdashboard_binding_copy(inBinding);
 
 	/* Beginning at class of actor, check if we have a binding stored matching
 	 * the binding to lookup. If any matches, return the binding found.
@@ -1190,10 +1194,10 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 		GType							*iter;
 
 		/* Set class name in lookup binding */
-		xfdashboard_binding_set_class_name(inBinding, g_type_name(classType));
+		xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classType));
 
 		/* Check if we have a binding matching lookup binding */
-		if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
+		if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
 		{
 			XFDASHBOARD_DEBUG(self, MISC,
 								"Found binding for class=%s, key=%04x, mods=%04x",
@@ -1203,6 +1207,8 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 
 			/* Found a binding so stop iterating through classes of actor */
 			if(interfaces) g_slist_free(interfaces);
+			g_object_unref(lookupBinding);
+
 			return(foundBinding);
 		}
 
@@ -1238,10 +1244,10 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 		{
 			/* Get type of interface and set it in lookup binding */
 			classInterface=GPOINTER_TO_TYPE(iter->data);
-			xfdashboard_binding_set_class_name(inBinding, g_type_name(classInterface));
+			xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classInterface));
 
 			/* Check for matching binding */
-			if(g_hash_table_lookup_extended(priv->bindings, inBinding, (gpointer*)&foundBinding, NULL))
+			if(g_hash_table_lookup_extended(priv->bindings, lookupBinding, (gpointer*)&foundBinding, NULL))
 			{
 				XFDASHBOARD_DEBUG(self, MISC,
 									"Found binding for interface=%s for key=%04x, mods=%04x",
@@ -1251,6 +1257,8 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 
 				/* Found a binding so stop iterating through classes of actor */
 				if(interfaces) g_slist_free(interfaces);
+				g_object_unref(lookupBinding);
+
 				return(foundBinding);
 			}
 		}
@@ -1259,6 +1267,7 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 
 	/* Release allocated resources */
 	if(interfaces) g_slist_free(interfaces);
+	g_object_unref(lookupBinding);
 
 	/* If we get here we did not find a matching binding so return NULL */
 	return(NULL);

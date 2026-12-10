@@ -307,7 +307,10 @@ static gboolean _xfdashboard_focus_manager_get_event_targets_and_action(Xfdashbo
 		 * can to set to TRUE to reflect this state. Otherwise release allocated
 		 * resources to prevent returning them to callee.
 		 */
-		if(g_slist_length(targetFocusables)>0) status=TRUE;
+		if(g_slist_length(targetFocusables)>0)
+		{
+			status=TRUE;
+		}
 			else
 			{
 				/* Release allocated resources */
@@ -778,9 +781,10 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 							"Registering focusable %s",
 							G_OBJECT_TYPE_NAME(inFocusable));
 
-		/* If requested find position of focusable widget to insert new focusable widget after.
-		 * Increase found position by one and add new focusable widget to list of registered
-		 * focusable widgets at this position. Otherwise add new focusable widget to end of list.
+		/* If requested, find position of focusable widget to insert new
+		 * focusable widget after. Increase found position by one and add new
+		 * focusable widget to list of registered focusable widgets at this
+		 * position. Otherwise add new focusable widget to end of list.
 		 */
 		insertPosition=-1;
 		if(inAfterFocusable)
@@ -804,7 +808,7 @@ void xfdashboard_focus_manager_register_after(XfdashboardFocusManager *self, Xfd
 									G_CALLBACK(_xfdashboard_focus_manager_on_focusable_destroy),
 									self);
 		g_signal_connect_swapped(inFocusable,
-									"realize",
+									"unrealize",
 									G_CALLBACK(_xfdashboard_focus_manager_on_focusable_hide),
 									self);
 		g_signal_connect_swapped(inFocusable,
@@ -1554,7 +1558,9 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 	/* Release allocated resources */
 	if(lookupBinding) g_object_unref(lookupBinding);
 
-	/* Event was not handled so forward key event to focusable widget */
+	/* Event was not handled so forward key event to focusable widget and
+	 * return its result.
+	 */
 	handled=(gtk_event_controller_key_forward(inController, GTK_WIDGET(inFocusable)));
 	return(handled);
 }

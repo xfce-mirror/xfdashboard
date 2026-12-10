@@ -100,8 +100,10 @@ GType xfdashboard_binding_get_type(void);
 XfdashboardBinding* xfdashboard_binding_new(void);
 XfdashboardBinding* xfdashboard_binding_new_for_event(GdkEvent *inEvent);
 
+XfdashboardBinding* xfdashboard_binding_copy(const XfdashboardBinding *inBinding);
+
 guint xfdashboard_binding_hash(gconstpointer inValue);
-gboolean xfdashboard_binding_compare(gconstpointer inLeft, gconstpointer inRight);
+gboolean xfdashboard_binding_equal(gconstpointer inLeft, gconstpointer inRight);
 
 GdkEventType xfdashboard_binding_get_event_type(const XfdashboardBinding *self);
 void xfdashboard_binding_set_event_type(XfdashboardBinding *self, GdkEventType inType);

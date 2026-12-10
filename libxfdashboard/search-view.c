@@ -713,6 +713,9 @@ static void _xfdashboard_search_view_focusable_set_focus(XfdashboardFocusable *i
 	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
 	priv=self->priv;
 
+	/* Chain up to set focus to this actor */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_focus(inFocusable);
+
 	/* Set flag that this widget got focus */
 	priv->hasFocus=TRUE;
 }
@@ -728,6 +731,9 @@ static void _xfdashboard_search_view_focusable_unset_focus(XfdashboardFocusable 
 
 	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
 	priv=self->priv;
+
+	/* Chain up to unset focus from this actor */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
 
 	/* Set flag that this widget got focus */
 	priv->hasFocus=FALSE;

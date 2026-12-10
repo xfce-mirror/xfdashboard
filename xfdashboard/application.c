@@ -470,6 +470,8 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 #endif
 	gtk_window_set_child(GTK_WINDOW(priv->window), GTK_WIDGET(stage));
 	gtk_window_set_resizable(GTK_WINDOW(priv->window), TRUE);
+	gtk_window_set_mnemonics_visible(GTK_WINDOW(priv->window), FALSE);
+	gtk_window_set_focus_visible(GTK_WINDOW(priv->window), FALSE);
 
 	g_signal_connect_swapped(priv->window,
 								"realize",
