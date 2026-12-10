@@ -73,7 +73,6 @@ struct _XfdashboardPopupMenuPrivate
 
 	XfdashboardFocusManager				*focusManager;
 	gpointer							oldFocusable;
-	XfdashboardSelectionController		*selectionController;
 
 	XfdashboardStage					*stage;
 	guint								capturedEventSignalID;
@@ -462,8 +461,6 @@ static gboolean _xfdashboard_popup_menu_focusable_can_focus(XfdashboardFocusable
 {
 	XfdashboardPopupMenu			*self;
 	XfdashboardPopupMenuPrivate		*priv;
-	XfdashboardFocusableInterface	*selfIface;
-	XfdashboardFocusableInterface	*parentIface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), FALSE);
@@ -471,17 +468,8 @@ static gboolean _xfdashboard_popup_menu_focusable_can_focus(XfdashboardFocusable
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
 	priv=self->priv;
 
-	/* Call parent class interface function */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->can_focus)
-	{
-		if(!parentIface->can_focus(inFocusable))
-		{
-			return(FALSE);
-		}
-	}
+	/* Chain up to determine if widget can be focused at all */
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* Only active pop-up menus can be focused */
 	if(!priv->isActive) return(FALSE);
@@ -490,7 +478,7 @@ static gboolean _xfdashboard_popup_menu_focusable_can_focus(XfdashboardFocusable
 	return(TRUE);
 }
 
-/* Actor lost focus */
+/* Widget lost focus */
 static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardPopupMenu			*self;
@@ -504,14 +492,8 @@ static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
 	priv=self->priv;
 
-	/* Call parent class interface function */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->unset_focus)
-	{
-		parentIface->unset_focus(inFocusable);
-	}
+	/* Chain up to unset focus */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
 
 	/* If this pop-up menu is active (has flag set) then it was not cancelled
 	 * and this actor lost its focus in any other way than expected. So do not
@@ -537,26 +519,6 @@ static gboolean _xfdashboard_popup_menu_focusable_supports_selection(Xfdashboard
 
 	/* This actor supports selection */
 	return(TRUE);
-}
-
-/* Get current selection */
-static GtkWidget* _xfdashboard_popup_menu_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardPopupMenu			*self;
-	XfdashboardPopupMenuPrivate		*priv;
-	GtkWidget						*selection;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), NULL);
-
-	self=XFDASHBOARD_POPUP_MENU(inFocusable);
-	priv=self->priv;
-
-	/* Get current selection */
-	selection=xfdashboard_selection_controller_get_selection(priv->selectionController);
-
-	/* Return current selection */
-	return(selection);
 }
 
 /* Set new selection */
@@ -585,8 +547,8 @@ static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocus
 		return(FALSE);
 	}
 
-	/* Set new selection */
-	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);
@@ -744,7 +706,6 @@ void _xfdashboard_popup_menu_focusable_iface_init(XfdashboardFocusableInterface 
 	iface->unset_focus=_xfdashboard_popup_menu_focusable_unset_focus;
 
 	iface->supports_selection=_xfdashboard_popup_menu_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_popup_menu_focusable_get_selection;
 	iface->set_selection=_xfdashboard_popup_menu_focusable_set_selection;
 	iface->find_selection=_xfdashboard_popup_menu_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_popup_menu_focusable_activate_selection;
@@ -912,12 +873,6 @@ static void _xfdashboard_popup_menu_dispose(GObject *inObject)
 		/* Release source */
 		g_object_remove_weak_pointer(G_OBJECT(priv->source), (gpointer*)&priv->source);
 		priv->source=NULL;
-	}
-
-	if(priv->selectionController)
-	{
-		g_object_unref(priv->selectionController);
-		priv->selectionController=NULL;
 	}
 
 	if(priv->oldFocusable)
@@ -1158,7 +1113,6 @@ static void xfdashboard_popup_menu_init(XfdashboardPopupMenu *self)
 	priv->itemsContainer=NULL;
 	priv->windowTracker=xfdashboard_core_get_window_tracker();
 	priv->focusManager=xfdashboard_core_get_focus_manager();
-	priv->selectionController=xfdashboard_selection_controller_new(XFDASHBOARD_FOCUSABLE(self));
 	priv->oldFocusable=NULL;
 	priv->stage=NULL;
 	priv->capturedEventSignalID=0;
