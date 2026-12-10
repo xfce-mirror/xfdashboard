@@ -93,8 +93,6 @@ struct _XfdashboardApplicationsViewPrivate
 	GarconMenuElement					*currentRootMenuElement;
 	gboolean							inAllAppsMenu;
 
-	XfdashboardSelectionController		*selectionController;
-
 	gboolean							showAllAppsMenu;
 	GBinding							*settingsShowAllAppsMenuBinding;
 };
@@ -1581,39 +1579,17 @@ static gboolean _xfdashboard_applications_view_focusable_supports_selection(Xfda
 	return(TRUE);
 }
 
-/* Get current selection */
-static GtkWidget* _xfdashboard_applications_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardApplicationsView				*self;
-	XfdashboardApplicationsViewPrivate		*priv;
-	GtkWidget								*selection;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), NULL);
-
-	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
-	priv=self->priv;
-
-	/* Get current selection */
-	selection=xfdashboard_selection_controller_get_selection(priv->selectionController);
-
-	/* Return current selection */
-	return(selection);
-}
-
 /* Set new selection */
 static gboolean _xfdashboard_applications_view_focusable_set_selection(XfdashboardFocusable *inFocusable,
 																		GtkWidget *inSelection)
 {
 	XfdashboardApplicationsView				*self;
-	XfdashboardApplicationsViewPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a child of this actor */
 	if(inSelection &&
@@ -1626,8 +1602,8 @@ static gboolean _xfdashboard_applications_view_focusable_set_selection(Xfdashboa
 		return(FALSE);
 	}
 
-	/* Set new selection */
-	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* Ensure selection is visible if we have any selection */
 	if(inSelection &&
@@ -1781,7 +1757,6 @@ void _xfdashboard_applications_view_focusable_iface_init(XfdashboardFocusableInt
 	iface->can_focus=_xfdashboard_applications_view_focusable_can_focus;
 
 	iface->supports_selection=_xfdashboard_applications_view_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_applications_view_focusable_get_selection;
 	iface->set_selection=_xfdashboard_applications_view_focusable_set_selection;
 	iface->find_selection=_xfdashboard_applications_view_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_applications_view_focusable_activate_selection;
@@ -1829,12 +1804,6 @@ static void _xfdashboard_applications_view_dispose(GObject *inObject)
 	xfdashboard_view_modable_set_active_view_mode(XFDASHBOARD_VIEW_MODABLE(self), NULL);
 
 	/* Release allocated resources */
-	if(priv->selectionController)
-	{
-		g_object_unref(priv->selectionController);
-		priv->selectionController=NULL;
-	}
-
 	if(priv->layout)
 	{
 		priv->layout=NULL;
@@ -2084,7 +2053,6 @@ static void xfdashboard_applications_view_init(XfdashboardApplicationsView *self
 	priv->parentMenuIcon=NULL;
 	priv->formatTitleOnly=g_strdup("%s");
 	priv->formatTitleDescription=g_strdup("%s\n%s");
-	priv->selectionController=xfdashboard_selection_controller_new(XFDASHBOARD_FOCUSABLE(self));
 	priv->showAllAppsMenu=FALSE;
 	priv->settingsShowAllAppsMenuBinding=NULL;
 
