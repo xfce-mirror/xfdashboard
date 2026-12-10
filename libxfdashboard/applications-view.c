@@ -1545,8 +1545,6 @@ static GtkWidget* _xfdashboard_applications_view_icon_view_mode_find_child(Xfdas
 static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardApplicationsView			*self;
-	XfdashboardFocusableInterface		*selfIface;
-	XfdashboardFocusableInterface		*parentIface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_VIEW(inFocusable), FALSE);
@@ -1554,13 +1552,7 @@ static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFo
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
 
 	/* Call parent class interface function */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->can_focus)
-	{
-		if(!parentIface->can_focus(inFocusable)) return(FALSE);
-	}
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled, it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
