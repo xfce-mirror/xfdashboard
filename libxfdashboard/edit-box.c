@@ -857,22 +857,14 @@ static gboolean _xfdashboard_edit_box_focusable_can_focus(XfdashboardFocusable *
 {
 	XfdashboardEditBox				*self;
 	XfdashboardEditBoxPrivate		*priv;
-	XfdashboardFocusableInterface	*selfIface;
-	XfdashboardFocusableInterface	*parentIface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_EDIT_BOX(inFocusable), FALSE);
 
 	self=XFDASHBOARD_EDIT_BOX(inFocusable);
 	priv=self->priv;
 
-	/* Check if widget could be focused at all */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->can_focus)
-	{
-		if(!parentIface->can_focus(inFocusable)) return(FALSE);
-	}
+	/* Chain up to determine if widget can be focused at all */
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* Check if text box is editable */
 	if(!priv->isEditable) return(FALSE);
