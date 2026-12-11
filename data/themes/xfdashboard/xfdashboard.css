@@ -371,6 +371,7 @@ XfdashboardSearchBox
 	icon-size: 16;
 	primary-icon: @search-icon;
 	placeholder: "Just type to search ...";
+	text-color: white;
 }
 
 XfdashboardSearchBox.placeholder

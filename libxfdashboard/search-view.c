@@ -436,7 +436,26 @@ static void _xfdashboard_search_view_on_context_active_changed(XfdashboardSearch
 	xfdashboard_view_set_enabled(XFDASHBOARD_VIEW(self), enable);
 
 	/* If search view was enabled, activate it as well */
-	if(enable) xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
+	// TODO: Rethink about activating the view automatically if search context
+	//       got active. Activating the view will also move focus to view.
+	//       It would only make sense when just-type-to-search(tm)(r) is
+	//       implemented, but it is not currently. But not activating the view
+	//       will only enable the view but not show it. To show it (and also the
+	//       first search results) it needs to be activated. So the workaround
+	//       for now is: Remember the current focus, activate view and set focus
+	//       back to old focused actor.
+	if(enable)
+	{
+		XfdashboardFocusManager			*focusManager;
+		XfdashboardFocusable			*oldFocus;
+
+		focusManager=xfdashboard_core_get_focus_manager();
+		oldFocus=xfdashboard_focus_manager_get_focus(focusManager);
+
+		xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
+
+		xfdashboard_focus_manager_set_focus(focusManager, oldFocus);
+	}
 }
 
 /* A search provider was registered */
