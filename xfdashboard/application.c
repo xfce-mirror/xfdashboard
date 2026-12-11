@@ -474,7 +474,7 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 	gtk_window_set_focus_visible(GTK_WINDOW(priv->window), FALSE);
 
 	g_signal_connect_swapped(priv->window,
-								"realize",
+								"map",
 								G_CALLBACK(_xfdashboard_application_on_stage_window_realized),
 								self);
 

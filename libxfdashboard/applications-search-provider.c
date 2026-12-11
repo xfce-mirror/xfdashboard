@@ -591,9 +591,6 @@ static void _xfdashboard_applications_search_provider_on_drag_begin(XfdashboardD
 
 	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
 
-	/* Prevent signal "clicked" from being emitted on dragged icon */
-	// TODO: g_signal_handlers_block_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
-
 	/* Set up drag handle from widget button being dragged */
 	iconSize=MIN(gtk_widget_get_width(inWidget), gtk_widget_get_height(inWidget));
 	iconSize=MAX(1, iconSize);
@@ -602,22 +599,15 @@ static void _xfdashboard_applications_search_provider_on_drag_begin(XfdashboardD
 	xfdashboard_drag_action_set_drag_icon_size(inAction, iconSize);
 }
 
-/* Drag of a quicklaunch icon ends */
+/* Drag of a result item widget ends */
 static void _xfdashboard_applications_search_provider_on_drag_end(XfdashboardDragAction *inAction,
 																	GtkWidget *inWidget,
 																	gint inX,
 																	gint inY,
 																	gpointer inUserData)
 {
-	XfdashboardApplicationsSearchProviderActionData		*actionData;
-
 	g_return_if_fail(XFDASHBOARD_IS_DRAG_ACTION(inAction));
 	g_return_if_fail(inUserData);
-
-	actionData=(XfdashboardApplicationsSearchProviderActionData*)inUserData;
-
-	/* Allow signal "clicked" from being emitted again */
-	// TODO: g_signal_handlers_unblock_by_func(inWidget, _xfdashboard_quicklaunch_on_application_button_clicked, inUserData);
 }
 
 
