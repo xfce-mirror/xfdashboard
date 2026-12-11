@@ -72,7 +72,6 @@ struct _XfdashboardSearchViewPrivate
 	guint								contextProviderRemovedID;
 
 	gboolean							hasFocus;
-	XfdashboardSelectionController		*selectionController;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardSearchView,
@@ -677,22 +676,14 @@ static void _xfdashboard_search_view_set_search_context_id(XfdashboardSearchView
 static gboolean _xfdashboard_search_view_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
 	XfdashboardSearchView			*self;
-	XfdashboardFocusableInterface	*selfIface;
-	XfdashboardFocusableInterface	*parentIface;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(inFocusable), FALSE);
 
 	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
 
-	/* Call parent class interface function */
-	selfIface=XFDASHBOARD_FOCUSABLE_GET_IFACE(inFocusable);
-	parentIface=g_type_interface_peek_parent(selfIface);
-
-	if(parentIface && parentIface->can_focus)
-	{
-		if(!parentIface->can_focus(inFocusable)) return(FALSE);
-	}
+	/* Chain up to determine if widget can be focused at all */
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
@@ -749,39 +740,17 @@ static gboolean _xfdashboard_search_view_focusable_supports_selection(Xfdashboar
 	return(TRUE);
 }
 
-/* Get current selection */
-static GtkWidget* _xfdashboard_search_view_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardSearchView				*self;
-	XfdashboardSearchViewPrivate		*priv;
-	GtkWidget							*selection;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(inFocusable), NULL);
-
-	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
-	priv=self->priv;
-
-	/* Get current selection */
-	selection=xfdashboard_selection_controller_get_selection(priv->selectionController);
-
-	/* Return current selection */
-	return(selection);
-}
-
 /* Set new selection */
 static gboolean _xfdashboard_search_view_focusable_set_selection(XfdashboardFocusable *inFocusable,
 																	GtkWidget *inSelection)
 {
 	XfdashboardSearchView				*self;
-	XfdashboardSearchViewPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(inFocusable), FALSE);
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a direct or indirect child (as a child of a
 	 * container) of this widget
@@ -796,8 +765,8 @@ static gboolean _xfdashboard_search_view_focusable_set_selection(XfdashboardFocu
 		return(FALSE);
 	}
 
-	/* Set new selection */
-	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* Ensure selection is visible if we have any selection */
 	if(inSelection &&
@@ -943,7 +912,6 @@ void _xfdashboard_search_view_focusable_iface_init(XfdashboardFocusableInterface
 	iface->unset_focus=_xfdashboard_search_view_focusable_unset_focus;
 
 	iface->supports_selection=_xfdashboard_search_view_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_search_view_focusable_get_selection;
 	iface->set_selection=_xfdashboard_search_view_focusable_set_selection;
 	iface->find_selection=_xfdashboard_search_view_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_search_view_focusable_activate_selection;
@@ -961,12 +929,6 @@ static void _xfdashboard_search_view_dispose(GObject *inObject)
 	priv->hasFocus=FALSE;
 
 	/* Release allocated resources */
-	if(priv->selectionController)
-	{
-		g_object_unref(priv->selectionController);
-		priv->selectionController=NULL;
-	}
-
 	if(priv->searchContext)
 	{
 		if(priv->contextActiveChangedID)
@@ -1093,7 +1055,6 @@ static void xfdashboard_search_view_init(XfdashboardSearchView *self)
 	priv->contextProviderAddedID=0L;
 	priv->contextProviderRemovedID=0L;
 	priv->hasFocus=FALSE;
-	priv->selectionController=xfdashboard_selection_controller_new(XFDASHBOARD_FOCUSABLE(self));
 
 	/* Set up view but search view is disabled by default */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("edit-find");

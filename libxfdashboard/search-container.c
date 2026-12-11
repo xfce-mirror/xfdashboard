@@ -89,8 +89,6 @@ struct _XfdashboardSearchContainerPrivate
 	GtkWidget							*itemsContainer;
 	XfdashboardLayoutManager			*layout;
 
-	XfdashboardSelectionController		*selectionController;
-
 	GHashTable							*mapping;
 	XfdashboardSearchTerms				*lastSearchTerms;
 	XfdashboardSearchResultSet			*lastResultSet;
@@ -777,16 +775,12 @@ static void _xfdashboard_search_container_on_context_provider_success(Xfdashboar
 	GtkWidget								*widget;
 	GtkWidget								*lastWidget;
 
-GtkWidget *inSelection;
-
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(self));
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(inProvider));
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_RESULT_SET(inResultSet));
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_CONTEXT(inUserData));
 
 	priv=self->priv;
-
-inSelection=xfdashboard_selection_controller_get_selection(priv->selectionController);
 
 	/* If we should not handle search ID of failed search, then do nothing */
 	if(!_xfdashboard_search_container_should_handle_search_id_for_provider(self, inProvider, inSearchID))
@@ -1130,26 +1124,6 @@ static gboolean _xfdashboard_search_container_focusable_supports_selection(Xfdas
 	return(TRUE);
 }
 
-/* Get current selection */
-static GtkWidget* _xfdashboard_search_container_focusable_get_selection(XfdashboardFocusable *inFocusable)
-{
-	XfdashboardSearchContainer			*self;
-	XfdashboardSearchContainerPrivate	*priv;
-	GtkWidget							*selection;
-
-	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inFocusable), NULL);
-
-	self=XFDASHBOARD_SEARCH_CONTAINER(inFocusable);
-	priv=self->priv;
-
-	/* Get current selection */
-	selection=xfdashboard_selection_controller_get_selection(priv->selectionController);
-
-	/* Return current selection */
-	return(selection);
-}
-
 /* Set new selection */
 static gboolean _xfdashboard_search_container_focusable_set_selection(XfdashboardFocusable *inFocusable,
 																		GtkWidget *inSelection)
@@ -1177,8 +1151,8 @@ static gboolean _xfdashboard_search_container_focusable_set_selection(Xfdashboar
 		return(FALSE);
 	}
 
-	/* Set new selection */
-	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
+	/* Chain up to set new selection */
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);
@@ -1360,7 +1334,6 @@ void _xfdashboard_search_container_focusable_iface_init(XfdashboardFocusableInte
 	iface->can_focus=_xfdashboard_search_container_focusable_can_focus;
 
 	iface->supports_selection=_xfdashboard_search_container_focusable_supports_selection;
-	iface->get_selection=_xfdashboard_search_container_focusable_get_selection;
 	iface->set_selection=_xfdashboard_search_container_focusable_set_selection;
 	iface->find_selection=_xfdashboard_search_container_focusable_find_selection;
 	iface->activate_selection=_xfdashboard_search_container_focusable_activate_selection;
@@ -1388,12 +1361,6 @@ static void _xfdashboard_search_container_dispose(GObject *inObject)
 
 	/* Release allocated variables */
 	// TODO: _xfdashboard_search_container_update_selection(self, NULL);
-
-	if(priv->selectionController)
-	{
-		g_object_unref(priv->selectionController);
-		priv->selectionController=NULL;
-	}
 
 	if(priv->provider)
 	{
@@ -1673,7 +1640,6 @@ static void xfdashboard_search_container_init(XfdashboardSearchContainer *self)
 	/* Set up default values */
 	priv->titleFormat=NULL;
 	priv->layout=NULL;
-	priv->selectionController=xfdashboard_selection_controller_new(XFDASHBOARD_FOCUSABLE(self));
 	priv->mapping=g_hash_table_new_full((GHashFunc)xfdashboard_variant_hash,
 										g_variant_equal,
 										(GDestroyNotify)g_variant_unref,
