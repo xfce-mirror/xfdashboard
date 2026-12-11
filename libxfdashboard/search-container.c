@@ -518,7 +518,12 @@ static GtkWidget* _xfdashboard_search_container_list_view_mode_find_child(Xfdash
 	currentChild=inChild;
 	newChild=NULL;
 
-	/* Find target selection */
+	/* Find target selection. Note that no view mode in search container should
+	 * keep the selection in its container, e.g. by wrapping from end to
+	 * beginning or anything like this, if there is no new selection possible in
+	 * requested direction. Instead return NULL as new selection to indicate
+	 * that no selection is possible.
+	 */
 	switch(inDirection)
 	{
 		case XFDASHBOARD_SELECTION_TARGET_LEFT:
@@ -529,13 +534,29 @@ static GtkWidget* _xfdashboard_search_container_list_view_mode_find_child(Xfdash
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_UP:
-			newChild=gtk_widget_get_prev_sibling(inChild);
-			if(!newChild) newChild=gtk_widget_get_last_child(GTK_WIDGET(self));
+			/* Iterate from child before provided child backwards and return the
+			 * first visible widget found.
+			 */
+			for(newChild=gtk_widget_get_prev_sibling(inChild); newChild; newChild=gtk_widget_get_prev_sibling(newChild))
+			{
+				/* If this widget is visible, it is the new child and break the
+				 * loop. If we get to end of loop, new child will be NULL.
+				 */
+				if(gtk_widget_get_visible(newChild)) break;
+			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_DOWN:
-			newChild=gtk_widget_get_next_sibling(inChild);
-			if(!newChild) newChild=gtk_widget_get_first_child(GTK_WIDGET(self));
+			/* Iterate from child after provided child forward and return the
+			 * first visible  widget found.
+			 */
+			for(newChild=gtk_widget_get_next_sibling(inChild); newChild; newChild=gtk_widget_get_next_sibling(newChild))
+			{
+				/* If this widget is visible, it is the new child and break the
+				 * loop. If we get to end of loop, new child will be NULL.
+				 */
+				if(gtk_widget_get_visible(newChild)) break;
+			}
 			break;
 
 		case XFDASHBOARD_SELECTION_TARGET_PAGE_UP:
@@ -556,21 +577,6 @@ static GtkWidget* _xfdashboard_search_container_list_view_mode_find_child(Xfdash
 				if(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP) pageSize=-pageSize;
 
 				newChild=_xfdashboard_search_container_find_child_beyond_y(self, inChild, pageSize);
-
-				/* If no child could be found, select first or last one
-				 * depending on direction.
-				 */
-				if(!newChild)
-				{
-					if(inDirection==XFDASHBOARD_SELECTION_TARGET_PAGE_UP)
-					{
-						newChild=gtk_widget_get_first_child(GTK_WIDGET(self));
-					}
-						else
-						{
-							newChild=gtk_widget_get_last_child(GTK_WIDGET(self));
-						}
-				}
 			}
 			break;
 
@@ -588,17 +594,19 @@ static GtkWidget* _xfdashboard_search_container_list_view_mode_find_child(Xfdash
 			break;
 	}
 
-	/* If new selection could be found override current selection with it */
-	if(newChild) currentChild=newChild;
+	/* If new child was found but is the same the current one, then we did not
+	 * find a new child and we set new child to NULL.
+	 */
+	if(newChild==currentChild) newChild=NULL;
 
 	/* Return new child found */
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Found child %s at %s for current child %s in direction %u",
-						currentChild ? G_OBJECT_TYPE_NAME(currentChild) : "<nil>",
+						newChild ? G_OBJECT_TYPE_NAME(newChild) : "<nil>",
 						G_OBJECT_TYPE_NAME(self),
 						inChild ? G_OBJECT_TYPE_NAME(inChild) : "<nil>",
 						inDirection);
-	return(currentChild);
+	return(newChild);
 }
 
 /* Determine if we should handle the context signal of provided search ID and
@@ -1110,7 +1118,7 @@ static void _xfdashboard_search_container_set_provider(XfdashboardSearchContaine
 /* Determine if widget can get the focus */
 static gboolean _xfdashboard_search_container_focusable_can_focus(XfdashboardFocusable *inFocusable)
 {
-	/* This widget can handle focus */
+	/* This widget only supports selection but cannot get the focus */
 	return(FALSE);
 }
 
@@ -1179,14 +1187,17 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 	selection=inSelection;
 	newSelection=NULL;
 
-
 	/* If there is nothing selected, lookup first actor and return it */
 	if(!inSelection)
 	{
 		/* Get first visible widget in container */
 		for(newSelection=gtk_widget_get_first_child(GTK_WIDGET(priv->itemsContainer)); newSelection; newSelection=gtk_widget_get_next_sibling(newSelection))
 		{
-			/* If this widget is visible, break the loop */
+			/* If this widget is visible, it is the new selection and break the
+			 * loop. If we get to end of loop, new selection will be NULL which
+			 * is totally find as it indicates that no new selection is possible
+			 * at all.
+			 */
 			if(gtk_widget_get_visible(newSelection)) break;
 		}
 
@@ -1215,7 +1226,11 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 		return(NULL);
 	}
 
-	/* Find target selection */
+	/* Find target selection. Note that the search container should NOT keep
+	 * the selection in its container, e.g. by wrapping from end to beginning or
+	 * anything like this, if there is no new selection possible in requested
+	 * direction. Instead set new selection to NULL which is totally fine.
+	 */
 	switch(inDirection)
 	{
 		case XFDASHBOARD_SELECTION_TARGET_LEFT:
@@ -1233,7 +1248,9 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 			/* Get first visible widget in container */
 			for(newSelection=gtk_widget_get_first_child(GTK_WIDGET(priv->itemsContainer)); newSelection; newSelection=gtk_widget_get_next_sibling(newSelection))
 			{
-				/* If this widget is visible, break the loop */
+				/* If this widget is visible, it is the new selection and break
+				 * the loop. If we get to end of loop, new selection is NULL.
+				 */
 				if(gtk_widget_get_visible(newSelection)) break;
 			}
 			break;
@@ -1242,7 +1259,9 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 			/* Get first visible widget in container */
 			for(newSelection=gtk_widget_get_last_child(GTK_WIDGET(priv->itemsContainer)); newSelection; newSelection=gtk_widget_get_prev_sibling(newSelection))
 			{
-				/* If this widget is visible, break the loop */
+				/* If this widget is visible, it is the new selection and break
+				 * the loop. If we get to end of loop, new selection is NULL.
+				 */
 				if(gtk_widget_get_visible(newSelection)) break;
 			}
 			break;
@@ -1251,18 +1270,10 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 			/* Get next visible widget in container */
 			for(newSelection=inSelection; newSelection; newSelection=gtk_widget_get_next_sibling(newSelection))
 			{
-				/* If this widget is visible, break the loop */
+				/* If this widget is visible, it is the new selection and break
+				 * the loop. If we get to end of loop, new selection is NULL.
+				 */
 				if(gtk_widget_get_visible(newSelection)) break;
-			}
-
-			/* If no new selection was found, get previous visible widget */
-			if(!newSelection)
-			{
-				for(newSelection=inSelection; newSelection; newSelection=gtk_widget_get_prev_sibling(newSelection))
-				{
-					/* If this widget is visible, break the loop */
-					if(gtk_widget_get_visible(newSelection)) break;
-				}
 			}
 			break;
 
@@ -1277,18 +1288,23 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 			break;
 	}
 
-	/* If new selection could be found override current selection with it */
-	if(newSelection) selection=newSelection;
+	/* It is okay, if no new selection found as it indicates that the "end" of
+	 * possible selections in requested direction was reached, so allow setting
+	 * new selection to NULL. Also set new selection to NULL, if new selection
+	 * is the same as current selection as it means the same, that no new
+	 * selection in requested direction was found and the "end" of possible
+	 * selections was reached.
+	 */
+	if(newSelection==inSelection) newSelection=NULL;
 
-	/* Return new selection found */
+	/* Return new selection found (or not found if NULL) */
 	XFDASHBOARD_DEBUG(self, ACTOR,
 						"Selecting %s at %s for current selection %s in direction %u",
-						selection ? G_OBJECT_TYPE_NAME(selection) : "<nil>",
+						newSelection ? G_OBJECT_TYPE_NAME(newSelection) : "<nil>",
 						G_OBJECT_TYPE_NAME(self),
 						inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>",
 						inDirection);
-
-	return(selection);
+	return(newSelection);
 }
 
 /* Activate result item by actor, e.g. actor was clicked */
@@ -1347,7 +1363,7 @@ void _xfdashboard_search_container_focusable_iface_init(XfdashboardFocusableInte
  */
 void _xfdashboard_search_container_view_modable_iface_init(XfdashboardViewModableInterface *iface)
 {
-	// TODO: iface->view_mode_changed=_xfdashboard_applications_view_view_modable_view_mode_changed;
+	// TODO: iface->view_mode_changed=_xfdashboard_search_container_view_modable_view_mode_changed;
 }
 
 
@@ -1357,11 +1373,9 @@ void _xfdashboard_search_container_view_modable_iface_init(XfdashboardViewModabl
 static void _xfdashboard_search_container_dispose(GObject *inObject)
 {
 	XfdashboardSearchContainer			*self=XFDASHBOARD_SEARCH_CONTAINER(inObject);
-	XfdashboardSearchContainerPrivate		*priv=self->priv;
+	XfdashboardSearchContainerPrivate	*priv=self->priv;
 
 	/* Release allocated variables */
-	// TODO: _xfdashboard_search_container_update_selection(self, NULL);
-
 	if(priv->provider)
 	{
 		g_signal_handlers_disconnect_by_data(priv->provider, self);
@@ -1715,6 +1729,7 @@ static void xfdashboard_search_container_init(XfdashboardSearchContainer *self)
 								// TODO: G_CALLBACK(_xfdashboard_search_container_on_all_results_label_clicked),
 								// TODO: self);
 }
+
 
 /* IMPLEMENTATION: Public API */
 

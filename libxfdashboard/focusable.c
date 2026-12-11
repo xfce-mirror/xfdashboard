@@ -275,15 +275,6 @@ static GtkWidget* _xfdashboard_focusable_real_get_selection(XfdashboardFocusable
 	priv=_xfdashboard_focusable_get_private(self);
 
 	/* By default return the current selection from selection controller */
-	{
-		GtkWidget *c=xfdashboard_selection_controller_get_selection(priv->selectionController);
-		g_print("### %s[GET-SEL]: self=%s@%p, controller=%s@%p => current-selection=%s@%p\n",
-				__FUNCTION__,
-				G_OBJECT_TYPE_NAME(self), self,
-				G_OBJECT_TYPE_NAME(priv->selectionController), priv->selectionController,
-				c ? G_OBJECT_TYPE_NAME(c) : "<nil>", c);
-		return(c);
-	}
 	return(xfdashboard_selection_controller_get_selection(priv->selectionController));
 }
 
@@ -298,15 +289,6 @@ static gboolean _xfdashboard_focusable_real_set_selection(XfdashboardFocusable *
 	priv=_xfdashboard_focusable_get_private(self);
 
 	/* By default set the current selection at selection controller */
-	{
-		GtkWidget *c=xfdashboard_selection_controller_get_selection(priv->selectionController);
-		g_print("### %s[SET-SEL]: self=%s@%p, controller=%s@%p (current=%s@%p) => new-selection=%s@%p\n",
-				__FUNCTION__,
-				G_OBJECT_TYPE_NAME(self), self,
-				G_OBJECT_TYPE_NAME(priv->selectionController), priv->selectionController,
-				c ? G_OBJECT_TYPE_NAME(c) : "<nil>", c,
-				inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
-	}
 	xfdashboard_selection_controller_set_selection(priv->selectionController, inSelection);
 	return(TRUE);
 }
@@ -1133,23 +1115,11 @@ gboolean xfdashboard_focusable_set_selection(XfdashboardFocusable *self, GtkWidg
 		}
 
 		/* Return result of calling virtual function */
-g_print("--- %s[SET-SELECTION]: actor=%s@%p -> supports-selection=%s, old-selection=%s@%p => new-selection=%s@%p, result=%s\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			oldSelection ? G_OBJECT_TYPE_NAME(oldSelection) : "<nil>", oldSelection,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
-			success ? "SUCCESS" : "FAILED");
 		return(success);
 	}
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "set_selection");
-g_print("--- %s[SET-SELECTION]: actor=%s@%p -> supports-selection=%s, old-selection=%s@%p => NOT-IMPLEMENTED\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			oldSelection ? G_OBJECT_TYPE_NAME(oldSelection) : "<nil>", oldSelection);
 	return(FALSE);
 }
 
@@ -1184,50 +1154,19 @@ GtkWidget* xfdashboard_focusable_find_selection(XfdashboardFocusable *self,
 
 	iface=XFDASHBOARD_FOCUSABLE_GET_IFACE(self);
 
-g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			inDirection,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
-
 	/* If this focusable actor does not support selection return NULL
 	 * to indicate that no selection cannot be found.
 	 */
-	if(!xfdashboard_focusable_supports_selection(self))
-	{
-g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> NO-SELECTION-SUPPORT\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			inDirection,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
-		return(NULL);
-	}
+	if(!xfdashboard_focusable_supports_selection(self)) return(NULL);
 
 	/* Call virtual function */
 	if(iface->find_selection)
 	{
-		// TODO: return(iface->find_selection(self, inSelection, inDirection));
-		GtkWidget *result=(iface->find_selection(self, inSelection, inDirection));
-g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> %s@%p\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			inDirection,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection,
-			result ? G_OBJECT_TYPE_NAME(result) : "<nil>", result);
-		return(result);
+		return(iface->find_selection(self, inSelection, inDirection));
 	}
 
 	/* If we get here the virtual function was not overridden */
 	XFDASHBOARD_FOCUSABLE_WARN_NOT_IMPLEMENTED(self, "find_selection");
-g_print("--- %s[FIND]: actor=%s@%p -> supports-selection=%s, direction=%u, begin-search=%s@%p ==> NOT-IMPLEMENTED\n",
-			__FUNCTION__,
-			G_OBJECT_TYPE_NAME(self), self,
-			xfdashboard_focusable_supports_selection(self) ?  "yes" : "no",
-			inDirection,
-			inSelection ? G_OBJECT_TYPE_NAME(inSelection) : "<nil>", inSelection);
 	return(NULL);
 }
 
