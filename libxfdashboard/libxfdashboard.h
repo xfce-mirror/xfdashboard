@@ -41,7 +41,6 @@
 #include <libxfdashboard/button.h>
 #include <libxfdashboard/canvas-content.h>
 #include <libxfdashboard/click-action.h>
-#include <libxfdashboard/collapse-box.h>
 #include <libxfdashboard/color-content.h>
 #include <libxfdashboard/content.h>
 #include <libxfdashboard/core.h>
@@ -54,6 +53,7 @@
 #include <libxfdashboard/dynamic-grid-layout.h>
 #include <libxfdashboard/edit-box.h>
 #include <libxfdashboard/enums.h>
+#include <libxfdashboard/expand-box.h>
 #include <libxfdashboard/focusable.h>
 #include <libxfdashboard/focus-manager.h>
 #include <libxfdashboard/gradient-color.h>

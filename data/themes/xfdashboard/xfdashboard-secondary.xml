@@ -16,7 +16,7 @@
 				</layout>
 
 				<child>
-					<object class="XfdashboardCollapseBox">
+					<object class="XfdashboardExpandBox">
 						<property name="y-expand">true</property>
 						<property name="collapsed-size">64</property>
 						<property name="expand-direction">right</property>

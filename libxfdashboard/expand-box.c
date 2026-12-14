@@ -1,6 +1,6 @@
 /*
- * collapse-box: A collapsable actor for one child widget with capability to
- *               collapse and expand
+ * expand-box: A collapsable actor for one child widget with capability to
+ *             collapse and expand
  *
  * Copyright 2012-2026 Stephan Haller <nomad@froevel.de>
  *
@@ -23,22 +23,22 @@
  */
 
 /**
- * SECTION:collapse-box
+ * SECTION:expand-box
  * @short_description: A collapsable actor
  * @include: libxfdashboard/libxfdashboard.h
  *
- * #XfdashboardCollapseBox is a collapsable actor for one child with capability
- * to collapse and expand. By default the #XfdashboardCollapseBox is collapsed
+ * #XfdashboardExpandBox is a collapsable actor for one child with capability
+ * to collapse and expand. By default the #XfdashboardExpandBox is collapsed
  * and expands to the full size of its child if the pointer enters the actor
  * or a child within this actor got the focus. The expand state can be get with
- * xfdashboard_collapse_box_get_collapsed() and set with
- * xfdashboard_collapse_box_set_collapsed().
+ * xfdashboard_expand_box_get_collapsed() and set with
+ * xfdashboard_expand_box_set_collapsed().
  *
  * The direction in which the collapse box should expand can be retrieved with
- * xfdashboard_collapse_box_get_collapsed() and set with
- * xfdashboard_collapse_box_set_collapsed(). The collapsed size can be retrieved
- * with xfdashboard_collapse_box_get_collapsed_size() ans set with
- * xfdashboard_collapse_box_set_collapsed_size() and determines the width of the
+ * xfdashboard_expand_box_get_collapsed() and set with
+ * xfdashboard_expand_box_set_collapsed(). The collapsed size can be retrieved
+ * with xfdashboard_expand_box_get_collapsed_size() ans set with
+ * xfdashboard_expand_box_set_collapsed_size() and determines the width of the
  * collapse box in collapsed state if the expand direction is horizontal or the
  * height of the collapse box in collapsed state if the expand direction is
  * vertical.
@@ -48,7 +48,7 @@
  * results. Also setting a layout manager might not work as expected.
  */
 
-#include <libxfdashboard/collapse-box.h>
+#include <libxfdashboard/expand-box.h>
 
 #include <glib/gi18n-lib.h>
 
@@ -57,7 +57,7 @@
 
 
 /* Define this class in GObject system */
-struct _XfdashboardCollapseBoxPrivate
+struct _XfdashboardExpandBoxPrivate
 {
 	/* Properties related */
 	gboolean					isCollapsed;
@@ -75,10 +75,10 @@ struct _XfdashboardCollapseBoxPrivate
 	guint						expandedBy;
 };
 
-G_DEFINE_TYPE_WITH_CODE(XfdashboardCollapseBox,
-						xfdashboard_collapse_box,
+G_DEFINE_TYPE_WITH_CODE(XfdashboardExpandBox,
+						xfdashboard_expand_box,
 						XFDASHBOARD_TYPE_ACTOR,
-						G_ADD_PRIVATE(XfdashboardCollapseBox))
+						G_ADD_PRIVATE(XfdashboardExpandBox))
 
 /* Properties */
 enum
@@ -93,7 +93,7 @@ enum
 	PROP_LAST
 };
 
-static GParamSpec* XfdashboardCollapseBoxProperties[PROP_LAST]={ 0, };
+static GParamSpec* XfdashboardExpandBoxProperties[PROP_LAST]={ 0, };
 
 /* Signals */
 enum
@@ -103,26 +103,26 @@ enum
 	SIGNAL_LAST
 };
 
-static guint XfdashboardCollapseBoxSignals[SIGNAL_LAST]={ 0, };
+static guint XfdashboardExpandBoxSignals[SIGNAL_LAST]={ 0, };
 
 
 /* IMPLEMENTATION: Private variables and methods */
 
 /* Flags of reason for expanded state */
-typedef enum /*< skip,prefix=XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY >*/
+typedef enum /*< skip,prefix=XFDASHBOARD_EXPAND_BOX_EXPANDED_BY >*/
 {
-	XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_NONE=0,
-	XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_POINTER=1 << 0,
-	XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_FOCUS=1 << 1,
-} XfdashboardCollapseBoxExpandedBy;
+	XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_NONE=0,
+	XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_POINTER=1 << 0,
+	XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_FOCUS=1 << 1,
+} XfdashboardExpandBoxExpandedBy;
 
 /* Set a reason flag why collapse box must be expanded */
-static void _xfdashboard_collapse_box_set_expand_reason(XfdashboardCollapseBox *self,
-														XfdashboardCollapseBoxExpandedBy inReasonFlag)
+static void _xfdashboard_expand_box_set_expand_reason(XfdashboardExpandBox *self,
+														XfdashboardExpandBoxExpandedBy inReasonFlag)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(inReasonFlag);
 
 	priv=self->priv;
@@ -133,16 +133,16 @@ static void _xfdashboard_collapse_box_set_expand_reason(XfdashboardCollapseBox *
 	/* Because a reason flag was set, there is at least now a reason to expand
 	 * the collapse box.
 	 */
-	xfdashboard_collapse_box_set_collapsed(self, FALSE);
+	xfdashboard_expand_box_set_collapsed(self, FALSE);
 }
 
 /* Unset a reason flag and no one is left the collapse box must be collapsed */
-static void _xfdashboard_collapse_box_unset_expand_reason(XfdashboardCollapseBox *self,
-															XfdashboardCollapseBoxExpandedBy inReasonFlag)
+static void _xfdashboard_expand_box_unset_expand_reason(XfdashboardExpandBox *self,
+															XfdashboardExpandBoxExpandedBy inReasonFlag)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(inReasonFlag);
 
 	priv=self->priv;
@@ -153,7 +153,7 @@ static void _xfdashboard_collapse_box_unset_expand_reason(XfdashboardCollapseBox
 	/* If no reason flag is set anymore, the collapse box must be expanded */
 	if(!priv->expandedBy)
 	{
-		xfdashboard_collapse_box_set_collapsed(self, TRUE);
+		xfdashboard_expand_box_set_collapsed(self, TRUE);
 	}
 }
 
@@ -161,14 +161,14 @@ static void _xfdashboard_collapse_box_unset_expand_reason(XfdashboardCollapseBox
  * request mode to ourselve for get-preferred-{width,height} functions
  * and allocation function.
  */
-static void _xfdashboard_collapse_box_on_child_request_mode_changed(XfdashboardCollapseBox *self,
+static void _xfdashboard_expand_box_on_child_request_mode_changed(XfdashboardExpandBox *self,
 																	GParamSpec *inSpec,
 																	gpointer inUserData)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 	GtkSizeRequestMode				requestMode;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(GTK_IS_WIDGET(inUserData));
 
 	priv=self->priv;
@@ -190,7 +190,7 @@ static void _xfdashboard_collapse_box_on_child_request_mode_changed(XfdashboardC
  * If only one is a child of this collapse box then collapse box if the only
  * child is the widget which lost the focus, otherwise expand collapse box.
  */
-static void _xfdashboard_collapse_box_on_focus_changed(XfdashboardCollapseBox *self,
+static void _xfdashboard_expand_box_on_focus_changed(XfdashboardExpandBox *self,
 														XfdashboardFocusable *inOldFocusable,
 														XfdashboardFocusable *inNewFocusable,
 														gpointer inUserData)
@@ -198,7 +198,7 @@ static void _xfdashboard_collapse_box_on_focus_changed(XfdashboardCollapseBox *s
 	gboolean						oldWidgetIsChild;
 	gboolean						newWidgetIsChild;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inOldFocusable) || !inOldFocusable);
 	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inNewFocusable) || !inNewFocusable);
 
@@ -225,13 +225,13 @@ static void _xfdashboard_collapse_box_on_focus_changed(XfdashboardCollapseBox *s
 	if(oldWidgetIsChild)
 	{
 		/* Remove focus as expand reason */
-		_xfdashboard_collapse_box_unset_expand_reason(self, XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_FOCUS);
+		_xfdashboard_expand_box_unset_expand_reason(self, XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_FOCUS);
 	}
 		/* ... otherwise expand box if new widget is the only child. */
 		else
 		{
 			/* Add focus as expand reason */
-			_xfdashboard_collapse_box_set_expand_reason(self, XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_FOCUS);
+			_xfdashboard_expand_box_set_expand_reason(self, XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_FOCUS);
 		}
 }
 
@@ -239,42 +239,42 @@ static void _xfdashboard_collapse_box_on_focus_changed(XfdashboardCollapseBox *s
 /* IMPLEMENTATION: XfdashboardActor */
 
 /* Pointer device entered this actor */
-static void _xfdashboard_collapse_box_enter(XfdashboardActor *inActor)
+static void _xfdashboard_expand_box_enter(XfdashboardActor *inActor)
 {
-	XfdashboardCollapseBox			*self;
+	XfdashboardExpandBox			*self;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(inActor));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 
 	/* Add pointer as expand reason */
-	_xfdashboard_collapse_box_set_expand_reason(self, XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_POINTER);
+	_xfdashboard_expand_box_set_expand_reason(self, XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_POINTER);
 }
 
 /* Pointer device left this actor */
-static void _xfdashboard_collapse_box_leave(XfdashboardActor *inActor)
+static void _xfdashboard_expand_box_leave(XfdashboardActor *inActor)
 {
-	XfdashboardCollapseBox			*self;
+	XfdashboardExpandBox			*self;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(inActor));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 
 	/* Remove pointer as expand reason */
-	_xfdashboard_collapse_box_unset_expand_reason(self, XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_POINTER);
+	_xfdashboard_expand_box_unset_expand_reason(self, XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_POINTER);
 }
 
 /* A widget was added to actor */
-static void _xfdashboard_collapse_box_child_added(XfdashboardActor *inActor,
+static void _xfdashboard_expand_box_child_added(XfdashboardActor *inActor,
 													GtkWidget *inChild)
 {
-	XfdashboardCollapseBox			*self;
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBox			*self;
+	XfdashboardExpandBoxPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 	priv=self->priv;
 
 	/* If it is the first widget added then remember it */
@@ -282,29 +282,29 @@ static void _xfdashboard_collapse_box_child_added(XfdashboardActor *inActor,
 	{
 		/* Remember child */
 		priv->child=inChild;
-		_xfdashboard_collapse_box_on_child_request_mode_changed(self, NULL, priv->child);
+		_xfdashboard_expand_box_on_child_request_mode_changed(self, NULL, priv->child);
 
 		/* Get notified about changed of request-mode of child */
 		g_assert(priv->requestModeSignalID==0);
 		priv->requestModeSignalID=g_signal_connect_swapped(priv->child,
 															"notify::request-mode",
-															G_CALLBACK(_xfdashboard_collapse_box_on_child_request_mode_changed),
+															G_CALLBACK(_xfdashboard_expand_box_on_child_request_mode_changed),
 															self);
 	}
 		else g_warning("More than one widget was added to %s - results are unexpected", G_OBJECT_TYPE_NAME(self));
 }
 
 /* A widget was removed from actor */
-static void _xfdashboard_collapse_box_child_removed(XfdashboardActor *inActor,
+static void _xfdashboard_expand_box_child_removed(XfdashboardActor *inActor,
 													GtkWidget *inChild)
 {
-	XfdashboardCollapseBox			*self;
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBox			*self;
+	XfdashboardExpandBoxPrivate	*priv;
 
 	g_return_if_fail(XFDASHBOARD_IS_ACTOR(inActor));
 	g_return_if_fail(GTK_IS_WIDGET(inChild));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 	priv=self->priv;
 
 	/* If the widget to remove is the one we remembered then forget it and all
@@ -326,18 +326,18 @@ static void _xfdashboard_collapse_box_child_removed(XfdashboardActor *inActor,
 }
 
 /* Get preferred width of widget */
-static void _xfdashboard_collapse_box_get_preferred_width(XfdashboardActor *inActor,
+static void _xfdashboard_expand_box_get_preferred_width(XfdashboardActor *inActor,
 															gint inHeight,
 															gint *outMinimumWidth,
 															gint *outNaturalWidth)
 {
-	XfdashboardCollapseBox			*self;
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBox			*self;
+	XfdashboardExpandBoxPrivate	*priv;
 	gint							minimumSize, naturalSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(inActor));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 	priv=self->priv;
 	minimumSize=naturalSize=0;
 
@@ -370,18 +370,18 @@ static void _xfdashboard_collapse_box_get_preferred_width(XfdashboardActor *inAc
 }
 
 /* Get preferred height of widget */
-static void _xfdashboard_collapse_box_get_preferred_height(XfdashboardActor *inActor,
+static void _xfdashboard_expand_box_get_preferred_height(XfdashboardActor *inActor,
 															gint inWidth,
 															gint *outMinimumHeight,
 															gint *outNaturalHeight)
 {
-	XfdashboardCollapseBox			*self;
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBox			*self;
+	XfdashboardExpandBoxPrivate	*priv;
 	gint							minimumSize, naturalSize;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(inActor));
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 	priv=self->priv;
 	minimumSize=naturalSize=0;
 
@@ -414,20 +414,20 @@ static void _xfdashboard_collapse_box_get_preferred_height(XfdashboardActor *inA
 }
 
 /* Allocate position and size of widget and its children */
-static void _xfdashboard_collapse_box_allocate(XfdashboardActor *inActor,
+static void _xfdashboard_expand_box_allocate(XfdashboardActor *inActor,
 												const GtkAllocation *inAllocation,
 												gint inBaseline)
 {
-	XfdashboardCollapseBox			*self;
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBox			*self;
+	XfdashboardExpandBoxPrivate	*priv;
 	GtkSizeRequestMode				requestMode;
 	GtkAllocation					childAllocation={ 0, };
 	GdkRectangle					clip;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(inActor));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(inActor));
 	g_return_if_fail(inAllocation);
 
-	self=XFDASHBOARD_COLLAPSE_BOX(inActor);
+	self=XFDASHBOARD_EXPAND_BOX(inActor);
 	priv=self->priv;
 
 	/* Get allocation for child */
@@ -502,10 +502,10 @@ static void _xfdashboard_collapse_box_allocate(XfdashboardActor *inActor,
 /* IMPLEMENTATION: GObject */
 
 /* Dispose this object */
-static void _xfdashboard_collapse_box_dispose(GObject *inObject)
+static void _xfdashboard_expand_box_dispose(GObject *inObject)
 {
-	XfdashboardCollapseBox			*self=XFDASHBOARD_COLLAPSE_BOX(inObject);
-	XfdashboardCollapseBoxPrivate	*priv=self->priv;
+	XfdashboardExpandBox			*self=XFDASHBOARD_EXPAND_BOX(inObject);
+	XfdashboardExpandBoxPrivate	*priv=self->priv;
 
 	/* Release allocated resources */
 	if(priv->child)
@@ -536,33 +536,33 @@ static void _xfdashboard_collapse_box_dispose(GObject *inObject)
 	}
 
 	/* Call parent's class dispose method */
-	G_OBJECT_CLASS(xfdashboard_collapse_box_parent_class)->dispose(inObject);
+	G_OBJECT_CLASS(xfdashboard_expand_box_parent_class)->dispose(inObject);
 }
 
 /* Set properties */
-static void _xfdashboard_collapse_box_set_property(GObject *inObject,
+static void _xfdashboard_expand_box_set_property(GObject *inObject,
 													guint inPropID,
 													const GValue *inValue,
 													GParamSpec *inSpec)
 {
-	XfdashboardCollapseBox			*self=XFDASHBOARD_COLLAPSE_BOX(inObject);
+	XfdashboardExpandBox			*self=XFDASHBOARD_EXPAND_BOX(inObject);
 	
 	switch(inPropID)
 	{
 		case PROP_COLLAPSED:
-			xfdashboard_collapse_box_set_collapsed(self, g_value_get_boolean(inValue));
+			xfdashboard_expand_box_set_collapsed(self, g_value_get_boolean(inValue));
 			break;
 
 		case PROP_COLLAPSED_SIZE:
-			xfdashboard_collapse_box_set_collapsed_size(self, g_value_get_int(inValue));
+			xfdashboard_expand_box_set_collapsed_size(self, g_value_get_int(inValue));
 			break;
 
 		case PROP_EXPAND_DIRECTION:
-			xfdashboard_collapse_box_set_expand_direction(self, g_value_get_enum(inValue));
+			xfdashboard_expand_box_set_expand_direction(self, g_value_get_enum(inValue));
 			break;
 
 		case PROP_EXPAND_PROGRESS:
-			xfdashboard_collapse_box_set_expand_progress(self, g_value_get_float(inValue));
+			xfdashboard_expand_box_set_expand_progress(self, g_value_get_float(inValue));
 			break;
 
 		default:
@@ -572,13 +572,13 @@ static void _xfdashboard_collapse_box_set_property(GObject *inObject,
 }
 
 /* Get properties */
-static void _xfdashboard_collapse_box_get_property(GObject *inObject,
+static void _xfdashboard_expand_box_get_property(GObject *inObject,
 													guint inPropID,
 													GValue *outValue,
 													GParamSpec *inSpec)
 {
-	XfdashboardCollapseBox			*self=XFDASHBOARD_COLLAPSE_BOX(inObject);
-	XfdashboardCollapseBoxPrivate	*priv=self->priv;
+	XfdashboardExpandBox			*self=XFDASHBOARD_EXPAND_BOX(inObject);
+	XfdashboardExpandBoxPrivate	*priv=self->priv;
 
 	switch(inPropID)
 	{
@@ -608,32 +608,32 @@ static void _xfdashboard_collapse_box_get_property(GObject *inObject,
  * Override functions in parent classes and define properties
  * and signals
  */
-static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *klass)
+static void xfdashboard_expand_box_class_init(XfdashboardExpandBoxClass *klass)
 {
 	XfdashboardActorClass		*actorClass=XFDASHBOARD_ACTOR_CLASS(klass);
 	GObjectClass				*gobjectClass=G_OBJECT_CLASS(klass);
 
 	/* Override functions */
-	actorClass->get_preferred_width=_xfdashboard_collapse_box_get_preferred_width;
-	actorClass->get_preferred_height=_xfdashboard_collapse_box_get_preferred_height;
-	actorClass->allocate=_xfdashboard_collapse_box_allocate;
-	actorClass->child_added=_xfdashboard_collapse_box_child_added;
-	actorClass->child_removed=_xfdashboard_collapse_box_child_removed;
-	actorClass->enter=_xfdashboard_collapse_box_enter;
-	actorClass->leave=_xfdashboard_collapse_box_leave;
+	actorClass->get_preferred_width=_xfdashboard_expand_box_get_preferred_width;
+	actorClass->get_preferred_height=_xfdashboard_expand_box_get_preferred_height;
+	actorClass->allocate=_xfdashboard_expand_box_allocate;
+	actorClass->child_added=_xfdashboard_expand_box_child_added;
+	actorClass->child_removed=_xfdashboard_expand_box_child_removed;
+	actorClass->enter=_xfdashboard_expand_box_enter;
+	actorClass->leave=_xfdashboard_expand_box_leave;
 
-	gobjectClass->set_property=_xfdashboard_collapse_box_set_property;
-	gobjectClass->get_property=_xfdashboard_collapse_box_get_property;
-	gobjectClass->dispose=_xfdashboard_collapse_box_dispose;
+	gobjectClass->set_property=_xfdashboard_expand_box_set_property;
+	gobjectClass->get_property=_xfdashboard_expand_box_get_property;
+	gobjectClass->dispose=_xfdashboard_expand_box_dispose;
 
 	/* Define properties */
 	/**
-	 * XfdashboardCollapseBox:collapsed:
+	 * XfdashboardExpandBox:collapsed:
 	 *
 	 * Determine the collapse state of this widget. If %TRUE it is collapsed,
 	 * otherwise it is expanded to preferred size of widget.
 	 */
-	XfdashboardCollapseBoxProperties[PROP_COLLAPSED]=
+	XfdashboardExpandBoxProperties[PROP_COLLAPSED]=
 		g_param_spec_boolean("collapsed",
 								"Collapsed",
 								"If TRUE this widget is collapsed otherwise it is expanded to preferred size",
@@ -641,11 +641,11 @@ static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *kla
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardCollapseBox:collapsed-size:
+	 * XfdashboardExpandBox:collapsed-size:
 	 *
 	 * The size in expand direction of this widget in pixels when collapsed.
 	 */
-	XfdashboardCollapseBoxProperties[PROP_COLLAPSED_SIZE]=
+	XfdashboardExpandBoxProperties[PROP_COLLAPSED_SIZE]=
 		g_param_spec_int("collapsed-size",
 							"Collapsed size",
 							"The size of this widget when collapsed",
@@ -654,11 +654,11 @@ static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *kla
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardCollapseBox:collapsed-size:
+	 * XfdashboardExpandBox:collapsed-size:
 	 *
 	 * The size in expand direction of this widget in pixels when collapsed.
 	 */
-	XfdashboardCollapseBoxProperties[PROP_EXPAND_DIRECTION]=
+	XfdashboardExpandBoxProperties[PROP_EXPAND_DIRECTION]=
 		g_param_spec_enum("expand-direction",
 							"Expand direction",
 							"Direction to expand to, i.e. the position of area being visible in collapsed state",
@@ -667,13 +667,13 @@ static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *kla
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
-	 * XfdashboardCollapseBox:expand-progress:
+	 * XfdashboardExpandBox:expand-progress:
 	 *
 	 * The progress fraction used to animate collapse or expand. The fraction
 	 * must be between 0.0 and 1.0 and defines the progress between collapsed
 	 * size (fraction of 0.0) and preferred size (fraction of 1.0).
 	 */
-	XfdashboardCollapseBoxProperties[PROP_EXPAND_PROGRESS]=
+	XfdashboardExpandBoxProperties[PROP_EXPAND_PROGRESS]=
 		g_param_spec_float("expand-progress",
 							"Expand progress",
 							"The progress fraction used to animate collapse or expand. The fraction must be between 0.0 and 1.0 and "
@@ -682,27 +682,27 @@ static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *kla
 							0.0f,
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
-	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardCollapseBoxProperties);
+	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardExpandBoxProperties);
 
 	/* Define stylable properties */
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardCollapseBoxProperties[PROP_COLLAPSED_SIZE]);
-	xfdashboard_stylable_install_property(gobjectClass, XfdashboardCollapseBoxProperties[PROP_EXPAND_DIRECTION]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardExpandBoxProperties[PROP_COLLAPSED_SIZE]);
+	xfdashboard_stylable_install_property(gobjectClass, XfdashboardExpandBoxProperties[PROP_EXPAND_DIRECTION]);
 
 	/* Define signals */
 	/**
-	 * XfdashboardCollapseBox::collapsed-changed:
-	 * @self: The #XfdashboardCollapseBox sending this signal
+	 * XfdashboardExpandBox::collapsed-changed:
+	 * @self: The #XfdashboardExpandBox sending this signal
 	 * @isCollapsed: %TRUE if widget is collapsed or %FALSE if it is expanded
 	 *
 	 * Emitted when the collapse state of @self changed. @isCollapse will be
-	 * %TRUE if the #XfdashboardCollapseBox is collapsed or %FALSE if it is
+	 * %TRUE if the #XfdashboardExpandBox is collapsed or %FALSE if it is
 	 * expanded.
 	 */
-	XfdashboardCollapseBoxSignals[SIGNAL_COLLAPSED_CHANGED]=
+	XfdashboardExpandBoxSignals[SIGNAL_COLLAPSED_CHANGED]=
 		g_signal_new("collapsed-changed",
 						G_TYPE_FROM_CLASS(klass),
 						G_SIGNAL_RUN_LAST,
-						G_STRUCT_OFFSET(XfdashboardCollapseBoxClass, collapse_changed),
+						G_STRUCT_OFFSET(XfdashboardExpandBoxClass, collapse_changed),
 						NULL,
 						NULL,
 						g_cclosure_marshal_VOID__BOOLEAN,
@@ -714,11 +714,11 @@ static void xfdashboard_collapse_box_class_init(XfdashboardCollapseBoxClass *kla
 /* Object initialization
  * Create private structure and set up default values
  */
-static void xfdashboard_collapse_box_init(XfdashboardCollapseBox *self)
+static void xfdashboard_expand_box_init(XfdashboardExpandBox *self)
 {
-	XfdashboardCollapseBoxPrivate		*priv;
+	XfdashboardExpandBoxPrivate		*priv;
 
-	priv=self->priv=xfdashboard_collapse_box_get_instance_private(self);
+	priv=self->priv=xfdashboard_expand_box_get_instance_private(self);
 
 	/* Set up default values */
 	priv->isCollapsed=TRUE;
@@ -728,7 +728,7 @@ static void xfdashboard_collapse_box_init(XfdashboardCollapseBox *self)
 	priv->child=NULL;
 	priv->requestModeSignalID=0;
 	priv->focusChangedSignalID=0;
-	priv->expandedBy=XFDASHBOARD_COLLAPSE_BOX_EXPANDED_BY_NONE;
+	priv->expandedBy=XFDASHBOARD_EXPAND_BOX_EXPANDED_BY_NONE;
 
 	/* Set up widget */
 	gtk_widget_set_sensitive(GTK_WIDGET(self), TRUE);
@@ -743,7 +743,7 @@ static void xfdashboard_collapse_box_init(XfdashboardCollapseBox *self)
 		/* Connect signals */
 		priv->focusChangedSignalID=g_signal_connect_swapped(priv->focusManager,
 															"changed",
-															G_CALLBACK(_xfdashboard_collapse_box_on_focus_changed),
+															G_CALLBACK(_xfdashboard_expand_box_on_focus_changed),
 															self);
 	}
 }
@@ -752,46 +752,46 @@ static void xfdashboard_collapse_box_init(XfdashboardCollapseBox *self)
 /* IMPLEMENTATION: Public API */
 
 /**
- * xfdashboard_collapse_box_new:
+ * xfdashboard_expand_box_new:
  *
  * Creates a new collapse box, initially fully expanded.
  *
  * Returns: (transfer full): A newly #XfdashboardActor widget
  */
-GtkWidget* xfdashboard_collapse_box_new(void)
+GtkWidget* xfdashboard_expand_box_new(void)
 {
-	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_COLLAPSE_BOX, NULL)));
+	return(GTK_WIDGET(g_object_new(XFDASHBOARD_TYPE_EXPAND_BOX, NULL)));
 }
 
 /**
- * xfdashboard_collapse_box_get_collapsed:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_get_collapsed:
+ * @self: A #XfdashboardExpandBox
  *
  * Determines if @self is collapsed or expanded. It will return %TRUE if it is
  * currently collapsed and %FALSE if it is expanded to full size.
  *
  * Returns: %TRUE if collapsed or %FALSE if expanded
  */
-gboolean xfdashboard_collapse_box_get_collapsed(XfdashboardCollapseBox *self)
+gboolean xfdashboard_expand_box_get_collapsed(XfdashboardExpandBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self), FALSE);
 
 	return(self->priv->isCollapsed);
 }
 
 /**
- * xfdashboard_collapse_box_set_collapsed:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_set_collapsed:
+ * @self: A #XfdashboardExpandBox
  * @inCollapsed: %TRUE if collapsed or %FALSE if expanded
  *
  * Sets the collapse state of @self. If @inCollapsed is set to %TRUE, it will be
  * collapsed. But if @inCollapsed is set to %FALSE, it will be fully expanded.
  */
-void xfdashboard_collapse_box_set_collapsed(XfdashboardCollapseBox *self, gboolean inCollapsed)
+void xfdashboard_expand_box_set_collapsed(XfdashboardExpandBox *self, gboolean inCollapsed)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 
 	priv=self->priv;
 
@@ -804,40 +804,40 @@ void xfdashboard_collapse_box_set_collapsed(XfdashboardCollapseBox *self, gboole
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_COLLAPSED]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardExpandBoxProperties[PROP_COLLAPSED]);
 
 		/* Emit signal */
-		g_signal_emit(self, XfdashboardCollapseBoxSignals[SIGNAL_COLLAPSED_CHANGED], 0, priv->isCollapsed);
+		g_signal_emit(self, XfdashboardExpandBoxSignals[SIGNAL_COLLAPSED_CHANGED], 0, priv->isCollapsed);
 	}
 }
 
 /**
- * xfdashboard_collapse_box_get_expand_direction:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_get_expand_direction:
+ * @self: A #XfdashboardExpandBox
  *
  * Retrieves the direction to which @self will expand.
  *
  * Returns: The direction to expand to
  */
-GtkPositionType xfdashboard_collapse_box_get_expand_direction(XfdashboardCollapseBox *self)
+GtkPositionType xfdashboard_expand_box_get_expand_direction(XfdashboardExpandBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self), GTK_POS_LEFT);
+	g_return_val_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self), GTK_POS_LEFT);
 
 	return(self->priv->expandDirection);
 }
 
 /**
- * xfdashboard_collapse_box_set_expand_direction:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_set_expand_direction:
+ * @self: A #XfdashboardExpandBox
  * @inDirection: The direction to expand to
  *
  * Sets the direction of @self to expand to @inDirection.
  */
-void xfdashboard_collapse_box_set_expand_direction(XfdashboardCollapseBox *self, GtkPositionType inDirection)
+void xfdashboard_expand_box_set_expand_direction(XfdashboardExpandBox *self, GtkPositionType inDirection)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(inDirection<=GTK_POS_BOTTOM);
 
 	priv=self->priv;
@@ -850,39 +850,39 @@ void xfdashboard_collapse_box_set_expand_direction(XfdashboardCollapseBox *self,
 		if(priv->isCollapsed) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_EXPAND_DIRECTION]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardExpandBoxProperties[PROP_EXPAND_DIRECTION]);
 	}
 }
 
 /**
- * xfdashboard_collapse_box_get_collapsed_size:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_get_collapsed_size:
+ * @self: A #XfdashboardExpandBox
  *
  * Retrieves the size @self when fully collapsed. 
  *
  * Returns: The size in collapsed state
  */
-gint xfdashboard_collapse_box_get_collapsed_size(XfdashboardCollapseBox *self)
+gint xfdashboard_expand_box_get_collapsed_size(XfdashboardExpandBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self), FALSE);
 
 	return(self->priv->collapsedSize);
 }
 
 /**
- * xfdashboard_collapse_box_set_collapsed_size:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_set_collapsed_size:
+ * @self: A #XfdashboardExpandBox
  * @inCollapsedSize: The size of widget in collapsed state
  *
  * Sets the size of @self when collapsed. It should be of appropiate size if
  * enter or leave events are used or the pointer will be never inside @self to
  * get notified.
  */
-void xfdashboard_collapse_box_set_collapsed_size(XfdashboardCollapseBox *self, gint inCollapsedSize)
+void xfdashboard_expand_box_set_collapsed_size(XfdashboardExpandBox *self, gint inCollapsedSize)
 {
-	XfdashboardCollapseBoxPrivate	*priv;
+	XfdashboardExpandBoxPrivate	*priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(inCollapsedSize>=0);
 
 	priv=self->priv;
@@ -895,40 +895,40 @@ void xfdashboard_collapse_box_set_collapsed_size(XfdashboardCollapseBox *self, g
 		if(priv->isCollapsed) xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_COLLAPSED_SIZE]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardExpandBoxProperties[PROP_COLLAPSED_SIZE]);
 	}
 }
 
 
 /**
- * xfdashboard_collapse_box_get_expand_progress:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_get_expand_progress:
+ * @self: A #XfdashboardExpandBox
  *
  * Retrieves the collapsing or expanding progress of @self. The returned value
  * will be between 0.0 for fully collapsed and 1.0 for fully expanded.
  *
  * Returns: The collapsing or expanding progress
  */
-gfloat xfdashboard_collapse_box_get_expand_progress(XfdashboardCollapseBox *self)
+gfloat xfdashboard_expand_box_get_expand_progress(XfdashboardExpandBox *self)
 {
-	g_return_val_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self), FALSE);
+	g_return_val_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self), FALSE);
 
 	return(self->priv->expandProgress);
 }
 
 /**
- * xfdashboard_collapse_box_set_expand_progress:
- * @self: A #XfdashboardCollapseBox
+ * xfdashboard_expand_box_set_expand_progress:
+ * @self: A #XfdashboardExpandBox
  * @inProgress: The progress between 0.0 and 1.0 of collapsing or expanding state
  *
  * Sets the collapsing or expanding progress of @self. @inProgress must be set
  * between 0.0 for fully collapsed and 1.0 for fully expanded.
  */
-void xfdashboard_collapse_box_set_expand_progress(XfdashboardCollapseBox *self, gfloat inProgress)
+void xfdashboard_expand_box_set_expand_progress(XfdashboardExpandBox *self, gfloat inProgress)
 {
-	XfdashboardCollapseBoxPrivate   *priv;
+	XfdashboardExpandBoxPrivate   *priv;
 
-	g_return_if_fail(XFDASHBOARD_IS_COLLAPSE_BOX(self));
+	g_return_if_fail(XFDASHBOARD_IS_EXPAND_BOX(self));
 	g_return_if_fail(inProgress>=0.0f && inProgress<=1.0f);
 
 	priv=self->priv;
@@ -941,6 +941,6 @@ void xfdashboard_collapse_box_set_expand_progress(XfdashboardCollapseBox *self, 
 		xfdashboard_actor_queue_resize(GTK_WIDGET(self));
 
 		/* Notify about property change */
-		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardCollapseBoxProperties[PROP_EXPAND_PROGRESS]);
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardExpandBoxProperties[PROP_EXPAND_PROGRESS]);
 	}
 }

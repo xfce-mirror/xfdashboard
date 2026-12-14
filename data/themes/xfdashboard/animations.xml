@@ -1,5 +1,5 @@
 <animations>
-	<trigger id="expand-workspace" sender="XfdashboardCollapseBox" signal="expand">
+	<trigger id="expand-workspace" sender="XfdashboardExpandBox" signal="expand">
 		<timeline delay="0" duration="500" mode="ease-out-cubic">
 			<apply>
 				<property name="collapse-progress" />
@@ -7,7 +7,7 @@
 		</timeline>
 	</trigger>
 
-	<trigger id="collapse-workspace" sender="XfdashboardCollapseBox" signal="collapse">
+	<trigger id="collapse-workspace" sender="XfdashboardExpandBox" signal="collapse">
 		<timeline delay="0" duration="500" mode="ease-in-cubic">
 			<apply>
 				<property name="collapse-progress" />
