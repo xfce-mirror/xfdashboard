@@ -911,7 +911,8 @@ static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *s
 	priv->dragMode=DRAG_MODE_NONE;
 
 	/* Quicklaunch can only handle drops of application buttons */
-	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	if(!XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget) &&
+		!XFDASHBOARD_IS_APPLICATION_BUTTON(dragSource))
 	{
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Dragged widget of type %s cannot be dropped on %s because widget of type %s is expected",
@@ -928,7 +929,15 @@ static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *s
 	/* An application button is dragged, so fetch application information.
 	 * If it is invalid, it cannot be dropped here and we return FALSE.
 	 */
-	appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	{
+		appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+	}
+		else
+		{
+			appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(dragSource));
+		}
+
 	if(!appInfo)
 	{
 		XFDASHBOARD_DEBUG(self, ACTION,
@@ -1032,6 +1041,7 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 													gpointer inUserData)
 {
 	XfdashboardQuicklaunchPrivate		*priv;
+	GtkWidget							*dragSource;
 	GtkWidget							*draggedWidget;
 	GtkWidget							*child;
 
@@ -1041,8 +1051,9 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 
 	priv=self->priv;
 
-	/* Get dragged widget */
-	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get source where dragging started and widget being dragged */
+	dragSource=xfdashboard_drag_action_get_source(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
 	/* Remove dynamically added non-favourite application buttons and emit
 	 * signal when a favourite icon was added.
@@ -1054,7 +1065,15 @@ static void _xfdashboard_quicklaunch_on_drop_drop(XfdashboardQuicklaunch *self,
 		XfdashboardNotification			*notification;
 		XfdashboardImageInfo			*icon;
 
-		appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+		if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+		{
+			appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(draggedWidget));
+		}
+			else
+			{
+				appInfo=xfdashboard_application_button_get_app_info(XFDASHBOARD_APPLICATION_BUTTON(dragSource));
+			}
+
 		if(appInfo)
 		{
 			/* Remove any application button marked as dynamically added for
@@ -1196,6 +1215,7 @@ static void _xfdashboard_quicklaunch_on_drop_motion(XfdashboardQuicklaunch *self
 													gpointer inUserData)
 {
 	XfdashboardQuicklaunchPrivate	*priv;
+	GtkWidget						*dragSource;
 	GtkWidget						*draggedWidget;
 
 	g_return_if_fail(XFDASHBOARD_IS_QUICKLAUNCH(self));
@@ -1204,13 +1224,15 @@ static void _xfdashboard_quicklaunch_on_drop_motion(XfdashboardQuicklaunch *self
 
 	priv=self->priv;
 
-	/* Get widget being dragged and the drag handle */
-	draggedWidget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(inDragAction));
+	/* Get source where dragging started and widget being dragged */
+	dragSource=xfdashboard_drag_action_get_source(inDragAction);
+	draggedWidget=xfdashboard_drag_action_get_dragged_widget(inDragAction);
 
 	/* Get new position of preview application icon in quicklaunch
 	 * if dragged widget is an application icon
 	 */
-	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget))
+	if(XFDASHBOARD_IS_APPLICATION_BUTTON(draggedWidget) ||
+		XFDASHBOARD_IS_APPLICATION_BUTTON(dragSource))
 	{
 		GtkWidget					*child;
 		graphene_point_t			childCoords;

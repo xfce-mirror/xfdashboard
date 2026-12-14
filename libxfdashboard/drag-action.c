@@ -434,14 +434,17 @@ static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 	if(!priv->dragCancelled &&
 		priv->dragBeginEmitted)
 	{
+		GtkWidget					*widget;
+
 		dropTarget=_xfdashboard_drag_action_find_drop_target_at_coord(self, priv->dragLastMotionX, priv->dragLastMotionY);
+		if(dropTarget) widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget));
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Drag action %s for widget %s and source %s was not cancelled, found drop target %s with widget %s for stage coordinates [%d,%d]",
 							G_OBJECT_TYPE_NAME(self),
 							G_OBJECT_TYPE_NAME(priv->draggedWidget),
 							priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>",
 							dropTarget ? G_OBJECT_TYPE_NAME(dropTarget) : "<nil>",
-							xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget)) ? G_OBJECT_TYPE_NAME(xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget))) : "<nil>",
+							dropTarget ? G_OBJECT_TYPE_NAME(widget) : "<nil>",
 							priv->dragLastMotionX, priv->dragLastMotionY);
 	}
 

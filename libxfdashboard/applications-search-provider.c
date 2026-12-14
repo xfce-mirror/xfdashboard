@@ -26,6 +26,7 @@
 #include <glib/gi18n-lib.h>
 #include <gtk/gtk.h>
 
+#include <libxfdashboard/application-button.h>
 #include <libxfdashboard/application-database.h>
 #include <libxfdashboard/core.h>
 #include <libxfdashboard/desktop-app-info.h>
@@ -75,6 +76,7 @@ struct _XfdashboardApplicationsSearchProviderActionData
 	XfdashboardActor						*widget;
 	GAppInfo								*appInfo;
 	XfdashboardImageInfo					*appImageInfo;
+	GtkWidget								*dragSourceWidget;
 };
 
 /* Quark declarations */
@@ -95,6 +97,7 @@ static void _xfdashboard_applications_search_provider_free_action_data(Xfdashboa
 	if(inData->resultItem) g_variant_unref(inData->resultItem);
 	if(inData->appInfo) g_object_unref(inData->appInfo);
 	if(inData->appImageInfo) xfdashboard_image_info_unref(inData->appImageInfo);
+	if(inData->dragSourceWidget) gtk_widget_unparent(inData->dragSourceWidget);
 
 	/* Free action data structure */
 	g_slice_free(XfdashboardApplicationsSearchProviderActionData, inData);
@@ -795,6 +798,7 @@ static gboolean _xfdashboard_applications_search_provider_setup_result_widget(Xf
 	data->widget=XFDASHBOARD_ACTOR(inWidget);
 	data->appInfo=g_object_ref(appInfo);
 	data->appImageInfo=xfdashboard_image_info_new_from_gicon(g_app_info_get_icon(appInfo));
+	data->dragSourceWidget=xfdashboard_application_button_new_from_app_info(data->appInfo);
 
 	g_object_set_qdata_full(G_OBJECT(inWidget),
 							XFDASHBOARD_APPLICATIONS_SEARCH_PROVIDER_ACTION_DATA_QUARK,
@@ -812,8 +816,11 @@ static gboolean _xfdashboard_applications_search_provider_setup_result_widget(Xf
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(inWidget), action);
 	g_signal_connect(action, "popup", G_CALLBACK(_xfdashboard_applications_search_provider_on_popup_menu), data);
 
-	/* Set up and add drag-and-drop action */
-	action=xfdashboard_drag_action_new();
+	/* Set up and add drag-and-drop action. XfdashboardQuicklaunch expects an
+	 * application button being dragged, so set up action with "unused"
+	 * application button from widget's data structure as source.
+	 */
+	action=xfdashboard_drag_action_new_with_source(data->dragSourceWidget);
 	xfdashboard_drag_action_set_drag_threshold(XFDASHBOARD_DRAG_ACTION(action), -1, -1);
 	xfdashboard_actor_add_action(XFDASHBOARD_ACTOR(inWidget), action);
 	g_signal_connect(action, "drag-begin", G_CALLBACK(_xfdashboard_applications_search_provider_on_drag_begin), data);
