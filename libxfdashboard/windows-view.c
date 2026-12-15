@@ -1995,7 +1995,7 @@ static void xfdashboard_windows_view_class_init(XfdashboardWindowsViewClass *kla
 						G_TYPE_STRING);
 
 	/**
-	 * XfdashboardWindowsView::window-close:
+	 * XfdashboardWindowsView::windows-activate-window:
 	 * @self: A #XfdashboardWindowsView
 	 * @inFocusable: The source #XfdashboardFocusable which send this signal
 	 * @inAction: A string containing the action (that is this signal name)
