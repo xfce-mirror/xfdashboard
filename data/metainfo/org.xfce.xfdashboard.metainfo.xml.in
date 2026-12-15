@@ -61,6 +61,13 @@
 	</keywords>
 
 	<releases>
+		<release version="1.89.0" timestamp="1797337659">
+			<description>
+				<p>This alpha release is a tech preview of the upcoming 2.0
+				series based on Gtk4 instead of Clutter.
+				</p>
+			</description>
+		</release>
 		<release version="1.1.0" timestamp="1755727200">
 			<description>
 				<p>This stable release replaces the build system autotools with
