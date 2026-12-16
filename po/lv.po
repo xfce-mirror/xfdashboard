@@ -67,10 +67,10 @@ msgid ""
 "switch between different applications. The search feature works like Xfce's "
 "app finder which makes it convenient to search for and start applications."
 msgstr ""
-"To var konfigurēt palaist ar jebkuru īsinājumtaustiņu, un palaists tas rāda "
-"pašlaik atvērto lietotņu pārskatu, ļaujot pārslēgties starp dažādām "
-"lietotnēm. Meklēšana darbojas kā Xfce lietotņu meklētājā, tāpēc lietotnes ir"
-" ērti atrast un palaist."
+"To var konfigurēt palaist ar jebkuru saīsni, un palaists tas rāda pašlaik "
+"atvērto lietotņu pārskatu, ļaujot pārslēgties starp dažādām lietotnēm. "
+"Meklēšana darbojas kā Xfce lietotņu meklētājā, tāpēc lietotnes ir ērti "
+"atrast un palaist."
 
 #: data/metainfo/org.xfce.xfdashboard.metainfo.xml.in:26
 msgid "Browsing applications"
@@ -627,12 +627,12 @@ msgstr "Aizver logus logu skatā ar vidējo klikšķi"
 
 #: plugins/recently-used-search-provider/plugin.c:75
 msgid "Recently used search provider"
-msgstr "Nesen izmantoto failu meklēšanas nodrošinātājs"
+msgstr "Nesen izmantoto datņu meklēšanas nodrošinātājs"
 
 #: plugins/recently-used-search-provider/plugin.c:76
 msgid "A search provider using recently used files as source"
 msgstr ""
-"Meklēšanas nodrošinātājs, kas kā avotu izmanto nesen izmantotos failus"
+"Meklēšanas nodrošinātājs, kas kā avotu izmanto nesen izmantotās datnes"
 
 #: plugins/recently-used-search-provider/recently-used-search-provider.c:246
 msgid "Recently used"
@@ -647,7 +647,7 @@ msgstr "Lietotnes palaišana vienumam „%s” neizdevās: %s"
 #: plugins/recently-used-search-provider/recently-used-search-provider.c:518
 #, c-format
 msgid "Launching application for file '%s' failed: %s"
-msgstr "Lietotnes palaišana failam „%s” neizdevās: %s"
+msgstr "Lietotnes palaišana datnei „%s” neizdevās: %s"
 
 #: settings/general.c:84
 msgid "Do nothing"
