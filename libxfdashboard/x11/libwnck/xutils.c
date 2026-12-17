@@ -1444,7 +1444,7 @@ _convert_image_data_with_alpha(guchar *dest_data,
   src_data += src_stride * src_y + src_x * 4;
 
   for (y = 0; y < height; y++) {
-    guint32 *src = (guint32 *) src_data;
+    guint32 *src = (guint32 *)(void*) src_data;
 
     for (x = 0; x < width; x++) {
       guint alpha = src[x] >> 24;
@@ -1484,7 +1484,7 @@ _convert_image_data_without_alpha(guchar *dest_data,
   src_data += src_stride * src_y + src_x * 4;
 
   for (y = 0; y < height; y++) {
-    guint32 *src = (guint32 *) src_data;
+    guint32 *src = (guint32 *)(void*)src_data;
 
     for (x = 0; x < width; x++) {
       dest_data[x * 3 + 0] = src[x] >> 16;
@@ -1885,7 +1885,7 @@ timestamp_predicate (Display *display,
 		     XEvent  *xevent,
 		     XPointer arg)
 {
-  TimeStampInfo *info = (TimeStampInfo *)arg;
+  TimeStampInfo *info = (TimeStampInfo *)(void*)arg;
 
   if (xevent->type == PropertyNotify &&
       xevent->xproperty.window == info->window &&
