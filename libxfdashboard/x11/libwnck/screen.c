@@ -778,7 +778,7 @@ wnck_screen_get_windows_stacked (WnckScreen *screen)
  * Return value: the <classname>GdkX11Screen</classname referring to the same
  * screen as @screen.
  **/
-GdkX11Screen *
+static GdkX11Screen *
 _wnck_screen_get_gdk_screen (WnckScreen *screen)
 {
   Display    *display;

@@ -1137,14 +1137,12 @@ static gboolean _xfdashboard_search_container_focusable_set_selection(Xfdashboar
 																		GtkWidget *inSelection)
 {
 	XfdashboardSearchContainer			*self;
-	XfdashboardSearchContainerPrivate	*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inFocusable), FALSE);
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_SEARCH_CONTAINER(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a direct or indirect child (as a child of a
 	 * container) of this widget
@@ -1173,7 +1171,6 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 {
 	XfdashboardSearchContainer			*self;
 	XfdashboardSearchContainerPrivate	*priv;
-	GtkWidget							*selection;
 	GtkWidget							*newSelection;
 	gchar								*valueName;
 
@@ -1184,7 +1181,6 @@ static GtkWidget* _xfdashboard_search_container_focusable_find_selection(Xfdashb
 
 	self=XFDASHBOARD_SEARCH_CONTAINER(inFocusable);
 	priv=self->priv;
-	selection=inSelection;
 	newSelection=NULL;
 
 	/* If there is nothing selected, lookup first actor and return it */
@@ -1322,12 +1318,8 @@ static gboolean _xfdashboard_search_container_focusable_activate_selection(Xfdas
 	priv=self->priv;
 
 	/* Check that selection is a child of this actor */
-	/* Check that selection is a child of this actor otherwise return NULL */
 	if(!xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(priv->itemsContainer), inSelection))
 	{
-		GtkWidget							*parent;
-
-		parent=gtk_widget_get_parent(inSelection);
 		g_warning("%s is not a child of %s and cannot be activated",
 					G_OBJECT_TYPE_NAME(inSelection),
 					G_OBJECT_TYPE_NAME(self));

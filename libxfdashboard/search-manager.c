@@ -198,7 +198,6 @@ static void _xfdashboard_search_manager_on_core_initialized(XfdashboardSearchMan
 																gpointer inUserData)
 {
 	XfdashboardSearchManagerPrivate		*priv;
-	XfdashboardCore						*core;
 
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
 	g_return_if_fail(XFDASHBOARD_IS_CORE(inUserData));

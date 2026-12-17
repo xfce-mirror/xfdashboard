@@ -199,106 +199,106 @@ static XfdashboardSearchContainer* _xfdashboard_search_view_get_first_container(
 	return(NULL);
 }
 
-/* Find the previous search container in view before the requested one */
-static XfdashboardSearchContainer* _xfdashboard_search_view_get_prev_container(XfdashboardSearchView *self,
-																				XfdashboardSearchContainer *inContainer)
-{
-	XfdashboardSearchViewPrivate		*priv;
-	GtkWidget							*container;
+// TODO: /* Find the previous search container in view before the requested one */
+// TODO: static XfdashboardSearchContainer* _xfdashboard_search_view_get_prev_container(XfdashboardSearchView *self,
+																				// TODO: XfdashboardSearchContainer *inContainer)
+// TODO: {
+	// TODO: XfdashboardSearchViewPrivate		*priv;
+	// TODO: GtkWidget							*container;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inContainer), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inContainer), NULL);
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Iterate through child widgets in reverse order from the requested
-	 * container and return the first container matching the search context
-	 * (should usually be the first search container at all but you never know).
-	 */
-	for(container=gtk_widget_get_prev_sibling(GTK_WIDGET(inContainer)); container; container=gtk_widget_get_prev_sibling(container))
-	{
-		/* If currently iterated child widget is a container and its search
-		 * context matches ours, then validate widget to be a direct or indirect
-		 * child of this view before returning this one.
-		 */
-		if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
-			xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext &&
-			xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(container)))
-		{
-			/* We found it, so return it */
-			return(XFDASHBOARD_SEARCH_CONTAINER(container));
-		}
-	}
+	// TODO: /* Iterate through child widgets in reverse order from the requested
+	 // TODO: * container and return the first container matching the search context
+	 // TODO: * (should usually be the first search container at all but you never know).
+	 // TODO: */
+	// TODO: for(container=gtk_widget_get_prev_sibling(GTK_WIDGET(inContainer)); container; container=gtk_widget_get_prev_sibling(container))
+	// TODO: {
+		// TODO: /* If currently iterated child widget is a container and its search
+		 // TODO: * context matches ours, then validate widget to be a direct or indirect
+		 // TODO: * child of this view before returning this one.
+		 // TODO: */
+		// TODO: if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
+			// TODO: xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext &&
+			// TODO: xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(container)))
+		// TODO: {
+			// TODO: /* We found it, so return it */
+			// TODO: return(XFDASHBOARD_SEARCH_CONTAINER(container));
+		// TODO: }
+	// TODO: }
 
-	/* If we get here, we did not find a matching container and return NULL */
-	return(NULL);
-}
+	// TODO: /* If we get here, we did not find a matching container and return NULL */
+	// TODO: return(NULL);
+// TODO: }
 
-/* Find the next search container in view after the requested one */
-static XfdashboardSearchContainer* _xfdashboard_search_view_get_next_container(XfdashboardSearchView *self,
-																				XfdashboardSearchContainer *inContainer)
-{
-	XfdashboardSearchViewPrivate		*priv;
-	GtkWidget							*container;
+// TODO: /* Find the next search container in view after the requested one */
+// TODO: static XfdashboardSearchContainer* _xfdashboard_search_view_get_next_container(XfdashboardSearchView *self,
+																				// TODO: XfdashboardSearchContainer *inContainer)
+// TODO: {
+	// TODO: XfdashboardSearchViewPrivate		*priv;
+	// TODO: GtkWidget							*container;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inContainer), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_CONTAINER(inContainer), NULL);
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Iterate through child widgets from the requested container and return the
-	 * first container matching the search context (should usually be the first
-	 * search container at all but you never know).
-	 */
-	for(container=gtk_widget_get_next_sibling(GTK_WIDGET(inContainer)); container; container=gtk_widget_get_next_sibling(container))
-	{
-		/* If currently iterated child widget is a container and its search
-		 * context matches ours, then validate widget to be a direct or indirect
-		 * child of this view before returning this one.
-		 */
-		if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
-			xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext &&
-			xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(container)))
-		{
-			/* We found it, so return it */
-			return(XFDASHBOARD_SEARCH_CONTAINER(container));
-		}
-	}
+	// TODO: /* Iterate through child widgets from the requested container and return the
+	 // TODO: * first container matching the search context (should usually be the first
+	 // TODO: * search container at all but you never know).
+	 // TODO: */
+	// TODO: for(container=gtk_widget_get_next_sibling(GTK_WIDGET(inContainer)); container; container=gtk_widget_get_next_sibling(container))
+	// TODO: {
+		// TODO: /* If currently iterated child widget is a container and its search
+		 // TODO: * context matches ours, then validate widget to be a direct or indirect
+		 // TODO: * child of this view before returning this one.
+		 // TODO: */
+		// TODO: if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
+			// TODO: xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext &&
+			// TODO: xfdashboard_actor_contains_child(XFDASHBOARD_ACTOR(self), GTK_WIDGET(container)))
+		// TODO: {
+			// TODO: /* We found it, so return it */
+			// TODO: return(XFDASHBOARD_SEARCH_CONTAINER(container));
+		// TODO: }
+	// TODO: }
 
-	/* If we get here, we did not find a matching container and return NULL */
-	return(NULL);
-}
+	// TODO: /* If we get here, we did not find a matching container and return NULL */
+	// TODO: return(NULL);
+// TODO: }
 
-/* Find the last search container in view */
-static XfdashboardSearchContainer* _xfdashboard_search_view_get_last_container(XfdashboardSearchView *self)
-{
-	XfdashboardSearchViewPrivate		*priv;
-	GtkWidget							*container;
+// TODO: /* Find the last search container in view */
+// TODO: static XfdashboardSearchContainer* _xfdashboard_search_view_get_last_container(XfdashboardSearchView *self)
+// TODO: {
+	// TODO: XfdashboardSearchViewPrivate		*priv;
+	// TODO: GtkWidget							*container;
 
-	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
+	// TODO: g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self), NULL);
 
-	priv=self->priv;
+	// TODO: priv=self->priv;
 
-	/* Iterate through child widgets in reverse order and return the first
-	 * container matching the search context (should usually be the first search
-	 * container at all but you never know).
-	 */
-	for(container=gtk_widget_get_last_child(GTK_WIDGET(self)); container; container=gtk_widget_get_prev_sibling(container))
-	{
-		/* If currently iterated child widget is a container and its search
-		 * context matches ours, then return this one.
-		 */
-		if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
-			xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext)
-		{
-			/* We found it, so return it */
-			return(XFDASHBOARD_SEARCH_CONTAINER(container));
-		}
-	}
+	// TODO: /* Iterate through child widgets in reverse order and return the first
+	 // TODO: * container matching the search context (should usually be the first search
+	 // TODO: * container at all but you never know).
+	 // TODO: */
+	// TODO: for(container=gtk_widget_get_last_child(GTK_WIDGET(self)); container; container=gtk_widget_get_prev_sibling(container))
+	// TODO: {
+		// TODO: /* If currently iterated child widget is a container and its search
+		 // TODO: * context matches ours, then return this one.
+		 // TODO: */
+		// TODO: if(XFDASHBOARD_IS_SEARCH_CONTAINER(container) &&
+			// TODO: xfdashboard_search_container_get_context(XFDASHBOARD_SEARCH_CONTAINER(container))==priv->searchContext)
+		// TODO: {
+			// TODO: /* We found it, so return it */
+			// TODO: return(XFDASHBOARD_SEARCH_CONTAINER(container));
+		// TODO: }
+	// TODO: }
 
-	/* If we get here, we did not find a matching container and return NULL */
-	return(NULL);
-}
+	// TODO: /* If we get here, we did not find a matching container and return NULL */
+	// TODO: return(NULL);
+// TODO: }
 
 /* Find search container in view containing requested child widget */
 static XfdashboardSearchContainer* _xfdashboard_search_view_get_container_for_child(XfdashboardSearchView *self, GtkWidget *inChild)
@@ -654,11 +654,6 @@ static void _xfdashboard_search_view_set_focus_on_activate(XfdashboardSearchView
 															gboolean inFocusOnActivate)
 {
 	XfdashboardSearchViewPrivate		*priv;
-	XfdashboardSearchManager			*searchManager;
-	GtkWidget							*child;
-	GtkWidget							*next;
-	GList								*providers;
-	GList								*iter;
 
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self));
 

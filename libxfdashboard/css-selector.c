@@ -837,7 +837,9 @@ static gboolean _xfdashboard_css_selector_parse(XfdashboardCssSelector *self, GS
 	 * - Identifiers cannot be single quoted
 	 * - Identifiers cannot be double quoted
 	 */
-	scannerConfig=(GScannerConfig*)g_memdup2(ioScanner->config, sizeof(GScannerConfig));
+	scannerConfig=g_new(GScannerConfig, 1);
+	memcpy(scannerConfig, ioScanner->config, sizeof(GScannerConfig));
+
 	scannerConfig->cset_skip_characters=" \n\r\t";
 	scannerConfig->cset_identifier_nth=G_CSET_a_2_z "-_0123456789" G_CSET_A_2_Z G_CSET_LATINS G_CSET_LATINC;
 	scannerConfig->scan_float=FALSE;

@@ -483,8 +483,6 @@ static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *
 {
 	XfdashboardPopupMenu			*self;
 	XfdashboardPopupMenuPrivate		*priv;
-	XfdashboardFocusableInterface	*selfIface;
-	XfdashboardFocusableInterface	*parentIface;
 
 	g_return_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable));
 	g_return_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable));
@@ -526,7 +524,6 @@ static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocus
 																GtkWidget *inSelection)
 {
 	XfdashboardPopupMenu			*self;
-	XfdashboardPopupMenuPrivate		*priv;
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(inFocusable), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_POPUP_MENU(inFocusable), FALSE);
@@ -534,7 +531,6 @@ static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocus
 	g_return_val_if_fail(!inSelection || GTK_IS_WIDGET(inSelection), FALSE);
 
 	self=XFDASHBOARD_POPUP_MENU(inFocusable);
-	priv=self->priv;
 
 	/* Check that selection is a child of this actor */
 	if(inSelection &&

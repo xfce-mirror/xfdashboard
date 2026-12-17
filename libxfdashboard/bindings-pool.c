@@ -1217,9 +1217,9 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 		while(iter && *iter)
 		{
 			/* Avoid duplicates */
-			if(g_slist_index(interfaces, GTYPE_TO_POINTER(*iter))==-1)
+			if(g_slist_index(interfaces, XFDASHBOARD_GTYPE_TO_POINTER(*iter))==-1)
 			{
-				interfaces=g_slist_prepend(interfaces, GTYPE_TO_POINTER(*iter));
+				interfaces=g_slist_prepend(interfaces, XFDASHBOARD_GTYPE_TO_POINTER(*iter));
 			}
 
 			/* Check next interface */
@@ -1243,7 +1243,7 @@ const XfdashboardBinding* xfdashboard_bindings_pool_find(XfdashboardBindingsPool
 		do
 		{
 			/* Get type of interface and set it in lookup binding */
-			classInterface=GPOINTER_TO_TYPE(iter->data);
+			classInterface=XFDASHBOARD_GPOINTER_TO_TYPE(iter->data);
 			xfdashboard_binding_set_class_name(lookupBinding, g_type_name(classInterface));
 
 			/* Check for matching binding */

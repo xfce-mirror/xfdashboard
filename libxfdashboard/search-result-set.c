@@ -123,17 +123,6 @@ static void _xfdashboard_search_result_set_item_data_free(XfdashboardSearchResul
 	g_free(inData);
 }
 
-/* Increase reference counter of data for an item */
-static XfdashboardSearchResultSetItemData* _xfdashboard_search_result_set_item_data_ref(XfdashboardSearchResultSetItemData *inData)
-{
-	g_return_val_if_fail(inData, NULL);
-
-	/* Increase reference counter */
-	inData->refCount++;
-
-	return(inData);
-}
-
 /* Decrease reference counter of data for an item and destroy it if reference
  * counter drops to zero.
  */

@@ -2379,7 +2379,6 @@ gboolean xfdashboard_window_content_x11_get_include_window_frame(XfdashboardWind
 void xfdashboard_window_content_x11_set_include_window_frame(XfdashboardWindowContentX11 *self, gboolean inIncludeFrame)
 {
 	XfdashboardWindowContentX11Private		*priv;
-	XfdashboardWindowTrackerWindowX11		*window;
 
 	g_return_if_fail(XFDASHBOARD_IS_WINDOW_CONTENT_X11(self));
 

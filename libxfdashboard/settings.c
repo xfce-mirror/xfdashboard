@@ -190,11 +190,11 @@ static guint XfdashboardSettingsSignals[SIGNAL_LAST]={ 0, };
 	// TODO: g_free(inData);
 // TODO: }
 
-/* A plugin settings object has changed its settings */
-static void _xfdashboard_settings_on_plugin_settings_changed(XfdashboardSettings *self,
-																GParamSpec *inParamSpec,
-																gpointer inUserData)
-{
+// TODO: /* A plugin settings object has changed its settings */
+// TODO: static void _xfdashboard_settings_on_plugin_settings_changed(XfdashboardSettings *self,
+																// TODO: GParamSpec *inParamSpec,
+																// TODO: gpointer inUserData)
+// TODO: {
 	// TODO: XfdashboardSettingsPrivate			*priv;
 	// TODO: XfdashboardPluginSettings			*pluginSettings;
 	// TODO: GList								*iter;
@@ -227,7 +227,7 @@ static void _xfdashboard_settings_on_plugin_settings_changed(XfdashboardSettings
 			// TODO: return;
 		// TODO: }
 	// TODO: }
-}
+// TODO: }
 
 /* Set the list of file locations where to load and merge key and mouse bindings
  * from. The binding files are loaded in given order and the binding from the

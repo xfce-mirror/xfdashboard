@@ -1463,11 +1463,9 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 		/* Set up scanner config for parsing function arguments */
 		oldScannerConfig=ioScanner->config;
 
-#if GLIB_CHECK_VERSION(2, 67, 4)
-		scannerConfig=(GScannerConfig*)g_memdup2(ioScanner->config, sizeof(GScannerConfig));
-#else
-		scannerConfig=(GScannerConfig*)g_memdup(ioScanner->config, sizeof(GScannerConfig));
-#endif
+		scannerConfig=g_new(GScannerConfig, 1);
+		memcpy(scannerConfig, ioScanner->config, sizeof(GScannerConfig));
+
 		scannerConfig->cset_skip_characters=" \t\n";
 		scannerConfig->char_2_token=TRUE;
 		scannerConfig->scan_string_sq=TRUE;

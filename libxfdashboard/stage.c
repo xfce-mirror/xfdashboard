@@ -1186,9 +1186,6 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	XfdashboardStagePrivate				*priv;
 	XfdashboardCore						*core;
 	GtkEventController					*controller;
-	GList								*monitors;
-	GList								*iter;
-	XfdashboardWindowTrackerMonitor		*monitor;
 
 	priv=self->priv=xfdashboard_stage_get_instance_private(self);
 
@@ -1286,28 +1283,6 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 								"key-released",
 								G_CALLBACK(_xfdashboard_stage_on_key_event),
 								self);
-
-	// TODO: /* Create scene for primary monitor */
-	// TODO: monitor=xfdashboard_window_tracker_get_primary_monitor(priv->windowTracker);
-	// TODO: if(monitor)
-	// TODO: {
-		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
-	// TODO: }
-
-	// TODO: /* Create scenes for each secondary monitor */
-	// TODO: monitors=xfdashboard_window_tracker_get_monitors(priv->windowTracker);
-	// TODO: for(iter=monitors; iter; iter=g_list_next(iter))
-	// TODO: {
-		// TODO: /* Skip invalid monitor objects */
-		// TODO: if(!XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(iter->data)) continue;
-
-		// TODO: /* Get monitor but skip it if it is a primary monitr */
-		// TODO: monitor=XFDASHBOARD_WINDOW_TRACKER_MONITOR(iter->data);
-		// TODO: if(xfdashboard_window_tracker_monitor_is_primary(monitor)) continue;
-
-		// TODO: /* Create scene for monitor */
-		// TODO: _xfdashboard_stage_on_monitor_added(self, monitor, priv->windowTracker);
-	// TODO: }
 }
 
 /**

@@ -77,14 +77,13 @@ guint xfdashboard_variant_hash(GVariant *inValue);
 
 XfdashboardStage* xfdashboard_stage_of_widget(GtkWidget *inWidget);
 
-#if !GLIB_CHECK_VERSION(2, 80, 0)
 /**
  * GTYPE_TO_POINTER:
  * @gtype: A #GType to stuff into the pointer
  *
  * Stuffs the #GType specified at @gtype into a pointer type.
  */
-#define GTYPE_TO_POINTER(gtype) ((gpointer)(guintptr)(gtype))
+#define XFDASHBOARD_GTYPE_TO_POINTER(gtype) ((gpointer)(guintptr)(gtype))
 
 /**
  * GPOINTER_TO_TYPE:
@@ -93,8 +92,7 @@ XfdashboardStage* xfdashboard_stage_of_widget(GtkWidget *inWidget);
  * Extracts a #GType from a pointer. The #GType must have been stored in the
  * pointer with GTYPE_TO_POINTER().
  */
-#define GPOINTER_TO_TYPE(pointer) ((GType)(guintptr)(pointer))
-#endif
+#define XFDASHBOARD_GPOINTER_TO_TYPE(pointer) ((GType)(guintptr)(pointer))
 
 G_END_DECLS
 
