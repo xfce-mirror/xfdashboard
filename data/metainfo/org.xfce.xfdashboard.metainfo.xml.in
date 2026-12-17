@@ -61,6 +61,12 @@
 	</keywords>
 
 	<releases>
+		<release version="1.89.1" timestamp="1797521780">
+			<description>
+				<p>This alpha release restores just-type-to-search feature.
+				</p>
+			</description>
+		</release>
 		<release version="1.89.0" timestamp="1797337659">
 			<description>
 				<p>This alpha release is a tech preview of the upcoming 2.0

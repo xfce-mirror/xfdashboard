@@ -1,3 +1,127 @@
+1.89.1 (2026-12-17)
+=====
+
+* Restored "just-type-to-search" behaviour from 1.0 series
+
+
+1.89.0 (2026-12-16)
+=====
+
+Major milestone: Migrated from Clutter and GTK 3 to GTK 4
+---------------------------------------------------------
+* Full Migration to GTK 4: Clutter and GTK 3 have been completely
+  removed. XfdashboardActor is now derived directly from GtkWidget,
+  utilizing GTK 4's snapshot() rendering pipeline and custom
+  compatibility wrappers to reduce the migration work by keeping
+  most parts of existing actors intact.
+* Note for packagers:
+  - Removed dependencies: clutter, gtk3, libwnck, and libxfce4ui are no
+    longer required.
+  - New dependency: gtk4 is now required instead.
+
+New features and under the hood
+-------------------------------
+* Pure widget library (XfdashboardStage and XfdashboardScene):
+  XfdashboardStage is no longer a top-level window and no longer
+  performs any window management itself for the application. Instead, it
+  is now a regular but first-class widget that creates and embeds
+  XfdashboardScene widgets (formerly XfdashboardStageInterface) for each
+  monitor. The application now has to create and manage the application
+  window and embed XfdashboardStage as a child widget. This turns
+  libxfdashboard into a pure widget library without application window
+  logic.
+* Custom content and action migration classes (XfdashboardContent,
+  XfdashboardAction): Instead of rewriting everything directly to
+  GdkPaintable and fragmented GtkEventController setups, lightweight
+  migration base classes were introduced to preserve existing content
+  and interaction handlers with minimal changes. However,
+  XfdashboardImageContent was rewritten and simplified for easier
+  handling of icons, image files, and pixbufs with XfdashboardImageInfo.
+* Dedicated layout engine (XfdashboardLayoutManager): Because GTK 4's
+  native GtkLayoutManager uses different widget allocation code paths as
+  soon as a GtkLayoutManager is set at a widget and restricts changing
+  some properties like padding in favor of GTK CSS, a custom
+  XfdashboardLayoutManager base class was implemented. It guarantees
+  full programmatic control over these restricted properties, combined
+  with a layout manager.
+* Decoupled search architecture (XfdashboardSearchContext): Alongside
+  splitting XfdashboardTextBox into XfdashboardEditBox and
+  XfdashboardSearchBox, a new XfdashboardSearchContext object was
+  introduced to the existing XfdashboardSearchManager. This allows
+  multiple independent search queries to run in parallel. Any
+  XfdashboardSearchBox can be bound to a specific
+  XfdashboardSearchContext - if multiple search boxes share the same
+  context, typing in one synchronizes the query to all bound boxes in
+  real time. Similarly, each XfdashboardSearchView can display
+  results from a distinct XfdashboardSearchContext.
+* Centralized selection handling (XfdashboardSelectionController): Added
+  XfdashboardSelectionController to simplify managing item selections,
+  their styling, and tracking their availability at focusable actors.
+  Selection handling is integrated directly into XfdashboardFocusable
+  and used by default by all actors implementing this interface.
+* Existing theme engine kept and slightly improved: xfdashboard does not
+  use GTK CSS! Instead, it continues to use its own CSS/XML theming
+  engine. Some tweaks were done to improve performance and resource
+  usage. But see breaking changes and known limitations.
+* Rebuilt live window previews: Live window thumbnails have been
+  reimplemented using XComposite, XDamage, XShm, and GdkTexture directly
+  (supporting both initial captures and partial updates).
+* Embedded GTK 4 fork of libwnck: Because libwnck relies on GTK 3 and
+  also libxfce4windowing still pulls in GTK 3 via libwnck, libwnck has
+  been forked, its UI components removed, ported to GTK 4 with minimal
+  changes and integrated as a static library.
+* Platform support: This release is still X11-only, but dropping Clutter
+  and using GTK 4 instead is hopefully the essential groundwork for
+  future Wayland support.
+
+Breaking changes
+----------------
+* Theme compatibility and new xfdashboard-2.0 folder: Even though the
+  underlying CSS/XML theme engine remains the same, existing themes from
+  xfdashboard-1.0 are incompatible and will no longer be loaded. Themes
+  must now reside in a xfdashboard-2.0 subfolder and be updated to
+  reflect a few renamed actors and stylable properties, for example:
+  - XfdashboardStageInterface was renamed to XfdashboardScene (and
+    XfdashboardStage is now a regular container widget rather than a
+    window).
+  - XfdashboardCollapseBox was renamed to XfdashboardExpandBox to better
+    align with GTK terminology.
+  - XfdashboardTextBox was split/renamed into XfdashboardEditBox and
+    XfdashboardSearchBox.
+  - Several stylable properties were renamed for better consistency.
+
+Known limitations and roadmap to 2.0.0
+--------------------------------------
+As this is an early development snapshot (1.89.0), a few subsystems are
+still missing and should follow in upcoming releases:
+
+* "Just-type-to-search" does not work currently. The current workaround
+  is to focus the search text box to enter search keywords and to select
+  a result item, the focus has to be changed to the search view.
+* Visual effects and animations: Effects (planned next) and animations
+  have not yet been reimplemented on top of GTK 4.
+* Plugin system: Plugins are currently unsupported and it is also very
+  likely that the plugin architecture will be redesigned and changed.
+  Currently the ideas are based on libpeas-2 library.
+* Synchronous search: Sadly even in this alpha version the search is
+  still synchronous. So moving to asynchronous search remains on the
+  roadmap.
+* Do not expect the daemon mode to work properly or at all.
+
+Thanks
+------
+* Thanks to all Xfce maintainers and contributors for keeping
+  xfdashboard running while I was working quietly on this version.
+* Thanks to all translators for their great and hard work to get native
+  language support.
+
+Feedback welcome
+----------------
+Since this marks a major architectural change after a long quiet period,
+I would appreciate hearing your feedback, bug reports, and impressions -
+especially regarding stability, performance and usability.
+
+
 1.1.0 (2025-08-21)
 =====
 Meson has been added as a build system in this release, and the
