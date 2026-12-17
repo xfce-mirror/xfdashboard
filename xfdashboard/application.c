@@ -146,7 +146,7 @@ static void _xfdashboard_application_on_simple_action_quit(XfdashboardApplicatio
 }
 
 /* The stage window was realized, i.e. a surface created for window */
-static void _xfdashboard_application_on_stage_window_realized(XfdashboardApplication *self,
+static void _xfdashboard_application_on_stage_window_mapped(XfdashboardApplication *self,
 																gpointer inUserData)
 {
 	GtkWindow							*window;
@@ -475,7 +475,7 @@ static gboolean _xfdashboard_application_initialize_full(XfdashboardApplication 
 
 	g_signal_connect_swapped(priv->window,
 								"map",
-								G_CALLBACK(_xfdashboard_application_on_stage_window_realized),
+								G_CALLBACK(_xfdashboard_application_on_stage_window_mapped),
 								self);
 
 	g_signal_connect_swapped(priv->window,

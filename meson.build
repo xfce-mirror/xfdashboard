@@ -3,7 +3,7 @@
 project(
   'xfdashboard',
   'c',
-  version : '1.89.0',
+  version : '1.89.1-git',
   license : 'GPL-2.0-or-later',
   meson_version : '>= 0.54.0',
   default_options : [
