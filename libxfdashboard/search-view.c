@@ -72,6 +72,7 @@ struct _XfdashboardSearchViewPrivate
 	guint								contextProviderRemovedID;
 
 	gboolean							hasFocus;
+	gboolean							focusOnActivate;
 };
 
 G_DEFINE_TYPE_WITH_CODE(XfdashboardSearchView,
@@ -86,6 +87,7 @@ enum
 	PROP_0,
 
 	PROP_SEARCH_CONTEXT_ID,
+	PROP_FOCUS_ON_ACTIVATE,
 
 	PROP_LAST
 };
@@ -421,12 +423,14 @@ static XfdashboardSearchContainer* _xfdashboard_search_view_get_container_for_pr
 static void _xfdashboard_search_view_on_context_active_changed(XfdashboardSearchView *self,
 																gpointer inUserData)
 {
+	XfdashboardSearchViewPrivate		*priv;
 	XfdashboardSearchContext			*context;
 	gboolean							enable;
 
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self));
 	g_return_if_fail(XFDASHBOARD_IS_SEARCH_CONTEXT(inUserData));
 
+	priv=self->priv;
 	context=XFDASHBOARD_SEARCH_CONTEXT(inUserData);
 
 	/* If search state of context changed to active, enable this view, but if
@@ -436,25 +440,27 @@ static void _xfdashboard_search_view_on_context_active_changed(XfdashboardSearch
 	xfdashboard_view_set_enabled(XFDASHBOARD_VIEW(self), enable);
 
 	/* If search view was enabled, activate it as well */
-	// TODO: Rethink about activating the view automatically if search context
-	//       got active. Activating the view will also move focus to view.
-	//       It would only make sense when just-type-to-search(tm)(r) is
-	//       implemented, but it is not currently. But not activating the view
-	//       will only enable the view but not show it. To show it (and also the
-	//       first search results) it needs to be activated. So the workaround
-	//       for now is: Remember the current focus, activate view and set focus
-	//       back to old focused actor.
 	if(enable)
 	{
 		XfdashboardFocusManager			*focusManager;
 		XfdashboardFocusable			*oldFocus;
 
-		focusManager=xfdashboard_core_get_focus_manager();
-		oldFocus=xfdashboard_focus_manager_get_focus(focusManager);
+		/* If we should not focus this view on activation, we have to remember
+		 * which actor has the focus now before we activate the view, and to
+		 * restore it after activation.
+		 */
+		if(!priv->focusOnActivate)
+		{
+			focusManager=xfdashboard_core_get_focus_manager();
+			oldFocus=xfdashboard_focus_manager_get_focus(focusManager);
+		}
 
 		xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
 
-		xfdashboard_focus_manager_set_focus(focusManager, oldFocus);
+		if(!priv->focusOnActivate)
+		{
+			xfdashboard_focus_manager_set_focus(focusManager, oldFocus);
+		}
 	}
 }
 
@@ -643,7 +649,31 @@ static void _xfdashboard_search_view_set_search_context_id(XfdashboardSearchView
 	g_list_free_full(providers, g_object_unref);
 }
 
+/* Set if to change focus to this view when activated or to keep focus */
+static void _xfdashboard_search_view_set_focus_on_activate(XfdashboardSearchView *self,
+															gboolean inFocusOnActivate)
+{
+	XfdashboardSearchViewPrivate		*priv;
+	XfdashboardSearchManager			*searchManager;
+	GtkWidget							*child;
+	GtkWidget							*next;
+	GList								*providers;
+	GList								*iter;
 
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_VIEW(self));
+
+	priv=self->priv;
+
+	/* Set value if changed */
+	if(priv->focusOnActivate!=inFocusOnActivate)
+	{
+		/* Set value */
+		priv->focusOnActivate=inFocusOnActivate;
+
+		/* Notify about property change */
+		g_object_notify_by_pspec(G_OBJECT(self), XfdashboardSearchViewProperties[PROP_FOCUS_ON_ACTIVATE]);
+	}
+}
 
 // TODO: Check if we should use this function to determine incremental search in XfdashboardSearchContext - adapted to XfdashboardSearchTerms
 // TODO: /* Check if we can perform an incremental search at search provider for requested search terms */
@@ -996,6 +1026,10 @@ static void _xfdashboard_search_view_set_property(GObject *inObject,
 			_xfdashboard_search_view_set_search_context_id(self, g_value_get_string(inValue));
 			break;
 
+		case PROP_FOCUS_ON_ACTIVATE:
+			_xfdashboard_search_view_set_focus_on_activate(self, g_value_get_boolean(inValue));
+			break;
+
 		default:
 			G_OBJECT_WARN_INVALID_PROPERTY_ID(inObject, inPropID, inSpec);
 			break;
@@ -1015,6 +1049,10 @@ static void _xfdashboard_search_view_get_property(GObject *inObject,
 	{
 		case PROP_SEARCH_CONTEXT_ID:
 			g_value_set_string(outValue, priv->searchContextID);
+			break;
+
+		case PROP_FOCUS_ON_ACTIVATE:
+			g_value_set_boolean(outValue, priv->focusOnActivate);
 			break;
 
 		default:
@@ -1050,6 +1088,19 @@ static void xfdashboard_search_view_class_init(XfdashboardSearchViewClass *klass
 								"",
 								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
 
+	/**
+	* XfdashboardSearchView:focus-on-activate:
+	*
+	* If %TRUE this search view will also get the focus if it is activated. If
+	* %FALSE the current focus is unchanged.
+	*/
+	XfdashboardSearchViewProperties[PROP_FOCUS_ON_ACTIVATE]=
+		g_param_spec_boolean("focus-on-activate",
+								"Focus on activate",
+								"If to focus this view when activated",
+								TRUE,
+								G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS | G_PARAM_CONSTRUCT);
+
 	g_object_class_install_properties(gobjectClass, PROP_LAST, XfdashboardSearchViewProperties);
 
 	/* Define stylable properties */
@@ -1074,6 +1125,7 @@ static void xfdashboard_search_view_init(XfdashboardSearchView *self)
 	priv->contextProviderAddedID=0L;
 	priv->contextProviderRemovedID=0L;
 	priv->hasFocus=FALSE;
+	priv->focusOnActivate=TRUE;
 
 	/* Set up view but search view is disabled by default */
 	imageInfo=xfdashboard_image_info_new_from_icon_name("edit-find");
