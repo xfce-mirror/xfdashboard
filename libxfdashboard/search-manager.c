@@ -60,6 +60,7 @@
 
 #include <glib/gi18n-lib.h>
 
+#include <libxfdashboard/core.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/utils.h>
 #include <libxfdashboard/debug.h>
@@ -69,8 +70,11 @@
 struct _XfdashboardSearchManagerPrivate
 {
 	/* Instance related */
-	GList				*registeredProviders;
-	GList				*registeredContexts;
+	GList						*registeredProviders;
+	GList						*registeredContexts;
+
+	XfdashboardFocusManager		*focusManager;
+	GtkWidget					*keyEventForwardTarget;
 };
 
 G_DEFINE_TYPE_WITH_PRIVATE(XfdashboardSearchManager,
@@ -139,6 +143,87 @@ static void _xfdashboard_search_manager_context_data_removed(gpointer inData)
 	g_slice_free(XfdashboardSearchManagerContextData, data);
 }
 
+/* The focus was changed, so check if an editable widget was focused and change
+ * the target of forwarded key events if so.
+ */
+static void _xfdashboard_search_manager_on_focus_changed(XfdashboardSearchManager *self,
+															XfdashboardFocusable *inOldFocusable,
+															XfdashboardFocusable *inNewFocusable,
+															gpointer inUserData)
+{
+	XfdashboardSearchManagerPrivate		*priv;
+	GtkRoot								*root;
+	GtkWidget							*newTarget;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
+	g_return_if_fail(!inOldFocusable || XFDASHBOARD_IS_FOCUSABLE(inOldFocusable));
+	g_return_if_fail(!inNewFocusable || XFDASHBOARD_IS_FOCUSABLE(inNewFocusable));
+	g_return_if_fail(XFDASHBOARD_IS_FOCUS_MANAGER(inUserData));
+
+	priv=self->priv;
+
+	/* If no new focus is set, ignore this signal */
+	if(!inNewFocusable) return;
+
+	/* The focus changed, so get the new current focus from Gtk's root object.
+	 * If that new focus is an editable object, then remember it. Otherwise
+	 * ignore this signal.
+	 */
+	root=gtk_widget_get_root(GTK_WIDGET(inNewFocusable));
+	if(!root) return;
+
+	newTarget=gtk_root_get_focus(root);
+	if(!newTarget || !GTK_IS_EDITABLE(newTarget)) return;
+
+	/* Do nothing if value not changed */
+	if(priv->keyEventForwardTarget==newTarget) return;
+
+	/* Release old value */
+	if(priv->keyEventForwardTarget)
+	{
+		g_object_remove_weak_pointer(G_OBJECT(priv->keyEventForwardTarget), (gpointer*)&priv->keyEventForwardTarget);
+		priv->keyEventForwardTarget=NULL;
+	}
+
+	/* Set new value */
+	if(newTarget)
+	{
+		priv->keyEventForwardTarget=newTarget;
+		g_object_add_weak_pointer(G_OBJECT(priv->keyEventForwardTarget), (gpointer*)&priv->keyEventForwardTarget);
+	}
+}
+
+/* Core is initialized, so get focus manager and set up signal handlers */
+static void _xfdashboard_search_manager_on_core_initialized(XfdashboardSearchManager *self,
+																gpointer inUserData)
+{
+	XfdashboardSearchManagerPrivate		*priv;
+	XfdashboardCore						*core;
+
+	g_return_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self));
+	g_return_if_fail(XFDASHBOARD_IS_CORE(inUserData));
+
+	priv=self->priv;
+
+	/* Disconnect this signal handler */
+	g_signal_handlers_disconnect_by_func(xfdashboard_core_get_default(),
+											G_CALLBACK(_xfdashboard_search_manager_on_core_initialized),
+											self);
+
+	/* Get focus manager */
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+
+	/* Connect to 'changed' signal of focus manager to determine if we have to
+	 * change the target of forwarded key events has to be changed to. Call the
+	 * signal once directly to determine it right now.
+	 */
+	g_signal_connect_swapped(priv->focusManager,
+								"changed",
+								G_CALLBACK(_xfdashboard_search_manager_on_focus_changed),
+								self);
+	_xfdashboard_search_manager_on_focus_changed(self, NULL, NULL, priv->focusManager);
+}
+
 
 /* IMPLEMENTATION: GObject */
 
@@ -164,6 +249,22 @@ static void _xfdashboard_search_manager_dispose(GObject *inObject)
 	XfdashboardSearchManagerPrivate		*priv=self->priv;
 
 	/* Release allocated resources */
+	g_signal_handlers_disconnect_by_func(xfdashboard_core_get_default(),
+											G_CALLBACK(_xfdashboard_search_manager_on_core_initialized),
+											self);
+
+	if(priv->keyEventForwardTarget)
+	{
+		g_object_remove_weak_pointer(G_OBJECT(priv->keyEventForwardTarget), (gpointer*)&priv->keyEventForwardTarget);
+		priv->keyEventForwardTarget=NULL;
+	}
+
+	if(priv->focusManager)
+	{
+		g_object_unref(priv->focusManager);
+		priv->focusManager=NULL;
+	}
+
 	if(priv->registeredProviders)
 	{
 		g_list_free_full(priv->registeredProviders, (GDestroyNotify)g_object_unref);
@@ -188,6 +289,7 @@ static void _xfdashboard_search_manager_dispose(GObject *inObject)
 	/* Call parent's class dispose method */
 	G_OBJECT_CLASS(xfdashboard_search_manager_parent_class)->dispose(inObject);
 }
+
 
 /* Class initialization
  * Override functions in parent classes and define properties
@@ -293,13 +395,23 @@ static void xfdashboard_search_manager_class_init(XfdashboardSearchManagerClass 
  */
 static void xfdashboard_search_manager_init(XfdashboardSearchManager *self)
 {
-	XfdashboardSearchManagerPrivate	*priv;
+	XfdashboardSearchManagerPrivate		*priv;
 
 	priv=self->priv=xfdashboard_search_manager_get_instance_private(self);
 
 	/* Set default values */
 	priv->registeredProviders=NULL;
 	priv->registeredContexts=NULL;
+	priv->focusManager=xfdashboard_core_get_focus_manager();
+	priv->keyEventForwardTarget=NULL;
+
+	/* Connect to core to get notified when initialization is done, then we are
+	 * able to get the focus manager.
+	 */
+	g_signal_connect_swapped(xfdashboard_core_get_default(),
+								"initialized",
+								G_CALLBACK(_xfdashboard_search_manager_on_core_initialized),
+								self);
 }
 
 
@@ -753,4 +865,32 @@ XfdashboardSearchContext* xfdashboard_search_manager_get_context_for_widget(Xfda
 
 	/* Return context found */
 	return(context);
+}
+
+/**
+ * xfdashboard_search_manager_handle_key_event:
+ * @self: A #XfdashboardSearchManager
+ * @inController: The #GtkEventControllerKey handling the current key event
+ *
+ * Sends the key event at @inController to the last active widget known to
+ * handle these kind of key events at @self.
+ *
+ * Returns: #GDK_EVENT_STOP if event was handled or #GDK_EVENT_PROPAGATE if the
+ *   event was not handled
+ */
+gboolean xfdashboard_search_manager_handle_key_event(XfdashboardSearchManager *self,
+														GtkEventControllerKey *inController)
+{
+	XfdashboardSearchManagerPrivate		*priv;
+
+	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_MANAGER(self), GDK_EVENT_PROPAGATE);
+	g_return_val_if_fail(GTK_IS_EVENT_CONTROLLER_KEY(inController), GDK_EVENT_PROPAGATE);
+
+	priv=self->priv;
+
+	/* If no widget is known to handle these key event, return propate state */
+	if(!priv->keyEventForwardTarget) return(GDK_EVENT_PROPAGATE);
+
+	/* Forward key event to known widget and return its result */
+	return(gtk_event_controller_key_forward(inController, priv->keyEventForwardTarget));
 }

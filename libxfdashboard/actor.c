@@ -764,7 +764,6 @@ static void _xfdashboard_actor_insert_widget_after_internal(XfdashboardActor *se
 }
 
 
-
 /* IMPLEMENTATION: Interface XfdashboardFocusable */
 
 /* Check if actor can get focus */

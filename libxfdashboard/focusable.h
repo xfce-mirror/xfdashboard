@@ -74,7 +74,7 @@ typedef enum /*< prefix=XFDASHBOARD_SELECTION_TARGET >*/
 #define XFDASHBOARD_FOCUSABLE(obj)					(G_TYPE_CHECK_INSTANCE_CAST((obj), XFDASHBOARD_TYPE_FOCUSABLE, XfdashboardFocusable))
 #define XFDASHBOARD_IS_FOCUSABLE(obj)				(G_TYPE_CHECK_INSTANCE_TYPE((obj), XFDASHBOARD_TYPE_FOCUSABLE))
 #define XFDASHBOARD_FOCUSABLE_GET_IFACE(obj)		(G_TYPE_INSTANCE_GET_INTERFACE((obj), XFDASHBOARD_TYPE_FOCUSABLE, XfdashboardFocusableInterface))
-#define XFDASHBOARD_FOCUSABLE_PARENT_IFACE(obj)		((XfdashboardFocusableInterface*)g_type_interface_peek_parent(XFDASHBOARD_FOCUSABLE_GET_IFACE(obj)))
+#define XFDASHBOARD_FOCUSABLE_PARENT_IFACE(klass)	((XfdashboardFocusableInterface*)g_type_interface_peek_parent(g_type_interface_peek(g_type_class_peek(klass), XFDASHBOARD_TYPE_FOCUSABLE)))
 
 typedef struct _XfdashboardFocusable			XfdashboardFocusable;
 typedef struct _XfdashboardFocusableInterface	XfdashboardFocusableInterface;

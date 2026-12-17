@@ -702,7 +702,7 @@ static gboolean _xfdashboard_search_view_focusable_can_focus(XfdashboardFocusabl
 	self=XFDASHBOARD_SEARCH_VIEW(inFocusable);
 
 	/* Chain up to determine if widget can be focused at all */
-	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_SEARCH_VIEW)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
@@ -724,7 +724,7 @@ static void _xfdashboard_search_view_focusable_set_focus(XfdashboardFocusable *i
 	priv=self->priv;
 
 	/* Chain up to set focus to this actor */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_SEARCH_VIEW)->set_focus(inFocusable);
 
 	/* Set flag that this widget got focus */
 	priv->hasFocus=TRUE;
@@ -743,7 +743,7 @@ static void _xfdashboard_search_view_focusable_unset_focus(XfdashboardFocusable 
 	priv=self->priv;
 
 	/* Chain up to unset focus from this actor */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_SEARCH_VIEW)->unset_focus(inFocusable);
 
 	/* Set flag that this widget got focus */
 	priv->hasFocus=FALSE;
@@ -785,7 +785,7 @@ static gboolean _xfdashboard_search_view_focusable_set_selection(XfdashboardFocu
 	}
 
 	/* Chain up to set new selection */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_SEARCH_VIEW)->set_selection(inFocusable, inSelection);
 
 	/* Ensure selection is visible if we have any selection */
 	if(inSelection &&

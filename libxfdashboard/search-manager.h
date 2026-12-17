@@ -109,6 +109,9 @@ XfdashboardSearchContext* xfdashboard_search_manager_get_context_for_widget(Xfda
 																			const gchar *inContextID,
 																			GtkWidget *inWidget);
 
+gboolean xfdashboard_search_manager_handle_key_event(XfdashboardSearchManager *self,
+														GtkEventControllerKey *inController);
+
 G_END_DECLS
 
 #endif	/* __LIBXFDASHBOARD_SEARCH_MANAGER__ */

@@ -1482,7 +1482,7 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 								g_type_name(returnValueType));
 				}
 
-				/* Check if signals wants the right number and types of parameters */
+				/* Check if signals wants right number and types of parameters */
 				if(detail) parameterCount=sizeof(parameterTypesDetail)/sizeof(GType);
 					else parameterCount=sizeof(parameterTypesSimple)/sizeof(GType);
 				if(signalData.n_params!=parameterCount)
@@ -1558,8 +1558,8 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 	/* Release allocated resources */
 	if(lookupBinding) g_object_unref(lookupBinding);
 
-	/* Event was not handled so forward key event to focusable widget and
-	 * return its result.
+	/* Event was not handled so forward key event to focusable widget and return
+	 * its result.
 	 */
 	handled=(gtk_event_controller_key_forward(inController, GTK_WIDGET(inFocusable)));
 	return(handled);

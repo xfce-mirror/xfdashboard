@@ -1552,7 +1552,7 @@ static gboolean _xfdashboard_applications_view_focusable_can_focus(XfdashboardFo
 	self=XFDASHBOARD_APPLICATIONS_VIEW(inFocusable);
 
 	/* Chain up to determine if widget can be focused at all */
-	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_APPLICATIONS_VIEW)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled, it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
@@ -1595,7 +1595,7 @@ static gboolean _xfdashboard_applications_view_focusable_set_selection(Xfdashboa
 	}
 
 	/* Chain up to set new selection */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_APPLICATIONS_VIEW)->set_selection(inFocusable, inSelection);
 
 	/* Ensure selection is visible if we have any selection */
 	if(inSelection &&

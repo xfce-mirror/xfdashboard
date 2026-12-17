@@ -469,7 +469,7 @@ static gboolean _xfdashboard_popup_menu_focusable_can_focus(XfdashboardFocusable
 	priv=self->priv;
 
 	/* Chain up to determine if widget can be focused at all */
-	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_POPUP_MENU)->can_focus(inFocusable)) return(FALSE);
 
 	/* Only active pop-up menus can be focused */
 	if(!priv->isActive) return(FALSE);
@@ -493,7 +493,7 @@ static void _xfdashboard_popup_menu_focusable_unset_focus(XfdashboardFocusable *
 	priv=self->priv;
 
 	/* Chain up to unset focus */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_POPUP_MENU)->unset_focus(inFocusable);
 
 	/* If this pop-up menu is active (has flag set) then it was not cancelled
 	 * and this actor lost its focus in any other way than expected. So do not
@@ -548,7 +548,7 @@ static gboolean _xfdashboard_popup_menu_focusable_set_selection(XfdashboardFocus
 	}
 
 	/* Chain up to set new selection */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_POPUP_MENU)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);

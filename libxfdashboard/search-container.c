@@ -1160,7 +1160,7 @@ static gboolean _xfdashboard_search_container_focusable_set_selection(Xfdashboar
 	}
 
 	/* Chain up to set new selection */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_SEARCH_CONTAINER)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);

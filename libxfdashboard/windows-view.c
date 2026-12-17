@@ -1333,7 +1333,7 @@ static gboolean _xfdashboard_windows_view_focusable_can_focus(XfdashboardFocusab
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 
 	/* Chain up to determine if widget can be focused at all */
-	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_WINDOWS_VIEW)->can_focus(inFocusable)) return(FALSE);
 
 	/* If this view is not enabled it is not focusable */
 	if(!xfdashboard_view_get_enabled(XFDASHBOARD_VIEW(self))) return(FALSE);
@@ -1353,7 +1353,7 @@ static void _xfdashboard_windows_view_focusable_unset_focus(XfdashboardFocusable
 	self=XFDASHBOARD_WINDOWS_VIEW(inFocusable);
 
 	/* Chain up to unset focus */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_WINDOWS_VIEW)->unset_focus(inFocusable);
 
 	/* Widget lost focus so ensure window numbers are hidden again */
 	_xfdashboard_windows_view_windows_hide_numbers(self, XFDASHBOARD_FOCUSABLE(self), NULL);
@@ -1393,7 +1393,7 @@ static gboolean _xfdashboard_windows_view_focusable_set_selection(XfdashboardFoc
 	}
 
 	/* Chain up to set new selection */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_selection(inFocusable, inSelection);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_WINDOWS_VIEW)->set_selection(inFocusable, inSelection);
 
 	/* New selection was set successfully */
 	return(TRUE);

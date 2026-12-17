@@ -49,6 +49,7 @@
 #include <libxfdashboard/live-window.h>
 #include <libxfdashboard/marshal.h>
 #include <libxfdashboard/scene.h>
+#include <libxfdashboard/search-manager.h>
 #include <libxfdashboard/settings.h>
 #include <libxfdashboard/window-tracker.h>
 #include <libxfdashboard/utils.h>
@@ -68,6 +69,8 @@ struct _XfdashboardStagePrivate
 
 	XfdashboardFocusManager					*focusManager;
 	gpointer								focusActorOnShow;
+
+	XfdashboardSearchManager				*searchManager;
 
 	gpointer								primaryScene;
 
@@ -102,12 +105,6 @@ enum
 };
 
 static guint XfdashboardStageSignals[SIGNAL_LAST]={ 0, };
-
-
-/* Forward declaration */
-// TODO: static void _xfdashboard_stage_on_window_opened(XfdashboardStage *self,
-													// TODO: XfdashboardWindowTrackerWindow *inWindow,
-													// TODO: gpointer inUserData);
 
 
 /* IMPLEMENTATION: Private variables and methods */
@@ -272,45 +269,16 @@ static gboolean _xfdashboard_stage_on_key_event(XfdashboardStage *self,
 	/* Ask focus manager to handle this event if available */
 	if(priv->focusManager)
 	{
-		{
-			XfdashboardFocusable *w=xfdashboard_focus_manager_get_focus(priv->focusManager);
-			g_message("%s: [focus-manager#BEGIN] focused=%s@%p => keyval=%u, keycode=%u, mods=%d",
-						__FUNCTION__,
-						w ? G_OBJECT_TYPE_NAME(w) : "<nil>", w,
-						inKeyval,
-						inKeycode,
-						inModifierState);
-		}
-
 		handled=xfdashboard_focus_manager_handle_key_event(priv->focusManager, NULL, controller);
-
-		{
-			XfdashboardFocusable *w=xfdashboard_focus_manager_get_focus(priv->focusManager);
-			g_message("%s: [focus-manager#END] focused=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
-						__FUNCTION__,
-						w ? G_OBJECT_TYPE_NAME(w) : "<nil>", w,
-						inKeyval,
-						inKeycode,
-						inModifierState,
-						handled==GDK_EVENT_STOP ? "stop" : "propagate");
-		}
-
 		if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
 	}
 
 	/* If we get here, ask search manager to handle this event if available */
-	// TODO: if(priv->searchManager)
-	// TODO: {
-		// TODO: handled=xfdashboard_search_manager_handle_key_event(priv->searchManager, controller);
-		// TODO: g_message("%s: [search-manager] widget=%s@%p => keyval=%u, keycode=%u, mods=%d -> %s",
-					// TODO: __FUNCTION__,
-					// TODO: G_OBJECT_TYPE_NAME(self), self,
-					// TODO: inKeyval,
-					// TODO: inKeycode,
-					// TODO: inModifierState,
-					// TODO: handled==GDK_EVENT_STOP ? "stop" : "propagate");
-		// TODO: if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
-	// TODO: }
+	if(priv->searchManager)
+	{
+		handled=xfdashboard_search_manager_handle_key_event(priv->searchManager, controller);
+		if(handled==GDK_EVENT_STOP) return(GDK_EVENT_STOP);
+	}
 
 	/* If we get here, no one has handled this event so let GTK do it */
 	return(GDK_EVENT_PROPAGATE);
@@ -1066,6 +1034,12 @@ static void _xfdashboard_stage_dispose(GObject *inObject)
 		priv->backgroundImageLayer=NULL;
 	}
 
+	if(priv->searchManager)
+	{
+		g_object_unref(priv->searchManager);
+		priv->searchManager=NULL;
+	}
+
 	if(priv->focusManager)
 	{
 		g_object_unref(priv->focusManager);
@@ -1259,6 +1233,12 @@ static void xfdashboard_stage_init(XfdashboardStage *self)
 	 */
 	priv->focusManager=xfdashboard_core_get_focus_manager();
 	g_object_ref(priv->focusManager);
+
+	/* Get search manager but take an extra reference because it is saved as
+	 * instance variable.
+	 */
+	priv->searchManager=xfdashboard_core_get_search_manager();
+	g_object_ref(priv->searchManager);
 
 	/* Get window tracker but take an extra reference because it is saved as
 	 * instance variable and connect signals.

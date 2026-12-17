@@ -864,7 +864,7 @@ static gboolean _xfdashboard_edit_box_focusable_can_focus(XfdashboardFocusable *
 	priv=self->priv;
 
 	/* Chain up to determine if widget can be focused at all */
-	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->can_focus(inFocusable)) return(FALSE);
+	if(!XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_EDIT_BOX)->can_focus(inFocusable)) return(FALSE);
 
 	/* Check if text box is editable */
 	if(!priv->isEditable) return(FALSE);
@@ -886,7 +886,7 @@ static void _xfdashboard_edit_box_focusable_set_focus(XfdashboardFocusable *inFo
 	priv=self->priv;
 
 	/* Chain up to set focus to this actor */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->set_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_EDIT_BOX)->set_focus(inFocusable);
 
 	/* Move input focus to GTK text box but remember which widget has the focus
 	 * currently.
@@ -914,7 +914,7 @@ static void _xfdashboard_edit_box_focusable_unset_focus(XfdashboardFocusable *in
 	priv=self->priv;
 
 	/* Chain up to unset focus from this actor */
-	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(inFocusable)->unset_focus(inFocusable);
+	XFDASHBOARD_FOCUSABLE_PARENT_IFACE(XFDASHBOARD_TYPE_EDIT_BOX)->unset_focus(inFocusable);
 
 	/* Move input focus away from GTK text box */
 	root=gtk_widget_get_root(GTK_WIDGET(self));
