@@ -2966,7 +2966,7 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 	XfdashboardQuicklaunch			*self;
 	XfdashboardQuicklaunchPrivate	*priv;
 	gint							numberChildren;
-	gint							unscaledMinSize, unscaledNaturalSize;
+	gint							unscaledNaturalSize;
 	gfloat							scale;
 	GtkWidget						*child;
 	gint							childMinSize, childNaturalSize;
@@ -2984,7 +2984,7 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 	 * their total unscaled minimum and natural size to calculate scaling.
 	 */
 	numberChildren=0;
-	unscaledMinSize=unscaledNaturalSize=0;
+	unscaledNaturalSize=0;
 	for(child=gtk_widget_get_first_child(GTK_WIDGET(self)); child; child=gtk_widget_get_next_sibling(child))
 	{
 		/* Only check visible children */
@@ -2997,7 +2997,6 @@ static void _xfdashboard_quicklaunch_allocate(XfdashboardActor *inActor,
 		gtk_widget_measure(child, priv->orientation, -1, &childMinSize, &childNaturalSize, NULL, NULL);
 
 		/* Determine current unscaled minimum and natural size */
-		unscaledMinSize+=childMinSize;
 		unscaledNaturalSize+=childNaturalSize;
 
 		/* Count visible children */
