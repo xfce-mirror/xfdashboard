@@ -194,7 +194,7 @@ static void xfdashboard_popup_menu_item_label_init(XfdashboardPopupMenuItemLabel
 GtkWidget* xfdashboard_popup_menu_item_label_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_POPUP_MENU_ITEM_LABEL,
-						"text", N_(""),
+						"text", "",
 						"label-style", XFDASHBOARD_LABEL_STYLE_TEXT,
 						NULL));
 }

@@ -1026,7 +1026,7 @@ static void xfdashboard_popup_menu_class_init(XfdashboardPopupMenuClass *klass)
 		g_param_spec_string("title",
 							"Title",
 							"Title of pop-up menu",
-							N_(""),
+							"",
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**

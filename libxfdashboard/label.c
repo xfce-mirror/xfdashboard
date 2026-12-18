@@ -1363,7 +1363,7 @@ static void xfdashboard_label_class_init(XfdashboardLabelClass *klass)
 		g_param_spec_string("text",
 							"Label text",
 							"Text of label",
-							N_(""),
+							"",
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
@@ -1529,7 +1529,7 @@ static void xfdashboard_label_init(XfdashboardLabel *self)
 GtkWidget* xfdashboard_label_new(void)
 {
 	return(g_object_new(XFDASHBOARD_TYPE_LABEL,
-						"text", N_(""),
+						"text", "",
 						"label-style", XFDASHBOARD_LABEL_STYLE_TEXT,
 						NULL));
 }

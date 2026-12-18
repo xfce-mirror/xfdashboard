@@ -1224,7 +1224,7 @@ static void xfdashboard_edit_box_class_init(XfdashboardEditBoxClass *klass)
 		g_param_spec_string("text",
 							"Text",
 							"Text of text box",
-							N_(""),
+							"",
 							G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS);
 
 	/**
