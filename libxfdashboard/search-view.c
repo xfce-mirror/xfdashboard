@@ -445,16 +445,21 @@ static void _xfdashboard_search_view_on_context_active_changed(XfdashboardSearch
 		 */
 		if(!priv->focusOnActivate)
 		{
+			/* Remember old focus */
 			focusManager=xfdashboard_core_get_focus_manager();
 			oldFocus=xfdashboard_focus_manager_get_focus(focusManager);
-		}
 
-		xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
+			/* Activate this view */
+			xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
 
-		if(!priv->focusOnActivate)
-		{
+			/* Restore old focus */
 			xfdashboard_focus_manager_set_focus(focusManager, oldFocus);
 		}
+			else
+			{
+				/* No focus should be restored, so just activate this view */
+				xfdashboard_view_activate(XFDASHBOARD_VIEW(self));
+			}
 	}
 }
 
