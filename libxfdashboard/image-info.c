@@ -1155,7 +1155,6 @@ gboolean xfdashboard_image_info_parse_icon_string(const gchar *inIconString,
 
 	iconToken=NULL;
 	iconTokenOffset=0;
-	imageType=XFDASHBOARD_IMAGE_INFO_TYPE_NONE;
 	error=NULL;
 
 	/* Split string representation into token and size */

@@ -1086,8 +1086,6 @@ static void _xfdashboard_image_content_load_texture(XfdashboardImageContent *sel
 	 * is also a loadable icon so we have to check for pixbufs first etc.)
 	 */
 	icon=xfdashboard_image_info_get_icon(priv->imageInfo);
-	setupSuccess=FALSE;
-
 	if(!icon)
 	{
 		/* Image info has no icon, so setting up this image content will be

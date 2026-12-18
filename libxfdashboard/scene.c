@@ -166,9 +166,6 @@ static void _xfdashboard_scene_get_preferred_height(XfdashboardActor *inActor,
 	gint						h;
 	XfdashboardStage			*stage;
 
-	/* Set up default values */
-	minHeight=naturalHeight=0.0f;
-
 	/* Get monitor size if available otherwise get stage size */
 	if(priv->monitor)
 	{
@@ -197,9 +194,6 @@ static void _xfdashboard_scene_get_preferred_width(XfdashboardActor *inActor,
 	gfloat						minWidth, naturalWidth;
 	gint						w;
 	XfdashboardStage			*stage;
-
-	/* Set up default values */
-	minWidth=naturalWidth=0.0f;
 
 	/* Get monitor size if available otherwise get stage size */
 	if(priv->monitor)

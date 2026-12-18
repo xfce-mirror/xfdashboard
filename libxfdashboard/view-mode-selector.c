@@ -261,7 +261,6 @@ static void _xfdashboard_view_mode_selector_update_visibility(XfdashboardViewMod
 	g_return_if_fail(XFDASHBOARD_IS_VIEW_MODE_SELECTOR(self));
 
 	priv=self->priv;
-	visible=FALSE;
 
 	/* Depending on policy, check number of available view modes and set flag
 	 * to show or to hide the view mode selector.

@@ -288,8 +288,6 @@ static gboolean _xfdashboard_live_window_simple_get_window_size(XfdashboardLiveW
 	g_return_val_if_fail(XFDASHBOARD_IS_LIVE_WINDOW_SIMPLE(self), FALSE);
 
 	priv=self->priv;
-	w=0;
-	h=0;
 
 	/* If no window was set yet, we cannot determine the size of a window */
 	if(!priv->window) return(FALSE);

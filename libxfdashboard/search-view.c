@@ -349,9 +349,6 @@ static XfdashboardSearchContainer* _xfdashboard_search_view_create_container_for
 
 	priv=self->priv;
 
-	/* If no context is provided, use current context */
-	if(!inContext) inContext=priv->searchContext;
-
 	/* Create search container */
 	container=xfdashboard_search_container_new(priv->searchContext, inProvider);
 	if(!container)
@@ -390,9 +387,6 @@ static XfdashboardSearchContainer* _xfdashboard_search_view_get_container_for_pr
 	g_return_val_if_fail(!inContext || XFDASHBOARD_IS_SEARCH_CONTEXT(inContext), NULL);
 
 	priv=self->priv;
-
-	/* If no context is provided, use current context */
-	if(!inContext) inContext=priv->searchContext;
 
 	/* Iterate through all children of view and return the search container
 	 * matching in current context and requested search provider.

@@ -533,7 +533,7 @@ g_message("%s: Registered widget %s of interface with ID '%s' at focus manager",
 									"Moved focus to widget %s of interface with ID '%s'",
 									G_OBJECT_TYPE_NAME(interface->focus),
 									gtk_widget_get_name(interface->widget));
-g_message("%s: Moved focus to widget %s of interface with ID '%s'", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+g_message("%s: Moved focus to widget %s of interface with ID '%s'", __FUNCTION__, interface->focus ? G_OBJECT_TYPE_NAME(interface->focus) : "<nil>", gtk_widget_get_name(interface->widget));
 
 				/* Determine if user (also) requests to reselect focus on resume
 				 * because then remember the actor to focus, to move the focus
@@ -549,7 +549,7 @@ g_message("%s: Moved focus to widget %s of interface with ID '%s'", __FUNCTION__
 										"Will move focus to widget %s of interface with ID '%s' any time the stage gets visible",
 										G_OBJECT_TYPE_NAME(interface->focus),
 										gtk_widget_get_name(interface->widget));
-g_message("%s: Will move focus to widget %s of interface with ID '%s' any time the stage gets visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+g_message("%s: Will move focus to widget %s of interface with ID '%s' any time the stage gets visible", __FUNCTION__, interface->focus ? G_OBJECT_TYPE_NAME(interface->focus) : "<nil>", gtk_widget_get_name(interface->widget));
 				}
 			}
 				/* ... otherwise if stage is not visible, remember the widget
@@ -565,7 +565,7 @@ g_message("%s: Will move focus to widget %s of interface with ID '%s' any time t
 										"Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible",
 										G_OBJECT_TYPE_NAME(interface->focus),
 										gtk_widget_get_name(interface->widget));
-g_message("%s: Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' but will try again when stage is visible", __FUNCTION__, interface->focus ? G_OBJECT_TYPE_NAME(interface->focus) : "<nil>", gtk_widget_get_name(interface->widget));
 				}
 				/* ... otherwise just show a debug message */
 				else
@@ -574,7 +574,7 @@ g_message("%s: Cannot move focus to widget %s of interface with ID '%s' but will
 										"Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused",
 										G_OBJECT_TYPE_NAME(interface->focus),
 										gtk_widget_get_name(interface->widget));
-g_message("%s: Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused", __FUNCTION__, G_OBJECT_TYPE_NAME(focusObject), gtk_widget_get_name(interface->widget));
+g_message("%s: Cannot move focus to widget %s of interface with ID '%s' because actor cannot be focused", __FUNCTION__, interface->focus ? G_OBJECT_TYPE_NAME(interface->focus) : "<nil>", gtk_widget_get_name(interface->widget));
 				}
 		}
 			else

@@ -116,7 +116,6 @@ static gfloat _xfdashboard_scrollbar_get_value_from_coord(XfdashboardScrollbar *
 	g_return_val_if_fail(inAlignment>=0.0f && inAlignment<=1.0f, 0);
 
 	priv=self->priv;
-	value=0;
 
 	/* Get coordinate for calculation depending on orientation and
 	 * subtract spacing
@@ -350,7 +349,6 @@ static void _xfdashboard_scrollbar_allocate(XfdashboardActor *inActor,
 
 	self=XFDASHBOARD_SCROLLBAR(inActor);
 	priv=self->priv;
-	valueRange=0;
 
 	/* Calculate position and size of slider depending on value, range and
 	 * allocation of this widget (which will be reduced by spacing).

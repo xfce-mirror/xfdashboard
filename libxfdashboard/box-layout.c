@@ -204,7 +204,6 @@ static void _xfdashboard_box_layout_get_base_size_for_opposite_orientation(Xfdas
 	gint							naturalSize;
 	GtkOrientation					oppositeOrientation;
 	GtkWidget						*child;
-	gint							numberChildren;
 	gint							childMinimumSize;
 	gint							childNaturalSize;
 
@@ -214,7 +213,6 @@ static void _xfdashboard_box_layout_get_base_size_for_opposite_orientation(Xfdas
 	priv=self->priv;
 	minimumSize=0;
 	naturalSize=0;
-	numberChildren=0;
 
 	/* Get opposite direction */
 	if(priv->orientation==GTK_ORIENTATION_HORIZONTAL) oppositeOrientation=GTK_ORIENTATION_VERTICAL;
@@ -227,9 +225,6 @@ static void _xfdashboard_box_layout_get_base_size_for_opposite_orientation(Xfdas
 	{
 		/* Skip invisible children */
 		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
-
-		/* Count visible children */
-		numberChildren++;
 
 		/* Get preferred size of child in opposite direction */
 		childMinimumSize=0;

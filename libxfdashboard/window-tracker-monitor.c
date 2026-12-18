@@ -294,6 +294,8 @@ gboolean xfdashboard_window_tracker_monitor_contains(XfdashboardWindowTrackerMon
 
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(self), FALSE);
 
+	x=y=width=height=0;
+
 	/* Get monitor's geometry */
 	xfdashboard_window_tracker_monitor_get_geometry(self, &x, &y, &width, &height);
 

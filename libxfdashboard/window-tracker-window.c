@@ -129,6 +129,10 @@ static gboolean _xfdashboard_window_tracker_window_real_is_on_monitor(Xfdashboar
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_WINDOW(self), FALSE);
 	g_return_val_if_fail(XFDASHBOARD_IS_WINDOW_TRACKER_MONITOR(inMonitor), FALSE);
 
+	windowX=windowY=windowWidth=windowHeight=0;
+	monitorX=monitorY=monitorWidth=monitorHeight=0;
+	screenWidth=screenHeight=0;
+
 	/* Get window geometry */
 	xfdashboard_window_tracker_window_get_geometry(self,
 													&windowX,

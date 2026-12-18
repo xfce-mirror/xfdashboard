@@ -924,7 +924,7 @@ static GObject* _xfdashboard_theme_layout_create_object(XfdashboardThemeLayout *
 		values=g_new0(GValue, maxProperties);
 	}
 
-	for(iter=inObjectData->properties; iter; iter=g_slist_next(iter))
+	for(iter=inObjectData->properties; names && values && iter; iter=g_slist_next(iter))
 	{
 		XfdashboardThemeLayoutTagData		*property;
 

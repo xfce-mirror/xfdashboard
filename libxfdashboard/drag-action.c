@@ -436,15 +436,17 @@ static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 	{
 		GtkWidget					*widget;
 
+		widget=NULL;
+
 		dropTarget=_xfdashboard_drag_action_find_drop_target_at_coord(self, priv->dragLastMotionX, priv->dragLastMotionY);
 		if(dropTarget) widget=xfdashboard_action_get_widget(XFDASHBOARD_ACTION(dropTarget));
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Drag action %s for widget %s and source %s was not cancelled, found drop target %s with widget %s for stage coordinates [%d,%d]",
 							G_OBJECT_TYPE_NAME(self),
-							G_OBJECT_TYPE_NAME(priv->draggedWidget),
+							priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 							priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>",
 							dropTarget ? G_OBJECT_TYPE_NAME(dropTarget) : "<nil>",
-							dropTarget ? G_OBJECT_TYPE_NAME(widget) : "<nil>",
+							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>",
 							priv->dragLastMotionX, priv->dragLastMotionY);
 	}
 
@@ -494,7 +496,7 @@ static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 								G_OBJECT_TYPE_NAME(target),
 								targetWidget ? G_OBJECT_TYPE_NAME(targetWidget) : "<nil>",
 								G_OBJECT_TYPE_NAME(self),
-								G_OBJECT_TYPE_NAME(priv->draggedWidget),
+								priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 								priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 		}
 			else
@@ -505,7 +507,7 @@ static void _xfdashboard_drag_action_emit_end(XfdashboardDragAction *self)
 									G_OBJECT_TYPE_NAME(target),
 									targetWidget ? G_OBJECT_TYPE_NAME(targetWidget) : "<nil>",
 									G_OBJECT_TYPE_NAME(self),
-									G_OBJECT_TYPE_NAME(priv->draggedWidget),
+									priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 									priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 			}
 	}
@@ -662,7 +664,7 @@ static void _xfdashboard_drag_action_emit_begin(XfdashboardDragAction *self)
 						"Checking %u possible drop targets for drag action %s with widget %s and source %s",
 						g_slist_length(priv->targets),
 						G_OBJECT_TYPE_NAME(self),
-						G_OBJECT_TYPE_NAME(priv->draggedWidget),
+						priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 						priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 
 	/* Emit "begin" signal on all drop targets to determine if they
@@ -692,10 +694,10 @@ static void _xfdashboard_drag_action_emit_begin(XfdashboardDragAction *self)
 			priv->targets=g_slist_remove_link(priv->targets, iter);
 			XFDASHBOARD_DEBUG(self, ACTION,
 								"Drop action %s with target %s cannot handle this drag action %s with widget %s and source %s, so remove from target list",
-								G_OBJECT_TYPE_NAME(dropTarget),
-								G_OBJECT_TYPE_NAME(targetWidget),
+								dropTarget ? G_OBJECT_TYPE_NAME(dropTarget) : "<nil>",
+								targetWidget ? G_OBJECT_TYPE_NAME(targetWidget) : "<nil>",
 								G_OBJECT_TYPE_NAME(self),
-								G_OBJECT_TYPE_NAME(priv->draggedWidget),
+								priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 								priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 			g_object_unref(iter->data);
 			g_slist_free_1(iter);
@@ -708,7 +710,7 @@ static void _xfdashboard_drag_action_emit_begin(XfdashboardDragAction *self)
 						"Sorted %u remaining drop targets for drag action %s with widget %s and source %s",
 						g_slist_length(priv->targets),
 						G_OBJECT_TYPE_NAME(self),
-						G_OBJECT_TYPE_NAME(priv->draggedWidget),
+						priv->draggedWidget ? G_OBJECT_TYPE_NAME(priv->draggedWidget) : "<nil>",
 						priv->source ? G_OBJECT_TYPE_NAME(priv->source) : "<nil>");
 
 	/* Set up drop targets by setting the CSS class "drop-target" at all
@@ -959,7 +961,7 @@ static void _xfdashboard_drag_action_detached(XfdashboardAction *inAction)
 	{
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Destroying gesture %s of drag action %s as widget %s was detached",
-							G_OBJECT_TYPE_NAME(priv->dragAction),
+							priv->dragAction ? G_OBJECT_TYPE_NAME(priv->dragAction) : "<nil>",
 							G_OBJECT_TYPE_NAME(self),
 							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
 
@@ -1003,7 +1005,7 @@ static void _xfdashboard_drag_action_attached(XfdashboardAction *inAction)
 
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Destroying gesture %s for drag action %s as widget will change from %s to %s",
-							G_OBJECT_TYPE_NAME(priv->dragAction),
+							priv->dragAction ? G_OBJECT_TYPE_NAME(priv->dragAction) : "<nil>",
 							G_OBJECT_TYPE_NAME(self),
 							eventControllerWidget ? G_OBJECT_TYPE_NAME(eventControllerWidget) : "<nil>",
 							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
@@ -1045,7 +1047,7 @@ static void _xfdashboard_drag_action_attached(XfdashboardAction *inAction)
 
 		XFDASHBOARD_DEBUG(self, ACTION,
 							"Assigned drag gesture %s for drag action %s as widget %s was attached",
-							G_OBJECT_TYPE_NAME(priv->dragAction),
+							priv->dragAction ? G_OBJECT_TYPE_NAME(priv->dragAction) : "<nil>",
 							G_OBJECT_TYPE_NAME(self),
 							widget ? G_OBJECT_TYPE_NAME(widget) : "<nil>");
 	}

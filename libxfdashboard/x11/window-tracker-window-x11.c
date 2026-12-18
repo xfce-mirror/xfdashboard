@@ -190,7 +190,9 @@ static GAppInfo*  _xfdashboard_window_tracker_window_x11_window_tracker_window_r
 		/* If exactly one application was collected because it matched
 		 * the glob pattern then we found the application.
 		 */
-		if(g_list_length(foundSubdirApps)==1)
+		if(foundSubdirApps &&
+			g_list_length(foundSubdirApps)==1 &&
+			foundSubdirApps->data)
 		{
 			appInfo=G_APP_INFO(g_object_ref(G_OBJECT(foundSubdirApps->data)));
 

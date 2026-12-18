@@ -444,9 +444,6 @@ static gboolean _xfdashboard_applications_search_provider_launch_from_result_ite
 	g_return_val_if_fail(XFDASHBOARD_IS_APPLICATIONS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inResultItem, FALSE);
 
-	started=FALSE;
-	appInfo=NULL;
-
 	/* Get desktop app info from result item to launch */
 	appInfo=_xfdashboard_applications_search_provider_appinfo_from_result_item(self, inResultItem);
 	if(!appInfo)

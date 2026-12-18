@@ -1736,8 +1736,6 @@ static gchar* _xfdashboard_theme_css_parse_at_identifier(XfdashboardThemeCSS *se
 				}
 					else
 					{
-						error=TRUE;
-
 						/* Set error message */
 						errorMessage=g_strdup_printf("Could not transform result of function '%s' to a string",
 														identifier);
@@ -1974,7 +1972,11 @@ static gchar* _xfdashboard_theme_css_resolve_at_identifier_internal(XfdashboardT
 					 * identifier we have resolved to get new value resolved.
 					 */
 					token=g_scanner_peek_next_token(inScanner);
-					if(token!=G_TOKEN_IDENTIFIER) return(NULL);
+					if(token!=G_TOKEN_IDENTIFIER)
+					{
+						g_free(value);
+						return(NULL);
+					}
 
 					if(!haveResolvedAtIdentifier) haveResolvedAtIdentifier=g_strdup(inScanner->next_value.v_identifier);
 

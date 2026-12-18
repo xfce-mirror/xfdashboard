@@ -518,7 +518,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 			 * one (the next) character. If there is a gap then either a new
 			 * selector follows or it is a new typeless selector.
 			 */
-			token=g_scanner_peek_next_token(inScanner);
+			g_scanner_peek_next_token(inScanner);
 			if(inScanner->next_line==g_scanner_cur_line(inScanner) &&
 				(inScanner->next_position-g_scanner_cur_position(inScanner))>1)
 			{
@@ -535,7 +535,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 			 * one (the next) character. If there is a gap then either a new
 			 * selector follows or it is a new typeless selector.
 			 */
-			token=g_scanner_peek_next_token(inScanner);
+			g_scanner_peek_next_token(inScanner);
 			if(inScanner->next_line==g_scanner_cur_line(inScanner) &&
 				(inScanner->next_position-g_scanner_cur_position(inScanner))>1)
 			{
@@ -680,7 +680,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_simple_selector(Xfdashboar
 				 */
 				if(strchr(inScanner->config->cset_skip_characters, token))
 				{
-					token=g_scanner_get_next_token(inScanner);
+					g_scanner_get_next_token(inScanner);
 				}
 
 				return(G_TOKEN_NONE);
@@ -811,7 +811,7 @@ static GTokenType _xfdashboard_css_selector_parse_css_rule(XfdashboardCssSelecto
 	}
 
 	/* Eat "eof" token */
-	if(token==G_TOKEN_EOF) token=g_scanner_get_next_token(inScanner);
+	if(token==G_TOKEN_EOF) g_scanner_get_next_token(inScanner);
 
 	/* Successfully parsed */
 	return(G_TOKEN_EOF);
@@ -1020,7 +1020,7 @@ XfdashboardCssSelector* xfdashboard_css_selector_new_from_string_with_priority(c
 	GObject				*selector;
 	GScanner			*scanner;
 
-	g_return_val_if_fail(inSelector || *inSelector, NULL);
+	g_return_val_if_fail(inSelector && *inSelector, NULL);
 
 	/* Create selector instance */
 	selector=g_object_new(XFDASHBOARD_TYPE_CSS_SELECTOR,

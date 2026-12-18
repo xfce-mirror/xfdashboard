@@ -332,8 +332,6 @@ static gboolean _xfdashboard_viewpad_needs_scrolling_for_child_in_view(Xfdashboa
 	priv=self->priv;
 	needScrolling=XFDASHBOARD_CORNERS_NONE;
 	fullyFitCorners=XFDASHBOARD_CORNERS_NONE;
-	shortestDistance=
-	scrollX=scrollY=0.0f;
 
 	/* Check if view would fit into this viewpad completely, then there is no
 	 * need to scroll.
@@ -476,7 +474,6 @@ static gboolean _xfdashboard_viewpad_needs_scrolling_for_child_in_view(Xfdashboa
 		distance=graphene_point_distance(&point, &viewportPoint, NULL, NULL);
 		if(shortestDistance<0.0f || distance<shortestDistance)
 		{
-			shortestDistance=distance;
 			fullyFitCorners=XFDASHBOARD_CORNERS_BOTTOM | XFDASHBOARD_CORNERS_RIGHT;
 		}
 	}
@@ -1323,7 +1320,7 @@ static gboolean _xfdashboard_viewpad_view_embeddable_need_scroll_for_child(Xfdas
 	if(needScrolling)
 	{
 		if(outX) *outX=scrollX;
-		if(outY) *outX=scrollY;
+		if(outY) *outY=scrollY;
 	}
 
 	/* Return state if scrolling was needed or not */

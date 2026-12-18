@@ -3069,7 +3069,7 @@ update_wintype (WnckWindow *window)
       found_type = TRUE;
     }
 
-  if (window->priv->wintype != type)
+  if (found_type && window->priv->wintype != type)
     {
       window->priv->need_emit_type_changed = TRUE;
       window->priv->wintype = type;

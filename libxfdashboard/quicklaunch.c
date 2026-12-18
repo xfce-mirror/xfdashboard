@@ -983,8 +983,8 @@ static gboolean _xfdashboard_quicklaunch_on_drop_begin(XfdashboardQuicklaunch *s
 
 	XFDASHBOARD_DEBUG(self, ACTION,
 						"Begin drag of widget %s for source %s on drop target %s with mode '%s'",
-						G_OBJECT_TYPE_NAME(draggedWidget),
-						G_OBJECT_TYPE_NAME(dragSource),
+						draggedWidget ? G_OBJECT_TYPE_NAME(draggedWidget) : "<nil>",
+						dragSource ? G_OBJECT_TYPE_NAME(dragSource) : "<nil>",
 						G_OBJECT_TYPE_NAME(self),
 						priv->dragMode==DRAG_MODE_CREATE ? "create" : priv->dragMode==DRAG_MODE_MOVE_EXISTING ? "move-existing" : "none");
 

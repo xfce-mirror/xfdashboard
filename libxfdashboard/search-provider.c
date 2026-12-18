@@ -285,16 +285,11 @@ static gboolean _xfdashboard_search_provider_launch_search_real(XfdashboardSearc
 																XfdashboardSearchTerms *inTerms,
 																GError **outError)
 {
-	const gchar				*providerID;
-
 	g_return_val_if_fail(XFDASHBOARD_IS_SEARCH_PROVIDER(self), FALSE);
 	g_return_val_if_fail(inTerms, FALSE);
 	g_return_val_if_fail(outError==NULL || *outError==NULL, FALSE);
 
 	/* Set error */
-	providerID=xfdashboard_search_provider_get_name(self);
-	if(!providerID) providerID=xfdashboard_search_provider_get_id(self);
-
 	g_set_error(outError,
 				G_IO_ERROR,
 				G_IO_ERROR_NOT_SUPPORTED,

@@ -1006,8 +1006,6 @@ wnck_screen_calc_workspace_layout (WnckScreen          *screen,
 
   grid = g_new (int, grid_area);
 
-  current_row = -1;
-  current_col = -1;
   i = 0;
 
   switch (screen->priv->starting_corner)

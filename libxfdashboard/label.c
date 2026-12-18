@@ -411,7 +411,6 @@ static void _xfdashboard_label_compute_size(XfdashboardLabel *self,
 
 	priv=self->priv;
 	minLabelSize=naturalLabelSize=0;
-	minIconSize=naturalIconSize=0;
 
 	/* Get minimum and natural size of label in orientation */
 	gtk_widget_measure(priv->widgetLabel,
@@ -900,7 +899,6 @@ static void _xfdashboard_label_get_preferred_height(XfdashboardActor *inActor,
 	priv=self->priv;
 
 	/* Initialize sizes */
-	minHeight=naturalHeight=0;
 	minIconHeight=naturalIconHeight=0;
 	minLabelHeight=naturalLabelHeight=0;
 	spacing=priv->spacing;
@@ -961,7 +959,6 @@ static void _xfdashboard_label_get_preferred_width(XfdashboardActor *inActor,
 	priv=self->priv;
 
 	/* Initialize sizes */
-	minWidth=naturalWidth=0;
 	minLabelWidth=naturalLabelWidth=0;
 	minIconWidth=naturalIconWidth=0;
 	spacing=priv->spacing;

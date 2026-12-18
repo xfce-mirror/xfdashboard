@@ -112,9 +112,13 @@ if dependency_versions.has_key('glib')
   glib_version_parts = dependency_versions['glib'].split(' ')
   glib_min_version_parts = glib_version_parts[1].split('.')
   glib_min_version_define = 'GLIB_VERSION_@0@_@1@'.format(glib_min_version_parts[0], glib_min_version_parts[1])
+
+  glib_max_version_parts = glib.version().split('.')
+  glib_max_version_define = 'GLIB_VERSION_@0@_@1@'.format(glib_max_version_parts[0], glib_max_version_parts[1])
+
   extra_cflags += [
     '-DGLIB_VERSION_MIN_REQUIRED=@0@'.format(glib_min_version_define),
-    '-DGLIB_VERSION_MAX_ALLOWED=@0@'.format(glib_min_version_define),
+    '-DGLIB_VERSION_MAX_ALLOWED=@0@'.format(glib_max_version_define),
     '-DG_LOG_USE_STRUCTURED=1',
   ]
 endif

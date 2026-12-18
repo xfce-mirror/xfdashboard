@@ -564,7 +564,6 @@ static gboolean _xfdashboard_desktop_app_info_launch_appinfo_internal(Xfdashboar
 	display=NULL;
 	startupNotificationID=NULL;
 	desktopFile=NULL;
-	success=FALSE;
 	argc=0;
 	argv=NULL;
 	error=NULL;

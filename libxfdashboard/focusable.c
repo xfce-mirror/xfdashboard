@@ -970,8 +970,6 @@ gboolean xfdashboard_focusable_has_focus(XfdashboardFocusable *self)
 
 	g_return_val_if_fail(XFDASHBOARD_IS_FOCUSABLE(self), FALSE);
 
-	hasFocus=FALSE;
-
 	/* Ask focus manager if this widget has the current focus */
 	hasFocus=xfdashboard_focus_manager_has_focus(xfdashboard_core_get_focus_manager(), self);
 

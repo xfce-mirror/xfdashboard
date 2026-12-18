@@ -310,7 +310,6 @@ static void _xfdashboard_scaled_grid_layout_allocate(XfdashboardLayoutManager *i
 	gint									row, col;
 	gint									x, y;
 	gint									adjusting;
-	gint									cellPadding;
 	gfloat									scaleWidth, scaleHeight;
 	gfloat									aspectRatio;
 	GtkAllocation							childAllocation;
@@ -364,7 +363,7 @@ static void _xfdashboard_scaled_grid_layout_allocate(XfdashboardLayoutManager *i
 
 	/* Iterate through child actors and set their new allocation */
 	row=col=adjusting=0;
-	x=y=cellPadding=0;
+	x=y=0;
 
 	for(child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
 	{

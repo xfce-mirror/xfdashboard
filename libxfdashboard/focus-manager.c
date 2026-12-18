@@ -1408,8 +1408,11 @@ gboolean xfdashboard_focus_manager_handle_key_event(XfdashboardFocusManager *sel
 			g_slist_free_full(targetFocusables, g_object_unref);
 			targetFocusables=NULL;
 		}
-		action=splitAction[0];
-		detail=splitAction[1];
+			else
+			{
+				action=splitAction[0];
+				detail=splitAction[1];
+			}
 
 		/* Emit action of binding to each actor in target list just build up */
 		XFDASHBOARD_DEBUG(self, FOCUS,

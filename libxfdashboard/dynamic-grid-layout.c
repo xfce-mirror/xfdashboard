@@ -149,7 +149,6 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 		else if(inHeight<0) requestMode=GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH;
 
 	/* Step three: Determine number of rows and columns */
-	rows=columns=0;
 	if(inWidth<0 && inHeight<0)
 	{
 		columns=priv->numberChildren;
@@ -210,9 +209,13 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 	occupiedSpace=columns*largestSize.width;
 	occupiedSpace+=(priv->columns-1)*priv->columnSpacing;
 
-	extraSpace=inWidth-occupiedSpace;
-	extraSpaceToChild=extraSpace / numberChildren;
-	extraSpaceRemaining=extraSpace % numberChildren;
+	extraSpace=extraSpaceToChild=extraSpaceRemaining=0;
+	if(numberChildren>0)
+	{
+		extraSpace=inWidth-occupiedSpace;
+		extraSpaceToChild=extraSpace / numberChildren;
+		extraSpaceRemaining=extraSpace % numberChildren;
+	}
 
 	priv->columnCoords=g_array_new(FALSE, FALSE, sizeof(gint));
 	x=0;
@@ -250,22 +253,25 @@ static void _xfdashboard_dynamic_grid_layout_update_data_horizontal(XfdashboardD
 	}
 
 	largestSize.height=0;
-	for(i=0, child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
+	if(priv->columns>0)
 	{
-		/* Handle only visible children */
-		if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
+		for(i=0, child=gtk_widget_get_first_child(inWidget); child; child=gtk_widget_get_next_sibling(child))
+		{
+			/* Handle only visible children */
+			if(!xfdashboard_actor_should_layout(GTK_WIDGET(child))) continue;
 
-		/* Get height of currently iterated child for column width */
-		childSize.width=g_array_index(priv->columnCoords, gint, (i % priv->columns)+1);
-		childSize.width-=g_array_index(priv->columnCoords, gint, i % priv->columns);
-		childSize.width-=priv->columnSpacing;
-		gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize.width, &childSize.height, NULL, NULL, NULL);
+			/* Get height of currently iterated child for column width */
+			childSize.width=g_array_index(priv->columnCoords, gint, (i % priv->columns)+1);
+			childSize.width-=g_array_index(priv->columnCoords, gint, i % priv->columns);
+			childSize.width-=priv->columnSpacing;
+			gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, childSize.width, &childSize.height, NULL, NULL, NULL);
 
-		/* Determine the largest height of all child widgets */
-		largestSize.height=MAX(largestSize.height, childSize.height);
+			/* Determine the largest height of all child widgets */
+			largestSize.height=MAX(largestSize.height, childSize.height);
 
-		/* Increase counter of visible children */
-		i++;
+			/* Increase counter of visible children */
+			i++;
+		}
 	}
 
 	priv->rowCoords=g_array_new(FALSE, FALSE, sizeof(gint));
