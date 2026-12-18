@@ -622,7 +622,7 @@ static Window _xfdashboard_window_content_x11_get_window_frame_xid(XfdashboardWi
 	if(mwmHintsType!=None)
 	{
 		/* Interpret X11 data as MWM hints */
-		mwmHints=(MwmHints*)mwmHintsData;
+		mwmHints=(MwmHints*)(void*)mwmHintsData;
 
 		/* Check if decoration flag is set and if any decoration is set */
 		if(!(mwmHints->flags & MWM_HINTS_DECORATIONS) || !mwmHints->decorations)
